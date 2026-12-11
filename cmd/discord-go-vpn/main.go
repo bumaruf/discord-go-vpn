@@ -15,7 +15,8 @@ import (
 )
 
 func main() {
-	// The Linux install's two halves: the root service and the session's tray.
+	// The Linux install's two halves, the root service and the session's tray,
+	// and the account and room commands.
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "service":
@@ -24,6 +25,12 @@ func main() {
 			os.Exit(runTray())
 		case "icon":
 			os.Exit(writeIcon(os.Args[2:]))
+		case "login":
+			os.Exit(runLogin(os.Args[2:]))
+		case "logout":
+			os.Exit(runLogout(os.Args[2:]))
+		case "rooms":
+			os.Exit(runRooms(os.Args[2:]))
 		}
 	}
 
@@ -65,6 +72,7 @@ func main() {
 func printUsage(fs *flag.FlagSet) {
 	fmt.Fprintf(fs.Output(), "Uso de %s:\n", fs.Name())
 	fs.PrintDefaults()
+	fmt.Fprint(fs.Output(), "\nComandos da conta e das salas:\n  login    entra na sua conta (ou cria, com -invite)\n  logout   sai da conta\n  rooms    lista, cria e entra em salas; rooms up liga a rede delas\n")
 }
 
 func exitWith(code int) {

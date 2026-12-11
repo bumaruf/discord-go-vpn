@@ -59,3 +59,4 @@ O texto que o usuário final lê continua em pt-BR (TUI, CLI, painel). O glossá
 | atividade | activity | O feed com o que aconteceu nas salas da conta: entradas, saídas, expulsões, nome e limite novos, código trocado, sala passada. |
 | configurações | settings | Os limites que o painel muda sem reiniciar o servidor: quem cria salas, salas por conta, pessoas por sala e túneis do Discord por conta. |
 | suspender (conta) | suspend | Bloquear uma conta: sessões, túneis e conexão de sala caem na hora, e ela não entra de novo até ser reativada. |
+| rede das salas, interface das salas | room interface | A interface `govpn0` que o cliente cria com wireguard-go: um endereço por sala e o servidor como peer de todas. `rooms up` liga, `rooms down` desliga. |

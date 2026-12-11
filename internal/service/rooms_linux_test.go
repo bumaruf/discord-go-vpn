@@ -1,0 +1,106 @@
+//go:build linux && !android
+
+package service
+
+import (
+	"context"
+	"os/user"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
+	"github.com/bumaruf/discord-go-vpn/internal/control"
+	"github.com/bumaruf/discord-go-vpn/internal/rooms"
+	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
+)
+
+type roomsAPI struct {
+	session string
+	closed  atomic.Int32
+}
+
+func (a *roomsAPI) Connect(context.Context, apiclient.ConnectRequest) (apiclient.Connection, error) {
+	return apiclient.Connection{
+		ID:           "c1",
+		Networks:     apiclient.Networks{Addresses: []string{"10.20.7.1/32"}, Routes: []string{"10.20.7.0/24"}},
+		ServerPubKey: "bXlzZXJ2ZXJwdWJsaWNrZXl0aGF0aXMzMmJ5dGVzISE=",
+		Endpoint:     "203.0.113.1:51822",
+		TTLSeconds:   180,
+	}, nil
+}
+func (a *roomsAPI) Renew(context.Context, apiclient.RenewRequest) (apiclient.Renewal, error) {
+	return apiclient.Renewal{}, nil
+}
+func (a *roomsAPI) CloseConnection(context.Context, string) error { a.closed.Add(1); return nil }
+func (a *roomsAPI) Events(ctx context.Context, _ func(string, []byte)) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+type roomsIface struct{ down chan struct{} }
+
+func (i roomsIface) Apply(rooms.Config) error { return nil }
+func (i roomsIface) Closed() <-chan struct{}  { return i.down }
+func (i roomsIface) Close()                   {}
+
+func nextRooms(t *testing.T, conn *control.Conn, want roomsupervisor.State) control.RoomsStatus {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		var ev control.Event
+		if err := conn.Receive(&ev); err != nil {
+			t.Fatalf("receive: %v", err)
+		}
+		if ev.Rooms != nil && ev.Rooms.State == want {
+			return *ev.Rooms
+		}
+	}
+	t.Fatalf("no rooms state %d", want)
+	return control.RoomsStatus{}
+}
+
+func TestServiceHoldsTheRoomInterface(t *testing.T) {
+	t.Setenv("SUDO_USER", "")
+	t.Setenv("SUDO_UID", "")
+	me, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	socket := filepath.Join(t.TempDir(), "control.sock")
+	api := &roomsAPI{}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		_, _ = Run(ctx, Options{
+			User: me.Username, Version: "v2.0.0", Socket: socket,
+			RoomsAPI: func(_, session string) roomsupervisor.API {
+				api.session = session
+				return api
+			},
+			OpenRooms: func() (roomsupervisor.Interface, error) { return roomsIface{down: make(chan struct{})}, nil },
+		})
+	}()
+
+	conn := dialWhenUp(t, socket)
+	if err := conn.Send(control.Request{Op: control.OpRoomsUp, Rooms: &control.RoomsRequest{Server: "x", Session: "gvs_a", Label: "pc"}}); err != nil {
+		t.Fatal(err)
+	}
+	st := nextRooms(t, conn, roomsupervisor.StateConnected)
+	if len(st.Addresses) != 1 || st.Addresses[0] != "10.20.7.1/24" || api.session != "gvs_a" {
+		t.Fatalf("status %+v, session %q", st, api.session)
+	}
+	_ = conn.Close()
+
+	// The interface outlives the client, and a later one catches up.
+	late := dialWhenUp(t, socket)
+	nextRooms(t, late, roomsupervisor.StateConnected)
+	if err := late.Send(control.Request{Op: control.OpRoomsDown}); err != nil {
+		t.Fatal(err)
+	}
+	nextRooms(t, late, roomsupervisor.StateStopped)
+	if api.closed.Load() != 1 {
+		t.Fatalf("connection closed %d times, want 1", api.closed.Load())
+	}
+}

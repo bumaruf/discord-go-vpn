@@ -2,7 +2,6 @@ package profile
 
 import (
 	"bytes"
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
@@ -17,8 +16,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"golang.org/x/crypto/curve25519"
 
 	"github.com/bumaruf/discord-go-vpn/internal/platform/osuser"
 	"github.com/bumaruf/discord-go-vpn/internal/wg"
@@ -81,7 +78,7 @@ func (a *Lease) RenewFailures() <-chan error { return a.renewFailures }
 // Acquire leases an address for a fresh key pair and keeps the lease renewed
 // until Release.
 func (c *Client) Acquire() (*Lease, error) {
-	priv, pub, err := keyPair()
+	priv, pub, err := wg.NewKeyPair()
 	if err != nil {
 		return nil, err
 	}
@@ -194,23 +191,6 @@ func (a *Lease) Release() {
 			"token": a.client.Token, "id": a.id,
 		}, nil)
 	})
-}
-
-func keyPair() (priv, pub string, err error) {
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return "", "", err
-	}
-	// Curve25519 clamping.
-	raw[0] &= 248
-	raw[31] &= 127
-	raw[31] |= 64
-
-	public, err := curve25519.X25519(raw, curve25519.Basepoint)
-	if err != nil {
-		return "", "", err
-	}
-	return base64.StdEncoding.EncodeToString(raw), base64.StdEncoding.EncodeToString(public), nil
 }
 
 func buildConfig(priv, serverPub, address, dns, endpoint string) (*wg.Config, error) {

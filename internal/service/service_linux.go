@@ -21,6 +21,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
+	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/routing"
 	"github.com/bumaruf/discord-go-vpn/internal/startup"
 	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
@@ -44,6 +45,10 @@ type Options struct {
 	// As in supervisor.Options; nil keeps the real ones.
 	NewTransport   func(mode routing.Mode, report transport.Reporter) (transport.Transport, error)
 	RestartDiscord func(explicit string) (string, error)
+
+	// Tests replace the room interface's server and device; nil keeps the real ones.
+	RoomsAPI  func(server, session string) roomsupervisor.API
+	OpenRooms func() (roomsupervisor.Interface, error)
 }
 
 // sessionEnv is what a client may set of the desktop session: the variables
@@ -73,6 +78,9 @@ type Service struct {
 	answers chan string // tokens typed while startup asks
 	asking  bool
 	restart *update.Installed
+
+	rooms       *roomsRun
+	roomsStatus *control.RoomsStatus
 
 	// What a client connecting midway needs to catch up.
 	steps   [2]*control.Step
@@ -139,6 +147,7 @@ func Run(ctx context.Context, opts Options) (*update.Installed, error) {
 	}
 
 	s.disconnect()
+	s.roomsDown()
 	_ = os.Remove(opts.Socket)
 	return s.restart, nil
 }
@@ -213,6 +222,9 @@ func (s *Service) replay() []control.Event {
 	if s.status != nil {
 		out = append(out, control.Event{Status: s.status})
 	}
+	if s.roomsStatus != nil {
+		out = append(out, control.Event{Rooms: s.roomsStatus})
+	}
 	return out
 }
 
@@ -244,6 +256,12 @@ func (s *Service) handle(req control.Request) {
 		}
 	case control.OpToken:
 		s.useToken(req.Token)
+	case control.OpRoomsUp:
+		s.roomsUp(req.Rooms)
+	case control.OpRoomsDown:
+		s.roomsDown()
+	case control.OpRoomsRefresh:
+		s.roomsRefresh()
 	}
 }
 
