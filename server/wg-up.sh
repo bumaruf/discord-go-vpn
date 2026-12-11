@@ -53,19 +53,41 @@ PostUp = iptables -I FORWARD 1 -i %i -j ACCEPT; iptables -I FORWARD 1 -o %i -j A
 PostDown = iptables -D FORWARD -i %i -j ACCEPT; iptables -D FORWARD -o %i -j ACCEPT; iptables -D FORWARD -i %i -d ${BLOCKED_DESTINATIONS} -j REJECT; iptables -D FORWARD -i %i -o %i -j REJECT; iptables -t nat -D POSTROUTING -o ${NIC} -j MASQUERADE
 EOF
 
-# An orphan wg0 would make the next "wg-quick up" fail, so a stopped container takes it down.
-trap 'wg-quick down wg0 >/dev/null 2>&1 || true; exit 0' TERM INT
+# wg1 carries the rooms: 10.20.n.0/24 is room n. It has no NAT and reaches nothing but itself,
+# and the ROOMS chain forwards a packet only within one /24, which keeps rooms apart. Each peer's
+# allowed IPs, set by provisiond, already pin its source to its own addresses.
+if [ ! -f "$DIR/rooms-private.key" ]; then
+    echo "==> generating the rooms keys"
+    umask 077
+    wg genkey | tee "$DIR/rooms-private.key" | wg pubkey > "$DIR/rooms-public.key"
+fi
+
+umask 077
+cat > "$DIR/wg1.conf" <<EOF
+[Interface]
+Address = 10.20.0.1/16
+ListenPort = 51822
+PrivateKey = $(cat "$DIR/rooms-private.key")
+
+PostUp = /usr/local/bin/rooms-firewall.sh up %i
+PostDown = /usr/local/bin/rooms-firewall.sh down %i
+EOF
+
+# An orphan interface would make the next "wg-quick up" fail, so a stopped container takes both down.
+trap 'wg-quick down wg1 >/dev/null 2>&1 || true; wg-quick down wg0 >/dev/null 2>&1 || true; exit 0' TERM INT
 
 wg-quick up wg0
 wg show wg0
-
 echo "==> wg0 up on port 51820/udp"
 
+wg-quick up wg1
+echo "==> wg1 (rooms) up on port 51822/udp"
+
 # wg-quick returns once the interface is up; the container needs a foreground process.
-while wg show wg0 >/dev/null 2>&1; do
+while wg show wg0 >/dev/null 2>&1 && wg show wg1 >/dev/null 2>&1; do
     sleep 30 &
     wait $!
 done
 
-echo "wg0 disappeared" >&2
+echo "wg0 or wg1 disappeared" >&2
 exit 1

@@ -50,3 +50,8 @@ O texto que o usuário final lê continua em pt-BR (TUI, CLI, painel). O glossá
 | código de confirmação | login code | Os 4 dígitos mostrados no app e no e-mail, para a pessoa conferir que o pedido é dela. |
 | sessão de conta | account session | O token `gvs_` que o app e o painel guardam depois do login; o servidor guarda só o hash. Diferente de *sessão*, que é o uso de um lease. |
 | código do convite | invite code | A parte final do link de cadastro (`/i/<código>`). Fica guardado no banco, para o painel copiar o link a qualquer hora. |
+| sala | room | Rede privada de um grupo, como uma LAN: a sala *n* é a `/24` `10.20.n.0/24` na `wg1`, e os membros só alcançam quem está na mesma sala. |
+| membro | member | Uma conta dentro de uma sala, com um endereço fixo nela (`host` de 1 a 253). |
+| dono | owner | O membro que criou a sala, ou para quem ela foi passada: expulsa, troca o código, muda o limite e apaga. |
+| código da sala | room code | Seis letras e números sem os que se confundem (`K7Q-4MX`) para entrar na sala; trocar o código invalida o anterior. |
+| conexão de sala | room connection | O peer de um dispositivo na `wg1`, com os endereços da conta em todas as suas salas. Uma por conta: conectar em outro PC derruba a anterior. |

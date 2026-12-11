@@ -346,6 +346,9 @@ Em `/etc/wireguard` (volume `dgb-wg-data`). Para ler um:
 | `wg0.conf` | configuração da interface | toda subida |
 | `provisiond.crt`, `provisiond.key` | certificado autoassinado (fixado pelos clientes) | primeira subida |
 | `panel-actions.token` | secret das ações do painel | se `VPN_PANEL_SECRET` vazia e `PANEL=1` |
+| `rooms-private.key`, `rooms-public.key` | chaves da `wg1` (salas) | primeira subida |
+| `wg1.conf` | configuração da interface das salas | toda subida |
+| `rooms.json` | conexões de sala ativas, para atravessar um restart | ao parar o `provisiond`; apagado assim que o seguinte o lê |
 | `leases.json` | acessos ativos, para atravessar um restart | ao parar o `provisiond`; apagado assim que o seguinte o lê |
 
 Um `provisiond.token` que tenha sobrado de versões antigas não é mais lido. Um arquivo de token vazio é tratado como ausente e gerado de novo; se a geração
@@ -378,6 +381,13 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `POST` | `/v2/auth/confirm` | token do link no corpo | aprova o pedido e cria a conta no cadastro |
 | `POST` | `/v2/auth/logout` | `Bearer gvs_…` | encerra a sessão |
 | `GET` | `/v2/me` | `Bearer gvs_…` | a conta da sessão |
+| `GET`, `POST` | `/v2/rooms` | `Bearer gvs_…` | lista as salas da conta, com membros, endereços e quem está conectado; cria uma sala `{name, max_members}` com a conta como dona no `.1` |
+| `GET` | `/v2/room-codes/{código}` | `Bearer gvs_…` | o que a tela de entrar mostra antes de entrar: nome, dono, membros e limite |
+| `POST` | `/v2/rooms/join` | `Bearer gvs_…` | entra pelo código `{code}` |
+| `GET`, `PATCH`, `DELETE` | `/v2/rooms/{id}` | `Bearer gvs_…` | lê (só membros), renomeia ou muda o limite, apaga (só o dono) |
+| `POST` | `/v2/rooms/{id}/leave`, `/kick`, `/transfer`, `/code` | `Bearer gvs_…` | sair; expulsar e passar a sala `{account_id}` e trocar o código (só o dono) |
+| `POST` | `/v2/rooms/connection` | `Bearer gvs_…` | põe o peer do dispositivo na `wg1` `{pubkey, label}` → endereços, rotas, chave e endpoint da `wg1`; derruba a conexão anterior da conta |
+| `POST` | `/v2/rooms/connection/renew`, `/close` | `Bearer gvs_…` | `{id}`; a renovação devolve os endereços atuais, então salas novas aparecem sem reconectar |
 | `POST` | `/v2/lease` | `Bearer gvs_…` | o `/lease` de uma conta: `{pubkey, label, os_user}`; até 5 túneis do Discord ao mesmo tempo por conta |
 | `POST` | `/v2/renew`, `/v2/release` | `Bearer gvs_…` | `{id}`; como `/renew` e `/release`, só para os acessos da própria conta |
 
@@ -387,10 +397,17 @@ banco passa por essas rotas. Sem banco, elas respondem `503`.
 As rotas de administração respondem **404** a qualquer método quando a secret
 delas não está configurada.
 
+### Salas (`wg1`)
+
+A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 51820) e usa `10.20.0.0/16`: a sala *n* é `10.20.n.0/24`, até 254 salas e 253 membros cada. Ela não tem NAT e não alcança a internet nem a `wg0`; o `rooms-firewall.sh` só encaminha pacotes dentro da mesma `/24`, e os allowed IPs de cada peer, que o `provisiond` define, já prendem a origem aos endereços daquela conta. Sem a `wg1` no ar, o `provisiond` sobe com as salas desligadas e as rotas delas respondem `404`.
+
 ### Tempos e limites
 
 | O quê | Valor |
 |---|---|
+| Duração de uma conexão de sala | 180 s, renovada pelo app a cada 60 s |
+| Salas por conta (como dona) | 10 |
+| Pessoas por sala | 8 por padrão, de 2 a 253 |
 | Validade de um pedido de login (link e código) | 10 min, uma vez só |
 | Duração de um acesso | 180 s, renovado pelo cliente a cada 60 s |
 | Limpeza de acessos vencidos | a cada 30 s (um cliente morto sai em ~3,5 min) |

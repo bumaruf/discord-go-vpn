@@ -19,6 +19,8 @@ const (
 	accountsCollection        = "accounts"
 	loginRequestsCollection   = "login_requests"
 	accountSessionsCollection = "account_sessions"
+	roomsCollection           = "rooms"
+	roomMembersCollection     = "room_members"
 )
 
 const (
@@ -69,6 +71,11 @@ const (
 	fieldLinkHash      = "linkHash"
 	fieldState         = "state"
 	fieldAccountID     = "accountId"
+	fieldIndex         = "index"
+	fieldOwnerID       = "ownerId"
+	fieldMaxMembers    = "maxMembers"
+	fieldRoomID        = "roomId"
+	fieldHost          = "host"
 )
 
 // Stored values.

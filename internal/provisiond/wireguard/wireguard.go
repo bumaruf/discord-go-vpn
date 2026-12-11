@@ -39,6 +39,15 @@ func (w CLI) AddPeer(publicKey, ip string) error {
 	return exec.Command("wg", "set", w.iface, "peer", publicKey, "allowed-ips", ip+"/32").Run()
 }
 
+// SetPeer adds the peer or replaces its allowed IPs, which may be none.
+func (w CLI) SetPeer(publicKey string, allowed []netip.Prefix) error {
+	ips := make([]string, len(allowed))
+	for i, p := range allowed {
+		ips[i] = p.String()
+	}
+	return exec.Command("wg", "set", w.iface, "peer", publicKey, "allowed-ips", strings.Join(ips, ",")).Run()
+}
+
 func (w CLI) RemovePeer(publicKey string) error {
 	return exec.Command("wg", "set", w.iface, "peer", publicKey, "remove").Run()
 }
