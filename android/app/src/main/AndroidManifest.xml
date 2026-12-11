@@ -28,14 +28,6 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Invite and room links, as the panel's pages hand them over. -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="govpn" android:host="invite" />
-                <data android:scheme="govpn" android:host="room" />
-            </intent-filter>
         </activity>
 
         <!-- Foreground, so the supervisor keeps retrying while no interface is up. -->
@@ -49,7 +41,7 @@
             </intent-filter>
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Keeps a WireGuard tunnel for Discord, or the room network, up and retries it while it is down." />
+                android:value="Keeps a WireGuard tunnel for Discord up and retries it while it is down." />
         </service>
 
         <service

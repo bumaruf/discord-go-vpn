@@ -11,13 +11,12 @@ import (
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
-	"github.com/bumaruf/discord-go-vpn/internal/desktop"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
+	"github.com/bumaruf/discord-go-vpn/internal/profile"
+	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
 )
 
-// Account, rooms and the room network, the same as the desktop app's. Lists
-// and rooms cross as JSON in the /v2 shapes (testdata/contracts), which the
-// app reads with org.json.
+// The account, which leases Discord's tunnel in place of a connection token.
 
 const requestTimeout = 20 * time.Second
 
@@ -113,73 +112,25 @@ func Logout() {
 	apiclient.ForgetSession()
 }
 
-// ParseLink reads an invite or room link as {"kind","code","server"}, or
-// returns empty for anything else.
-func ParseLink(raw string) string {
-	link, ok := desktop.ParseLink(raw)
-	if !ok {
-		return ""
-	}
-	out, _ := json.Marshal(link)
-	return string(out)
-}
-
-func call(f func(ctx context.Context, c *apiclient.Client) (any, error)) (string, error) {
+// ConnectAccount runs Discord's tunnel with the signed-in account instead of a
+// connection token. A session the server refused is forgotten.
+func ConnectAccount(label string, host Host) (*Session, error) {
 	sess, ok := apiclient.LoadSession()
 	if !ok {
-		return "", errors.New("entre na sua conta primeiro")
+		return nil, errors.New("entre na sua conta primeiro")
 	}
-	ctx, cancel := request()
-	defer cancel()
-	v, err := f(ctx, sess.Client())
-	if err != nil {
-		return "", translated(err)
+	prov := profile.Provisioning{Server: sess.Server, Session: sess.Token, Label: label}
+	source, err := profile.Open("", prov)
+	if profile.IsRefusal(err) {
+		apiclient.ForgetSession()
+		return nil, errors.New("sua sessão expirou; entre de novo")
 	}
-	out, err := json.Marshal(v)
-	return string(out), err
+	// Any other failure leaves the supervisor retrying, as with a token.
+	s := &Session{label: label, server: hostOf(sess.Server)}
+	s.start(supervisor.Options{Provision: prov, Source: source}, host, profile.LeaseOrigin)
+	return s, nil
 }
 
-func RoomsJSON() (string, error) {
-	return call(func(ctx context.Context, c *apiclient.Client) (any, error) {
-		list, err := c.Rooms(ctx)
-		if list == nil {
-			list = []apiclient.Room{}
-		}
-		return list, err
-	})
-}
-
-func CreateRoom(name string, maxMembers int) (string, error) {
-	return call(func(ctx context.Context, c *apiclient.Client) (any, error) {
-		return c.CreateRoom(ctx, apiclient.CreateRoom{Name: strings.TrimSpace(name), MaxMembers: maxMembers})
-	})
-}
-
-func PreviewRoom(code string) (string, error) {
-	return call(func(ctx context.Context, c *apiclient.Client) (any, error) { return c.PreviewRoom(ctx, code) })
-}
-
-func JoinRoom(code string) (string, error) {
-	return call(func(ctx context.Context, c *apiclient.Client) (any, error) { return c.JoinRoom(ctx, code) })
-}
-
-func LeaveRoom(id string) error {
-	_, err := call(func(ctx context.Context, c *apiclient.Client) (any, error) { return nil, c.LeaveRoom(ctx, id) })
-	return err
-}
-
-func DeleteRoom(id string) error {
-	_, err := call(func(ctx context.Context, c *apiclient.Client) (any, error) { return nil, c.DeleteRoom(ctx, id) })
-	return err
-}
-
-// RoomLink is the page a room's code is shared as, or empty when the server
-// isn't the default one, whose pages are known.
-func RoomLink(code string) string {
-	sess, ok := apiclient.LoadSession()
-	pages := apiclient.PagesFor(sess.Server)
-	if !ok || pages == "" {
-		return ""
-	}
-	return pages + "/s/" + code
+func hostOf(server string) string {
+	return strings.TrimPrefix(strings.TrimPrefix(server, "https://"), "http://")
 }

@@ -1,8 +1,6 @@
 package io.github.bumaruf.discordgovpn
 
 import android.Manifest
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -24,14 +22,15 @@ import io.github.bumaruf.discordgovpn.ui.ScreenActions
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity(), ScreenActions {
-    /** What to start once Android grants the VPN, and what to say if it doesn't. */
-    private var pendingStart: (() -> Unit)? = null
-    private var pendingDenied: (() -> Unit)? = null
+    private var pendingToken: String? = null
 
     private val vpnConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == RESULT_OK) pendingStart?.invoke() else pendingDenied?.invoke()
-        pendingStart = null
-        pendingDenied = null
+        if (result.resultCode == RESULT_OK) {
+            startTunnel(pendingToken)
+        } else {
+            Tunnel.reportConnectError(getString(R.string.vpn_denied))
+        }
+        pendingToken = null
     }
 
     // Without it the notification is hidden, but the tunnel works the same.
@@ -74,11 +73,9 @@ class MainActivity : ComponentActivity(), ScreenActions {
         if (intent?.getBooleanExtra(EXTRA_CONNECT, false) == true && Tunnel.status.value == null) {
             connect(null)
         }
-        intent?.data?.let { Account.openLink(it.toString()) }
     }
 
-    /** Asks for the VPN permission when Android hasn't given it yet, then runs start. */
-    private fun withVpn(start: () -> Unit, denied: () -> Unit) {
+    override fun connect(token: String?) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -86,35 +83,15 @@ class MainActivity : ComponentActivity(), ScreenActions {
         }
         val consent = VpnService.prepare(this)
         if (consent != null) {
-            pendingStart = start
-            pendingDenied = denied
+            pendingToken = token
             vpnConsent.launch(consent)
         } else {
-            start()
+            startTunnel(token)
         }
     }
 
-    override fun connect(token: String?) = withVpn(
-        start = { ContextCompat.startForegroundService(this, TunnelService.connectIntent(this, token)) },
-        denied = { Tunnel.reportConnectError(getString(R.string.vpn_denied)) },
-    )
-
-    override fun startRooms() = withVpn(
-        start = { ContextCompat.startForegroundService(this, TunnelService.intent(this, TunnelService.ACTION_ROOMS_UP)) },
-        denied = { RoomsNet.reportError(getString(R.string.rooms_vpn_denied)) },
-    )
-
-    override fun stopRooms() {
-        startService(TunnelService.intent(this, TunnelService.ACTION_ROOMS_DOWN))
-    }
-
-    override fun copy(text: String) {
-        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(text, text))
-    }
-
-    override fun share(text: String) {
-        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-        startActivity(Intent.createChooser(send, null))
+    private fun startTunnel(token: String?) {
+        ContextCompat.startForegroundService(this, TunnelService.connectIntent(this, token))
     }
 
     override fun disconnect() {
