@@ -152,3 +152,5 @@ func ConnectAccount(label string, host Host) (*Session, error) {
 func hostOf(server string) string {
 	return strings.TrimPrefix(strings.TrimPrefix(server, "https://"), "http://")
 }
+
+func RoomsStateLabel(state int) string { return statustext.RoomsLabel(roomsupervisor.State(state)) }

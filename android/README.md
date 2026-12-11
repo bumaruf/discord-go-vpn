@@ -1,13 +1,16 @@
 # App Android
 
-O cliente do discord-go-vpn para Android. Ele põe **só o Discord** dentro do
-túnel WireGuard; o resto do celular continua na rede normal.
+O cliente do Go VPN para Android. Na aba **Discord** ele põe **só o Discord**
+dentro do túnel WireGuard; o resto do celular continua na rede normal. Na aba
+**Salas** ele entra na sua conta e liga a rede das salas, para jogar e
+transmitir com quem está nelas.
 
 ## Sumário
 
 - [Como funciona](#como-funciona)
 - [Instalando](#instalando)
 - [Usando](#usando)
+- [Salas](#salas)
 - [Compilando](#compilando)
 - [Estrutura](#estrutura)
 - [Limites conhecidos](#limites-conhecidos)
@@ -48,6 +51,9 @@ Por baixo roda o mesmo código Go do cliente desktop, empacotado com o
   enquanto continua tentando.
 - **`.conf`:** como no desktop, um arquivo `.conf` de qualquer servidor
   WireGuard substitui o token.
+- **Conta:** com uma conta aberta na aba Salas, o túnel do Discord pede o
+  acesso com a conta, sem token. Um `.conf` ainda tem a vez, e um token colado
+  na hora também.
 
 O código do app em si (`android/`) só desenha a tela e cuida da VPN do
 Android; a lógica fica no Go.
@@ -94,6 +100,30 @@ rápidas, liga e desliga o túnel sem abrir o app. Quando o Android exige a tela
 **VPN sempre ativa:** dá para ativar o app em *Configurações › Rede › VPN* como
 VPN sempre ativa; o Android então sobe o túnel sozinho.
 
+## Salas
+
+1. Na aba **Salas**, entre com o seu e-mail. Mandamos um e-mail com um botão;
+   confira se o código do e-mail é o mesmo da tela e confirme. Quem ainda não
+   tem conta toca em **Tenho um convite** e usa o código do convite.
+2. Toque em **Ligar a rede das salas**. O Android pede a permissão de VPN na
+   primeira vez.
+3. **Criar sala** ou **Entrar com código**. Um link de sala (`govpn://room/…`)
+   ou de convite (`govpn://invite/…`) abre o app já na tela certa.
+
+Na sala aparecem o código (com **Copiar** e **Compartilhar**), os membros com
+os seus endereços, quem está online e se a conexão com cada um é **direta** ou
+**via servidor**.
+
+**Uma VPN por vez.** O Android só deixa um app ter uma VPN, e cada VPN ou
+escolhe os apps que entram nela, ou os destinos. Por isso o túnel do Discord e
+a rede das salas se revezam: ligar um desliga o outro. Na rede das salas, todos
+os apps do celular alcançam os endereços das salas, e só eles; o resto segue
+pela rede normal.
+
+**Sem nomes `.sala`.** No desktop cada membro tem um nome `apelido.sala`; no
+Android isso exigiria tomar o DNS de todo o celular, então o app mostra os
+endereços.
+
 ## Compilando
 
 Precisa de Go, do Android SDK com o NDK (`ANDROID_HOME` e `ANDROID_NDK_HOME`)
@@ -133,6 +163,7 @@ android/app/src/main/java/io/github/bumaruf/discordgovpn/
   TunnelTile.kt     o bloco rápido
   Tunnel.kt         o estado que a tela, o bloco e a notificação leem
   Profiles.kt       o .conf importado e o nome do aparelho
+  Account.kt        a conta, as salas e o estado da rede das salas
   ui/               tema (os tokens do painel), componentes e telas
 mobile/             a API Go que o gomobile empacota
 internal/transport/vpnservice/  o wireguard-go sobre a interface da VpnService
@@ -151,5 +182,6 @@ A fonte é a Geist, a mesma do painel, sob a SIL Open Font License
 - **Durante a reconexão o Discord usa a rede normal.** Sem a interface da VPN,
   o Android manda o tráfego dele pela rede normal, como acontece no Windows
   enquanto o filtro do WireSock está fora do ar.
+- **O Discord e as salas não ficam ligados juntos.** Veja [Salas](#salas).
 - **Só Android.** No iPhone, a VPN por app só existe em aparelhos gerenciados
   por MDM.

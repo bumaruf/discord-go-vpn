@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,11 +19,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,7 +43,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.bumaruf.discordgovpn.Account
 import io.github.bumaruf.discordgovpn.R
+import io.github.bumaruf.discordgovpn.RoomsNet
 import io.github.bumaruf.discordgovpn.Tunnel
 import io.github.bumaruf.discordgovpn.TunnelStatus
 import io.github.bumaruf.discordgovpn.mobile.Mobile
@@ -61,37 +67,97 @@ interface ScreenActions {
     fun pickConf()
     fun changeToken()
     fun hasProfile(): Boolean
+    fun deviceLabel(): String
+
+    fun startRooms()
+    fun stopRooms()
+    fun copy(text: String)
+    fun share(text: String)
 }
+
+private enum class Tab { Discord, Rooms }
 
 @Composable
 fun MainScreen(actions: ScreenActions) {
-    val status by Tunnel.status.collectAsStateWithLifecycle()
-    val connectError by Tunnel.connectError.collectAsStateWithLifecycle()
-    var forgotten by remember { mutableIntStateOf(0) }
-    // Read again whenever a session ends or a connect fails: a refusal forgets the token.
-    val hasProfile = remember(status == null, connectError, forgotten) { actions.hasProfile() }
+    var tab by rememberSaveable { mutableStateOf(Tab.Discord) }
+    val link by Account.link.collectAsStateWithLifecycle()
+    val rooms by RoomsNet.status.collectAsStateWithLifecycle()
+    val tunnel by Tunnel.status.collectAsStateWithLifecycle()
+    LaunchedEffect(link) { if (link != null) tab = Tab.Rooms }
 
-    Box(
+    Column(
         Modifier
             .fillMaxSize()
             .background(Tokens.background)
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
-        val current = status
-        when {
-            current != null -> StatusScreen(current, actions)
-            hasProfile -> StoppedScreen(connectError, actions, onChangeToken = {
-                actions.changeToken()
-                forgotten++
-            })
-            else -> TokenScreen(connectError, actions)
+        Box(Modifier.weight(1f)) {
+            when (tab) {
+                Tab.Discord -> DiscordTab(actions, onSignIn = { tab = Tab.Rooms })
+                Tab.Rooms -> RoomsTab(actions)
+            }
+        }
+        TabBar(
+            listOf(
+                stringResource(R.string.tab_discord) to (tab == Tab.Discord),
+                stringResource(R.string.tab_rooms) to (tab == Tab.Rooms),
+            ),
+            live = listOf(tunnel != null, rooms != null),
+            onSelect = { tab = Tab.entries[it] },
+        )
+    }
+}
+
+@Composable
+private fun DiscordTab(actions: ScreenActions, onSignIn: () -> Unit) {
+    val status by Tunnel.status.collectAsStateWithLifecycle()
+    val connectError by Tunnel.connectError.collectAsStateWithLifecycle()
+    val account by Account.info.collectAsStateWithLifecycle()
+    var forgotten by remember { mutableIntStateOf(0) }
+    // Read again whenever a session ends or a connect fails: a refusal forgets the token.
+    val hasProfile = remember(status == null, connectError, forgotten, account) { actions.hasProfile() }
+
+    val current = status
+    when {
+        current != null -> StatusScreen(current, actions)
+        hasProfile -> StoppedScreen(connectError, actions, signedIn = account != null, onChangeToken = {
+            actions.changeToken()
+            forgotten++
+        })
+        else -> TokenScreen(connectError, actions, onSignIn)
+    }
+}
+
+/** The bottom tabs; a dot marks the one whose network is up. */
+@Composable
+private fun TabBar(tabs: List<Pair<String, Boolean>>, live: List<Boolean>, onSelect: (Int) -> Unit) {
+    Column {
+        Divider()
+        Row(Modifier.fillMaxWidth().height(56.dp)) {
+            tabs.forEachIndexed { i, (label, selected) ->
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable(role = Role.Tab, onClick = { onSelect(i) }),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (live[i]) Box(Modifier.size(6.dp).clip(CircleShape).background(Tokens.success))
+                    Text(
+                        label,
+                        style = Type.label,
+                        color = if (selected) Tokens.foreground else Tokens.mutedForeground,
+                    )
+                }
+            }
         }
     }
 }
 
 /** A screen's frame: scrolling content above, the buttons pinned below. */
 @Composable
-private fun Screen(
+internal fun Screen(
     buttons: @Composable ColumnScope.() -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -107,7 +173,7 @@ private fun Screen(
 }
 
 @Composable
-private fun TokenScreen(connectError: String?, actions: ScreenActions) {
+private fun TokenScreen(connectError: String?, actions: ScreenActions, onSignIn: () -> Unit) {
     var typed by rememberSaveable { mutableStateOf("") }
     var localError by remember { mutableStateOf<String?>(null) }
     val submit = {
@@ -161,6 +227,7 @@ private fun TokenScreen(connectError: String?, actions: ScreenActions) {
                 }
 
                 PrimaryButton(stringResource(R.string.connect), onClick = submit)
+                OutlineButton(stringResource(R.string.sign_in_instead), onClick = onSignIn)
             }
 
             Row(Modifier.fillMaxWidth().padding(top = 28.dp), horizontalArrangement = Arrangement.Center) {
@@ -177,11 +244,11 @@ private fun TokenScreen(connectError: String?, actions: ScreenActions) {
 }
 
 @Composable
-private fun StoppedScreen(connectError: String?, actions: ScreenActions, onChangeToken: () -> Unit) {
+private fun StoppedScreen(connectError: String?, actions: ScreenActions, signedIn: Boolean, onChangeToken: () -> Unit) {
     Screen(
         buttons = {
             PrimaryButton(stringResource(R.string.connect), onClick = { actions.connect(null) })
-            OutlineButton(stringResource(R.string.change_token), onClick = onChangeToken)
+            if (!signedIn) OutlineButton(stringResource(R.string.change_token), onClick = onChangeToken)
         },
     ) {
         BrandHeader()
@@ -257,6 +324,7 @@ private fun StatusScreen(status: TunnelStatus, actions: ScreenActions) {
             InfoNote(stringResource(R.string.close_discord_first))
             InfoNote(stringResource(R.string.only_discord))
         }
+        InfoNote(stringResource(R.string.one_at_a_time))
     }
 }
 
@@ -278,7 +346,7 @@ private fun DiscordRow(status: TunnelStatus) {
  * the tunnel is back up it stays, dimmed, as the desktop screen keeps it.
  */
 @Composable
-private fun ErrorBox(message: String, at: Long, current: Boolean) {
+internal fun ErrorBox(message: String, at: Long, current: Boolean) {
     val color = if (current) Tokens.destructive else Tokens.mutedForeground
     Row(
         Modifier

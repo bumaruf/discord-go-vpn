@@ -41,7 +41,7 @@ O projeto tem três partes, e o cliente tem uma versão para Android:
 | Parte | Onde roda | O que faz |
 |---|---|---|
 | **Cliente** (`cmd/govpn`) | no computador de quem usa | sobe o túnel, põe o Discord dentro dele e mostra o estado na tela |
-| **App Android** (`android/`, `mobile/`) | no celular de quem usa | o mesmo cliente, com a VPN do Android restrita ao app do Discord |
+| **App Android** (`android/`, `mobile/`) | no celular de quem usa | o mesmo cliente, com a VPN do Android restrita ao app do Discord, e as salas |
 | **Servidor** (`server/`, `cmd/provisiond`) | numa VPS | o WireGuard e o `provisiond`, que entrega acessos temporários a quem roda o cliente |
 | **Painel** (`panel/`) | Cloudflare Workers + MongoDB Atlas | onde o administrador vê quem está conectado e derruba acessos, e gera os convites que viram tokens de conexão |
 
@@ -414,6 +414,9 @@ nada mais. Por baixo roda o mesmo código Go do cliente desktop — token de
 conexão, acesso temporário, supervisor e reconexão —, empacotado com o
 `gomobile` a partir de `mobile/`. Os estados e as mensagens são os mesmos da
 tela do desktop, e o visual segue o do painel.
+
+A aba **Salas** entra na conta e liga a rede das salas. Como o Android só deixa
+uma VPN por app, o túnel do Discord e a rede das salas se revezam.
 
 Como instalar, usar e compilar: [`android/README.md`](android/README.md).
 

@@ -80,9 +80,9 @@ func StartLogin(server, email, inviteCode, nickname, device string) (*Login, err
 	return &Login{Email: strings.TrimSpace(email), Code: resp.Code, ExpiresAt: resp.ExpiresAt, client: client, resp: resp}, nil
 }
 
-// Wait blocks until the email's button is pressed and saves the session; the
-// app calls it off the main thread.
-func (l *Login) Wait() error {
+// Await blocks until the email's button is pressed and saves the session; the
+// app calls it off the main thread. Not Wait: Java's Object.wait is final.
+func (l *Login) Await() error {
 	ctx, cancel := context.WithCancel(context.Background())
 	l.mu.Lock()
 	l.cancel = cancel
