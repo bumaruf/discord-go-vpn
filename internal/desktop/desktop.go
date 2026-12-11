@@ -13,6 +13,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
+	"github.com/bumaruf/discord-go-vpn/internal/rooms"
 	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
 
@@ -48,6 +49,7 @@ type App struct {
 	network     Network
 	discord     Discord
 	settings    Settings
+	link        *Link
 	// autoDone says the Discord tunnel was already started once this run.
 	autoDone bool
 
@@ -107,6 +109,10 @@ type State struct {
 	Network       Network           `json:"network"`
 	Discord       Discord           `json:"discord"`
 	Version       string            `json:"version"`
+	// Pages is where room links point, known only for the default server.
+	Pages string `json:"pages,omitempty"`
+	// HostName is what this PC answers to in its rooms' DNS.
+	HostName string `json:"host_name,omitempty"`
 }
 
 func (a *App) State() State {
@@ -115,8 +121,23 @@ func (a *App) State() State {
 	return State{
 		LoggedIn: a.loggedIn, Account: a.session.Account, Server: a.session.Server,
 		DefaultServer: apiclient.DefaultServer, Network: a.network, Discord: a.discord,
-		Version: update.Version,
+		Version: update.Version, Pages: pagesFor(a.session.Server),
+		HostName: hostName(a.session.Account.Nickname),
 	}
 }
 
 func (a *App) publish() { a.emit.Emit(EventState, a.State()) }
+
+func pagesFor(server string) string {
+	if def, err := apiclient.BaseURL(""); err == nil && server == def {
+		return apiclient.DefaultPages
+	}
+	return ""
+}
+
+func hostName(nickname string) string {
+	if label := rooms.HostLabel(nickname); label != "" {
+		return label + "." + rooms.DNSDomain
+	}
+	return ""
+}

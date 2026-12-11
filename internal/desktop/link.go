@@ -55,11 +55,24 @@ func ParseLink(raw string) (Link, bool) {
 }
 
 // OpenLink shows a link the system handed the app, such as one clicked in a
-// browser.
+// browser. It is kept until TakeLink, since one that opened the app arrives
+// before the window listens.
 func (a *App) OpenLink(raw string) bool {
 	link, ok := ParseLink(raw)
 	if ok {
+		a.mu.Lock()
+		a.link = &link
+		a.mu.Unlock()
 		a.emit.Emit(EventLink, link)
 	}
 	return ok
+}
+
+// TakeLink returns the link waiting to be shown, if any, and forgets it.
+func (a *App) TakeLink() *Link {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	link := a.link
+	a.link = nil
+	return link
 }

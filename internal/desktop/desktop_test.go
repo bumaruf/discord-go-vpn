@@ -228,3 +228,16 @@ func TestOpeningTheAppConnectsDiscordOnce(t *testing.T) {
 		t.Fatalf("op = %q", req.Op)
 	}
 }
+
+func TestALinkWaitsForTheWindow(t *testing.T) {
+	app := New(&recorder{})
+	if !app.OpenLink("govpn://room/K7Q4MX") {
+		t.Fatal("link refused")
+	}
+	if l := app.TakeLink(); l == nil || l.Code != "K7Q4MX" {
+		t.Fatalf("TakeLink = %+v", l)
+	}
+	if l := app.TakeLink(); l != nil {
+		t.Fatalf("second TakeLink = %+v", l)
+	}
+}

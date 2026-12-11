@@ -12,6 +12,9 @@ import (
 type Settings struct {
 	// AutoDiscord connects Discord's tunnel when the app opens, as the tray always did.
 	AutoDiscord bool `json:"auto_discord"`
+	// AutostartSet says the app already turned its start at login on once;
+	// from then on it is the person's to change.
+	AutostartSet bool `json:"autostart_set"`
 }
 
 func defaultSettings() Settings { return Settings{AutoDiscord: true} }
