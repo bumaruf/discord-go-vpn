@@ -91,7 +91,7 @@ describe('filterDevices', () => {
     device('notebook', { osUser: 'ana', inviteId: 'family', originIp: '198.51.100.7' }),
     device('orphan'),
   ]
-  const labels = { friends: 'Amigos', family: 'Família' }
+  const labels = { invites: { friends: 'Amigos', family: 'Família' }, accounts: {} }
 
   it('searches name, OS user, IPs and invite, ignoring case and accents', () => {
     const search = (query: string) =>
