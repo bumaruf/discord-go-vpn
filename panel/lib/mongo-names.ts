@@ -12,6 +12,8 @@ const STORED_NAMES = {
     accounts: 'accounts',
     loginRequests: 'login_requests',
     accountSessions: 'account_sessions',
+    rooms: 'rooms',
+    roomMembers: 'room_members',
   },
   field: {
     id: '_id',
@@ -46,6 +48,9 @@ const STORED_NAMES = {
     expiresAt: 'expiresAt',
     linkHash: 'linkHash',
     accountId: 'accountId',
+    index: 'index',
+    roomId: 'roomId',
+    host: 'host',
   },
   inviteStatus: { active: 'active', revoked: 'revoked' },
   inviteKind: { individual: 'individual', global: 'global' },

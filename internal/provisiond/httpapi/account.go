@@ -93,6 +93,7 @@ func (s *server) accountRoutes(mux *http.ServeMux) {
 		"GET /v2/me":            s.requireSession(http.HandlerFunc(s.handleMe)),
 	}
 	maps.Copy(routes, s.accountLeaseRoutes())
+	maps.Copy(routes, s.roomRoutes())
 	handleGroup(mux, enabled, routes)
 }
 

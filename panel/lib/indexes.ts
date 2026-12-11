@@ -20,7 +20,7 @@ const ACCOUNT_COLLATION: CollationOptions = { locale: 'en', strength: 2 }
 /** Idempotent, so `npm run setup` can run again; returns the lines the script prints. */
 export async function ensureIndexes(db: Db): Promise<string[]> {
   const { invites, devices, sessions, dailyUsage, auditLog } = COLLECTION
-  const { accounts, loginRequests, accountSessions } = COLLECTION
+  const { accounts, loginRequests, accountSessions, rooms, roomMembers } = COLLECTION
   const done: string[] = []
 
   // provisiond looks legacy invites up by hash on every lease request; signup links have none.
@@ -71,6 +71,23 @@ export async function ensureIndexes(db: Db): Promise<string[]> {
       { unique: true, partialFilterExpression: { [FIELD.code]: { $exists: true } } },
     )
   done.push(`${invites}.${FIELD.code} (unique where present)`)
+
+  // Unique so two rooms created at once can't share a network or a code.
+  await db.collection(rooms).createIndex({ [FIELD.index]: 1 }, { unique: true })
+  await db.collection(rooms).createIndex({ [FIELD.code]: 1 }, { unique: true })
+  done.push(`${rooms}.${FIELD.index} (unique), ${rooms}.${FIELD.code} (unique)`)
+
+  // Unique so two members joining at once can't share an address.
+  await db
+    .collection(roomMembers)
+    .createIndex({ [FIELD.roomId]: 1, [FIELD.host]: 1 }, { unique: true })
+  await db
+    .collection(roomMembers)
+    .createIndex({ [FIELD.roomId]: 1, [FIELD.accountId]: 1 }, { unique: true })
+  await db.collection(roomMembers).createIndex({ [FIELD.accountId]: 1 })
+  done.push(
+    `${roomMembers}.${FIELD.roomId}+${FIELD.host} (unique), ${roomMembers}.${FIELD.roomId}+${FIELD.accountId} (unique), ${roomMembers}.${FIELD.accountId}`,
+  )
 
   done.push(await ensureSamplesCollection(db))
   return done

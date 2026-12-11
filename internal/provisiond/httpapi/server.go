@@ -18,6 +18,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/lease"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/live"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/metrics"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/rooms"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/store"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/wireguard"
 )
@@ -50,8 +51,13 @@ type server struct {
 	auth      *auth.Authenticator
 	failures  failureLimiter
 
-	accounts        *account.Service // nil without a database
-	legacyCutoff    time.Time        // zero keeps dgv1_ tokens working
+	accounts     *account.Service // nil without a database
+	legacyCutoff time.Time        // zero keeps dgv1_ tokens working
+
+	rooms           *rooms.Service // nil without rooms
+	roomConns       *rooms.Connections
+	roomsEndpoint   string
+	roomsPublicKey  string
 	loginsByEmail   windowLimiter
 	loginsByAddress windowLimiter
 }
@@ -69,9 +75,14 @@ type Options struct {
 	Accounts  *account.Service // nil without a database
 	// LegacyCutoff is when invite tokens stop working; zero keeps them.
 	LegacyCutoff time.Time
-	Endpoint     string
-	DNS          string
-	PublicKey    string
+	// Rooms and RoomConnections are nil on a server without wg1.
+	Rooms           *rooms.Service
+	RoomConnections *rooms.Connections
+	RoomsEndpoint   string
+	RoomsPublicKey  string
+	Endpoint        string
+	DNS             string
+	PublicKey       string
 }
 
 // New returns the handler of every provisiond route.
@@ -93,6 +104,11 @@ func New(o Options) http.Handler {
 		accounts:  o.Accounts,
 
 		legacyCutoff: o.LegacyCutoff,
+
+		rooms:          o.Rooms,
+		roomConns:      o.RoomConnections,
+		roomsEndpoint:  o.RoomsEndpoint,
+		roomsPublicKey: o.RoomsPublicKey,
 
 		loginsByEmail:   windowLimiter{max: loginsPerEmail, window: loginWindow},
 		loginsByAddress: windowLimiter{max: loginsPerAddress, window: loginWindow},

@@ -88,7 +88,7 @@ check "PANEL=0 generates nothing" "$(ls "$v")" ""
 check "PANEL=0 leaves the panel secret empty" "$out" "panel="
 
 run "$tmp/ports" ENDPOINT= > /dev/null
-check "default ports" "$(cat "$tmp/args")" "-interface wg0 -listen :51821 -endpoint 198.51.100.1:51820"
+check "default ports" "$(cat "$tmp/args")" "-interface wg0 -listen :51821 -endpoint 198.51.100.1:51820 -rooms-endpoint 198.51.100.1:51822"
 
 v=$tmp/no-random
 mkdir "$tmp/broken"

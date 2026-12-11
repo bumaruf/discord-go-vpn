@@ -28,6 +28,7 @@ services:
     # provisiond and caddy share this network stack, so their ports are published here.
     ports:
       - "51820:51820/udp"
+      - "51822:51822/udp"
       - "51821:51821/tcp"
       - "80:80/tcp"
       - "443:443/tcp"

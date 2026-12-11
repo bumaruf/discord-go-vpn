@@ -19,8 +19,8 @@ FROM alpine:3.22
 RUN apk add --no-cache wireguard-tools wireguard-go iptables ip6tables
 
 COPY --from=build /out/provisiond /usr/local/bin/provisiond
-COPY server/wg-up.sh server/provisiond-up.sh /usr/local/bin/
-RUN chmod +x /usr/local/bin/wg-up.sh /usr/local/bin/provisiond-up.sh
+COPY server/wg-up.sh server/provisiond-up.sh server/rooms-firewall.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/wg-up.sh /usr/local/bin/provisiond-up.sh /usr/local/bin/rooms-firewall.sh
 
 # Server keys, tokens and certificate (server/README.md, Arquivos no volume).
 VOLUME /etc/wireguard
