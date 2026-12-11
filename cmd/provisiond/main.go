@@ -118,11 +118,12 @@ func main() {
 		AdminEmails: cfg.AdminEmails,
 	})
 
-	roomsService, roomConns, roomsPub := openRooms(db, *roomsIface, *roomsEndpoint, *roomsFile)
+	roomEvents := rooms.NewBroker()
+	roomsService, roomConns, roomsPub := openRooms(db, roomEvents, *roomsIface, *roomsEndpoint, *roomsFile)
 	background := []func(context.Context){collector.Run}
 	saveLeases := func() error { return registry.Save(*leases) }
 	if roomConns != nil {
-		background = append(background, roomConns.Reaper)
+		background = append(background, roomConns.Run)
 		saveLeases = func() error {
 			return errors.Join(registry.Save(*leases), roomConns.Save(*roomsFile))
 		}
@@ -146,6 +147,7 @@ func main() {
 			LegacyCutoff:    legacyCutoff,
 			Rooms:           roomsService,
 			RoomConnections: roomConns,
+			RoomEvents:      roomEvents,
 			RoomsEndpoint:   *roomsEndpoint,
 			RoomsPublicKey:  roomsPub,
 			Endpoint:        *endpoint,
@@ -157,6 +159,7 @@ func main() {
 		TLSConfig:    &tls.Config{MinVersion: tls.VersionTLS12},
 	}
 	srv.RegisterOnShutdown(hub.Close)
+	srv.RegisterOnShutdown(roomEvents.Close)
 	svc := &service{
 		http:            srv,
 		listen:          func() error { return srv.ListenAndServeTLS(*certFile, *keyFile) },
@@ -174,7 +177,7 @@ func main() {
 
 // openRooms wires the rooms on iface, or returns nils when the interface isn't up, so a server
 // without wg1 keeps serving the Discord tunnel.
-func openRooms(db *store.Mongo, iface, endpoint, file string) (*rooms.Service, *rooms.Connections, string) {
+func openRooms(db *store.Mongo, events *rooms.Broker, iface, endpoint, file string) (*rooms.Service, *rooms.Connections, string) {
 	wg := wireguard.NewCLI(iface)
 	pub, err := wg.PublicKey()
 	if err != nil {
@@ -185,8 +188,9 @@ func openRooms(db *store.Mongo, iface, endpoint, file string) (*rooms.Service, *
 		log.Fatal("set -rooms-endpoint to the public address of the rooms interface, for example 1.2.3.4:51822")
 	}
 	conns := rooms.NewConnections(wg, time.Now)
-	svc := rooms.New(rooms.Options{Store: db, Notifier: conns, Now: time.Now, Random: rand.Reader})
+	svc := rooms.New(rooms.Options{Store: db, Notifier: conns, Broker: events, Now: time.Now, Random: rand.Reader})
 	conns.SetSource(svc)
+	conns.SetBroker(events)
 	restored, err := conns.Restore(file)
 	if err != nil {
 		log.Printf("restoring the room connections (connected apps will reconnect): %v", err)

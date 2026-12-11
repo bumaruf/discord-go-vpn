@@ -18,9 +18,11 @@ const OLD_TOKEN_HASH_INDEX = `${FIELD.tokenHash}_1`
 const ACCOUNT_COLLATION: CollationOptions = { locale: 'en', strength: 2 }
 
 /** Idempotent, so `npm run setup` can run again; returns the lines the script prints. */
+const ROOM_EVENTS_TTL_SECONDS = 90 * 24 * 60 * 60
+
 export async function ensureIndexes(db: Db): Promise<string[]> {
   const { invites, devices, sessions, dailyUsage, auditLog } = COLLECTION
-  const { accounts, loginRequests, accountSessions, rooms, roomMembers } = COLLECTION
+  const { accounts, loginRequests, accountSessions, rooms, roomMembers, roomEvents } = COLLECTION
   const done: string[] = []
 
   // provisiond looks legacy invites up by hash on every lease request; signup links have none.
@@ -88,6 +90,13 @@ export async function ensureIndexes(db: Db): Promise<string[]> {
   done.push(
     `${roomMembers}.${FIELD.roomId}+${FIELD.host} (unique), ${roomMembers}.${FIELD.roomId}+${FIELD.accountId} (unique), ${roomMembers}.${FIELD.accountId}`,
   )
+
+  // The app's activity feed only shows recent events.
+  await db.collection(roomEvents).createIndex({ [FIELD.roomId]: 1, [FIELD.at]: -1 })
+  await db
+    .collection(roomEvents)
+    .createIndex({ [FIELD.at]: 1 }, { expireAfterSeconds: ROOM_EVENTS_TTL_SECONDS })
+  done.push(`${roomEvents}.${FIELD.roomId}+${FIELD.at}, ${roomEvents}.${FIELD.at} (TTL 90 days)`)
 
   done.push(await ensureSamplesCollection(db))
   return done

@@ -1,8 +1,12 @@
 package httpapi
 
 import (
+	"bufio"
+	"context"
 	"crypto/rand"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/bumaruf/discord-go-vpn/internal/contracttest"
@@ -15,9 +19,11 @@ import (
 // withRooms adds rooms on a fake wg1 to the account server.
 func (as *accountServer) withRooms() *wireguardtest.Fake {
 	wg1 := wireguardtest.NewFake()
+	as.roomEvents = rooms.NewBroker()
 	as.roomConns = rooms.NewConnections(wg1, as.clock.now)
-	as.rooms = rooms.New(rooms.Options{Store: roomstest.New(), Notifier: refreshNow{as.roomConns}, Now: as.clock.now, Random: rand.Reader})
+	as.rooms = rooms.New(rooms.Options{Store: roomstest.New(), Notifier: refreshNow{as.roomConns}, Broker: as.roomEvents, Now: as.clock.now, Random: rand.Reader})
 	as.roomConns.SetSource(as.rooms)
+	as.roomConns.SetBroker(as.roomEvents)
 	as.roomsEndpoint = "203.0.113.1:51822"
 	as.roomsPublicKey = "rooms-public-key"
 	return wg1
@@ -115,4 +121,83 @@ func TestRoomContractFixtures(t *testing.T) {
 	t.Run("preview", func(t *testing.T) { contracttest.AssertRoundTrip[roomPreviewJSON](t, "room-preview.json") })
 	t.Run("connect", func(t *testing.T) { contracttest.AssertRoundTrip[roomConnectResponse](t, "room-connect-response.json") })
 	t.Run("renew", func(t *testing.T) { contracttest.AssertRoundTrip[roomRenewResponse](t, "room-renew-response.json") })
+}
+
+func TestRoomEventsAndActivity(t *testing.T) {
+	as := newAccountServer(t)
+	as.withRooms()
+	as.store.AddAccount(account.Account{Email: "otavio@exemplo.com", Nickname: "otavio"})
+	as.store.AddAccount(account.Account{Email: "lucas@exemplo.com", Nickname: "lucas"})
+	otavio := as.sessionFor(t, "otavio@exemplo.com")
+	lucas := as.sessionFor(t, "lucas@exemplo.com")
+
+	rec := as.serve(as.authed(t, http.MethodPost, "/v2/rooms", otavio, createRoomRequest{Name: "Sexta"}))
+	room := decode[roomJSON](t, rec.Body.Bytes())
+	as.serve(as.authed(t, http.MethodPost, "/v2/rooms/join", lucas, joinRoomRequest{Code: room.Code}))
+
+	srv := httptest.NewServer(as.routes())
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/v2/events", nil)
+	req.Header.Set("Authorization", "Bearer "+otavio)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	events := bufio.NewReader(resp.Body)
+	next := func() (string, string) {
+		t.Helper()
+		var name, data string
+		for {
+			line, err := events.ReadString('\n')
+			if err != nil {
+				t.Fatalf("reading the stream: %v", err)
+			}
+			line = strings.TrimRight(line, "\n")
+			switch {
+			case strings.HasPrefix(line, "event: "):
+				name = strings.TrimPrefix(line, "event: ")
+			case strings.HasPrefix(line, "data: "):
+				data = strings.TrimPrefix(line, "data: ")
+			case line == "" && name != "":
+				return name, data
+			}
+		}
+	}
+	if name, data := next(); name != "peers" || data != `{"peers":[]}` {
+		t.Errorf("first event = %s %s", name, data)
+	}
+
+	rec = as.serve(as.authed(t, http.MethodPost, "/v2/rooms/connection", lucas, roomConnectRequest{PubKey: testPublicKey(9), P2P: true, LANEndpoints: []string{"192.168.0.10:51900"}}))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("connect = %d %q", rec.Code, rec.Body.String())
+	}
+	if name, data := next(); name != "peers" || !strings.Contains(data, `"addresses":["10.20.1.2"]`) || strings.Contains(data, "lan_endpoints") {
+		t.Errorf("after lucas connected = %s %s", name, data)
+	}
+
+	as.serve(as.authed(t, http.MethodPatch, "/v2/rooms/"+room.ID, otavio, createRoomRequest{Name: "Sexta do Valheim"}))
+	if name, _ := next(); name != "rooms" {
+		t.Errorf("after the rename = %s, want rooms", name)
+	}
+
+	rec = as.serve(as.authed(t, http.MethodGet, "/v2/rooms/peers", lucas, nil))
+	if peers := decode[roomPeersResponse](t, rec.Body.Bytes()); rec.Code != http.StatusOK || len(peers.Peers) != 0 {
+		t.Errorf("lucas's peers = %d %+v", rec.Code, peers)
+	}
+
+	rec = as.serve(as.authed(t, http.MethodGet, "/v2/activity?limit=2", lucas, nil))
+	activity := decode[activityResponse](t, rec.Body.Bytes())
+	if len(activity.Events) != 2 || activity.Events[0].Kind != "renamed" || activity.Events[0].RoomName != "Sexta do Valheim" || activity.Events[1].ActorNickname != "lucas" {
+		t.Errorf("activity = %+v", activity)
+	}
+}
+
+func TestRoomEventContractFixtures(t *testing.T) {
+	t.Run("connect request", func(t *testing.T) { contracttest.AssertRoundTrip[roomConnectRequest](t, "room-connect-request.json") })
+	t.Run("renew request", func(t *testing.T) { contracttest.AssertRoundTrip[roomRenewRequest](t, "room-renew-request.json") })
+	t.Run("peers", func(t *testing.T) { contracttest.AssertRoundTrip[roomPeersResponse](t, "room-peers.json") })
+	t.Run("activity", func(t *testing.T) { contracttest.AssertRoundTrip[activityResponse](t, "room-activity.json") })
 }

@@ -21,6 +21,7 @@ const (
 	accountSessionsCollection = "account_sessions"
 	roomsCollection           = "rooms"
 	roomMembersCollection     = "room_members"
+	roomEventsCollection      = "room_events"
 )
 
 const (

@@ -123,7 +123,10 @@ func (m *Mongo) DeleteRoom(ctx context.Context, id string) error {
 	if _, err := m.db.Collection(roomMembersCollection).DeleteMany(ctx, bson.M{fieldRoomID: id}); err != nil {
 		return err
 	}
-	_, err = m.db.Collection(roomsCollection).DeleteOne(ctx, bson.M{"_id": oid})
+	if _, err = m.db.Collection(roomsCollection).DeleteOne(ctx, bson.M{"_id": oid}); err != nil {
+		return err
+	}
+	_, err = m.db.Collection(roomEventsCollection).DeleteMany(ctx, bson.M{fieldRoomID: id})
 	return err
 }
 
@@ -205,6 +208,52 @@ func (m *Mongo) RoomsOf(ctx context.Context, accountID string) ([]rooms.Room, er
 	out := make([]rooms.Room, len(docs))
 	for i, d := range docs {
 		out[i] = d.room()
+	}
+	return out, nil
+}
+
+type roomEventDoc struct {
+	ID             bson.ObjectID `bson:"_id,omitempty"`
+	RoomID         string        `bson:"roomId"`
+	Kind           string        `bson:"kind"`
+	ActorID        string        `bson:"actorId"`
+	ActorNickname  string        `bson:"actorNickname"`
+	TargetID       string        `bson:"targetId,omitempty"`
+	TargetNickname string        `bson:"targetNickname,omitempty"`
+	Detail         string        `bson:"detail,omitempty"`
+	At             time.Time     `bson:"at"`
+}
+
+func (m *Mongo) AddEvent(ctx context.Context, e rooms.Event) error {
+	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
+	defer cancel()
+	_, err := m.db.Collection(roomEventsCollection).InsertOne(ctx, roomEventDoc{
+		RoomID: e.RoomID, Kind: string(e.Kind), ActorID: e.ActorID, ActorNickname: e.ActorNickname,
+		TargetID: e.TargetID, TargetNickname: e.TargetNickname, Detail: e.Detail, At: e.At,
+	})
+	return err
+}
+
+func (m *Mongo) RecentEvents(ctx context.Context, roomIDs []string, limit int) ([]rooms.Event, error) {
+	ctx, cancel := context.WithTimeout(ctx, clientRequestTimeout)
+	defer cancel()
+	cursor, err := m.db.Collection(roomEventsCollection).Find(ctx,
+		bson.M{fieldRoomID: bson.M{"$in": roomIDs}},
+		options.Find().SetSort(bson.D{{Key: fieldAt, Value: -1}}).SetLimit(int64(limit)))
+	if err != nil {
+		return nil, err
+	}
+	var docs []roomEventDoc
+	if err := cursor.All(ctx, &docs); err != nil {
+		return nil, err
+	}
+	out := make([]rooms.Event, len(docs))
+	for i, d := range docs {
+		out[i] = rooms.Event{
+			ID: d.ID.Hex(), RoomID: d.RoomID, Kind: rooms.EventKind(d.Kind),
+			ActorID: d.ActorID, ActorNickname: d.ActorNickname,
+			TargetID: d.TargetID, TargetNickname: d.TargetNickname, Detail: d.Detail, At: d.At,
+		}
 	}
 	return out, nil
 }

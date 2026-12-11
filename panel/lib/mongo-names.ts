@@ -14,6 +14,7 @@ const STORED_NAMES = {
     accountSessions: 'account_sessions',
     rooms: 'rooms',
     roomMembers: 'room_members',
+    roomEvents: 'room_events',
   },
   field: {
     id: '_id',

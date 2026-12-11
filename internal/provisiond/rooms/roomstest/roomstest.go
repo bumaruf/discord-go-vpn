@@ -15,6 +15,7 @@ type Store struct {
 	next    int
 	rooms   map[string]*rooms.Room
 	members []rooms.Member
+	events  []rooms.Event
 }
 
 func New() *Store {
@@ -81,6 +82,7 @@ func (s *Store) DeleteRoom(_ context.Context, id string) error {
 	defer s.mu.Unlock()
 	delete(s.rooms, id)
 	s.members = slices.DeleteFunc(s.members, func(m rooms.Member) bool { return m.RoomID == id })
+	s.events = slices.DeleteFunc(s.events, func(e rooms.Event) bool { return e.RoomID == id })
 	return nil
 }
 
@@ -139,5 +141,26 @@ func (s *Store) RoomsOf(_ context.Context, accountID string) ([]rooms.Room, erro
 		}
 	}
 	slices.SortFunc(out, func(a, b rooms.Room) int { return a.Index - b.Index })
+	return out, nil
+}
+
+func (s *Store) AddEvent(_ context.Context, e rooms.Event) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.next++
+	e.ID = "e" + strconv.Itoa(s.next)
+	s.events = append(s.events, e)
+	return nil
+}
+
+func (s *Store) RecentEvents(_ context.Context, roomIDs []string, limit int) ([]rooms.Event, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []rooms.Event{}
+	for i := len(s.events) - 1; i >= 0 && len(out) < limit; i-- {
+		if slices.Contains(roomIDs, s.events[i].RoomID) {
+			out = append(out, s.events[i])
+		}
+	}
 	return out, nil
 }

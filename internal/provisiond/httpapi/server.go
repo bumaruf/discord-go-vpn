@@ -56,6 +56,7 @@ type server struct {
 
 	rooms           *rooms.Service // nil without rooms
 	roomConns       *rooms.Connections
+	roomEvents      *rooms.Broker
 	roomsEndpoint   string
 	roomsPublicKey  string
 	loginsByEmail   windowLimiter
@@ -78,6 +79,7 @@ type Options struct {
 	// Rooms and RoomConnections are nil on a server without wg1.
 	Rooms           *rooms.Service
 	RoomConnections *rooms.Connections
+	RoomEvents      *rooms.Broker
 	RoomsEndpoint   string
 	RoomsPublicKey  string
 	Endpoint        string
@@ -107,6 +109,7 @@ func New(o Options) http.Handler {
 
 		rooms:          o.Rooms,
 		roomConns:      o.RoomConnections,
+		roomEvents:     o.RoomEvents,
 		roomsEndpoint:  o.RoomsEndpoint,
 		roomsPublicKey: o.RoomsPublicKey,
 

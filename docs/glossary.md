@@ -55,3 +55,5 @@ O texto que o usuário final lê continua em pt-BR (TUI, CLI, painel). O glossá
 | dono | owner | O membro que criou a sala, ou para quem ela foi passada: expulsa, troca o código, muda o limite e apaga. |
 | código da sala | room code | Seis letras e números sem os que se confundem (`K7Q-4MX`) para entrar na sala; trocar o código invalida o anterior. |
 | conexão de sala | room connection | O peer de um dispositivo na `wg1`, com os endereços da conta em todas as suas salas. Uma por conta: conectar em outro PC derruba a anterior. |
+| conexão direta | direct connection | O caminho entre dois PCs da mesma sala sem passar pelo servidor (P2P); sem ela, o tráfego vai **via servidor** (relay). |
+| atividade | activity | O feed com o que aconteceu nas salas da conta: entradas, saídas, expulsões, nome e limite novos, código trocado, sala passada. |

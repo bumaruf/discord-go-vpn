@@ -131,6 +131,7 @@ Compose tenta de novo. Na primeira subida o container gera o que falta e
 |---|---|---|
 | **51820/udp** | o túnel | sempre |
 | **51821/tcp** | clientes pedirem acesso | sempre |
+| **51822/udp** | as salas | sempre |
 | **80/tcp e 443/tcp** | Caddy e Let's Encrypt | só com o painel |
 
 Na Oracle há **duas barreiras**, e o sintoma das duas é o mesmo: o handshake
@@ -150,6 +151,7 @@ acima dele, mas se o handshake não acontecer, confira com
 ```sh
 sudo iptables -I INPUT 1 -p udp --dport 51820 -j ACCEPT
 sudo iptables -I INPUT 1 -p tcp --dport 51821 -j ACCEPT
+sudo iptables -I INPUT 1 -p udp --dport 51822 -j ACCEPT
 # com o painel:
 sudo iptables -I INPUT 1 -p tcp --dport 80  -j ACCEPT
 sudo iptables -I INPUT 1 -p tcp --dport 443 -j ACCEPT
@@ -386,8 +388,11 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `POST` | `/v2/rooms/join` | `Bearer gvs_…` | entra pelo código `{code}` |
 | `GET`, `PATCH`, `DELETE` | `/v2/rooms/{id}` | `Bearer gvs_…` | lê (só membros), renomeia ou muda o limite, apaga (só o dono) |
 | `POST` | `/v2/rooms/{id}/leave`, `/kick`, `/transfer`, `/code` | `Bearer gvs_…` | sair; expulsar e passar a sala `{account_id}` e trocar o código (só o dono) |
-| `POST` | `/v2/rooms/connection` | `Bearer gvs_…` | põe o peer do dispositivo na `wg1` `{pubkey, label}` → endereços, rotas, chave e endpoint da `wg1`; derruba a conexão anterior da conta |
-| `POST` | `/v2/rooms/connection/renew`, `/close` | `Bearer gvs_…` | `{id}`; a renovação devolve os endereços atuais, então salas novas aparecem sem reconectar |
+| `POST` | `/v2/rooms/connection` | `Bearer gvs_…` | põe o peer do dispositivo na `wg1` `{pubkey, label, p2p, lan_endpoints}` → endereços, rotas, chave e endpoint da `wg1`; derruba a conexão anterior da conta |
+| `POST` | `/v2/rooms/connection/renew`, `/close` | `Bearer gvs_…` | `{id, direct}`; a renovação devolve os endereços atuais, então salas novas aparecem sem reconectar, e `direct` conta para o painel com quem o app fala direto |
+| `GET` | `/v2/rooms/peers` | `Bearer gvs_…` | quem das salas da conta está conectado, com endereços e, se os dois lados deixam, endpoints para a conexão direta |
+| `GET` | `/v2/activity?limit=` | `Bearer gvs_…` | o feed de atividade das salas da conta, mais novo primeiro (30 por padrão, até 100) |
+| `GET` | `/v2/events` | `Bearer gvs_…` | SSE: `peers` (a lista acima, a cada mudança e no início) e `rooms` (busque as salas de novo); fecha a cada 30 min com `end` |
 | `POST` | `/v2/lease` | `Bearer gvs_…` | o `/lease` de uma conta: `{pubkey, label, os_user}`; até 5 túneis do Discord ao mesmo tempo por conta |
 | `POST` | `/v2/renew`, `/v2/release` | `Bearer gvs_…` | `{id}`; como `/renew` e `/release`, só para os acessos da própria conta |
 
@@ -401,6 +406,8 @@ delas não está configurada.
 
 A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 51820) e usa `10.20.0.0/16`: a sala *n* é `10.20.n.0/24`, até 254 salas e 253 membros cada. Ela não tem NAT e não alcança a internet nem a `wg0`; o `rooms-firewall.sh` só encaminha pacotes dentro da mesma `/24`, e os allowed IPs de cada peer, que o `provisiond` define, já prendem a origem aos endereços daquela conta. Sem a `wg1` no ar, o `provisiond` sobe com as salas desligadas e as rotas delas respondem `404`.
 
+**Conexão direta.** O servidor só apresenta os PCs: a cada 2 s ele lê na `wg1` de onde ouve cada um (o mapeamento do NAT dele) e manda esse endereço, mais os IPs da rede local que o app informou, para os colegas de sala conectados pelo `/v2/events`. Os apps então abrem o caminho direto entre si; enquanto ele não sai, o tráfego vai pela `wg1`. Quem desliga a conexão direta no app não tem os endereços mostrados nem recebe os dos outros.
+
 ### Tempos e limites
 
 | O quê | Valor |
@@ -408,6 +415,8 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 | Duração de uma conexão de sala | 180 s, renovada pelo app a cada 60 s |
 | Salas por conta (como dona) | 10 |
 | Pessoas por sala | 8 por padrão, de 2 a 253 |
+| Leitura dos endpoints na `wg1` | a cada 2 s |
+| Feed de atividade (`room_events`) | apagado depois de 90 dias |
 | Validade de um pedido de login (link e código) | 10 min, uma vez só |
 | Duração de um acesso | 180 s, renovado pelo cliente a cada 60 s |
 | Limpeza de acessos vencidos | a cada 30 s (um cliente morto sai em ~3,5 min) |
