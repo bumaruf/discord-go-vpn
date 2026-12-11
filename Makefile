@@ -1,5 +1,6 @@
 #   make           client for this system
 #   make dist      Linux and Windows (amd64 and arm64), with SHA256SUMS; VERSION=v1.2.3 for a release
+#   make wintun    download wintun.dll (pinned) for the Windows build to embed; dist runs it
 #   make sign      update.json and its signature for dist/ (needs VERSION and UPDATE_SIGNING_KEY)
 #   make icon      regenerate build/icon.ico from the panel favicon (panel/app/icon.svg)
 #   make syso      regenerate the Windows resources (manifest, version info, icon)
@@ -7,8 +8,8 @@
 #   make lint      golangci-lint on Linux and Windows
 #   make android   Android APK (needs the Android SDK and NDK)
 
-BIN     := discord-go-vpn
-PKG     := ./cmd/discord-go-vpn
+BIN     := govpn
+PKG     := ./cmd/govpn
 DIST    := dist
 
 # Reproducible build: unsigned binaries are verified by hash (README.md). A build
@@ -17,13 +18,30 @@ VERSION ?= dev
 GOFLAGS := -trimpath
 LDFLAGS := -buildid= -X github.com/bumaruf/discord-go-vpn/internal/update.Version=$(VERSION)
 
-.PHONY: all dist sign icon syso lint test clean provisiond android
+.PHONY: all dist wintun sign icon syso lint test clean provisiond android
 
 all:
 	@echo "· $(BIN) (this system)"
 	@go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN) $(PKG)
 
-dist:
+# Wintun's prebuilt DLLs, signed by WireGuard LLC and free to ship with an app.
+WINTUN_VERSION := 0.14.1
+WINTUN_SHA256  := 07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51
+WINTUN_ZIP     := build/wintun-$(WINTUN_VERSION).zip
+WINTUN_DIR     := internal/rooms/wintun
+
+wintun: $(WINTUN_DIR)/amd64.dll $(WINTUN_DIR)/arm64.dll
+
+$(WINTUN_ZIP):
+	@curl -fsSL -o $@.part https://www.wintun.net/builds/wintun-$(WINTUN_VERSION).zip
+	@echo "$(WINTUN_SHA256)  $@.part" | sha256sum -c --quiet
+	@mv $@.part $@
+
+$(WINTUN_DIR)/%.dll: $(WINTUN_ZIP)
+	@unzip -p $< wintun/bin/$*/wintun.dll > $@
+	@echo "· wintun $(WINTUN_VERSION) ($*)"
+
+dist: wintun
 	@mkdir -p $(DIST)
 	@echo "· linux/amd64"
 	@GOOS=linux   GOARCH=amd64 CGO_ENABLED=0 go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(DIST)/$(BIN)           $(PKG)

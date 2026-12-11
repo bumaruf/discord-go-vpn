@@ -1,6 +1,7 @@
-// Package control is how the Linux service talks to its clients, the tray and
-// the screen: one JSON object per line over a Unix socket. Both ends are this
-// same binary, so the shapes change together and need no fixture.
+// Package control is how the service talks to its clients, the tray, the
+// screen and the room commands: one JSON object per line over a Unix socket on
+// Linux and a named pipe on Windows. Both ends are this same binary, so the
+// shapes change together and need no fixture.
 package control
 
 import (
@@ -16,9 +17,6 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
 )
-
-// SocketPath is where the service listens; systemd creates its directory.
-const SocketPath = "/run/discord-go-vpn/control.sock"
 
 // Ops a client can ask for.
 const (
@@ -167,18 +165,6 @@ type Conn struct {
 
 func NewConn(c net.Conn) *Conn {
 	return &Conn{conn: c, enc: json.NewEncoder(c), dec: json.NewDecoder(bufio.NewReader(c))}
-}
-
-// Dial reaches the service. It fails when the service isn't installed or
-// running, which callers take as "run on your own".
-func Dial() (*Conn, error) { return DialPath(SocketPath) }
-
-func DialPath(path string) (*Conn, error) {
-	c, err := net.DialTimeout("unix", path, 2*time.Second)
-	if err != nil {
-		return nil, err
-	}
-	return NewConn(c), nil
 }
 
 // Send writes v as one line.

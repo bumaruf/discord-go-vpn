@@ -1,4 +1,4 @@
-# discord-go-vpn
+# Go VPN
 
 Abre o Discord dentro de um túnel WireGuard **sem modificar o cliente** e sem
 instalar uma VPN para o sistema todo.
@@ -40,7 +40,7 @@ O projeto tem três partes, e o cliente tem uma versão para Android:
 
 | Parte | Onde roda | O que faz |
 |---|---|---|
-| **Cliente** (`cmd/discord-go-vpn`) | no computador de quem usa | sobe o túnel, põe o Discord dentro dele e mostra o estado na tela |
+| **Cliente** (`cmd/govpn`) | no computador de quem usa | sobe o túnel, põe o Discord dentro dele e mostra o estado na tela |
 | **App Android** (`android/`, `mobile/`) | no celular de quem usa | o mesmo cliente, com a VPN do Android restrita ao app do Discord |
 | **Servidor** (`server/`, `cmd/provisiond`) | numa VPS | o WireGuard e o `provisiond`, que entrega acessos temporários a quem roda o cliente |
 | **Painel** (`panel/`) | Cloudflare Workers + MongoDB Atlas | onde o administrador vê quem está conectado e derruba acessos, e gera os convites que viram tokens de conexão |
@@ -54,7 +54,7 @@ acesso a outras pessoas sem mandar arquivo nenhum.
 ```mermaid
 flowchart LR
     subgraph PC["💻 Computador de quem usa"]
-        CLI["discord-go-vpn<br/>interface + supervisor"]
+        CLI["govpn<br/>interface + supervisor"]
         subgraph ISO["Isolamento por processo<br/>Linux: namespace de rede<br/>Windows: filtro WFP (WireSock)"]
             DC["Discord<br/>gateway + voz + vídeo"]
         end
@@ -115,7 +115,7 @@ conecta no Atlas: convites, dispositivos e histórico também passam pelo
 sequenceDiagram
     autonumber
     actor U as Pessoa
-    participant C as discord-go-vpn
+    participant C as govpn
     participant P as provisiond
     participant W as wg0 no servidor
     participant D as Discord
@@ -151,7 +151,7 @@ convite.
 
 - **Linux:** instale uma vez e use pela bandeja (abaixo, em
   [Instalando no Linux](#instalando-no-linux)). Sem instalar, também dá para rodar
-  avulso: `sudo ./discord-go-vpn`.
+  avulso: `sudo ./govpn`.
 - **Windows:** duplo clique no `.exe` e aceite o aviso de administrador.
 
 Na primeira vez, o programa **pede o token** na própria tela de início:
@@ -165,9 +165,9 @@ Colou e deu Enter, e pronto: nas próximas vezes o programa entra direto. No
 Windows, cole o token na janela que abre depois do aviso de administrador.
 
 O token fica guardado no diretório de configuração de quem executa o programa:
-`%AppData%\discord-go-vpn\token` no Windows e `~/.config/discord-go-vpn/token`
+`%AppData%\govpn\token` no Windows e `~/.config/govpn/token`
 no Linux (com `sudo`, normalmente o do root; instalado, em
-`/var/lib/discord-go-vpn/discord-go-vpn/token`, só para o root). Não há `.conf` nem chave privada
+`/var/lib/govpn/govpn/token`, só para o root). Não há `.conf` nem chave privada
 para guardar: as chaves são geradas a cada execução e descartadas ao sair. No
 painel, a máquina aparece pelo nome do computador e pelo usuário do sistema que
 abriu o programa.
@@ -193,8 +193,8 @@ formato.
 Deixe o `.conf` na mesma pasta do programa e rode sem argumentos:
 
 ```sh
-make                 # ou: go build -o discord-go-vpn ./cmd/discord-go-vpn
-sudo ./discord-go-vpn
+make                 # ou: go build -o govpn ./cmd/govpn
+sudo ./govpn
 ```
 
 O programa procura perfis na pasta do executável e na pasta atual e usa o mais
@@ -226,14 +226,14 @@ A partir da v2, quem tem conta entra com o e-mail e usa as salas pelo terminal
 enquanto a janela nova não chega:
 
 ```sh
-discord-go-vpn login voce@exemplo.com                     # entra; confira o código e clique em Autorizar no e-mail
-discord-go-vpn login -invite k2m9pdq4 -nickname bia voce@exemplo.com  # cria a conta pelo convite
-discord-go-vpn rooms                                      # suas salas, membros, IPs e quem está online
-discord-go-vpn rooms create "Sexta do Valheim" -max 5
-discord-go-vpn rooms join K7Q-4MX
-discord-go-vpn rooms up                                   # liga a rede das salas neste PC
-discord-go-vpn rooms down
-discord-go-vpn logout
+govpn login voce@exemplo.com                     # entra; confira o código e clique em Autorizar no e-mail
+govpn login -invite k2m9pdq4 -nickname bia voce@exemplo.com  # cria a conta pelo convite
+govpn rooms                                      # suas salas, membros, IPs e quem está online
+govpn rooms create "Sexta do Valheim" -max 5
+govpn rooms join K7Q-4MX
+govpn rooms up                                   # liga a rede das salas neste PC
+govpn rooms down
+govpn logout
 ```
 
 A sessão fica em `session.json`, na pasta de configuração da pessoa. `-server`
@@ -332,33 +332,47 @@ app próprio o usa (abaixo).
 curl -fsSL https://raw.githubusercontent.com/bumaruf/discord-go-vpn/main/install.sh | sudo sh
 ```
 
-O instalador (`install.sh`) põe o programa em `/opt/discord-go-vpn` e cria três
+O instalador (`install.sh`) põe o programa em `/opt/govpn` e cria três
 coisas:
 
-- **um serviço systemd** (`discord-go-vpn.service`), que roda como root e é o
+- **um serviço systemd** (`govpn.service`), que roda como root e é o
   único que mexe na rede. Ele fica parado até alguém pedir para conectar, e
-  então faz o que o `sudo ./discord-go-vpn` fazia: atualização, acesso, túnel e
+  então faz o que o `sudo ./govpn` fazia: atualização, acesso, túnel e
   Discord, aberto como o seu usuário, na sua sessão;
 - **um ícone na bandeja**, que abre sozinho a cada login e conecta o túnel. O
   ícone é o Clyde, na cor do estado: azul conectado, amarelo reconectando,
   vermelho com o Discord na rede normal, cinza desconectado. O menu tem
   conectar/desconectar, tentar agora, abrir o painel e sair;
-- **o painel**: `discord-go-vpn` num terminal, sem `sudo`, mostra o túnel do
+- **o painel**: `govpn` num terminal, sem `sudo`, mostra o túnel do
   serviço. Fechar o painel não derruba nada.
 
 Sem token salvo, o serviço pede um e a bandeja abre o painel para colar. Um
-token salvo por um `sudo ./discord-go-vpn` anterior é aproveitado. Com o serviço
+token salvo por um `sudo ./govpn` anterior é aproveitado. Com o serviço
 instalado, `-c` e `-token` ainda rodam um túnel avulso, como antes.
 
 O ícone aparece em barras que seguem o StatusNotifierItem (Waybar, KDE, a
 extensão AppIndicator do GNOME). Para remover: `sudo sh install.sh --uninstall`
 (`--purge` apaga também o token).
 
+Quem instalou antes da troca de nome (`discord-go-vpn`) só precisa rodar o
+instalador de novo: ele remove a unidade antiga, instala a `govpn` e traz o
+token salvo. Enquanto isso, a instalação antiga continua funcionando com o
+binário atualizado ([nomes antigos](docs/legacy.md)).
+
 ### Particularidades do Windows
 
-- **Duplo clique basta.** O `.exe` traz um manifest que pede elevação, então o
-  UAC aparece antes de qualquer janela. Aceite, e ele instala o WireSock se
+- **Duplo clique basta.** Sem o serviço instalado, o `.exe` pede elevação (o
+  UAC aparece antes de qualquer janela). Aceite, e ele instala o WireSock se
   faltar, sobe o túnel e abre o Discord.
+- **O serviço do Windows** tira o UAC do dia a dia: `govpn service install`
+  (uma vez, como administrador) registra o serviço `govpn`, que roda como
+  SYSTEM, segura o túnel do Discord e a rede das salas e abre o Discord na sua
+  sessão. Com ele de pé, o `govpn` e o `govpn rooms up` não pedem elevação e
+  falam com ele pelo pipe `\\.\pipe\govpn`, que só aceita quem está logado no
+  computador. `govpn service uninstall` remove.
+- **A rede das salas** usa o Wintun: o `.exe` oficial traz o `wintun.dll`
+  embutido e o grava ao lado dele na primeira vez. A interface entra como rede
+  Privada, com uma regra de firewall que libera só a faixa das salas.
 - **A janela espera um Enter antes de fechar**, para dar tempo de ler uma
   mensagem de erro.
 - **Ícone na bandeja:** o tooltip mostra se o túnel está de pé.
@@ -394,7 +408,7 @@ Para compilar para Windows a partir de outro sistema sem o Makefile:
 
 ```sh
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \
-  go build -trimpath -ldflags "-buildid=" -o discord-go-vpn.exe ./cmd/discord-go-vpn
+  go build -trimpath -ldflags "-buildid=" -o govpn.exe ./cmd/govpn
 ```
 
 O binário não embute servidor, token nem impressão digital: o mesmo executável
@@ -433,7 +447,7 @@ clientes: para isso precisaria da chave privada, que existe só como secret do C
   serviço, a cada conexão e antes do túnel subir; a bandeja vê a versão nova do
   serviço e se reabre nela.
 - **Windows:** um `.exe` em execução não pode ser sobrescrito, mas pode ser
-  renomeado: o antigo vira `discord-go-vpn.exe.old`, que a próxima abertura
+  renomeado: o antigo vira `govpn.exe.old`, que a próxima abertura
   apaga. A versão nova roda como processo filho na mesma janela.
 - **Android:** fica de fora por enquanto; o APK sai em cada release, mas se
   instala à mão.
@@ -491,7 +505,7 @@ disparam a heurística.
 **Não desligue o antivírus nem crie uma exclusão às cegas.** Confira o arquivo:
 
 ```powershell
-Get-FileHash .\discord-go-vpn.exe -Algorithm SHA256
+Get-FileHash .\govpn.exe -Algorithm SHA256
 ```
 
 O resultado tem de bater com a linha do `SHA256SUMS` publicado junto do binário.
@@ -519,7 +533,7 @@ acesso morre junto.
 ```
 android/               o app Android (Kotlin, Jetpack Compose)
 build/                 manifest, ícone e metadados do .exe (viram rsrc_windows_*.syso)
-cmd/discord-go-vpn/    o cliente: opções e escolha do perfil
+cmd/govpn/             o cliente: opções e escolha do perfil
 cmd/provisiond/        o servidor de acessos: flags e a ligação dos pacotes de internal/provisiond/
 cmd/updatesign/        cria a chave de atualização e assina o update.json de uma release
 internal/apiclient/    fala com as rotas /v2 do servidor (login, salas, conexão de sala) e guarda a sessão

@@ -10,6 +10,8 @@ import (
 	"strings"
 )
 
+func prepareTUN() error { return nil }
+
 func linkUp(name string, mtu int) error {
 	return ip("link", "set", "dev", name, "mtu", strconv.Itoa(mtu), "up")
 }
@@ -48,6 +50,10 @@ func setDNS(name string) error {
 	}
 	return run("resolvectl", "domain", name, "~"+DNSDomain)
 }
+
+// allowMembers has nothing to open: Linux has no inbound firewall by default,
+// and one the person set up is theirs to adjust.
+func allowMembers(string) error { return nil }
 
 // clearDNS has nothing to undo: resolved forgets a link when it goes away.
 func clearDNS(string) {}

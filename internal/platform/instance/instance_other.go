@@ -43,5 +43,5 @@ func path(name string) string {
 	if dir == "" {
 		dir = os.TempDir()
 	}
-	return filepath.Join(dir, "discord-go-vpn-"+name+".lock")
+	return filepath.Join(dir, "govpn-"+name+".lock")
 }
