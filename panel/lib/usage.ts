@@ -1,5 +1,5 @@
 import { readProvisiond } from './provisiond'
-import { USAGE_DAYS } from './usage-days'
+import { USAGE_PERIOD_DAYS, type UsagePeriod } from './usage-period'
 
 // Sums the per-device deltas the collector stores, not WireGuard counters, which reset on every
 // lease; that is what lets a device's history span its leases.
@@ -27,11 +27,14 @@ export interface UsageSummary {
 export type UsageFromDatabase = UsageSummary | null
 
 export interface ServerUsage {
-  /** From the 1st of the current UTC month to today. */
+  /** From the 1st of the current UTC month to today, whatever the period: the quota is monthly. */
   month: UsageFromDatabase
-  /** The last USAGE_DAYS days. */
-  history: UsageFromDatabase
+  /** The period the admin picked. */
+  selected: UsageFromDatabase
 }
+
+/** Earlier than any usage, since provisiond's route requires a first day. */
+const ALL_TIME_FROM = '2000-01-01'
 
 function isoDay(date: Date): string {
   return date.toISOString().slice(0, 10)
@@ -48,10 +51,20 @@ function daysSince(first: Date): string[] {
   return days
 }
 
-function lastDays(): string[] {
+function lastDays(count: number): string[] {
   const first = new Date()
-  first.setUTCDate(first.getUTCDate() - (USAGE_DAYS - 1))
+  first.setUTCDate(first.getUTCDate() - (count - 1))
   return daysSince(first)
+}
+
+function firstDayOf(period: UsagePeriod): string {
+  return period === 'all' ? ALL_TIME_FROM : lastDays(USAGE_PERIOD_DAYS[period])[0]
+}
+
+/** `rows` are oldest first, so `all` starts at the first day that had usage. */
+function periodDays(period: UsagePeriod, rows: DailyUsage[]): string[] {
+  if (period !== 'all') return lastDays(USAGE_PERIOD_DAYS[period])
+  return daysSince(rows.length > 0 ? new Date(`${rows[0].day}T00:00:00Z`) : new Date())
 }
 
 function monthDays(): string[] {
@@ -78,25 +91,28 @@ async function usageSince(from: string, device?: string): Promise<DailyUsage[]> 
 }
 
 /** `identity` is the device id. */
-export async function findDeviceUsage(identity: string): Promise<UsageFromDatabase> {
+export async function findDeviceUsage(
+  identity: string,
+  period: UsagePeriod,
+): Promise<UsageFromDatabase> {
   try {
-    const days = lastDays()
-    return summarize(days, await usageSince(days[0], identity))
+    const rows = await usageSince(firstDayOf(period), identity)
+    return summarize(periodDays(period, rows), rows)
   } catch (error) {
     console.error('failed to read device usage', error)
     return null
   }
 }
 
-/** One request covers both ranges: the month and the history overlap. */
-export async function findServerUsage(): Promise<ServerUsage> {
+/** One request covers both ranges: the month and the period overlap. */
+export async function findServerUsage(period: UsagePeriod): Promise<ServerUsage> {
   const month = monthDays()
-  const history = lastDays()
+  const from = firstDayOf(period)
   try {
-    const rows = await usageSince(month[0] < history[0] ? month[0] : history[0])
-    return { month: summarize(month, rows), history: summarize(history, rows) }
+    const rows = await usageSince(month[0] < from ? month[0] : from)
+    return { month: summarize(month, rows), selected: summarize(periodDays(period, rows), rows) }
   } catch (error) {
     console.error('failed to read server usage', error)
-    return { month: null, history: null }
+    return { month: null, selected: null }
   }
 }

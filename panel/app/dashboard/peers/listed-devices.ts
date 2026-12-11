@@ -1,4 +1,5 @@
 import type { Device } from '@/lib/devices'
+import type { StatusTone } from '@/components/ui/status-dot'
 import type { LivePeer } from '@/lib/live-snapshot'
 
 /** A device as the page lists it: what the database registered, plus its peer while it leases. */
@@ -17,8 +18,15 @@ export interface ListedDevice {
   lastSeenAt?: string
   firstSeenAt?: string
   accessCount?: number
+  /** ISO, while the admin has the device blocked. */
+  blockedAt?: string
   /** Present only while the machine holds a lease; everything live comes from it. */
   peer?: LivePeer
+}
+
+export function deviceTone(device: ListedDevice): StatusTone {
+  if (device.blockedAt) return 'blocked'
+  return device.peer?.online ? 'online' : 'offline'
 }
 
 /**
@@ -49,6 +57,7 @@ export function listedDevices(devices: Device[], peers: LivePeer[]): ListedDevic
       lastSeenAt: peer?.last_handshake ?? device.lastSeenAt,
       firstSeenAt: device.firstSeenAt,
       accessCount: device.accessCount,
+      blockedAt: device.blockedAt,
       peer,
     }
   })

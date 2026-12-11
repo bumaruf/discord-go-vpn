@@ -91,7 +91,7 @@ async function describeFailure(response: Response): Promise<string> {
     case 404:
       return 'As ações não estão habilitadas no servidor.'
     case 503:
-      return 'O servidor está sem banco e não consegue mexer em convites.'
+      return 'O servidor está sem banco e não consegue mexer em convites nem dispositivos.'
     default: {
       const text = (await response.text()).trim()
       return text || `O servidor respondeu ${response.status}.`
@@ -99,8 +99,13 @@ async function describeFailure(response: Response): Promise<string> {
   }
 }
 
-export function disconnectLease(leaseId: string): Promise<ProvisiondResult> {
-  return callProvisiond(`/admin/leases/${encodeURIComponent(leaseId)}/disconnect`)
+/** Also drops the device's leases, and refuses its next ones until it is unblocked. */
+export function blockDeviceOnServer(deviceId: string): Promise<ProvisiondResult> {
+  return callProvisiond(`/admin/devices/${encodeURIComponent(deviceId)}/block`)
+}
+
+export function unblockDeviceOnServer(deviceId: string): Promise<ProvisiondResult> {
+  return callProvisiond(`/admin/devices/${encodeURIComponent(deviceId)}/unblock`)
 }
 
 /** Also drops every device of the invite that is online. */

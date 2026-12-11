@@ -74,6 +74,50 @@ func (s *server) setInviteStatus(w http.ResponseWriter, r *http.Request, status,
 	s.respondAction(w, actionResponse{OK: true, Message: message, Affected: disconnected})
 }
 
+// handleBlockDevice stores the block before disconnecting, so the device can't lease again
+// between the steps.
+func (s *server) handleBlockDevice(w http.ResponseWriter, r *http.Request) {
+	deviceID := r.PathValue("id")
+	if !s.updateDevice(w, func() (bool, error) { return s.store.BlockDevice(r.Context(), deviceID, s.now()) }) {
+		return
+	}
+
+	disconnected := s.registry.DisconnectDevice(deviceID)
+	log.Printf("panel: device %s blocked (%d leases disconnected)", deviceID, disconnected)
+	s.respondAction(w, actionResponse{OK: true, Message: "Dispositivo bloqueado", Affected: disconnected})
+}
+
+func (s *server) handleUnblockDevice(w http.ResponseWriter, r *http.Request) {
+	deviceID := r.PathValue("id")
+	if !s.updateDevice(w, func() (bool, error) { return s.store.UnblockDevice(r.Context(), deviceID) }) {
+		return
+	}
+
+	log.Printf("panel: device %s unblocked", deviceID)
+	s.respondAction(w, actionResponse{OK: true, Message: "Dispositivo desbloqueado"})
+}
+
+// updateDevice answers the request itself, and reports false, when update didn't reach a device.
+func (s *server) updateDevice(w http.ResponseWriter, update func() (found bool, err error)) bool {
+	if s.store == nil {
+		http.Error(w, "sem banco: não há dispositivos neste servidor", http.StatusServiceUnavailable)
+		return false
+	}
+
+	found, err := update()
+	if err != nil {
+		log.Printf("panel: updating device: %v", err)
+		http.Error(w, "não consegui atualizar o dispositivo", http.StatusInternalServerError)
+		return false
+	}
+	if !found {
+		// Not 404, which the panel reads as the admin routes being disabled.
+		http.Error(w, "dispositivo não encontrado", http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
 func (s *server) respondAction(w http.ResponseWriter, resp actionResponse) {
 	resp.ExecutedAt = s.now().UTC().Format(time.RFC3339)
 	respond(w, resp)

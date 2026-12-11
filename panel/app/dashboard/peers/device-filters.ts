@@ -2,11 +2,12 @@ import { deviceName } from './device-name'
 import { inviteLabel, type InviteLabels } from './invite-groups'
 import type { ListedDevice } from './listed-devices'
 
-/** Off the tunnel for longer than this, a machine leaves the list unless `inactive` is set. */
-export const INACTIVE_AFTER_DAYS = 5
+/** Off the tunnel for longer than this, a device is listed only under the `inactive` status. */
+export const INACTIVE_AFTER_DAYS = 15
 const DAY_MS = 24 * 60 * 60 * 1000
 
-export type StatusFilter = 'all' | 'online' | 'offline'
+/** Every status but `inactive` leaves the inactive devices out. */
+export type StatusFilter = 'all' | 'online' | 'offline' | 'inactive'
 export type SortKey = 'name' | 'traffic' | 'session'
 export type SortDir = 'asc' | 'desc'
 
@@ -17,8 +18,6 @@ export interface DeviceFilters {
   /** Invite ids to show; `''` stands for the devices without an invite. Empty shows every invite. */
   invites: string[]
   group: boolean
-  /** Also shows the machines that haven't connected for `INACTIVE_AFTER_DAYS`. */
-  inactive: boolean
   /** Missing is the default order: whoever is on the tunnel first, then by name. */
   sort?: SortKey
   dir: SortDir
@@ -27,10 +26,13 @@ export interface DeviceFilters {
 /** `''` can't travel in a list separated by commas. */
 const NO_INVITE_PARAM = 'none'
 
-/** The query string keys this page owns, besides `device`. */
-const FILTER_PARAMS = ['q', 'status', 'invite', 'group', 'inactive', 'sort', 'dir']
+/** Links from before `status=inactive` asked for the inactive devices with this key (docs/legacy.md). */
+const LEGACY_INACTIVE_PARAM = 'inactive'
 
-const STATUSES: StatusFilter[] = ['all', 'online', 'offline']
+/** The query string keys this page owns, besides `device`. */
+const FILTER_PARAMS = ['q', 'status', 'invite', 'group', LEGACY_INACTIVE_PARAM, 'sort', 'dir']
+
+const STATUSES: StatusFilter[] = ['all', 'online', 'offline', 'inactive']
 const SORT_KEYS: SortKey[] = ['name', 'traffic', 'session']
 
 export function parseFilters(params: URLSearchParams): DeviceFilters {
@@ -40,10 +42,13 @@ export function parseFilters(params: URLSearchParams): DeviceFilters {
 
   return {
     query: params.get('q') ?? '',
-    status: STATUSES.includes(status) ? status : 'all',
+    status: STATUSES.includes(status)
+      ? status
+      : params.get(LEGACY_INACTIVE_PARAM) === '1'
+        ? 'inactive'
+        : 'all',
     invites: invites ? invites.split(',').map((id) => (id === NO_INVITE_PARAM ? '' : id)) : [],
     group: params.get('group') === '1',
-    inactive: params.get('inactive') === '1',
     sort: SORT_KEYS.includes(sort) ? sort : undefined,
     dir: params.get('dir') === 'desc' ? 'desc' : 'asc',
   }
@@ -60,7 +65,6 @@ export function filtersToParams(filters: DeviceFilters, params: URLSearchParams)
     next.set('invite', filters.invites.map((id) => id || NO_INVITE_PARAM).join(','))
   }
   if (filters.group) next.set('group', '1')
-  if (filters.inactive) next.set('inactive', '1')
   if (filters.sort) {
     next.set('sort', filters.sort)
     if (filters.dir === 'desc') next.set('dir', 'desc')
@@ -70,10 +74,10 @@ export function filtersToParams(filters: DeviceFilters, params: URLSearchParams)
 
 /** How many filters narrow the list, for the badge on the button that holds the hidden ones. */
 export function hiddenFilterCount(filters: DeviceFilters): number {
-  return filters.invites.length + Number(filters.group) + Number(filters.inactive)
+  return filters.invites.length + Number(filters.group)
 }
 
-/** A machine holding a lease is active however long ago it leased. */
+/** A device holding a lease is active however long ago it leased. */
 export function isInactive(device: ListedDevice, now = Date.now()): boolean {
   if (device.peer) return false
   const seen = device.lastSeenAt ? Date.parse(device.lastSeenAt) : NaN
@@ -90,7 +94,7 @@ export function filterDevices(
   const invites = new Set(filters.invites)
 
   return devices.filter((device) => {
-    if (!filters.inactive && isInactive(device, now)) return false
+    if ((filters.status === 'inactive') !== isInactive(device, now)) return false
     const online = device.peer?.online ?? false
     if (filters.status === 'online' && !online) return false
     if (filters.status === 'offline' && online) return false
@@ -119,7 +123,7 @@ export function sortDevices(devices: ListedDevice[], filters: DeviceFilters): Li
     if (sort === 'name') return sign * byName(a, b)
     const left = sortValue(a, sort)
     const right = sortValue(b, sort)
-    // A machine off the tunnel has nothing to compare, so it stays at the bottom either way.
+    // A device off the tunnel has nothing to compare, so it stays at the bottom either way.
     if (left === undefined || right === undefined) {
       return Number(left === undefined) - Number(right === undefined) || byName(a, b)
     }
