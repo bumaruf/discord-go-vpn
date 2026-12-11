@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import actionResponse from '../../testdata/contracts/action-response.json'
 import {
-  disconnectLease,
+  blockDeviceOnServer,
   ProvisiondNotConfigured,
   reactivateInviteOnServer,
   readProvisiond,
   revokeInviteOnServer,
+  unblockDeviceOnServer,
   writeProvisiond,
 } from './provisiond'
 
@@ -23,24 +24,29 @@ afterEach(() => {
   fetchMock.mockReset()
 })
 
-describe('disconnectLease', () => {
+describe('blockDeviceOnServer', () => {
   it('reads the response', async () => {
     fetchMock.mockResolvedValue(Response.json(actionResponse))
 
-    expect(await disconnectLease('lease-1')).toEqual({
+    expect(await blockDeviceOnServer('device-1')).toEqual({
       ok: true,
       message: 'Acesso derrubado',
       affected: 1,
     })
   })
+})
 
-  it('calls the disconnect route', async () => {
+describe.each([
+  ['blockDeviceOnServer', blockDeviceOnServer, 'block'],
+  ['unblockDeviceOnServer', unblockDeviceOnServer, 'unblock'],
+])('%s', (_, call, action) => {
+  it('calls the device route', async () => {
     fetchMock.mockResolvedValue(Response.json(actionResponse))
 
-    await disconnectLease('lease-1')
+    await call('device-1')
 
     expect(String(fetchMock.mock.calls[0][0])).toBe(
-      'https://vpn.example.com/admin/leases/lease-1/disconnect',
+      `https://vpn.example.com/admin/devices/device-1/${action}`,
     )
   })
 })

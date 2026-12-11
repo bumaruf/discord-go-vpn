@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { ChartNotice, DailyBars, NoUsageNotice, UsageMetrics } from '@/components/charts/daily-bars'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { UsageSummary } from '@/lib/usage'
+import { USAGE_PERIOD_PARAM, type UsagePeriod } from '@/lib/usage-period'
 
 type HistoryState =
   | { phase: 'loading' }
@@ -12,9 +13,15 @@ type HistoryState =
 
 /**
  * Fetched once, not per stream tick: daily usage changes every 30s at best. The parent remounts it
- * with `key` per device, so it starts `loading` instead of flashing the previous device's data.
+ * with `key` per device and period, so it starts `loading` instead of flashing the previous data.
  */
-export function DeviceUsageHistory({ deviceId }: { deviceId?: string }) {
+export function DeviceUsageHistory({
+  deviceId,
+  period,
+}: {
+  deviceId?: string
+  period: UsagePeriod
+}) {
   const [state, setState] = useState<HistoryState>({ phase: 'loading' })
 
   useEffect(() => {
@@ -24,9 +31,8 @@ export function DeviceUsageHistory({ deviceId }: { deviceId?: string }) {
 
     async function load() {
       try {
-        const r = await fetch(`/api/usage?device=${encodeURIComponent(deviceId!)}`, {
-          signal: controller.signal,
-        })
+        const query = new URLSearchParams({ device: deviceId!, [USAGE_PERIOD_PARAM]: period })
+        const r = await fetch(`/api/usage?${query}`, { signal: controller.signal })
         if (!r.ok) {
           setState({
             phase: 'error',
@@ -50,10 +56,12 @@ export function DeviceUsageHistory({ deviceId }: { deviceId?: string }) {
 
     void load()
     return () => controller.abort()
-  }, [deviceId])
+  }, [deviceId, period])
 
   if (!deviceId) {
-    return <ChartNotice message="Esta máquina não foi registrada no banco e não tem histórico." />
+    return (
+      <ChartNotice message="Este dispositivo não foi registrado no banco e não tem histórico." />
+    )
   }
 
   if (state.phase === 'loading') {
@@ -65,7 +73,7 @@ export function DeviceUsageHistory({ deviceId }: { deviceId?: string }) {
 
   const isEmpty = state.summary.totalRx + state.summary.totalTx === 0
   if (isEmpty) {
-    return <NoUsageNotice />
+    return <NoUsageNotice period={period} />
   }
 
   return (

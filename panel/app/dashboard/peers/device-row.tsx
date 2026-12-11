@@ -4,10 +4,10 @@ import { TableCell, TableRow } from '@/components/ui/table'
 import { TrafficPair } from '@/components/ui/traffic-pair'
 import { formatSince, formatRate, formatVolume } from '@/lib/format'
 import { deviceName } from './device-name'
-import type { ListedDevice } from './listed-devices'
+import { deviceTone, type ListedDevice } from './listed-devices'
 import { OriginIp } from './origin-ip'
 
-/** The columns that only a machine on the tunnel can fill. */
+/** The columns that only a device on the tunnel can fill. */
 const OFFLINE = <span className="text-muted-foreground">—</span>
 
 export function DeviceRow({
@@ -29,7 +29,7 @@ export function DeviceRow({
     <TableRow className="cursor-pointer" onClick={onOpen}>
       <TableCell>
         <div className="flex items-center gap-3">
-          <StatusDot tone={peer?.online ? 'online' : 'offline'} />
+          <StatusDot tone={deviceTone(device)} />
           <div className="flex min-w-0 flex-col">
             {/* The row's click is for the mouse; the link gives keyboards and new tabs a target. */}
             <Link
@@ -40,6 +40,7 @@ export function DeviceRow({
               {deviceName(device)}
             </Link>
             <span className="text-xs text-muted-foreground">
+              {device.blockedAt ? 'bloqueado · ' : null}
               {peer?.online
                 ? formatSince(peer.last_handshake)
                 : `visto ${formatSince(device.lastSeenAt)}`}

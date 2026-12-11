@@ -1,57 +1,53 @@
 'use client'
 
 import { ArrowDown, ArrowUp, HardDrive, MonitorSmartphone, type LucideIcon } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { ChartNotice, DailyBars, NoUsageNotice, UsageTotals } from '@/components/charts/daily-bars'
 import { Throughput } from '@/components/charts/throughput'
 import { TrafficLegend } from '@/components/charts/traffic-series'
 import { useLiveState } from '@/components/live-provider'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { UsageFromDatabase } from '@/lib/usage'
-import { USAGE_DAYS } from '@/lib/usage-days'
+import { usagePeriodPhrase, type UsagePeriod } from '@/lib/usage-period'
 import { formatRate, formatVolume } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 const GB = 1024 ** 3
 
-type TrafficRange = 'minute' | 'month'
-
 export function Overview({
+  period,
+  usage,
   month,
-  history,
   quotaGb,
 }: {
+  period: UsagePeriod
+  usage: UsageFromDatabase
   month: UsageFromDatabase
-  history: UsageFromDatabase
   quotaGb: number | null
 }) {
   const { snapshot, history: liveHistory, source } = useLiveState()
-  const [range, setRange] = useState<TrafficRange>('minute')
 
   const isLive = source === 'live'
   const down = formatRate(snapshot.down_bps)
   const up = formatRate(snapshot.up_bps)
 
-  const monthTotal = month ? month.totalRx + month.totalTx : 0
-  const monthVolume = formatVolume(monthTotal)
-  const quotaUsage = quotaGb ? Math.min((monthTotal / GB / quotaGb) * 100, 100) : null
-
-  const hasHistory = history !== null && history.totalRx + history.totalTx > 0
+  const phrase = usagePeriodPhrase(period)
+  const total = usage ? usage.totalRx + usage.totalTx : 0
+  const volume = formatVolume(total)
 
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi
-          label="Máquinas conectadas"
+          label="Dispositivos conectados"
           icon={MonitorSmartphone}
           value={`${snapshot.online}`}
           unit={`de ${snapshot.active}`}
           footer={
             snapshot.limit > 0
-              ? `Limite de ${snapshot.limit} simultâneas`
-              : 'Limite não informado pelo servidor'
+              ? `Agora, com limite de ${snapshot.limit} simultâneos`
+              : 'Agora; limite não informado pelo servidor'
           }
         />
         <Kpi
@@ -71,80 +67,79 @@ export function Overview({
           footer={isLive ? 'Amostra do último segundo' : 'Sem conexão ao vivo'}
         />
         <Kpi
-          label="Consumo do mês"
+          label="Consumo"
           icon={HardDrive}
-          value={month ? monthVolume.value : '—'}
-          unit={month ? monthVolume.unit : undefined}
-          footer={
-            !month
-              ? 'O banco não respondeu'
-              : quotaUsage !== null
-                ? `${quotaUsage.toFixed(0)}% da cota de ${quotaGb} GB`
-                : 'Desde o dia 1º'
-          }
-          progress={month ? quotaUsage : null}
+          value={usage ? volume.value : '—'}
+          unit={usage ? volume.unit : undefined}
+          footer={usage ? capitalize(phrase) : 'O banco não respondeu'}
         />
       </div>
 
+      {quotaGb ? <MonthlyQuota month={month} quotaGb={quotaGb} /> : null}
+
       <Card>
-        <Tabs
-          value={range}
-          onValueChange={(value) => setRange(value as TrafficRange)}
-          className="gap-(--card-spacing)"
-        >
-          <ChartHeader
-            title="Utilização"
-            description={
-              range === 'minute'
-                ? 'Todas as máquinas somadas, ao vivo no último minuto'
-                : 'Todas as máquinas, do dia 1º até hoje'
-            }
-            aside={range === 'minute' && isLive ? <TrafficLegend /> : null}
-            action={
-              <TabsList>
-                <TabsTrigger value="minute">Último minuto</TabsTrigger>
-                <TabsTrigger value="month">Este mês</TabsTrigger>
-              </TabsList>
-            }
-          />
-          <CardContent>
-            <TabsContent value="minute">
-              {isLive ? (
-                <Throughput history={liveHistory} />
-              ) : (
-                <ChartNotice message="O gráfico ao vivo volta quando o painel reconectar ao servidor." />
-              )}
-            </TabsContent>
-            <TabsContent value="month">
-              {month === null ? (
-                <ChartNotice message="O banco não respondeu, então o consumo do mês está indisponível." />
-              ) : monthTotal > 0 ? (
-                <DailyBars summary={month} />
-              ) : (
-                <ChartNotice message="Nenhum consumo registrado neste mês." />
-              )}
-            </TabsContent>
-          </CardContent>
-        </Tabs>
+        <ChartHeader
+          title="Utilização"
+          description="Todos os dispositivos somados, ao vivo no último minuto"
+          aside={isLive ? <TrafficLegend /> : null}
+        />
+        <CardContent>
+          {isLive ? (
+            <Throughput history={liveHistory} />
+          ) : (
+            <ChartNotice message="O gráfico ao vivo volta quando o painel reconectar ao servidor." />
+          )}
+        </CardContent>
       </Card>
 
       <Card>
         <ChartHeader
           title="Consumo diário"
-          description={`Todas as máquinas, nos últimos ${USAGE_DAYS} dias`}
-          aside={hasHistory ? <UsageTotals summary={history} /> : null}
+          description={`Todos os dispositivos, ${phrase}`}
+          aside={usage && total > 0 ? <UsageTotals summary={usage} /> : null}
         />
         <CardContent>
-          {history === null ? (
+          {usage === null ? (
             <ChartNotice message="O banco não respondeu, então o histórico está indisponível." />
-          ) : hasHistory ? (
-            <DailyBars summary={history} />
+          ) : total > 0 ? (
+            <DailyBars summary={usage} />
           ) : (
-            <NoUsageNotice />
+            <NoUsageNotice period={period} />
           )}
         </CardContent>
       </Card>
     </>
+  )
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+/** Always the current month, whatever period is picked: that is what the quota counts. */
+function MonthlyQuota({ month, quotaGb }: { month: UsageFromDatabase; quotaGb: number }) {
+  const used = month ? month.totalRx + month.totalTx : 0
+  const volume = formatVolume(used)
+  const percent = Math.min((used / GB / quotaGb) * 100, 100)
+  const summary = month
+    ? `${volume.value} ${volume.unit} de ${quotaGb} GB (${percent.toFixed(0)}%)`
+    : 'O banco não respondeu'
+
+  return (
+    <Card className="gap-3">
+      <CardHeader className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6">
+        <div className="flex flex-col gap-1">
+          <CardTitle>Cota do mês</CardTitle>
+          <CardDescription>Do dia 1º até hoje, sempre o mês corrente</CardDescription>
+        </div>
+        <p className="text-sm tabular-nums">{summary}</p>
+      </CardHeader>
+      {month ? (
+        <CardContent>
+          <Progress value={percent} aria-label={`Cota do mês: ${summary}`} />
+        </CardContent>
+      ) : null}
+    </Card>
   )
 }
 
@@ -153,12 +148,10 @@ function ChartHeader({
   title,
   description,
   aside,
-  action,
 }: {
   title: string
   description: string
   aside: ReactNode
-  action?: ReactNode
 }) {
   return (
     <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
@@ -166,12 +159,7 @@ function ChartHeader({
         <CardTitle>{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
       </div>
-      {aside || action ? (
-        <div className="flex shrink-0 items-center gap-4">
-          {aside ? <div className="hidden sm:flex">{aside}</div> : null}
-          {action}
-        </div>
-      ) : null}
+      {aside ? <div className="hidden shrink-0 sm:flex">{aside}</div> : null}
     </CardHeader>
   )
 }
@@ -183,7 +171,6 @@ function Kpi({
   value,
   unit,
   footer,
-  progress,
 }: {
   label: string
   icon: LucideIcon
@@ -191,7 +178,6 @@ function Kpi({
   value: string
   unit?: string
   footer: string
-  progress?: number | null
 }) {
   return (
     <Card className="gap-3">
@@ -208,9 +194,6 @@ function Kpi({
             </span>
           ) : null}
         </p>
-        {progress !== null && progress !== undefined ? (
-          <Progress value={progress} aria-label={footer} />
-        ) : null}
         <p className="text-xs text-muted-foreground">{footer}</p>
       </CardContent>
     </Card>

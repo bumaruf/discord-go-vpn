@@ -358,6 +358,8 @@ HTTPS na porta 51821. Pelo Caddy, só as `/admin/*`.
 | `GET` | `/health` | nenhuma | `200` enquanto o `wg` lê a interface, `503` quando não; não consulta o Mongo |
 | `GET` | `/admin/live` | `Bearer` com tíquete assinado por `VPN_LIVE_SECRET` | stream SSE, 1 evento/s, fecha após 10 min |
 | `POST` | `/admin/leases/{id}/disconnect` | `Bearer VPN_PANEL_SECRET` | derruba um acesso |
+| `POST` | `/admin/devices/{id}/block` | `Bearer VPN_PANEL_SECRET` | bloqueia o dispositivo: grava `blockedAt`, derruba seus acessos e recusa os próximos; `400` se o dispositivo não existe |
+| `POST` | `/admin/devices/{id}/unblock` | `Bearer VPN_PANEL_SECRET` | desbloqueia o dispositivo |
 | `POST` | `/admin/invites/{id}/revoke` | `Bearer VPN_PANEL_SECRET` | revoga o convite e derruba suas máquinas |
 | `POST` | `/admin/invites/{id}/reactivate` | `Bearer VPN_PANEL_SECRET` | reativa o convite |
 | `GET` | `/admin/invites` | `Bearer VPN_PANEL_SECRET` | os 100 convites mais novos, com a contagem de dispositivos |
@@ -384,6 +386,7 @@ delas não está configurada.
 | Peers órfãos | um restart sem `leases.json` (queda, `kill -9`) deixa na `wg0`, sem acesso, os peers de quem está conectado: o próximo `/renew` deles recebe `410` e o cliente reconecta; o endereço antigo não vai para ninguém, e a limpeza remove o peer quando o último handshake passa de 15 min |
 | Acessos simultâneos | 50 no total (`-max`) — acima disso, `429` |
 | Conexões por convite | o limite do convite, definido no painel (sem limite quando vazio) — acima dele, `429`; baixar o limite não derruba quem já está conectado |
+| Dispositivo bloqueado | `423` no `/lease`, que não apaga o token guardado no cliente (um `401` ou `403` apagaria); ele segue tentando e volta sozinho ao ser desbloqueado. Com o banco fora do ar a checagem não acontece e o acesso é concedido |
 | Tokens recusados | 20 por minuto por IP em `/lease`, `/renew` e `/release`; depois disso, `429` sem consultar o banco até o minuto acabar. Um token fora do formato `vpn_…` é recusado sem consulta |
 | Faixa de endereços | `.10` a `.250` de `WG_SUBNET` (`10.9.0.10` a `10.9.0.250` no padrão) — esgotada, `503` |
 | Cache de convites | 60 s (revogar, apagar ou mudar o limite pelo painel limpa na hora; falha do banco não entra no cache) |

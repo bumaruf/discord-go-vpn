@@ -1,17 +1,18 @@
 import { ChevronLeft } from 'lucide-react'
 import Link from 'next/link'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { PeriodSelect, useUsagePeriod } from '@/components/period-select'
 import { PageHeader } from '@/components/ui/page-header'
 import { StatusDot } from '@/components/ui/status-dot'
 import type { ReactNode } from 'react'
 import { formatSince, formatVolume } from '@/lib/format'
-import { USAGE_DAYS } from '@/lib/usage-days'
+import { usagePeriodPhrase } from '@/lib/usage-period'
 import { cn } from '@/lib/utils'
 import { ROUTES } from '../routes'
 import { DeviceActions } from './device-actions'
 import { deviceName } from './device-name'
 import { DeviceUsageHistory } from './device-usage-history'
-import type { ListedDevice } from './listed-devices'
+import { deviceTone, type ListedDevice } from './listed-devices'
 import { OriginIp } from './origin-ip'
 
 export function DeviceDetail({
@@ -21,12 +22,13 @@ export function DeviceDetail({
 }: {
   device: ListedDevice
   inviteLabel: string
-  /** The list with the filters it had when the machine was opened. */
+  /** The list with the filters it had when the device was opened. */
   backHref: string
 }) {
   const peer = device.peer
   const rx = peer && formatVolume(peer.rx_bytes)
   const tx = peer && formatVolume(peer.tx_bytes)
+  const period = useUsagePeriod()
 
   return (
     <>
@@ -43,12 +45,15 @@ export function DeviceDetail({
         title={deviceName(device)}
         description={
           <span className="inline-flex items-center gap-2">
-            <StatusDot tone={peer?.online ? 'online' : 'offline'} />
-            {peer?.online
-              ? `Conectada, último handshake ${formatSince(peer.last_handshake)}`
-              : `Desconectada, vista ${formatSince(device.lastSeenAt)}`}
+            <StatusDot tone={deviceTone(device)} />
+            {device.blockedAt
+              ? `Bloqueado ${formatSince(device.blockedAt)}, visto ${formatSince(device.lastSeenAt)}`
+              : peer?.online
+                ? `Conectado, último handshake ${formatSince(peer.last_handshake)}`
+                : `Desconectado, visto ${formatSince(device.lastSeenAt)}`}
           </span>
         }
+        actions={<PeriodSelect />}
       />
 
       <Card>
@@ -80,10 +85,14 @@ export function DeviceDetail({
       <Card>
         <CardHeader>
           <CardTitle>Consumo diário</CardTitle>
-          <CardDescription>Esta máquina, nos últimos {USAGE_DAYS} dias</CardDescription>
+          <CardDescription>Este dispositivo, {usagePeriodPhrase(period)}</CardDescription>
         </CardHeader>
         <CardContent>
-          <DeviceUsageHistory key={device.id} deviceId={device.deviceId} />
+          <DeviceUsageHistory
+            key={`${device.id} ${period}`}
+            deviceId={device.deviceId}
+            period={period}
+          />
         </CardContent>
       </Card>
 

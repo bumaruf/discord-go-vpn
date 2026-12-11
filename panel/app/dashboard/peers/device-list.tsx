@@ -44,14 +44,14 @@ import { groupByInvite, inviteLabel, type InviteLabels } from './invite-groups'
 import { listedDevices, type ListedDevice } from './listed-devices'
 
 const DEVICE_TABLE_HEADERS: { label: string; sort?: SortKey }[] = [
-  { label: 'Máquina', sort: 'name' },
+  { label: 'Dispositivo', sort: 'name' },
   { label: 'Origem' },
   { label: 'IP interno' },
   { label: 'Tráfego', sort: 'traffic' },
   { label: 'Sessão', sort: 'session' },
 ]
 
-const machines = (count: number) => `${count} ${count === 1 ? 'máquina' : 'máquinas'}`
+const devicesCount = (count: number) => `${count} ${count === 1 ? 'dispositivo' : 'dispositivos'}`
 
 /** `devices` is `null` when the database didn't answer: only who is on the stream is left. */
 export function DeviceList({
@@ -92,7 +92,7 @@ export function DeviceList({
     window.history.replaceState(null, '', withQuery(filtersToParams(next, listParams)))
   const clearFilters = () =>
     setFilters({ ...filters, query: '', status: 'all', invites: [], group: false })
-  const showInactive = () => setFilters({ ...filters, inactive: true })
+  const showInactive = () => setFilters({ ...filters, status: 'inactive' })
 
   // The stream's clock, so the list changes only when a snapshot arrives.
   const now = Date.parse(snapshot.generated_at) || undefined
@@ -137,7 +137,7 @@ export function DeviceList({
     <>
       <PageHeader
         title={ROUTES.peers.title}
-        description={`${machines(listed.length)} com acesso, ${snapshot.online} no ar agora.`}
+        description={`${snapshot.online} ${snapshot.online === 1 ? 'conectado' : 'conectados'} agora, de ${devicesCount(listed.length)}.`}
       />
 
       {devices === null ? (
@@ -145,8 +145,8 @@ export function DeviceList({
           <CircleAlert />
           <AlertTitle>O banco não respondeu</AlertTitle>
           <AlertDescription>
-            A lista abaixo tem só quem está conectado agora, que vem do servidor. As máquinas
-            desconectadas e o histórico voltam quando o banco responder.
+            A lista abaixo tem só quem está conectado agora, que vem do servidor. Os dispositivos
+            desconectados e o histórico voltam quando o banco responder.
           </AlertDescription>
         </Alert>
       ) : null}
@@ -173,14 +173,14 @@ export function DeviceList({
               <EmptyMedia variant="icon">
                 <MonitorOff />
               </EmptyMedia>
-              <EmptyTitle>Nenhuma máquina por aqui</EmptyTitle>
+              <EmptyTitle>Nenhum dispositivo por aqui</EmptyTitle>
               <EmptyDescription>
-                Cada máquina aparece nesta lista a partir da primeira vez que entra com um convite,
-                e continua nela depois de desconectar.
+                Cada dispositivo aparece nesta lista a partir da primeira vez que entra com um
+                convite, e continua nela depois de desconectar.
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
-        ) : shown.length === 0 && listed.length === inactive && !filters.inactive ? (
+        ) : shown.length === 0 && listed.length === inactive && filters.status === 'all' ? (
           <Empty className="py-16">
             <EmptyHeader>
               <EmptyMedia variant="icon">
@@ -188,12 +188,12 @@ export function DeviceList({
               </EmptyMedia>
               <EmptyTitle>Ninguém conectou nos últimos {INACTIVE_AFTER_DAYS} dias</EmptyTitle>
               <EmptyDescription>
-                As máquinas que não conectam há mais tempo ficam ocultas.
+                Os dispositivos que não conectam há mais tempo ficam em Inativos.
               </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
               <Button variant="outline" size="sm" onClick={showInactive}>
-                Mostrar {machines(inactive)} inativas
+                Ver {inactive === 1 ? '1 inativo' : `${inactive} inativos`}
               </Button>
             </EmptyContent>
           </Empty>
@@ -203,8 +203,10 @@ export function DeviceList({
               <EmptyMedia variant="icon">
                 <SearchX />
               </EmptyMedia>
-              <EmptyTitle>Nenhuma máquina encontrada</EmptyTitle>
-              <EmptyDescription>Nenhuma máquina combina com a busca e os filtros.</EmptyDescription>
+              <EmptyTitle>Nenhum dispositivo encontrado</EmptyTitle>
+              <EmptyDescription>
+                Nenhum dispositivo combina com a busca e os filtros.
+              </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
               <Button variant="outline" size="sm" onClick={clearFilters}>
@@ -258,7 +260,7 @@ export function DeviceList({
                       >
                         {group.label}
                         <span className="ml-2 font-normal text-muted-foreground tabular-nums">
-                          {machines(group.devices.length)}
+                          {devicesCount(group.devices.length)}
                         </span>
                       </TableCell>
                     </TableRow>

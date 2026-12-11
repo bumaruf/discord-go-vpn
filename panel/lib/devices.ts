@@ -13,6 +13,8 @@ export interface DevicesResponse {
     first_seen_at: string
     last_seen_at: string
     access_count: number
+    /** Present while the admin has the device blocked. */
+    blocked_at?: string
   }[]
   invite_labels: Record<string, string>
 }
@@ -27,6 +29,7 @@ export interface Device {
   firstSeenAt: string
   lastSeenAt: string
   accessCount: number
+  blockedAt?: string
 }
 
 export interface DeviceDirectory {
@@ -36,7 +39,7 @@ export interface DeviceDirectory {
 }
 
 /**
- * Every registered machine, the most recently seen first — including the ones not connected now,
+ * Every registered device, the most recently seen first — including the ones not connected now,
  * which hold the usage history of their leases.
  */
 export async function listDevices(): Promise<DeviceDirectory> {
@@ -51,6 +54,7 @@ export async function listDevices(): Promise<DeviceDirectory> {
       firstSeenAt: device.first_seen_at,
       lastSeenAt: device.last_seen_at,
       accessCount: device.access_count,
+      blockedAt: device.blocked_at,
     })),
     inviteLabels: response.invite_labels,
   }

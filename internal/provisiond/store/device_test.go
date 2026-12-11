@@ -220,3 +220,63 @@ func TestRegisterDevice(t *testing.T) {
 		})
 	}
 }
+
+func TestDeviceBlocked(t *testing.T) {
+	inviteOID, err := bson.ObjectIDFromHex(deviceTestInvite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	device := Device{InviteID: deviceTestInvite, Label: "laptop", OSUser: "ana"}
+	exact := bson.M{fieldInviteID: inviteOID, fieldName: "laptop", fieldOSUser: "ana"}
+	withoutOSUser := bson.M{fieldInviteID: inviteOID, fieldName: "laptop", fieldOSUser: nil}
+	errStore := errors.New("server selection error")
+
+	type reply struct {
+		found, blocked bool
+		err            error
+	}
+	cases := []struct {
+		name        string
+		device      Device
+		replies     []reply
+		wantBlocked bool
+		wantErr     error
+		wantFilters []bson.M
+	}{
+		{"the device its own key finds decides", device, []reply{{found: true, blocked: true}}, true, nil, []bson.M{exact}},
+		{"an unblocked device stops the search", device, []reply{{found: true}}, false, nil, []bson.M{exact}},
+		{"a device under an older key decides when its own key finds none", device,
+			[]reply{{}, {found: true, blocked: true}}, true, nil, []bson.M{exact, withoutOSUser}},
+		{"a new device is not blocked", device, nil, false, nil, []bson.M{
+			exact, withoutOSUser,
+			{fieldName: "laptop", fieldOSUser: "ana"},
+			{fieldName: "laptop", fieldOSUser: nil},
+		}},
+		{"a failed lookup is an error", device, []reply{{err: errStore}}, false, errStore, []bson.M{exact}},
+		{"an invite id no invite can have is not looked up", Device{InviteID: "nope", Label: "laptop"}, nil, false, nil, nil},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			replies := c.replies
+			var filters []bson.M
+			find := func(_ context.Context, filter bson.M) (bool, bool, error) {
+				filters = append(filters, filter)
+				if len(replies) == 0 {
+					return false, false, nil
+				}
+				r := replies[0]
+				replies = replies[1:]
+				return r.found, r.blocked, r.err
+			}
+
+			blocked, err := deviceBlocked(context.Background(), c.device, find)
+			if blocked != c.wantBlocked || !errors.Is(err, c.wantErr) {
+				t.Errorf("deviceBlocked = %v, %v; want %v, %v", blocked, err, c.wantBlocked, c.wantErr)
+			}
+			if !reflect.DeepEqual(filters, c.wantFilters) {
+				t.Errorf("filters = %v, want %v", filters, c.wantFilters)
+			}
+		})
+	}
+}
