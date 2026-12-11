@@ -94,12 +94,12 @@ func (t *tray) clicks() {
 			openPanel()
 		case <-t.toggle.ClickedCh:
 			t.mu.Lock()
-			op := control.OpConnect
+			req := control.ConnectRequest()
 			if t.phase != control.PhaseIdle {
-				op = control.OpDisconnect
+				req = control.Request{Op: control.OpDisconnect}
 			}
 			t.mu.Unlock()
-			t.send(control.Request{Op: op, Env: control.SessionEnv()})
+			t.send(req)
 		case <-t.retry.ClickedCh:
 			t.send(control.Request{Op: control.OpReconnect})
 		case <-t.quit.ClickedCh:
@@ -169,7 +169,7 @@ func (t *tray) listen(conn *control.Conn, autoConnect bool) {
 			}
 			t.setPhase(ev.Hello.Phase)
 			if autoConnect && ev.Hello.Phase == control.PhaseIdle {
-				_ = conn.Send(control.Request{Op: control.OpConnect, Env: control.SessionEnv()})
+				_ = conn.Send(control.ConnectRequest())
 			}
 			autoConnect = false
 		case ev.Ask:

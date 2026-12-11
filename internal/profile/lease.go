@@ -38,7 +38,10 @@ type Client struct {
 	Server      string // https://host:port
 	Token       string
 	Fingerprint string // base64 SHA-256 of the server certificate
-	Label       string // the device's name in the panel; empty means the hostname
+	// Session is an account's gvs_ token, which leases through /v2 instead of
+	// Token and Fingerprint.
+	Session string
+	Label   string // the device's name in the panel; empty means the hostname
 
 	// newTicker drives renewals; nil means time.NewTicker. Tests replace it.
 	newTicker func(d time.Duration) (ticks <-chan time.Time, stop func())
@@ -53,7 +56,7 @@ func (c *Client) ticker(d time.Duration) (<-chan time.Time, func()) {
 }
 
 type leaseRequest struct {
-	Token  string `json:"token"`
+	Token  string `json:"token,omitempty"`
 	PubKey string `json:"pubkey"`
 	Label  string `json:"label"`
 	OSUser string `json:"os_user,omitempty"`
@@ -102,7 +105,7 @@ func (c *Client) Acquire() (*Lease, error) {
 		label, _ = os.Hostname()
 	}
 
-	if err := post(cli, c.Server+"/lease", leaseRequest{
+	if err := c.post(cli, "/lease", leaseRequest{
 		Token: c.Token, PubKey: pub, Label: label, OSUser: osuser.Name(),
 	}, &reply); err != nil {
 		return nil, err
@@ -144,9 +147,7 @@ func (a *Lease) keepAlive() {
 		case <-a.done:
 			return
 		case <-ticks:
-			err := post(a.http, a.client.Server+"/renew", map[string]string{
-				"token": a.client.Token, "id": a.id,
-			}, nil)
+			err := a.client.post(a.http, "/renew", a.client.leaseID(a.id), nil)
 			if err == nil {
 				failures = 0
 				continue
@@ -187,9 +188,7 @@ func renewalError(err error, ttlSpent bool) error {
 func (a *Lease) Release() {
 	a.once.Do(func() {
 		close(a.done)
-		_ = post(a.http, a.client.Server+"/release", map[string]string{
-			"token": a.client.Token, "id": a.id,
-		}, nil)
+		_ = a.client.post(a.http, "/release", a.client.leaseID(a.id), nil)
 	})
 }
 
@@ -217,9 +216,21 @@ func buildConfig(priv, serverPub, address, dns, endpoint string) (*wg.Config, er
 	}, nil
 }
 
+func (c *Client) leaseID(id string) map[string]string {
+	body := map[string]string{"id": id}
+	if c.Session == "" {
+		body["token"] = c.Token
+	}
+	return body
+}
+
 // httpClient trusts only the certificate with the pinned fingerprint: the
-// server has no domain, so it has no publicly trusted certificate.
+// server has no domain, so it has no publicly trusted certificate. An account
+// session goes to the server's domain, which has one.
 func (c *Client) httpClient() (*http.Client, error) {
+	if c.Session != "" {
+		return &http.Client{Timeout: httpTimeout}, nil
+	}
 	expected, err := base64.StdEncoding.DecodeString(c.Fingerprint)
 	if err != nil || len(expected) != sha256.Size {
 		return nil, fmt.Errorf("a impressão digital do token de conexão é inválida")
@@ -247,13 +258,26 @@ func (c *Client) httpClient() (*http.Client, error) {
 	}, nil
 }
 
-func post(cli *http.Client, url string, payload, out any) error {
+// post sends to path under /v2 with a session, or at the root with a token.
+func (c *Client) post(cli *http.Client, path string, payload, out any) error {
 	encoded, err := json.Marshal(payload)
 	if err != nil {
 		return err
 	}
+	url := c.Server + path
+	if c.Session != "" {
+		url = c.Server + "/v2" + path
+	}
+	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(encoded))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if c.Session != "" {
+		req.Header.Set("Authorization", "Bearer "+c.Session)
+	}
 
-	resp, err := cli.Post(url, "application/json", bytes.NewReader(encoded))
+	resp, err := cli.Do(req)
 	if err != nil {
 		return fmt.Errorf("não consegui falar com o servidor de acesso: %w", err)
 	}

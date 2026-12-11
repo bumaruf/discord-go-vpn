@@ -88,7 +88,7 @@ func TestServiceHoldsTheRoomInterface(t *testing.T) {
 	}()
 
 	conn := dialWhenUp(t, socket)
-	if err := conn.Send(control.Request{Op: control.OpRoomsUp, Rooms: &control.RoomsRequest{Server: "x", Session: "gvs_a", Label: "pc"}}); err != nil {
+	if err := conn.Send(control.Request{Op: control.OpRoomsUp, Rooms: &control.AccountSession{Server: "x", Session: "gvs_a", Label: "pc"}}); err != nil {
 		t.Fatal(err)
 	}
 	st := nextRooms(t, conn, roomsupervisor.StateConnected)

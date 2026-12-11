@@ -16,6 +16,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
+	"github.com/bumaruf/discord-go-vpn/internal/profile"
 	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/routing"
 	"github.com/bumaruf/discord-go-vpn/internal/startup"
@@ -208,7 +209,7 @@ func (s *Service) broadcast(ev control.Event) {
 func (s *Service) handle(req control.Request) {
 	switch req.Op {
 	case control.OpConnect:
-		s.connect(req.Env)
+		s.connect(req.Env, req.Account)
 	case control.OpDisconnect:
 		s.disconnect()
 	case control.OpReconnect:
@@ -251,7 +252,7 @@ func (s *Service) useToken(typed string) {
 	}
 }
 
-func (s *Service) connect(env map[string]string) {
+func (s *Service) connect(env map[string]string, account *control.AccountSession) {
 	s.mu.Lock()
 	if s.phase != control.PhaseIdle {
 		s.mu.Unlock()
@@ -268,7 +269,7 @@ func (s *Service) connect(env map[string]string) {
 	s.broadcast(control.Event{Hello: &control.Hello{Version: s.opts.Version, Phase: control.PhaseStarting}})
 	go func() {
 		defer close(done)
-		s.run(ctx)
+		s.run(ctx, account.Provisioning())
 		s.mu.Lock()
 		s.phase, s.sup, s.cancel = control.PhaseIdle, nil, nil
 		s.mu.Unlock()
@@ -277,9 +278,9 @@ func (s *Service) connect(env map[string]string) {
 }
 
 // run is one start: startup, then the tunnel until ctx ends.
-func (s *Service) run(ctx context.Context) {
+func (s *Service) run(ctx context.Context, account profile.Provisioning) {
 	res, err := startup.Run(ctx, startup.Options{
-		ConfigPath: s.opts.ConfigPath, CheckUpdate: s.opts.CheckUpdate,
+		ConfigPath: s.opts.ConfigPath, CheckUpdate: s.opts.CheckUpdate, Account: account,
 	}, reporter{s, ctx})
 	switch {
 	case err != nil:
