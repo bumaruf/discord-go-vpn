@@ -47,11 +47,13 @@ type API interface {
 	Renew(ctx context.Context, req apiclient.RenewRequest) (apiclient.Renewal, error)
 	CloseConnection(ctx context.Context, id string) error
 	Events(ctx context.Context, fn func(name string, data []byte)) error
+	Rooms(ctx context.Context) ([]apiclient.Room, error)
 }
 
 // Interface is what the supervisor needs from rooms.Device.
 type Interface interface {
 	Apply(rooms.Config) error
+	SetDirectory(rooms.Directory)
 	Handshakes() map[string]time.Time
 	ListenPort() int
 	Closed() <-chan struct{}
@@ -237,7 +239,16 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 			return err
 		}
 		addresses = next
-		return apply()
+		if err := apply(); err != nil {
+			return err
+		}
+		// Names and broadcasts lag a renewal behind when this fails; addresses don't.
+		reqCtx, cancel := context.WithTimeout(ctx, requestTimeout)
+		defer cancel()
+		if list, err := s.opts.API.Rooms(reqCtx); err == nil {
+			iface.SetDirectory(directory(list, addresses))
+		}
+		return nil
 	}
 	if err := setNetworks(conn.Networks); err != nil {
 		return false, err
@@ -354,6 +365,34 @@ func members(peers []apiclient.Peer) []rooms.Member {
 		out = append(out, m)
 	}
 	return out
+}
+
+// directory lists the members of the rooms this device is connected to.
+func directory(list []apiclient.Room, addresses []netip.Prefix) rooms.Directory {
+	var d rooms.Directory
+	for _, room := range list {
+		network, err := netip.ParsePrefix(room.Subnet)
+		if err != nil {
+			continue
+		}
+		var self netip.Addr
+		for _, a := range addresses {
+			if a.Masked() == network.Masked() {
+				self = a.Addr()
+			}
+		}
+		if !self.IsValid() {
+			continue
+		}
+		r := rooms.DirectoryRoom{Network: network, Self: self}
+		for _, m := range room.Members {
+			if a, err := netip.ParseAddr(m.Address); err == nil {
+				r.Members = append(r.Members, rooms.DirectoryMember{Nickname: m.Nickname, Address: a})
+			}
+		}
+		d.Rooms = append(d.Rooms, r)
+	}
+	return d
 }
 
 func classify(err error) error {

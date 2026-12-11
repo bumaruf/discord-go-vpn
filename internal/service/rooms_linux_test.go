@@ -33,7 +33,8 @@ func (a *roomsAPI) Connect(context.Context, apiclient.ConnectRequest) (apiclient
 func (a *roomsAPI) Renew(context.Context, apiclient.RenewRequest) (apiclient.Renewal, error) {
 	return apiclient.Renewal{}, nil
 }
-func (a *roomsAPI) CloseConnection(context.Context, string) error { a.closed.Add(1); return nil }
+func (a *roomsAPI) Rooms(context.Context) ([]apiclient.Room, error) { return nil, nil }
+func (a *roomsAPI) CloseConnection(context.Context, string) error   { a.closed.Add(1); return nil }
 func (a *roomsAPI) Events(ctx context.Context, _ func(string, []byte)) error {
 	<-ctx.Done()
 	return ctx.Err()
@@ -45,6 +46,7 @@ func (i roomsIface) Apply(rooms.Config) error         { return nil }
 func (i roomsIface) Closed() <-chan struct{}          { return i.down }
 func (i roomsIface) Close()                           {}
 func (i roomsIface) Handshakes() map[string]time.Time { return nil }
+func (i roomsIface) SetDirectory(rooms.Directory)     {}
 func (i roomsIface) ListenPort() int                  { return 0 }
 
 func nextRooms(t *testing.T, conn *control.Conn, want roomsupervisor.State) control.RoomsStatus {
