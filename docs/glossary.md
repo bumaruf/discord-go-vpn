@@ -57,3 +57,5 @@ O texto que o usuário final lê continua em pt-BR (TUI, CLI, painel). O glossá
 | conexão de sala | room connection | O peer de um dispositivo na `wg1`, com os endereços da conta em todas as suas salas. Uma por conta: conectar em outro PC derruba a anterior. |
 | conexão direta | direct connection | O caminho entre dois PCs da mesma sala sem passar pelo servidor (P2P); sem ela, o tráfego vai **via servidor** (relay). |
 | atividade | activity | O feed com o que aconteceu nas salas da conta: entradas, saídas, expulsões, nome e limite novos, código trocado, sala passada. |
+| configurações | settings | Os limites que o painel muda sem reiniciar o servidor: quem cria salas, salas por conta, pessoas por sala e túneis do Discord por conta. |
+| suspender (conta) | suspend | Bloquear uma conta: sessões, túneis e conexão de sala caem na hora, e ela não entra de novo até ser reativada. |

@@ -91,6 +91,8 @@ func (s *server) accountRoutes(mux *http.ServeMux) {
 		"POST /v2/auth/confirm": http.HandlerFunc(s.handleConfirm),
 		"POST /v2/auth/logout":  s.requireSession(http.HandlerFunc(s.handleLogout)),
 		"GET /v2/me":            s.requireSession(http.HandlerFunc(s.handleMe)),
+		// The invite page reads it, before anyone has a session.
+		"GET /v2/signup-links/{code}": http.HandlerFunc(s.handleSignupLink),
 	}
 	maps.Copy(routes, s.accountLeaseRoutes())
 	maps.Copy(routes, s.roomRoutes())

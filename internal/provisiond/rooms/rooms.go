@@ -42,6 +42,8 @@ var (
 	ErrTooManyRooms   = errors.New("too many rooms")
 	ErrNoFreeRoom     = errors.New("no free room network")
 	ErrOwnerCantLeave = errors.New("the owner must transfer or delete the room")
+	// ErrNotAllowed: only admins create rooms on this server.
+	ErrNotAllowed = errors.New("room creation is limited to admins")
 	// ErrConflict means a concurrent write took the index, host or code; the caller retries.
 	ErrConflict = errors.New("conflict")
 )
@@ -99,6 +101,8 @@ type Store interface {
 	DeleteMember(ctx context.Context, roomID, accountID string) (bool, error)
 	// RoomsOf returns the rooms the account is a member of.
 	RoomsOf(ctx context.Context, accountID string) ([]Room, error)
+	// AllRooms returns every room, for the panel.
+	AllRooms(ctx context.Context) ([]Room, error)
 
 	AddEvent(ctx context.Context, e Event) error
 	// RecentEvents returns the latest events of the rooms, newest first.
@@ -112,10 +116,22 @@ type Notifier interface {
 	MembershipChanged(accountID string)
 }
 
+// Policy holds the limits the panel sets.
+type Policy struct {
+	RoomsPerAccount   int
+	DefaultMaxMembers int
+	AdminsOnly        bool
+}
+
+func defaultPolicy(context.Context) Policy {
+	return Policy{RoomsPerAccount: DefaultRoomsPerAccount, DefaultMaxMembers: DefaultMaxMembers}
+}
+
 type Options struct {
 	Store    Store
-	Notifier Notifier // nil in tests that don't connect
-	Broker   *Broker  // nil when no app streams events
+	Policy   func(ctx context.Context) Policy // nil keeps the defaults
+	Notifier Notifier                         // nil in tests that don't connect
+	Broker   *Broker                          // nil when no app streams events
 	Now      func() time.Time
 	Random   io.Reader
 }
@@ -124,18 +140,23 @@ type Service struct {
 	store    Store
 	notifier Notifier
 	broker   *Broker
+	policy   func(ctx context.Context) Policy
 	now      func() time.Time
 	random   io.Reader
 }
 
 func New(o Options) *Service {
-	return &Service{store: o.Store, notifier: o.Notifier, broker: o.Broker, now: o.Now, random: o.Random}
+	if o.Policy == nil {
+		o.Policy = defaultPolicy
+	}
+	return &Service{policy: o.Policy, store: o.Store, notifier: o.Notifier, broker: o.Broker, now: o.Now, random: o.Random}
 }
 
 // Account is who acts on the rooms.
 type Account struct {
 	ID       string
 	Nickname string
+	Admin    bool
 }
 
 const conflictRetries = 5
@@ -146,8 +167,12 @@ func (s *Service) Create(ctx context.Context, a Account, name string, maxMembers
 	if !ok {
 		return RoomWithMembers{}, ErrInvalidName
 	}
+	policy := s.policy(ctx)
+	if policy.AdminsOnly && !a.Admin {
+		return RoomWithMembers{}, ErrNotAllowed
+	}
 	if maxMembers == 0 {
-		maxMembers = DefaultMaxMembers
+		maxMembers = policy.DefaultMaxMembers
 	}
 	if maxMembers < 2 || maxMembers > MaxHosts {
 		return RoomWithMembers{}, ErrInvalidLimit
@@ -156,7 +181,7 @@ func (s *Service) Create(ctx context.Context, a Account, name string, maxMembers
 	if err != nil {
 		return RoomWithMembers{}, err
 	}
-	if owned >= DefaultRoomsPerAccount {
+	if owned >= policy.RoomsPerAccount {
 		return RoomWithMembers{}, ErrTooManyRooms
 	}
 
@@ -275,6 +300,23 @@ func (s *Service) List(ctx context.Context, accountID string) ([]RoomWithMembers
 	}
 	out := make([]RoomWithMembers, 0, len(rooms))
 	for _, r := range rooms {
+		members, err := s.store.Members(ctx, r.ID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, RoomWithMembers{Room: r, Members: members})
+	}
+	return out, nil
+}
+
+// All returns every room with its members, for the panel.
+func (s *Service) All(ctx context.Context) ([]RoomWithMembers, error) {
+	all, err := s.store.AllRooms(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]RoomWithMembers, 0, len(all))
+	for _, r := range all {
 		members, err := s.store.Members(ctx, r.ID)
 		if err != nil {
 			return nil, err

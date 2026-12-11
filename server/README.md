@@ -377,12 +377,20 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `GET` | `/admin/devices` | `Bearer VPN_PANEL_SECRET` | as 500 máquinas vistas por último e os nomes dos convites |
 | `GET` | `/admin/usage?from=AAAA-MM-DD[&device=id]` | `Bearer VPN_PANEL_SECRET` | consumo somado por dia, do servidor ou de uma máquina; cache de 30 s |
 | `POST` | `/admin/audit` | `Bearer VPN_PANEL_SECRET` | grava uma linha da auditoria das ações do painel |
+| `POST` | `/admin/signup-links` | `Bearer VPN_PANEL_SECRET` | cria um link de cadastro `{label, kind, max_signups, expires_at, created_by}` → `code`; `individual` vale um cadastro |
+| `GET` | `/admin/accounts` | `Bearer VPN_PANEL_SECRET` | as contas, com papel, status e se o app está nas salas agora |
+| `POST` | `/admin/accounts/{id}/suspend`, `/activate` | `Bearer VPN_PANEL_SECRET` | suspender derruba na hora as sessões, os túneis e a conexão de sala; reativar devolve o acesso |
+| `PUT` | `/admin/accounts/{id}/role` | `Bearer VPN_PANEL_SECRET` | `{role}`: `user` ou `admin` (quem está em `ADMIN_EMAILS` é sempre admin) |
+| `GET`, `DELETE` | `/admin/rooms`, `/admin/rooms/{id}` | `Bearer VPN_PANEL_SECRET` | todas as salas com membros; apagar qualquer sala |
+| `GET`, `PUT` | `/admin/settings` | `Bearer VPN_PANEL_SECRET` | quem cria salas (`everyone`, `admins`), salas por conta, limite padrão de pessoas e túneis do Discord por conta; vale em até 30 s |
+| `GET` | `/admin/overview` | `Bearer VPN_PANEL_SECRET` | contas, salas, conexões de sala e caminhos diretos |
 | `POST` | `/v2/auth/login` | nenhuma | começa um login: `{email, device_name, invite_code?, nickname?}` → `request_id`, `poll_secret` e o código de 4 dígitos; manda o e-mail. `404` sem conta e sem convite, `410` convite inválido, `429` mais de 5 pedidos por e-mail ou 20 por endereço em 15 min |
 | `POST` | `/v2/auth/poll` | `poll_secret` no corpo | `pending` até o link ser confirmado; depois `approved` com o token `gvs_` da sessão, entregue uma vez só; `410` expirado ou já usado |
 | `POST` | `/v2/auth/link` | token do link no corpo | o que a página do botão Autorizar mostra (e-mail, PC, código); não muda nada |
 | `POST` | `/v2/auth/confirm` | token do link no corpo | aprova o pedido e cria a conta no cadastro |
 | `POST` | `/v2/auth/logout` | `Bearer gvs_…` | encerra a sessão |
 | `GET` | `/v2/me` | `Bearer gvs_…` | a conta da sessão |
+| `GET` | `/v2/signup-links/{código}` | — | o nome do convite, se ele ainda aceita cadastros; `404` se não (conta para o limite de códigos errados) |
 | `GET`, `POST` | `/v2/rooms` | `Bearer gvs_…` | lista as salas da conta, com membros, endereços e quem está conectado; cria uma sala `{name, max_members}` com a conta como dona no `.1` |
 | `GET` | `/v2/room-codes/{código}` | `Bearer gvs_…` | o que a tela de entrar mostra antes de entrar: nome, dono, membros e limite |
 | `POST` | `/v2/rooms/join` | `Bearer gvs_…` | entra pelo código `{code}` |

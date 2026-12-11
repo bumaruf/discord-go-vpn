@@ -107,7 +107,8 @@ type Session struct {
 
 // SignupInvite is the part of an invite a signup checks.
 type SignupInvite struct {
-	ID string
+	ID    string
+	Label string
 }
 
 // Store is what accounts read and write in the database.
@@ -459,16 +460,19 @@ func (s *Service) Authenticate(ctx context.Context, token string) (id Identity, 
 		return Identity{}, false, nil
 	}
 	hash := Hash(token)
-	if c, found := s.cached(hash); found {
-		return c.identity, c.valid, nil
+	c, found := s.cached(hash)
+	if !found {
+		id, ok, err := s.lookup(ctx, hash)
+		if err != nil {
+			return Identity{}, false, err
+		}
+		c = cachedSession{identity: id, valid: ok, expiresAt: s.now().Add(sessionCacheTTL)}
+		s.remember(hash, c)
 	}
-
-	id, ok, err = s.lookup(ctx, hash)
-	if err != nil {
-		return Identity{}, false, err
+	if !c.valid {
+		return Identity{}, false, nil
 	}
-	s.remember(hash, cachedSession{identity: id, valid: ok, expiresAt: s.now().Add(sessionCacheTTL)})
-	return id, ok, nil
+	return c.identity, true, nil
 }
 
 func (s *Service) lookup(ctx context.Context, hash string) (Identity, bool, error) {
@@ -481,7 +485,8 @@ func (s *Service) lookup(ctx context.Context, hash string) (Identity, bool, erro
 		return Identity{}, false, err
 	}
 	if a.Status != StatusActive {
-		return Identity{}, false, nil
+		// The account stays in the cached answer so InvalidateAccount finds it on reactivation.
+		return Identity{Account: *a}, false, nil
 	}
 	a.Role = s.effectiveRole(*a)
 	return Identity{Account: *a, DeviceName: sess.DeviceName}, true, nil
@@ -531,6 +536,16 @@ func (s *Service) remember(hash string, c cachedSession) {
 		s.sweptAt = now
 	}
 	s.cache[hash] = c
+}
+
+// SignupLink returns the invite behind a signup code while it still takes signups, or nil.
+func (s *Service) SignupLink(ctx context.Context, code string) (*SignupInvite, error) {
+	return s.store.FindSignupInvite(ctx, strings.TrimSpace(code), s.now())
+}
+
+// EffectiveRole is the account's role, counting ADMIN_EMAILS.
+func (s *Service) EffectiveRole(a Account) string {
+	return s.effectiveRole(a)
 }
 
 func (s *Service) effectiveRole(a Account) string {

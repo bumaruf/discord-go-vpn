@@ -37,6 +37,11 @@ type InviteSummary struct {
 	CreatedAt   time.Time
 	MaxLeases   *int
 	DeviceCount int
+	// Code is set on signup links; legacy invites have a token hash instead.
+	Code        string
+	MaxSignups  *int
+	SignupCount int
+	ExpiresAt   *time.Time
 }
 
 type DeviceSummary struct {
@@ -88,13 +93,17 @@ func (m *Mongo) ListInvites(ctx context.Context, limit int) ([]InviteSummary, er
 		return nil, err
 	}
 	var docs []struct {
-		ID        bson.ObjectID `bson:"_id"`
-		Label     string        `bson:"label"`
-		Kind      string        `bson:"kind"`
-		Prefix    string        `bson:"prefix"`
-		Status    string        `bson:"status"`
-		CreatedAt time.Time     `bson:"createdAt"`
-		MaxLeases *int          `bson:"maxLeases"`
+		ID          bson.ObjectID `bson:"_id"`
+		Label       string        `bson:"label"`
+		Kind        string        `bson:"kind"`
+		Prefix      string        `bson:"prefix"`
+		Status      string        `bson:"status"`
+		CreatedAt   time.Time     `bson:"createdAt"`
+		MaxLeases   *int          `bson:"maxLeases"`
+		Code        string        `bson:"code"`
+		MaxSignups  *int          `bson:"maxSignups"`
+		SignupCount int           `bson:"signupCount"`
+		ExpiresAt   *time.Time    `bson:"expiresAt"`
 	}
 	if err := cursor.All(ctx, &docs); err != nil {
 		return nil, err
@@ -120,6 +129,10 @@ func (m *Mongo) ListInvites(ctx context.Context, limit int) ([]InviteSummary, er
 			CreatedAt:   d.CreatedAt,
 			MaxLeases:   d.MaxLeases,
 			DeviceCount: counts[d.ID],
+			Code:        d.Code,
+			MaxSignups:  d.MaxSignups,
+			SignupCount: d.SignupCount,
+			ExpiresAt:   d.ExpiresAt,
 		}
 	}
 	return invites, nil

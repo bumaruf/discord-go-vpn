@@ -13,6 +13,7 @@ import (
 type Invite struct {
 	ID         string
 	Code       string
+	Label      string
 	Revoked    bool
 	ExpiresAt  time.Time // zero means no expiry
 	MaxSignups int       // 0 means no cap
@@ -111,7 +112,7 @@ func (s *Store) FindSignupInvite(_ context.Context, code string, now time.Time) 
 	if !ok || !usable(inv, now) {
 		return nil, nil
 	}
-	return &account.SignupInvite{ID: inv.ID}, nil
+	return &account.SignupInvite{ID: inv.ID, Label: inv.Label}, nil
 }
 
 func usable(inv *Invite, now time.Time) bool {

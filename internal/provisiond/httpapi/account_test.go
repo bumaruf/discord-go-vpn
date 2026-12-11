@@ -12,6 +12,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account/accounttest"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/mail/mailtest"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/settings"
 )
 
 type accountServer struct {
@@ -233,11 +234,11 @@ func TestAccountLeaseLimit(t *testing.T) {
 	as := newAccountServer(t)
 	as.store.AddAccount(account.Account{Email: "bia@exemplo.com"})
 	token := as.sessionFor(t, "bia@exemplo.com")
-	for i := range defaultAccountMaxLeases + 1 {
+	for i := range settings.Defaults().AccountMaxLeases + 1 {
 		req := postRequest(t, "/v2/lease", accountLeaseRequest{PubKey: testPublicKey(byte(i + 1))})
 		req.Header.Set("Authorization", "Bearer "+token)
 		rec := as.serve(req)
-		if want := http.StatusOK; i == defaultAccountMaxLeases {
+		if want := http.StatusOK; i == settings.Defaults().AccountMaxLeases {
 			if rec.Code != http.StatusTooManyRequests {
 				t.Errorf("lease past the account's limit = %d, want 429", rec.Code)
 			}

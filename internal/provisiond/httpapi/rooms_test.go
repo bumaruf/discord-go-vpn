@@ -21,7 +21,7 @@ func (as *accountServer) withRooms() *wireguardtest.Fake {
 	wg1 := wireguardtest.NewFake()
 	as.roomEvents = rooms.NewBroker()
 	as.roomConns = rooms.NewConnections(wg1, as.clock.now)
-	as.rooms = rooms.New(rooms.Options{Store: roomstest.New(), Notifier: refreshNow{as.roomConns}, Broker: as.roomEvents, Now: as.clock.now, Random: rand.Reader})
+	as.rooms = rooms.New(rooms.Options{Store: roomstest.New(), Policy: as.settings.RoomPolicy, Notifier: refreshNow{as.roomConns}, Broker: as.roomEvents, Now: as.clock.now, Random: rand.Reader})
 	as.roomConns.SetSource(as.rooms)
 	as.roomConns.SetBroker(as.roomEvents)
 	as.roomsEndpoint = "203.0.113.1:51822"

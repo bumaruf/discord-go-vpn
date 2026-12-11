@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"maps"
 	"net"
 	"net/http"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/live"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/metrics"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/rooms"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/settings"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/store"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/wireguard"
 )
@@ -54,6 +56,9 @@ type server struct {
 	accounts     *account.Service // nil without a database
 	legacyCutoff time.Time        // zero keeps dgv1_ tokens working
 
+	admin    store.AdminData // nil without a database
+	settings *settings.Service
+
 	rooms           *rooms.Service // nil without rooms
 	roomConns       *rooms.Connections
 	roomEvents      *rooms.Broker
@@ -76,6 +81,8 @@ type Options struct {
 	Accounts  *account.Service // nil without a database
 	// LegacyCutoff is when invite tokens stop working; zero keeps them.
 	LegacyCutoff time.Time
+	AdminData    store.AdminData // nil without a database
+	Settings     *settings.Service
 	// Rooms and RoomConnections are nil on a server without wg1.
 	Rooms           *rooms.Service
 	RoomConnections *rooms.Connections
@@ -106,6 +113,8 @@ func New(o Options) http.Handler {
 		accounts:  o.Accounts,
 
 		legacyCutoff: o.LegacyCutoff,
+		admin:        o.AdminData,
+		settings:     o.Settings,
 
 		rooms:          o.Rooms,
 		roomConns:      o.RoomConnections,
@@ -134,7 +143,7 @@ func (s *server) routes() http.Handler {
 
 	panelSecret := requireBearer(s.config.PanelSecret, "secret inválida")
 	requirePanelSecret := requireSecret(s.config.PanelSecret, "as ações do painel não estão habilitadas neste servidor")
-	handleGroup(mux, requirePanelSecret, map[string]http.Handler{
+	panelRoutes := map[string]http.Handler{
 		"POST /admin/leases/{id}/disconnect":  panelSecret(http.HandlerFunc(s.handleDisconnect)),
 		"POST /admin/invites/{id}/revoke":     panelSecret(http.HandlerFunc(s.handleRevoke)),
 		"POST /admin/invites/{id}/reactivate": panelSecret(http.HandlerFunc(s.handleReactivate)),
@@ -145,7 +154,9 @@ func (s *server) routes() http.Handler {
 		"GET /admin/devices":                  panelSecret(http.HandlerFunc(s.handleListDevices)),
 		"GET /admin/usage":                    panelSecret(http.HandlerFunc(s.handleUsage)),
 		"POST /admin/audit":                   panelSecret(http.HandlerFunc(s.handleAudit)),
-	})
+	}
+	maps.Copy(panelRoutes, s.adminV2Routes(panelSecret))
+	handleGroup(mux, requirePanelSecret, panelRoutes)
 	s.accountRoutes(mux)
 	return mux
 }

@@ -96,16 +96,17 @@ func (m *Mongo) FindSignupInvite(ctx context.Context, code string, now time.Time
 	filter := signupAvailable(now)
 	filter[fieldCode] = code
 	var doc struct {
-		ID bson.ObjectID `bson:"_id"`
+		ID    bson.ObjectID `bson:"_id"`
+		Label string        `bson:"label"`
 	}
-	err := m.db.Collection(invitesCollection).FindOne(ctx, filter, options.FindOne().SetProjection(bson.M{"_id": 1})).Decode(&doc)
+	err := m.db.Collection(invitesCollection).FindOne(ctx, filter, options.FindOne().SetProjection(bson.M{"_id": 1, fieldLabel: 1})).Decode(&doc)
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return &account.SignupInvite{ID: doc.ID.Hex()}, nil
+	return &account.SignupInvite{ID: doc.ID.Hex(), Label: doc.Label}, nil
 }
 
 func (m *Mongo) CreateAccount(ctx context.Context, n account.NewAccount) (account.Account, error) {
