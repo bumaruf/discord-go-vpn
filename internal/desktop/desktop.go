@@ -121,19 +121,12 @@ func (a *App) State() State {
 	return State{
 		LoggedIn: a.loggedIn, Account: a.session.Account, Server: a.session.Server,
 		DefaultServer: apiclient.DefaultServer, Network: a.network, Discord: a.discord,
-		Version: update.Version, Pages: pagesFor(a.session.Server),
+		Version: update.Version, Pages: apiclient.PagesFor(a.session.Server),
 		HostName: hostName(a.session.Account.Nickname),
 	}
 }
 
 func (a *App) publish() { a.emit.Emit(EventState, a.State()) }
-
-func pagesFor(server string) string {
-	if def, err := apiclient.BaseURL(""); err == nil && server == def {
-		return apiclient.DefaultPages
-	}
-	return ""
-}
 
 func hostName(nickname string) string {
 	if label := rooms.HostLabel(nickname); label != "" {
