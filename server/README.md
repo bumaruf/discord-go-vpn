@@ -325,7 +325,11 @@ Só o `MONGODB_URI` é obrigatório; o [`.env.example`](.env.example) é um mode
 | `VPN_LIVE_SECRET` | — | assina o stream ao vivo; sem ela, `/admin/live` responde 404 |
 | `PANEL_ORIGIN` | — | URL do painel liberada no CORS do stream |
 | `WG_SUBNET` | `10.9.0.0/24` | sub-rede do túnel, sempre um `/24`: a `wg0` fica com o `.1` e os clientes recebem de `.10` a `.250` |
-| `PANEL_DOMAIN` | — | domínio do Caddy |
+| `PANEL_DOMAIN` | — | domínio do Caddy, que serve `/admin/*` ao painel e `/v2/*` ao app |
+| `APP_URL` | — | endereço das páginas públicas (convite, sala, botão Autorizar do e-mail), ex.: `https://vpn.seudominio.com` |
+| `ADMIN_EMAILS` | — | e-mails, separados por vírgula, que criam conta sem convite e sempre têm papel de admin |
+| `RESEND_API_KEY` | — | envia os e-mails de login pelo [Resend](https://resend.com); sem ela, o link só aparece no log (serve para testes) |
+| `MAIL_FROM` | — | remetente dos e-mails, ex.: `Go VPN <login@seudominio.com>`; obrigatório com `RESEND_API_KEY` |
 \* `PANEL=0` **não** desliga as rotas por completo: uma rota continua ativa se
 a secret dela for definida explicitamente, e `/admin/live` depende só de
 `VPN_LIVE_SECRET`.
@@ -348,7 +352,7 @@ falhar, o `provisiond-up.sh` para sem gravar nada.
 
 ### Rotas do `provisiond`
 
-HTTPS na porta 51821. Pelo Caddy, só as `/admin/*`.
+HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2, com o certificado público do domínio).
 
 | Método | Rota | Autenticação | O que faz |
 |---|---|---|---|
@@ -367,6 +371,12 @@ HTTPS na porta 51821. Pelo Caddy, só as `/admin/*`.
 | `GET` | `/admin/devices` | `Bearer VPN_PANEL_SECRET` | as 500 máquinas vistas por último e os nomes dos convites |
 | `GET` | `/admin/usage?from=AAAA-MM-DD[&device=id]` | `Bearer VPN_PANEL_SECRET` | consumo somado por dia, do servidor ou de uma máquina; cache de 30 s |
 | `POST` | `/admin/audit` | `Bearer VPN_PANEL_SECRET` | grava uma linha da auditoria das ações do painel |
+| `POST` | `/v2/auth/login` | nenhuma | começa um login: `{email, device_name, invite_code?, nickname?}` → `request_id`, `poll_secret` e o código de 4 dígitos; manda o e-mail. `404` sem conta e sem convite, `410` convite inválido, `429` mais de 5 pedidos por e-mail ou 20 por endereço em 15 min |
+| `POST` | `/v2/auth/poll` | `poll_secret` no corpo | `pending` até o link ser confirmado; depois `approved` com o token `gvs_` da sessão, entregue uma vez só; `410` expirado ou já usado |
+| `POST` | `/v2/auth/link` | token do link no corpo | o que a página do botão Autorizar mostra (e-mail, PC, código); não muda nada |
+| `POST` | `/v2/auth/confirm` | token do link no corpo | aprova o pedido e cria a conta no cadastro |
+| `POST` | `/v2/auth/logout` | `Bearer gvs_…` | encerra a sessão |
+| `GET` | `/v2/me` | `Bearer gvs_…` | a conta da sessão |
 
 O painel não tem conexão própria com o Atlas: tudo o que ele lê ou grava no
 banco passa por essas rotas. Sem banco, elas respondem `503`.
@@ -378,6 +388,7 @@ delas não está configurada.
 
 | O quê | Valor |
 |---|---|
+| Validade de um pedido de login (link e código) | 10 min, uma vez só |
 | Duração de um acesso | 180 s, renovado pelo cliente a cada 60 s |
 | Limpeza de acessos vencidos | a cada 30 s (um cliente morto sai em ~3,5 min) |
 | Restart | ao parar (`SIGTERM`), o `provisiond` grava os acessos em `leases.json`; o seguinte readota os que não venceram e cujo peer continua na `wg0` com o mesmo endereço, e ninguém reconecta. O tráfego dos segundos em que nenhum dos dois roda não entra no consumo |

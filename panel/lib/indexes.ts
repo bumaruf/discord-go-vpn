@@ -9,9 +9,13 @@ const DEVICE_KEY_INDEX = 'device_key_case_insensitive'
 /** The name Mongo gave the case-sensitive index this one replaced. */
 const OLD_DEVICE_KEY_INDEX = `${FIELD.inviteId}_1_${FIELD.name}_1_${FIELD.osUser}_1`
 
+/** Case-insensitive, like the queries provisiond's `accountCollation` sends. */
+const ACCOUNT_COLLATION: CollationOptions = { locale: 'en', strength: 2 }
+
 /** Idempotent, so `npm run setup` can run again; returns the lines the script prints. */
 export async function ensureIndexes(db: Db): Promise<string[]> {
   const { invites, devices, sessions, dailyUsage, auditLog } = COLLECTION
+  const { accounts, loginRequests, accountSessions } = COLLECTION
   const done: string[] = []
 
   // provisiond looks invites up by hash on every lease request.
@@ -34,6 +38,32 @@ export async function ensureIndexes(db: Db): Promise<string[]> {
 
   await db.collection(auditLog).createIndex({ [FIELD.at]: -1 })
   done.push(`${auditLog}.${FIELD.at}`)
+
+  await db
+    .collection(accounts)
+    .createIndex({ [FIELD.email]: 1 }, { unique: true, collation: ACCOUNT_COLLATION })
+  done.push(`${accounts}.${FIELD.email} (unique, case-insensitive)`)
+
+  // Expired login requests go away on their own; a link is looked up by its hash.
+  await db
+    .collection(loginRequests)
+    .createIndex({ [FIELD.expiresAt]: 1 }, { expireAfterSeconds: 0 })
+  await db.collection(loginRequests).createIndex({ [FIELD.linkHash]: 1 }, { unique: true })
+  done.push(
+    `${loginRequests}.${FIELD.expiresAt} (TTL), ${loginRequests}.${FIELD.linkHash} (unique)`,
+  )
+
+  await db.collection(accountSessions).createIndex({ [FIELD.accountId]: 1 })
+  done.push(`${accountSessions}.${FIELD.accountId}`)
+
+  // Only invites made as signup links have a code.
+  await db
+    .collection(invites)
+    .createIndex(
+      { [FIELD.code]: 1 },
+      { unique: true, partialFilterExpression: { [FIELD.code]: { $exists: true } } },
+    )
+  done.push(`${invites}.${FIELD.code} (unique where present)`)
 
   done.push(await ensureSamplesCollection(db))
   return done

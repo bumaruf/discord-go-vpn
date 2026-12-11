@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/auth"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/config"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/lease"
@@ -48,6 +49,10 @@ type server struct {
 	hub       *live.Hub
 	auth      *auth.Authenticator
 	failures  failureLimiter
+
+	accounts        *account.Service // nil without a database
+	loginsByEmail   windowLimiter
+	loginsByAddress windowLimiter
 }
 
 // Options holds what the routes are served from.
@@ -60,6 +65,7 @@ type Options struct {
 	Collector *metrics.Collector
 	Hub       *live.Hub
 	Auth      *auth.Authenticator
+	Accounts  *account.Service // nil without a database
 	Endpoint  string
 	DNS       string
 	PublicKey string
@@ -81,6 +87,10 @@ func New(o Options) http.Handler {
 		collector: o.Collector,
 		hub:       o.Hub,
 		auth:      o.Auth,
+		accounts:  o.Accounts,
+
+		loginsByEmail:   windowLimiter{max: loginsPerEmail, window: loginWindow},
+		loginsByAddress: windowLimiter{max: loginsPerAddress, window: loginWindow},
 	}
 	return s.routes()
 }
@@ -112,6 +122,7 @@ func (s *server) routes() http.Handler {
 		"GET /admin/usage":                    panelSecret(http.HandlerFunc(s.handleUsage)),
 		"POST /admin/audit":                   panelSecret(http.HandlerFunc(s.handleAudit)),
 	})
+	s.accountRoutes(mux)
 	return mux
 }
 

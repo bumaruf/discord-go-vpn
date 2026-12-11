@@ -59,6 +59,10 @@ services:
       VPN_PANEL_SECRET: ${VPN_PANEL_SECRET:-}
       VPN_LIVE_SECRET: ${VPN_LIVE_SECRET:-}
       PANEL_ORIGIN: ${PANEL_ORIGIN:-}
+      APP_URL: ${APP_URL:-}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-}
 
     volumes:
       - wg-data:/etc/wireguard

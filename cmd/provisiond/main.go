@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"flag"
 	"log"
@@ -14,11 +15,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/auth"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/config"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/httpapi"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/lease"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/live"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/mail"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/metrics"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/store"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/tlscert"
@@ -96,6 +99,14 @@ func main() {
 	collector := metrics.NewCollector(wg, registry, writer, time.Now, hub.Publish)
 	collector.Resume(restored)
 	authenticator := auth.NewAuthenticator(db, time.Now)
+	accounts := account.New(account.Options{
+		Store:       db,
+		Mail:        mailSender(cfg),
+		Now:         time.Now,
+		Random:      rand.Reader,
+		AppURL:      cfg.AppURL,
+		AdminEmails: cfg.AdminEmails,
+	})
 
 	log.Printf("provisiond up on %s, interface %s", *listen, *iface)
 	log.Printf("certificate fingerprint (the panel's PROVISIOND_FINGERPRINT):\n  %s", fingerprint)
@@ -111,6 +122,7 @@ func main() {
 			Collector: collector,
 			Hub:       hub,
 			Auth:      authenticator,
+			Accounts:  accounts,
 			Endpoint:  *endpoint,
 			DNS:       *dns,
 			PublicKey: pub,
@@ -133,6 +145,18 @@ func main() {
 		log.Fatal(err)
 	}
 	log.Print("provisiond stopped")
+}
+
+// mailSender sends through Resend, or only logs the emails on a server without its key.
+func mailSender(cfg config.Config) mail.Sender {
+	if cfg.ResendAPIKey == "" {
+		log.Print("no RESEND_API_KEY: login emails go to the log only")
+		return mail.Log{}
+	}
+	if cfg.MailFrom == "" || cfg.AppURL == "" {
+		log.Fatal("set MAIL_FROM and APP_URL: the login emails need a sender and the link's address")
+	}
+	return mail.Resend{APIKey: cfg.ResendAPIKey, From: cfg.MailFrom}
 }
 
 // service is what provisiond runs once it is wired.

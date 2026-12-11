@@ -4,6 +4,17 @@
 {$PANEL_DOMAIN} {
 
 	# Lease routes stay on 51821 with the pinned certificate; clients never go through Caddy.
+	# The v2 app talks to provisiond here, with this domain's public certificate.
+	handle /v2/* {
+		reverse_proxy https://localhost:51821 {
+			transport http {
+				tls
+				tls_insecure_skip_verify
+			}
+			flush_interval -1
+		}
+	}
+
 	handle /admin/* {
 		reverse_proxy https://localhost:51821 {
 			transport http {

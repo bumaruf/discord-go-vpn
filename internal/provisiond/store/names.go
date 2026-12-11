@@ -15,6 +15,10 @@ const (
 	sessionsCollection   = "sessions"
 	dailyUsageCollection = "daily_usage"
 	auditLogCollection   = "audit_log"
+
+	accountsCollection        = "accounts"
+	loginRequestsCollection   = "login_requests"
+	accountSessionsCollection = "account_sessions"
 )
 
 const (
@@ -57,6 +61,14 @@ const (
 	fieldAt            = "at"
 	fieldResult        = "result"
 	fieldDetail        = "detail"
+	fieldEmail         = "email"
+	fieldCode          = "code"
+	fieldExpiresAt     = "expiresAt"
+	fieldMaxSignups    = "maxSignups"
+	fieldSignupCount   = "signupCount"
+	fieldLinkHash      = "linkHash"
+	fieldState         = "state"
+	fieldAccountID     = "accountId"
 )
 
 // Stored values.

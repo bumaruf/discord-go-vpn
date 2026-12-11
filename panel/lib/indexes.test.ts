@@ -41,12 +41,25 @@ describe('ensureIndexes', () => {
       'sessions.deviceId+startedAt',
       'daily_usage.identity+day',
       'audit_log.at',
+      'accounts.email (unique, case-insensitive)',
+      'login_requests.expiresAt (TTL), login_requests.linkHash (unique)',
+      'account_sessions.accountId',
+      'invites.code (unique where present)',
       'samples (already exists)',
     ])
     expect(indexes('invites')).toEqual([
       [{ tokenHash: 1 }, { unique: true }],
       [{ status: 1, createdAt: -1 }],
+      [{ code: 1 }, { unique: true, partialFilterExpression: { code: { $exists: true } } }],
     ])
+    expect(indexes('accounts')).toEqual([
+      [{ email: 1 }, { unique: true, collation: { locale: 'en', strength: 2 } }],
+    ])
+    expect(indexes('login_requests')).toEqual([
+      [{ expiresAt: 1 }, { expireAfterSeconds: 0 }],
+      [{ linkHash: 1 }, { unique: true }],
+    ])
+    expect(indexes('account_sessions')).toEqual([[{ accountId: 1 }]])
     expect(indexes('devices')).toEqual([
       [
         { inviteId: 1, name: 1, osUser: 1 },
