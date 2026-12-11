@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"strings"
+	"time"
 )
 
 const defaultMongoDatabase = "vpn"
@@ -22,6 +24,17 @@ type Config struct {
 	MongoDatabase string
 
 	WGSubnet string
+
+	// ResendAPIKey sends the login emails; without it they only go to the log.
+	ResendAPIKey string
+	MailFrom     string
+	// AppURL is where the public pages live (invite, room and login links).
+	AppURL string
+	// AdminEmails may sign up without invite and always hold the admin role.
+	AdminEmails []string
+	// LegacyCutoff is when dgv1_ connection tokens stop working, as a date or an RFC 3339 time;
+	// empty keeps them working.
+	LegacyCutoff string
 }
 
 // Load is the only reader of the environment.
@@ -33,7 +46,38 @@ func Load() Config {
 		MongoURI:      os.Getenv("MONGODB_URI"),
 		MongoDatabase: os.Getenv("MONGODB_DB"),
 		WGSubnet:      os.Getenv("WG_SUBNET"),
+		ResendAPIKey:  os.Getenv("RESEND_API_KEY"),
+		MailFrom:      os.Getenv("MAIL_FROM"),
+		AppURL:        os.Getenv("APP_URL"),
+		AdminEmails:   splitList(os.Getenv("ADMIN_EMAILS")),
+		LegacyCutoff:  os.Getenv("LEGACY_CUTOFF"),
 	}
+}
+
+func splitList(raw string) []string {
+	var items []string
+	for item := range strings.SplitSeq(raw, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			items = append(items, item)
+		}
+	}
+	return items
+}
+
+// LegacyCutoffTime parses LegacyCutoff; a bare date means its midnight in UTC. The zero time
+// means no cutoff.
+func (c Config) LegacyCutoffTime() (time.Time, error) {
+	if c.LegacyCutoff == "" {
+		return time.Time{}, nil
+	}
+	if t, err := time.Parse(time.DateOnly, c.LegacyCutoff); err == nil {
+		return t, nil
+	}
+	t, err := time.Parse(time.RFC3339, c.LegacyCutoff)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("LEGACY_CUTOFF = %q, want a date such as 2027-03-01", c.LegacyCutoff)
+	}
+	return t, nil
 }
 
 func (c Config) MongoDatabaseName() string {

@@ -31,6 +31,11 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # The Linux desktop app links GTK 4 and WebKitGTK 6.
+      - run: sudo apt-get update -q && sudo apt-get install -yq libgtk-4-dev libwebkitgtk-6.0-dev
       - run: make test
       - run: make dist VERSION="$GITHUB_REF_NAME"
       - run: make sign VERSION="$GITHUB_REF_NAME"
@@ -54,10 +59,13 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-      - run: cd dist && sha256sum discord-go-vpn.apk >> SHA256SUMS
+      - run: cd dist && sha256sum govpn.apk >> SHA256SUMS
+      # update.json names the files, so clients from before the rename update
+      # to these and keep their own file name (docs/legacy.md).
       - run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
-            dist/discord-go-vpn dist/discord-go-vpn-arm64 dist/discord-go-vpn.exe dist/discord-go-vpn-arm64.exe \
-            dist/discord-go-vpn.apk dist/SHA256SUMS dist/update.json dist/update.json.sig
+            dist/govpn dist/govpn-arm64 dist/govpn.exe dist/govpn-arm64.exe \
+            dist/govpn-app dist/govpn-app.exe dist/govpn-app-arm64.exe \
+            dist/govpn.apk dist/SHA256SUMS dist/update.json dist/update.json.sig
         env:
           GH_TOKEN: ${{ github.token }}

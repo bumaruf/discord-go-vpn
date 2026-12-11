@@ -1,0 +1,10 @@
+{
+  "status": "approved",
+  "session_token": "gvs_c2Vzc2lvbi10b2tlbi10aGF0LWlzLTMyLWJ5dGVzLWxvbmc",
+  "account": {
+    "id": "65f1a2b3c4d5e6f7a8b9c0d1",
+    "email": "bia@exemplo.com",
+    "nickname": "bia",
+    "role": "user"
+  }
+}

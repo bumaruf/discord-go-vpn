@@ -16,11 +16,11 @@ import { OriginIp } from './origin-ip'
 
 export function DeviceDetail({
   device,
-  inviteLabel,
+  ownerLabel,
   backHref,
 }: {
   device: ListedDevice
-  inviteLabel: string
+  ownerLabel: string
   /** The list with the filters it had when the machine was opened. */
   backHref: string
 }) {
@@ -57,7 +57,10 @@ export function DeviceDetail({
         </CardHeader>
         <CardContent>
           <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
-            <DetailItem label="Entrou pelo convite" value={inviteLabel} />
+            <DetailItem
+              label={device.accountId ? 'Conta' : 'Entrou pelo convite'}
+              value={ownerLabel}
+            />
             <DetailItem
               label="Origem"
               value={<OriginIp ip={device.originIp} masked={device.origin} />}

@@ -8,6 +8,7 @@ export interface ListedDevice {
   /** Missing when the database never registered the machine, which then has no history. */
   deviceId?: string
   inviteId?: string
+  accountId?: string
   name: string
   osUser?: string
   /** The masked address, for when the full one isn't known (the stream's database fallback). */
@@ -42,6 +43,7 @@ export function listedDevices(devices: Device[], peers: LivePeer[]): ListedDevic
       id: device.id,
       deviceId: device.id,
       inviteId: device.inviteId,
+      accountId: device.accountId,
       name: device.name,
       osUser: device.osUser,
       origin: peer?.origin,
@@ -59,6 +61,7 @@ export function listedDevices(devices: Device[], peers: LivePeer[]): ListedDevic
       id: peer.id,
       deviceId: peer.device_id,
       inviteId: peer.invite_id,
+      accountId: peer.account_id,
       name: peer.label,
       osUser: peer.os_user,
       origin: peer.origin,

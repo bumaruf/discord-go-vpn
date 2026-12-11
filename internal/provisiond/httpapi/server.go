@@ -7,16 +7,20 @@ import (
 	"errors"
 	"io"
 	"log"
+	"maps"
 	"net"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/auth"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/config"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/lease"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/live"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/metrics"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/rooms"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/settings"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/store"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/wireguard"
 )
@@ -48,6 +52,20 @@ type server struct {
 	hub       *live.Hub
 	auth      *auth.Authenticator
 	failures  failureLimiter
+
+	accounts     *account.Service // nil without a database
+	legacyCutoff time.Time        // zero keeps dgv1_ tokens working
+
+	admin    store.AdminData // nil without a database
+	settings *settings.Service
+
+	rooms           *rooms.Service // nil without rooms
+	roomConns       *rooms.Connections
+	roomEvents      *rooms.Broker
+	roomsEndpoint   string
+	roomsPublicKey  string
+	loginsByEmail   windowLimiter
+	loginsByAddress windowLimiter
 }
 
 // Options holds what the routes are served from.
@@ -60,9 +78,20 @@ type Options struct {
 	Collector *metrics.Collector
 	Hub       *live.Hub
 	Auth      *auth.Authenticator
-	Endpoint  string
-	DNS       string
-	PublicKey string
+	Accounts  *account.Service // nil without a database
+	// LegacyCutoff is when invite tokens stop working; zero keeps them.
+	LegacyCutoff time.Time
+	AdminData    store.AdminData // nil without a database
+	Settings     *settings.Service
+	// Rooms and RoomConnections are nil on a server without wg1.
+	Rooms           *rooms.Service
+	RoomConnections *rooms.Connections
+	RoomEvents      *rooms.Broker
+	RoomsEndpoint   string
+	RoomsPublicKey  string
+	Endpoint        string
+	DNS             string
+	PublicKey       string
 }
 
 // New returns the handler of every provisiond route.
@@ -81,6 +110,20 @@ func New(o Options) http.Handler {
 		collector: o.Collector,
 		hub:       o.Hub,
 		auth:      o.Auth,
+		accounts:  o.Accounts,
+
+		legacyCutoff: o.LegacyCutoff,
+		admin:        o.AdminData,
+		settings:     o.Settings,
+
+		rooms:          o.Rooms,
+		roomConns:      o.RoomConnections,
+		roomEvents:     o.RoomEvents,
+		roomsEndpoint:  o.RoomsEndpoint,
+		roomsPublicKey: o.RoomsPublicKey,
+
+		loginsByEmail:   windowLimiter{max: loginsPerEmail, window: loginWindow},
+		loginsByAddress: windowLimiter{max: loginsPerAddress, window: loginWindow},
 	}
 	return s.routes()
 }
@@ -100,7 +143,7 @@ func (s *server) routes() http.Handler {
 
 	panelSecret := requireBearer(s.config.PanelSecret, "secret inválida")
 	requirePanelSecret := requireSecret(s.config.PanelSecret, "as ações do painel não estão habilitadas neste servidor")
-	handleGroup(mux, requirePanelSecret, map[string]http.Handler{
+	panelRoutes := map[string]http.Handler{
 		"POST /admin/leases/{id}/disconnect":  panelSecret(http.HandlerFunc(s.handleDisconnect)),
 		"POST /admin/invites/{id}/revoke":     panelSecret(http.HandlerFunc(s.handleRevoke)),
 		"POST /admin/invites/{id}/reactivate": panelSecret(http.HandlerFunc(s.handleReactivate)),
@@ -111,7 +154,10 @@ func (s *server) routes() http.Handler {
 		"GET /admin/devices":                  panelSecret(http.HandlerFunc(s.handleListDevices)),
 		"GET /admin/usage":                    panelSecret(http.HandlerFunc(s.handleUsage)),
 		"POST /admin/audit":                   panelSecret(http.HandlerFunc(s.handleAudit)),
-	})
+	}
+	maps.Copy(panelRoutes, s.adminV2Routes(panelSecret))
+	handleGroup(mux, requirePanelSecret, panelRoutes)
+	s.accountRoutes(mux)
 	return mux
 }
 
@@ -148,7 +194,19 @@ func (s *server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !validKey(p.PubKey) {
+	s.grantLease(w, r, leaseOwner{key: invite.ID, maxLeases: invite.MaxLeases, inviteID: invite.ID}, p.PubKey, p.Label, p.OSUser)
+}
+
+// leaseOwner is who a new lease is for: a legacy invite, or an account (accountID set).
+type leaseOwner struct {
+	key       string
+	maxLeases int
+	inviteID  string
+	accountID string
+}
+
+func (s *server) grantLease(w http.ResponseWriter, r *http.Request, owner leaseOwner, pubKey, label, osUser string) {
+	if !validKey(pubKey) {
 		http.Error(w, "chave pública inválida", http.StatusBadRequest)
 		return
 	}
@@ -160,14 +218,14 @@ func (s *server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	device := store.Device{InviteID: invite.ID, Label: cleanLabel(p.Label), OSUser: cleanLabel(p.OSUser)}
+	device := store.Device{InviteID: owner.inviteID, AccountID: owner.accountID, Label: cleanLabel(label), OSUser: cleanLabel(osUser)}
 
 	// The request's address, since the peer's endpoint only shows up after its first handshake.
-	device.Origin = hostOf(r.RemoteAddr)
+	device.Origin = clientAddr(r)
 
-	ip, err := s.registry.Reserve(p.PubKey, invite.ID, invite.MaxLeases)
+	ip, err := s.registry.Reserve(pubKey, owner.key, owner.maxLeases)
 	if err != nil {
-		status, message := reserveFailure(err)
+		status, message := reserveFailure(err, owner.accountID != "")
 		http.Error(w, message, status)
 		return
 	}
@@ -177,14 +235,15 @@ func (s *server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 	deviceID := s.registerDevice(r.Context(), device)
 
 	s.registry.Grant(id, lease.Lease{
-		PubKey:   p.PubKey,
-		IP:       ip,
-		Label:    device.Label,
-		OSUser:   device.OSUser,
-		InviteID: invite.ID,
-		DeviceID: deviceID,
+		PubKey:    pubKey,
+		IP:        ip,
+		Label:     device.Label,
+		OSUser:    device.OSUser,
+		InviteID:  owner.inviteID,
+		AccountID: owner.accountID,
+		DeviceID:  deviceID,
 	})
-	log.Printf("lease granted: %s at %s", wireguard.ShortKey(p.PubKey), ip)
+	log.Printf("lease granted: %s at %s", wireguard.ShortKey(pubKey), ip)
 
 	respond(w, acquireResponse{
 		ID:        id,
@@ -256,6 +315,12 @@ func (s *server) identifyInvite(w http.ResponseWriter, r *http.Request, token, r
 		return auth.Invite{}, false
 	}
 
+	if !s.legacyCutoff.IsZero() && !s.now().Before(s.legacyCutoff) {
+		// A 401 makes the client drop the token, which is what the cutoff wants.
+		http.Error(w, "os tokens de convite não valem mais; crie sua conta pelo link de convite e entre com seu e-mail", http.StatusUnauthorized)
+		return auth.Invite{}, false
+	}
+
 	invite, ok, err := s.auth.Identify(r.Context(), token)
 	if err != nil {
 		log.Printf("invite lookup failed: %v", err)
@@ -270,10 +335,12 @@ func (s *server) identifyInvite(w http.ResponseWriter, r *http.Request, token, r
 }
 
 // reserveFailure maps a refused reservation to its status and the message the client reads.
-func reserveFailure(err error) (status int, message string) {
+func reserveFailure(err error, byAccount bool) (status int, message string) {
 	switch {
 	case errors.Is(err, lease.ErrLimitReached):
 		return http.StatusTooManyRequests, "limite de acessos simultâneos atingido"
+	case errors.Is(err, lease.ErrInviteLimitReached) && byAccount:
+		return http.StatusTooManyRequests, "sua conta já está conectada no limite de dispositivos; desconecte um deles"
 	case errors.Is(err, lease.ErrInviteLimitReached):
 		return http.StatusTooManyRequests, "este convite já está no limite de conexões simultâneas"
 	case errors.Is(err, lease.ErrNoFreeAddress):

@@ -10,36 +10,66 @@ const (
 	failureWindow = time.Minute
 )
 
-// failureLimiter counts, per address, the tokens refused within a fixed window. Guessing
-// invites then costs at most maxFailures database lookups a minute per address, and the
-// counts are dropped every window, so the map can't grow past one window of addresses.
-// The zero value is ready to use.
-type failureLimiter struct {
+// windowLimiter counts events per key within a fixed window and drops the counts every
+// window, so the map can't grow past one window of keys. Zero max and window mean the
+// invite-guessing defaults: maxFailures a failureWindow.
+type windowLimiter struct {
+	max    int
+	window time.Duration
+
 	mu          sync.Mutex
 	windowStart time.Time
-	failures    map[string]int
+	counts      map[string]int
 }
 
-func (l *failureLimiter) blocked(addr string, now time.Time) bool {
+// failureLimiter counts, per address, the tokens refused, so guessing invites costs at most
+// maxFailures database lookups a minute per address.
+type failureLimiter = windowLimiter
+
+func (l *windowLimiter) blocked(key string, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
 	l.rollWindow(now)
-	return l.failures[addr] >= maxFailures
+	return l.counts[key] >= l.limit()
 }
 
-func (l *failureLimiter) fail(addr string, now time.Time) {
+func (l *windowLimiter) fail(key string, now time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
 	l.rollWindow(now)
-	l.failures[addr]++
+	l.counts[key]++
+}
+
+// take counts one event and reports whether it was within the limit.
+func (l *windowLimiter) take(key string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	l.rollWindow(now)
+	if l.counts[key] >= l.limit() {
+		return false
+	}
+	l.counts[key]++
+	return true
+}
+
+func (l *windowLimiter) limit() int {
+	if l.max == 0 {
+		return maxFailures
+	}
+	return l.max
 }
 
 // rollWindow starts a new window once the current one is over. The caller holds l.mu.
-func (l *failureLimiter) rollWindow(now time.Time) {
-	if l.failures == nil || now.Sub(l.windowStart) >= failureWindow {
-		l.failures = make(map[string]int)
+func (l *windowLimiter) rollWindow(now time.Time) {
+	window := l.window
+	if window == 0 {
+		window = failureWindow
+	}
+	if l.counts == nil || now.Sub(l.windowStart) >= window {
+		l.counts = make(map[string]int)
 		l.windowStart = now
 	}
 }

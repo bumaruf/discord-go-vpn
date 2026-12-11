@@ -48,8 +48,31 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      # The runner image ships the Android SDK, an NDK and JDK 17.
+      # The runner image ships the Android SDK and an NDK; its default JDK moved past what this
+      # Gradle runs on, so the build pins JDK 17.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
       - run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" make android
+
+  app:
+    name: Desktop app (make app)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: cmd/govpn-app/frontend/package-lock.json
+      - run: sudo apt-get update -q && sudo apt-get install -yq libgtk-4-dev libwebkitgtk-6.0-dev
+      - run: make app
+      - run: go vet -tags app ./cmd/govpn-app && GOOS=windows go vet -tags app ./cmd/govpn-app
 
   panel:
     name: Panel (lint, typecheck, format, test, build)

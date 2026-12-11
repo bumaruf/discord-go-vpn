@@ -16,6 +16,20 @@ describe('listRecentInvites', () => {
 
     expect(await listRecentInvites()).toEqual([
       {
+        id: '65f1a2b3c4d5e6f7a8b9c0d0',
+        label: 'Galera do Valheim',
+        kind: 'global',
+        prefix: '',
+        active: true,
+        createdAt: new Date('2026-12-11T20:00:00Z'),
+        maxLeases: null,
+        deviceCount: 0,
+        code: 'k7qm4xa2pz',
+        maxSignups: 8,
+        signupCount: 4,
+        expiresAt: new Date('2026-12-31T23:59:59Z'),
+      },
+      {
         id: '65f1a2b3c4d5e6f7a8b9c0d1',
         label: 'Família',
         kind: 'global',
@@ -24,6 +38,10 @@ describe('listRecentInvites', () => {
         createdAt: new Date('2026-09-12T12:00:00Z'),
         maxLeases: 5,
         deviceCount: 3,
+        code: null,
+        maxSignups: null,
+        signupCount: 0,
+        expiresAt: null,
       },
       {
         id: '65f1a2b3c4d5e6f7a8b9c0d2',
@@ -34,6 +52,10 @@ describe('listRecentInvites', () => {
         createdAt: new Date('2026-09-10T08:30:00Z'),
         maxLeases: null,
         deviceCount: 0,
+        code: null,
+        maxSignups: null,
+        signupCount: 0,
+        expiresAt: null,
       },
     ])
     expect(readProvisiond).toHaveBeenCalledWith('/admin/invites')

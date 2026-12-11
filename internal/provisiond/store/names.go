@@ -15,6 +15,14 @@ const (
 	sessionsCollection   = "sessions"
 	dailyUsageCollection = "daily_usage"
 	auditLogCollection   = "audit_log"
+
+	accountsCollection        = "accounts"
+	loginRequestsCollection   = "login_requests"
+	accountSessionsCollection = "account_sessions"
+	roomsCollection           = "rooms"
+	roomMembersCollection     = "room_members"
+	roomEventsCollection      = "room_events"
+	settingsCollection        = "settings"
 )
 
 const (
@@ -57,6 +65,20 @@ const (
 	fieldAt            = "at"
 	fieldResult        = "result"
 	fieldDetail        = "detail"
+	fieldEmail         = "email"
+	fieldCode          = "code"
+	fieldExpiresAt     = "expiresAt"
+	fieldMaxSignups    = "maxSignups"
+	fieldSignupCount   = "signupCount"
+	fieldLinkHash      = "linkHash"
+	fieldState         = "state"
+	fieldAccountID     = "accountId"
+	fieldIndex         = "index"
+	fieldOwnerID       = "ownerId"
+	fieldMaxMembers    = "maxMembers"
+	fieldRoomID        = "roomId"
+	fieldHost          = "host"
+	fieldRole          = "role"
 )
 
 // Stored values.
@@ -89,6 +111,12 @@ var AuditActions = []string{
 	"delete_invite",
 	"set_invite_max_leases",
 	"disconnect",
+	"create_signup_link",
+	"suspend_account",
+	"reactivate_account",
+	"set_account_role",
+	"delete_room",
+	"save_settings",
 }
 
 // InviteRecord is the part of an invite document the authenticator reads. Its bson tags

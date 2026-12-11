@@ -1,0 +1,484 @@
+package rooms
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log"
+	"net/netip"
+	"os"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/wireguard"
+)
+
+// ConnectionTTL matches the Discord lease's: the app renews every minute.
+const ConnectionTTL = 3 * time.Minute
+
+const (
+	reapEvery = 30 * time.Second
+	// endpointEvery is how often wg1 is read for the endpoints room-mates punch holes to.
+	endpointEvery      = 2 * time.Second
+	addressLookupLimit = 10 * time.Second
+	maxLANEndpoints    = 8
+)
+
+var ErrConnectionGone = errors.New("room connection gone")
+
+// Peers is what the connections need from wg1.
+type Peers interface {
+	// SetPeer adds the peer or replaces its allowed IPs.
+	SetPeer(publicKey string, allowed []netip.Prefix) error
+	RemovePeer(publicKey string) error
+	Dump() (map[string]wireguard.PeerStat, error)
+}
+
+// AddressSource answers which addresses an account holds in its rooms, and who is in them.
+type AddressSource interface {
+	Addresses(ctx context.Context, accountID string) ([]Membership, error)
+	MemberIDs(ctx context.Context, roomIDs []string) ([]string, error)
+}
+
+// Connection is a device's peer on wg1. An account has at most one: an address can only
+// belong to one peer, so a new connection takes over from the old one.
+type Connection struct {
+	ID        string    `json:"id"`
+	AccountID string    `json:"account_id"`
+	Label     string    `json:"label"`
+	PubKey    string    `json:"pubkey"`
+	Since     time.Time `json:"since"`
+	ExpiresAt time.Time `json:"expires_at"`
+	// Memberships is what the peer's allowed IPs were last set from.
+	Memberships []Membership `json:"memberships"`
+	// P2P is off when the person turned direct connections off: the connection's endpoints
+	// are then never shown to room-mates, and theirs aren't shown to it.
+	P2P bool `json:"p2p"`
+	// LANEndpoints are the device's private addresses with its WireGuard port, for room-mates
+	// behind the same router.
+	LANEndpoints []string `json:"lan_endpoints,omitempty"`
+	// Endpoint is the address wg1 last heard the device from: its NAT's public mapping.
+	Endpoint string `json:"endpoint,omitempty"`
+	// Direct holds the public keys of the room-mates the app last reported a direct path to.
+	Direct []string `json:"direct,omitempty"`
+}
+
+// ConnectRequest is what a device asks for when it connects to its rooms.
+type ConnectRequest struct {
+	ID, AccountID, Label, PubKey string
+	P2P                          bool
+	LANEndpoints                 []string
+}
+
+// Peer is a room-mate's connection as the app needs it to reach them directly.
+type Peer struct {
+	AccountID    string       `json:"account_id"`
+	PubKey       string       `json:"pubkey"`
+	Addresses    []netip.Addr `json:"addresses"`
+	Endpoint     string       `json:"endpoint,omitempty"`
+	LANEndpoints []string     `json:"lan_endpoints,omitempty"`
+}
+
+// Connections holds the room connections in memory, like the lease registry does for wg0.
+type Connections struct {
+	wg     Peers
+	now    func() time.Time
+	source AddressSource
+	broker *Broker
+
+	mu        sync.Mutex
+	byID      map[string]*Connection
+	byAccount map[string]string // account id -> connection id
+}
+
+func NewConnections(wg Peers, now func() time.Time) *Connections {
+	return &Connections{wg: wg, now: now, byID: make(map[string]*Connection), byAccount: make(map[string]string)}
+}
+
+// SetSource completes the wiring: the room service notifies the connections, which ask it back.
+func (c *Connections) SetSource(s AddressSource) { c.source = s }
+
+// SetBroker makes the connections tell room-mates' event streams when peers change.
+func (c *Connections) SetBroker(b *Broker) { c.broker = b }
+
+// Connect puts the device's peer on wg1 with the account's room addresses, replacing the
+// account's previous connection.
+func (c *Connections) Connect(ctx context.Context, req ConnectRequest) (Connection, error) {
+	memberships, err := c.source.Addresses(ctx, req.AccountID)
+	if err != nil {
+		return Connection{}, err
+	}
+	if old, ok := c.takeAccount(req.AccountID); ok && old.PubKey != req.PubKey {
+		c.removePeer(old.PubKey)
+	}
+	if err := c.wg.SetPeer(req.PubKey, allowedIPs(memberships)); err != nil {
+		return Connection{}, err
+	}
+
+	now := c.now()
+	conn := &Connection{
+		ID: req.ID, AccountID: req.AccountID, Label: req.Label, PubKey: req.PubKey,
+		Since: now, ExpiresAt: now.Add(ConnectionTTL), Memberships: memberships,
+		P2P: req.P2P, LANEndpoints: CleanLANEndpoints(req.LANEndpoints),
+	}
+	c.mu.Lock()
+	c.byID[req.ID] = conn
+	c.byAccount[req.AccountID] = req.ID
+	c.mu.Unlock()
+	c.notifyMembers(ctx, memberships)
+	return *conn, nil
+}
+
+// Renew extends the connection, records the room-mates the app reaches directly, and returns
+// the connection as it stands, so the app picks up rooms joined or left since.
+func (c *Connections) Renew(id, accountID string, direct []string) (Connection, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	conn, ok := c.byID[id]
+	if !ok || conn.AccountID != accountID {
+		return Connection{}, ErrConnectionGone
+	}
+	conn.ExpiresAt = c.now().Add(ConnectionTTL)
+	conn.Direct = c.knownMates(conn, direct)
+	return *conn, nil
+}
+
+func (c *Connections) Disconnect(id, accountID string) {
+	c.mu.Lock()
+	conn, ok := c.byID[id]
+	if !ok || conn.AccountID != accountID {
+		c.mu.Unlock()
+		return
+	}
+	c.forget(conn)
+	c.mu.Unlock()
+	c.removePeer(conn.PubKey)
+	c.notifyMembers(context.Background(), conn.Memberships)
+}
+
+// DisconnectAccount drops the account's connection, for a suspension.
+func (c *Connections) DisconnectAccount(accountID string) {
+	if conn, ok := c.takeAccount(accountID); ok {
+		c.removePeer(conn.PubKey)
+		c.notifyMembers(context.Background(), conn.Memberships)
+	}
+}
+
+// Peers returns the connected room-mates of the account, each with the addresses it holds in
+// the rooms they share. Endpoints are left out unless both sides allow direct connections.
+func (c *Connections) Peers(ctx context.Context, accountID string) ([]Peer, error) {
+	own, connected := c.Get(accountID)
+	if !connected {
+		// An account whose app isn't connected still sees who is online.
+		memberships, err := c.source.Addresses(ctx, accountID)
+		if err != nil {
+			return nil, err
+		}
+		own.Memberships = memberships
+	}
+	rooms := make(map[string]bool, len(own.Memberships))
+	for _, m := range own.Memberships {
+		rooms[m.RoomID] = true
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := []Peer{}
+	for _, conn := range c.byID {
+		if conn.AccountID == accountID {
+			continue
+		}
+		var addresses []netip.Addr
+		for _, m := range conn.Memberships {
+			if rooms[m.RoomID] {
+				addresses = append(addresses, m.Address)
+			}
+		}
+		if len(addresses) == 0 {
+			continue
+		}
+		p := Peer{AccountID: conn.AccountID, PubKey: conn.PubKey, Addresses: addresses}
+		if own.P2P && conn.P2P {
+			p.Endpoint = conn.Endpoint
+			p.LANEndpoints = conn.LANEndpoints
+		}
+		out = append(out, p)
+	}
+	slices.SortFunc(out, func(a, b Peer) int { return a.Addresses[0].Compare(b.Addresses[0]) })
+	return out, nil
+}
+
+// Stats counts the connections and the direct paths between them, for the panel.
+func (c *Connections) Stats() (connections, directPaths int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, conn := range c.byID {
+		directPaths += len(conn.Direct)
+	}
+	return len(c.byID), directPaths
+}
+
+// MembershipChanged recomputes the account's addresses in the background, so the room
+// request that changed them doesn't wait on wg.
+func (c *Connections) MembershipChanged(accountID string) {
+	go c.Refresh(accountID)
+}
+
+// Refresh sets the account's peer to its current room addresses.
+func (c *Connections) Refresh(accountID string) {
+	ctx, cancel := context.WithTimeout(context.Background(), addressLookupLimit)
+	defer cancel()
+	memberships, err := c.source.Addresses(ctx, accountID)
+	if err != nil {
+		log.Printf("rooms: reading the addresses of %s: %v", accountID, err)
+		return
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	id, ok := c.byAccount[accountID]
+	if !ok {
+		return
+	}
+	conn := c.byID[id]
+	if err := c.wg.SetPeer(conn.PubKey, allowedIPs(memberships)); err != nil {
+		log.Printf("rooms: updating the peer of %s: %v", wireguard.ShortKey(conn.PubKey), err)
+		return
+	}
+	before := c.roomMates(conn)
+	conn.Memberships = memberships
+	c.broker.Notify(SignalPeers, append(before, c.roomMates(conn)...)...)
+	c.broker.Notify(SignalPeers, accountID)
+}
+
+// Get returns the account's connection, if it has one.
+func (c *Connections) Get(accountID string) (Connection, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	id, ok := c.byAccount[accountID]
+	if !ok {
+		return Connection{}, false
+	}
+	return *c.byID[id], true
+}
+
+// All returns a copy of the connections.
+func (c *Connections) All() []Connection {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]Connection, 0, len(c.byID))
+	for _, conn := range c.byID {
+		out = append(out, *conn)
+	}
+	return out
+}
+
+// Run drops expired connections and follows the devices' endpoints until ctx ends.
+func (c *Connections) Run(ctx context.Context) {
+	reap := time.NewTicker(reapEvery)
+	defer reap.Stop()
+	endpoints := time.NewTicker(endpointEvery)
+	defer endpoints.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-reap.C:
+			c.ExpireStale()
+		case <-endpoints.C:
+			c.UpdateEndpoints()
+		}
+	}
+}
+
+func (c *Connections) ExpireStale() {
+	now := c.now()
+	c.mu.Lock()
+	var expired []*Connection
+	for _, conn := range c.byID {
+		if !now.Before(conn.ExpiresAt) {
+			c.forget(conn)
+			expired = append(expired, conn)
+		}
+	}
+	c.mu.Unlock()
+	for _, conn := range expired {
+		c.removePeer(conn.PubKey)
+		c.notifyMembers(context.Background(), conn.Memberships)
+	}
+}
+
+// UpdateEndpoints reads where wg1 hears each device from, and tells room-mates when a
+// device's NAT mapping moved, since that's the address they punch to.
+func (c *Connections) UpdateEndpoints() {
+	dump, err := c.wg.Dump()
+	if err != nil {
+		log.Printf("rooms: reading wg1: %v", err)
+		return
+	}
+	c.mu.Lock()
+	var mates []string
+	for _, conn := range c.byID {
+		endpoint := ""
+		if stat, ok := dump[conn.PubKey]; ok && stat.Endpoint != "(none)" {
+			endpoint = stat.Endpoint
+		}
+		if endpoint == conn.Endpoint {
+			continue
+		}
+		conn.Endpoint = endpoint
+		if conn.P2P {
+			mates = append(mates, c.roomMates(conn)...)
+		}
+	}
+	c.mu.Unlock()
+	c.broker.Notify(SignalPeers, mates...)
+}
+
+func (c *Connections) takeAccount(accountID string) (*Connection, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	id, ok := c.byAccount[accountID]
+	if !ok {
+		return nil, false
+	}
+	conn := c.byID[id]
+	c.forget(conn)
+	return conn, true
+}
+
+// notifyMembers tells every member of the rooms, connected or not, that who is online changed.
+func (c *Connections) notifyMembers(ctx context.Context, memberships []Membership) {
+	if c.broker == nil || len(memberships) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, addressLookupLimit)
+	defer cancel()
+	ids := make([]string, len(memberships))
+	for i, m := range memberships {
+		ids[i] = m.RoomID
+	}
+	members, err := c.source.MemberIDs(ctx, ids)
+	if err != nil {
+		log.Printf("rooms: reading who to tell about a connection: %v", err)
+		return
+	}
+	c.broker.Notify(SignalPeers, members...)
+}
+
+// roomMates returns the accounts connected to a room conn is in; the caller holds c.mu.
+func (c *Connections) roomMates(conn *Connection) []string {
+	rooms := make(map[string]bool, len(conn.Memberships))
+	for _, m := range conn.Memberships {
+		rooms[m.RoomID] = true
+	}
+	var out []string
+	for _, other := range c.byID {
+		if other.AccountID != conn.AccountID && slices.ContainsFunc(other.Memberships, func(m Membership) bool { return rooms[m.RoomID] }) {
+			out = append(out, other.AccountID)
+		}
+	}
+	return out
+}
+
+// knownMates keeps the keys that belong to conn's connected room-mates; the caller holds c.mu.
+func (c *Connections) knownMates(conn *Connection, keys []string) []string {
+	mates := map[string]bool{}
+	for _, id := range c.roomMates(conn) {
+		mates[c.byID[c.byAccount[id]].PubKey] = true
+	}
+	var out []string
+	for _, k := range keys {
+		if mates[k] && !slices.Contains(out, k) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// CleanLANEndpoints keeps up to eight private address:port pairs; anything else could point
+// room-mates' apps at someone else's network.
+func CleanLANEndpoints(raw []string) []string {
+	var out []string
+	for _, s := range raw {
+		ap, err := netip.ParseAddrPort(s)
+		if err != nil || ap.Port() == 0 || !ap.Addr().Is4() || !ap.Addr().IsPrivate() || slices.Contains(out, ap.String()) {
+			continue
+		}
+		out = append(out, ap.String())
+		if len(out) == maxLANEndpoints {
+			break
+		}
+	}
+	return out
+}
+
+// forget drops conn from the maps; the caller holds c.mu.
+func (c *Connections) forget(conn *Connection) {
+	delete(c.byID, conn.ID)
+	if c.byAccount[conn.AccountID] == conn.ID {
+		delete(c.byAccount, conn.AccountID)
+	}
+}
+
+func (c *Connections) removePeer(pubKey string) {
+	if err := c.wg.RemovePeer(pubKey); err != nil {
+		log.Printf("rooms: removing peer %s: %v", wireguard.ShortKey(pubKey), err)
+	}
+}
+
+// Save writes the connections to path, so a restart keeps everyone connected.
+func (c *Connections) Save(path string) error {
+	data, err := json.Marshal(c.All())
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o600)
+}
+
+// Restore adopts the unexpired saved connections whose peer is still on wg1, and removes the
+// file so an old snapshot is never read twice.
+func (c *Connections) Restore(path string) (int, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	defer os.Remove(path)
+
+	var saved []Connection
+	if err := json.Unmarshal(data, &saved); err != nil {
+		return 0, err
+	}
+	peers, err := c.wg.Dump()
+	if err != nil {
+		return 0, err
+	}
+
+	now := c.now()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	n := 0
+	for _, conn := range saved {
+		if _, onInterface := peers[conn.PubKey]; !onInterface || !now.Before(conn.ExpiresAt) || conn.ExpiresAt.After(now.Add(ConnectionTTL)) {
+			continue
+		}
+		conn := conn
+		c.byID[conn.ID] = &conn
+		c.byAccount[conn.AccountID] = conn.ID
+		n++
+	}
+	return n, nil
+}
+
+func allowedIPs(memberships []Membership) []netip.Prefix {
+	out := make([]netip.Prefix, 0, len(memberships))
+	for _, m := range memberships {
+		out = append(out, netip.PrefixFrom(m.Address, 32))
+	}
+	slices.SortFunc(out, func(a, b netip.Prefix) int { return a.Addr().Compare(b.Addr()) })
+	return out
+}

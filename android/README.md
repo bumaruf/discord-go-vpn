@@ -1,6 +1,6 @@
 # App Android
 
-O cliente do discord-go-vpn para Android. Ele põe **só o Discord** dentro do
+O cliente do Go VPN para Android. Ele põe **só o Discord** dentro do
 túnel WireGuard; o resto do celular continua na rede normal.
 
 ## Sumário
@@ -48,6 +48,9 @@ Por baixo roda o mesmo código Go do cliente desktop, empacotado com o
   enquanto continua tentando.
 - **`.conf`:** como no desktop, um arquivo `.conf` de qualquer servidor
   WireGuard substitui o token.
+- **Conta:** em vez do token, dá para entrar com o e-mail da conta (ou criar
+  uma com o código de um convite). O túnel então pede o acesso com a conta. Um
+  `.conf` ainda tem a vez, e um token colado na hora também.
 
 O código do app em si (`android/`) só desenha a tela e cuida da VPN do
 Android; a lógica fica no Go.
@@ -142,6 +145,10 @@ A fonte é a Geist, a mesma do painel, sob a SIL Open Font License
 (`third_party/geist/LICENSE.TXT`).
 
 ## Limites conhecidos
+
+- **Sem salas no celular.** O app é só o túnel do Discord; as salas ficam no
+  desktop. O Android deixa um app ter uma VPN só, e ela escolhe ou os apps que
+  entram nela, ou os destinos, não os dois.
 
 - **Um Discord já aberto pode continuar fora do túnel.** No desktop o cliente
   fecha e reabre o Discord; no Android nenhum app pode fechar outro. As

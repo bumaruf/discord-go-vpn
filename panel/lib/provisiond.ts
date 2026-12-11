@@ -65,14 +65,24 @@ export async function writeProvisiond(
 }
 
 async function callProvisiond(path: string): Promise<ProvisiondResult> {
+  const result = await actOnProvisiond('POST', path)
+  return result.ok ? { ok: true, message: result.message, affected: result.affected } : result
+}
+
+/** An admin action on provisiond, with the extra keys its answer carries (such as a new code). */
+export async function actOnProvisiond<Extra extends object = Record<never, never>>(
+  method: Method,
+  path: string,
+  body?: unknown,
+): Promise<ActionResult<{ affected: number; response: ActionResponse & Extra }>> {
   try {
-    const response = await send('POST', path)
+    const response = await send(method, path, body)
     if (!response.ok) {
       return { ok: false, error: await describeFailure(response) }
     }
 
-    const body = (await response.json()) as ActionResponse
-    return { ok: true, message: body.message, affected: body.affected ?? 0 }
+    const answer = (await response.json()) as ActionResponse & Extra
+    return { ok: true, message: answer.message, affected: answer.affected ?? 0, response: answer }
   } catch (error) {
     if (error instanceof ProvisiondNotConfigured) {
       return { ok: false, error: 'As ações não estão configuradas neste painel.' }

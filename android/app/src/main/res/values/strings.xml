@@ -2,7 +2,7 @@
 <!-- Text people read is in Brazilian Portuguese; the state labels, errors and the token
      messages come from the Go side, shared with the desktop client. -->
 <resources>
-    <string name="app_name">discord-go-vpn</string>
+    <string name="app_name">Go VPN</string>
     <string name="tile_label">Discord VPN</string>
 
     <string name="token_title">Conectar ao servidor</string>
@@ -43,4 +43,22 @@
     <string name="notification_channel">Estado do túnel</string>
     <string name="notification_healthy">Discord dentro do túnel</string>
     <string name="notification_attempt">tentativa %1$d</string>
+    <string name="sign_in_instead">Entrar com a minha conta</string>
+    <string name="row_account">conta</string>
+    <string name="logout">Sair da conta</string>
+    <string name="back">Voltar</string>
+    <string name="login_title">Entrar</string>
+    <string name="login_intro">Mandamos um e-mail com um botão para confirmar. Sem senha.</string>
+    <string name="login_submit">Mandar o e-mail</string>
+    <string name="login_have_invite">Tenho um convite</string>
+    <string name="signup_title">Criar conta</string>
+    <string name="signup_intro">Use o código do convite que você recebeu.</string>
+    <string name="signup_submit">Criar conta</string>
+    <string name="login_have_account">Já tenho conta</string>
+    <string name="field_email">E-mail</string>
+    <string name="field_invite">Código do convite</string>
+    <string name="field_nickname">Apelido</string>
+    <string name="waiting_title">Confira o seu e-mail</string>
+    <string name="waiting_intro">Abra o e-mail que mandamos para %1$s e toque em confirmar.</string>
+    <string name="waiting_match">O código no e-mail tem que ser este. Se não for, não confirme.</string>
 </resources>

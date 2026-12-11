@@ -19,6 +19,16 @@ MongoDB no Atlas.**
 
 ## O modelo
 
+**Na v2, quem usa a VPN tem uma conta.** O admin cria um **link de convite**
+(`/i/<código>`, individual ou de grupo, com limite de cadastros e validade); quem
+abre baixa o app e se cadastra com o próprio e-mail. Depois, entra por e-mail em
+qualquer PC: o servidor manda um link com um código de 4 dígitos, e o botão
+Autorizar abre `/auth/<token>` aqui no painel. O admin é uma conta como as
+outras, com papel `admin`, e entra no painel do mesmo jeito. Salas, contas e
+configurações têm telas próprias; os links de sala (`/s/<código>`) também abrem
+aqui. O que segue descreve os tokens `dgv1_` da v1, que continuam valendo até a
+data de corte do servidor (`LEGACY_CUTOFF`).
+
 **Quem usa a VPN recebe um token de conexão.** O executável é o mesmo para
 qualquer servidor; o token traz o endereço do servidor e o acesso, e a pessoa
 cola uma vez. Não há cadastro, senha nem conta para quem usa a VPN. **Só o administrador tem
@@ -133,12 +143,18 @@ npm run preview                # build do OpenNext + wrangler dev em http://loca
 
 Três armadilhas que custam uma tarde:
 
-- **O login não passa pelo banco.** A conta de admin é fixa e vem do ambiente
-  (`ADMIN_USERNAME` + `ADMIN_PASSWORD_HASH`). Com o Atlas ou o `provisiond`
-  fora do ar você ainda entra; só os dados ficam indisponíveis.
-  As tentativas erradas são contadas no Workers KV `LOGIN_ATTEMPTS`: 10 falhas
-  do mesmo IP bloqueiam o login dele por 15 min. Com o KV fora, a contagem para
-  e o login segue livre.
+- **O login por e-mail passa pelo `provisiond`.** O painel pede o login como o
+  app, com o nome "Painel de administração", e consulta o pedido a cada 2 s; só
+  entra conta com papel `admin` (as do `ADMIN_EMAILS` do servidor sempre são).
+  Sem o Resend configurado no servidor, o link sai só no log do `provisiond`.
+  O painel guarda a própria sessão (JWT) e fecha a sessão de conta na hora, então
+  suspender um admin só o tira do painel quando a sessão do painel expira.
+- **A senha da v1 continua como reserva** enquanto `ADMIN_USERNAME` estiver
+  definido: o login mostra "Entrar com usuário e senha". Ela não passa pelo
+  banco, então entra mesmo com o Atlas ou o `provisiond` fora do ar. As
+  tentativas erradas são contadas no Workers KV `LOGIN_ATTEMPTS`: 10 falhas do
+  mesmo IP bloqueiam o login dele por 15 min. Tire a variável para desligar a
+  senha.
 - **O hash sai em base64 de propósito.** O Next expande `$VAR` dentro de
   arquivos `.env`, e um hash argon2 é cheio de `$`. Colado cru, ele chega
   mutilado e o sintoma é só "senha incorreta" — e apenas na sua máquina, porque
@@ -157,14 +173,14 @@ O [`.env.example`](.env.example) tem os comentários completos.
 
 | Variável | Obrigatória | Para quê |
 |---|---|---|
-| `ADMIN_USERNAME` | sim | usuário do login |
-| `ADMIN_PASSWORD_HASH` | sim* | hash da senha (`npm run hash-password`) |
+| `ADMIN_USERNAME` | não | liga a senha de reserva da v1; sem ela, só o login por e-mail |
+| `ADMIN_PASSWORD_HASH` | com `ADMIN_USERNAME`* | hash da senha (`npm run hash-password`) |
 | `ADMIN_PASSWORD` | não | alternativa em texto claro — evite |
 | `AUTH_SECRET` | sim | assina a sessão (`openssl rand -base64 32`) |
 | `AUTH_TRUST_HOST` | sim | `true` |
 | `NEXTAUTH_URL` | sim | URL pública do painel |
 | `MONGODB_URI`, `MONGODB_DB` | só nos scripts | o banco de `npm run setup` e `merge-devices` (padrão do nome: `vpn`); o Worker não usa |
-| `PROVISIOND_URL` | sim | `https://` + o `PANEL_DOMAIN` do servidor |
+| `PROVISIOND_URL` | sim | `https://` + o `PANEL_DOMAIN` do servidor; o host vai nos links `govpn://` das páginas de convite e de sala |
 | `VPN_PANEL_SECRET` | sim | autoriza as ações — **mesmo valor** do servidor |
 | `VPN_LIVE_SECRET` | sim | assina os tíquetes do stream — **mesmo valor** do servidor |
 | `PROVISIOND_LEASE_URL` | sim | endereço que os clientes usam para pedir acesso, `https://<ip-da-vps>:51821` (não é o `PROVISIOND_URL`); vai dentro do token de conexão |
@@ -243,12 +259,17 @@ Nomes de arquivo em inglês e em kebab-case (`device-list.tsx`, `use-live.ts`).
 
 ```
 app/
-  login/                  login do administrador
+  login/                  login do administrador: e-mail com código (e a senha de reserva da v1)
+  auth/[token]/           o botão Autorizar do e-mail de login
+  i/[code]/, s/[code]/    páginas públicas do link de convite e do link de sala
   dashboard/              visão geral (KPIs, throughput, 30 dias)
     header.tsx            cabeçalho único: servidor, status ao vivo, conta e as abas
     routes.ts             as páginas do painel, lidas pela navegação e pelos títulos
-    peers/                quem está usando: toda máquina cadastrada, conectada ou não, agrupada por convite, e o detalhe dela
-    invites/              gerar, copiar, revogar, reativar e excluir
+    peers/                quem está usando: toda máquina cadastrada, conectada ou não, agrupada por conta (ou pelo convite da v1), e o detalhe dela
+    invites/              links de convite (criar, copiar, revogar) e os tokens da v1
+    accounts/             contas: suspender, reativar, tornar admin
+    rooms/                todas as salas, com membros, e apagar
+    settings/             limites do servidor (quem cria salas, salas por conta, pessoas por sala, PCs por conta)
   api/auth/               rotas do Auth.js
   api/ticket/             emite o tíquete curto do stream
   api/usage/              consumo diário de uma máquina
@@ -269,6 +290,11 @@ lib/
   mongo-names.ts          nomes de coleção, campo e valor gravado no Mongo, usados pelos scripts
   documents.ts            os documentos gravados, como os scripts os leem
   password.ts             argon2id em JS puro (o Worker não carrega módulo nativo)
+  accounts.ts, rooms.ts,  repositórios das telas novas, pelas rotas /admin do provisiond
+  settings.ts, overview.ts,
+  signup-links.ts
+  account-api.ts          as rotas públicas /v2/auth/* e /v2/signup-links, que o login e as páginas públicas usam
+  app-links.ts            os links govpn:// e o endereço de download
   invites.ts, devices.ts  repositórios: páginas, rotas e ações leem e gravam os dados só
                           por eles, que chamam as rotas de dados do provisiond
   audit.ts                grava a auditoria das ações

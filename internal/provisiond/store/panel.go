@@ -37,11 +37,17 @@ type InviteSummary struct {
 	CreatedAt   time.Time
 	MaxLeases   *int
 	DeviceCount int
+	// Code is set on signup links; legacy invites have a token hash instead.
+	Code        string
+	MaxSignups  *int
+	SignupCount int
+	ExpiresAt   *time.Time
 }
 
 type DeviceSummary struct {
 	ID          string
 	InviteID    string // empty for a device without invite
+	AccountID   string // empty for a device from before accounts
 	Name        string
 	OSUser      string
 	LastIP      string
@@ -88,13 +94,17 @@ func (m *Mongo) ListInvites(ctx context.Context, limit int) ([]InviteSummary, er
 		return nil, err
 	}
 	var docs []struct {
-		ID        bson.ObjectID `bson:"_id"`
-		Label     string        `bson:"label"`
-		Kind      string        `bson:"kind"`
-		Prefix    string        `bson:"prefix"`
-		Status    string        `bson:"status"`
-		CreatedAt time.Time     `bson:"createdAt"`
-		MaxLeases *int          `bson:"maxLeases"`
+		ID          bson.ObjectID `bson:"_id"`
+		Label       string        `bson:"label"`
+		Kind        string        `bson:"kind"`
+		Prefix      string        `bson:"prefix"`
+		Status      string        `bson:"status"`
+		CreatedAt   time.Time     `bson:"createdAt"`
+		MaxLeases   *int          `bson:"maxLeases"`
+		Code        string        `bson:"code"`
+		MaxSignups  *int          `bson:"maxSignups"`
+		SignupCount int           `bson:"signupCount"`
+		ExpiresAt   *time.Time    `bson:"expiresAt"`
 	}
 	if err := cursor.All(ctx, &docs); err != nil {
 		return nil, err
@@ -120,6 +130,10 @@ func (m *Mongo) ListInvites(ctx context.Context, limit int) ([]InviteSummary, er
 			CreatedAt:   d.CreatedAt,
 			MaxLeases:   d.MaxLeases,
 			DeviceCount: counts[d.ID],
+			Code:        d.Code,
+			MaxSignups:  d.MaxSignups,
+			SignupCount: d.SignupCount,
+			ExpiresAt:   d.ExpiresAt,
 		}
 	}
 	return invites, nil
@@ -187,6 +201,7 @@ func (m *Mongo) ListDevices(ctx context.Context, limit int) ([]DeviceSummary, er
 	var docs []struct {
 		ID          bson.ObjectID  `bson:"_id"`
 		InviteID    *bson.ObjectID `bson:"inviteId"`
+		AccountID   *bson.ObjectID `bson:"accountId"`
 		Name        string         `bson:"name"`
 		OSUser      *string        `bson:"osUser"`
 		LastIP      string         `bson:"lastIp"`
@@ -210,6 +225,9 @@ func (m *Mongo) ListDevices(ctx context.Context, limit int) ([]DeviceSummary, er
 		}
 		if d.InviteID != nil {
 			devices[i].InviteID = d.InviteID.Hex()
+		}
+		if d.AccountID != nil {
+			devices[i].AccountID = d.AccountID.Hex()
 		}
 		if d.OSUser != nil {
 			devices[i].OSUser = *d.OSUser

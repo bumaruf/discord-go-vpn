@@ -10,12 +10,12 @@
   },
   "StringFileInfo": {
     "CompanyName": "Otávio Bumaruf",
-    "FileDescription": "Túnel WireGuard para o Discord",
+    "FileDescription": "Go VPN: Discord num túnel WireGuard e salas de jogo",
     "FileVersion": "1.0.0.0",
-    "InternalName": "discord-go-vpn",
+    "InternalName": "govpn",
     "LegalCopyright": "© 2026 Otávio Bumaruf — licença MIT",
-    "OriginalFilename": "discord-go-vpn.exe",
-    "ProductName": "discord-go-vpn",
+    "OriginalFilename": "govpn.exe",
+    "ProductName": "Go VPN",
     "ProductVersion": "1.0.0.0",
     "Comments": "https://github.com/bumaruf/discord-go-vpn"
   },

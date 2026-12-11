@@ -1,6 +1,7 @@
 import { Suspense } from 'react'
 import { listDevices, type DeviceDirectory } from '@/lib/devices'
 import { DeviceList } from './device-list'
+import { NO_LABELS } from './owner-groups'
 
 export const dynamic = 'force-dynamic'
 
@@ -10,10 +11,7 @@ export default async function PeersPage() {
   // Without a Suspense boundary, useSearchParams makes the whole page render only in the browser.
   return (
     <Suspense fallback={null}>
-      <DeviceList
-        devices={directory?.devices ?? null}
-        inviteLabels={directory?.inviteLabels ?? {}}
-      />
+      <DeviceList devices={directory?.devices ?? null} labels={directory?.labels ?? NO_LABELS} />
     </Suspense>
   )
 }

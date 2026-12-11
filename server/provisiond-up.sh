@@ -52,15 +52,18 @@ fi
 
 echo "==> endpoint given to clients: ${ENDPOINT}"
 
-# depends_on waits for the container, not for wg0 inside it, and provisiond exits without it.
+# depends_on waits for the container, not for wg0 and wg1 inside it, and provisiond needs both.
 i=0
-while ! wg show wg0 >/dev/null 2>&1; do
+while ! wg show wg0 >/dev/null 2>&1 || ! wg show wg1 >/dev/null 2>&1; do
     i=$((i + 1))
     if [ "$i" -gt 60 ]; then
-        echo "wg0 did not appear within 60s" >&2
+        echo "wg0 and wg1 did not appear within 60s" >&2
         exit 1
     fi
     sleep 1
 done
 
-exec provisiond -interface wg0 -listen :51821 -endpoint "$ENDPOINT"
+# The rooms listen on the same host as the Discord tunnel, on their own port.
+ROOMS_ENDPOINT="${ENDPOINT%:*}:51822"
+
+exec provisiond -interface wg0 -listen :51821 -endpoint "$ENDPOINT" -rooms-endpoint "$ROOMS_ENDPOINT"

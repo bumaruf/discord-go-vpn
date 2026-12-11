@@ -1,0 +1,37 @@
+import { Network } from 'lucide-react'
+import { useState } from 'react'
+import { api, errorText, type State } from '../api'
+import { Button, Card, Dot, ErrorText } from './ui'
+
+/** Says when the room network isn't up, which is the exception: it comes up with the login. */
+export function NetworkBanner({ state }: { state: State }) {
+  const [error, setError] = useState('')
+  const n = state.network
+  if (n.state === 'connected') return null
+
+  const text = {
+    no_service: 'O serviço do Go VPN não está rodando neste PC. Reinstale o app para as salas funcionarem.',
+    off: 'A rede das salas está desligada neste PC.',
+    connecting: 'Conectando a rede das salas…',
+    retrying: `A rede das salas caiu${n.error ? ` (${n.error})` : ''}; tentando de novo.`,
+  }[n.state]
+
+  return (
+    <Card className="flex items-center gap-3 px-5 py-4">
+      <Dot tone={n.state === 'off' || n.state === 'no_service' ? 'destructive' : 'warning'} live={n.state !== 'off'} />
+      <span className="flex-1 text-[13px] text-muted-foreground">{text}</span>
+      <ErrorText>{error}</ErrorText>
+      {n.state === 'off' && (
+        <Button
+          onClick={() => {
+            setError('')
+            api.networkUp().catch((err: unknown) => setError(errorText(err)))
+          }}
+        >
+          <Network />
+          Ligar
+        </Button>
+      )}
+    </Card>
+  )
+}

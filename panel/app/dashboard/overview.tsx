@@ -1,6 +1,16 @@
 'use client'
 
-import { ArrowDown, ArrowUp, HardDrive, MonitorSmartphone, type LucideIcon } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  DoorOpen,
+  HardDrive,
+  MonitorSmartphone,
+  Route,
+  UserRound,
+  Waypoints,
+  type LucideIcon,
+} from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { ChartNotice, DailyBars, NoUsageNotice, UsageTotals } from '@/components/charts/daily-bars'
 import { Throughput } from '@/components/charts/throughput'
@@ -9,6 +19,7 @@ import { useLiveState } from '@/components/live-provider'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import type { OverviewResponse } from '@/lib/overview'
 import type { UsageFromDatabase } from '@/lib/usage'
 import { USAGE_DAYS } from '@/lib/usage-days'
 import { formatRate, formatVolume } from '@/lib/format'
@@ -22,10 +33,12 @@ export function Overview({
   month,
   history,
   quotaGb,
+  counts,
 }: {
   month: UsageFromDatabase
   history: UsageFromDatabase
   quotaGb: number | null
+  counts: OverviewResponse | null
 }) {
   const { snapshot, history: liveHistory, source } = useLiveState()
   const [range, setRange] = useState<TrafficRange>('minute')
@@ -42,6 +55,7 @@ export function Overview({
 
   return (
     <>
+      <RoomKpis counts={counts} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi
           label="Máquinas conectadas"
@@ -173,6 +187,40 @@ function ChartHeader({
         </div>
       ) : null}
     </CardHeader>
+  )
+}
+
+function RoomKpis({ counts }: { counts: OverviewResponse | null }) {
+  const missing = 'O servidor não respondeu'
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <Kpi
+        label="Contas"
+        icon={UserRound}
+        value={counts ? `${counts.accounts}` : '—'}
+        footer={counts ? 'Entram por e-mail em qualquer PC' : missing}
+      />
+      <Kpi
+        label="Salas"
+        icon={DoorOpen}
+        value={counts ? `${counts.rooms}` : '—'}
+        footer={counts ? 'De até 254 que a wg1 comporta' : missing}
+      />
+      <Kpi
+        label="Nas salas agora"
+        icon={Waypoints}
+        value={counts ? `${counts.room_connections}` : '—'}
+        unit={counts ? 'PCs' : undefined}
+        footer={counts ? 'Conectados à wg1' : missing}
+      />
+      <Kpi
+        label="Conexões diretas"
+        icon={Route}
+        value={counts ? `${counts.direct_paths}` : '—'}
+        unit={counts ? 'caminhos' : undefined}
+        footer={counts ? 'Entre PCs, sem passar pelo servidor' : missing}
+      />
+    </div>
   )
 }
 

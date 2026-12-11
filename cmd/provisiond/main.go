@@ -4,7 +4,9 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/tls"
+	"errors"
 	"flag"
 	"log"
 	"net/http"
@@ -14,12 +16,16 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/auth"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/config"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/httpapi"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/lease"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/live"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/mail"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/metrics"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/rooms"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/settings"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/store"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/tlscert"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/wireguard"
@@ -41,6 +47,10 @@ func main() {
 		keyFile   = flag.String("key", "/etc/wireguard/provisiond.key", "TLS certificate key")
 		maxActive = flag.Int("max", 50, "maximum simultaneous leases")
 		leases    = flag.String("leases", "/etc/wireguard/leases.json", "file that carries the leases across a restart")
+
+		roomsIface    = flag.String("rooms-interface", "wg1", "WireGuard interface of the rooms; rooms are off when it is missing")
+		roomsEndpoint = flag.String("rooms-endpoint", "", "public address (ip:port) of the rooms interface")
+		roomsFile     = flag.String("rooms-connections", "/etc/wireguard/rooms.json", "file that carries the room connections across a restart")
 	)
 	flag.Parse()
 
@@ -53,6 +63,10 @@ func main() {
 	}
 
 	subnet, err := cfg.WGSubnetPrefix()
+	if err != nil {
+		log.Fatal(err)
+	}
+	legacyCutoff, err := cfg.LegacyCutoffTime()
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -96,6 +110,26 @@ func main() {
 	collector := metrics.NewCollector(wg, registry, writer, time.Now, hub.Publish)
 	collector.Resume(restored)
 	authenticator := auth.NewAuthenticator(db, time.Now)
+	accounts := account.New(account.Options{
+		Store:       db,
+		Mail:        mailSender(cfg),
+		Now:         time.Now,
+		Random:      rand.Reader,
+		AppURL:      cfg.AppURL,
+		AdminEmails: cfg.AdminEmails,
+	})
+
+	limits := settings.New(adminData(db), time.Now)
+	roomEvents := rooms.NewBroker()
+	roomsService, roomConns, roomsPub := openRooms(db, limits, roomEvents, *roomsIface, *roomsEndpoint, *roomsFile)
+	background := []func(context.Context){collector.Run}
+	saveLeases := func() error { return registry.Save(*leases) }
+	if roomConns != nil {
+		background = append(background, roomConns.Run)
+		saveLeases = func() error {
+			return errors.Join(registry.Save(*leases), roomConns.Save(*roomsFile))
+		}
+	}
 
 	log.Printf("provisiond up on %s, interface %s", *listen, *iface)
 	log.Printf("certificate fingerprint (the panel's PROVISIOND_FINGERPRINT):\n  %s", fingerprint)
@@ -103,29 +137,39 @@ func main() {
 	srv := &http.Server{
 		Addr: *listen,
 		Handler: httpapi.New(httpapi.Options{
-			Config:    cfg,
-			Registry:  registry,
-			WireGuard: wg,
-			Store:     db,
-			PanelData: db,
-			Collector: collector,
-			Hub:       hub,
-			Auth:      authenticator,
-			Endpoint:  *endpoint,
-			DNS:       *dns,
-			PublicKey: pub,
+			Config:          cfg,
+			Registry:        registry,
+			WireGuard:       wg,
+			Store:           db,
+			PanelData:       db,
+			Collector:       collector,
+			Hub:             hub,
+			Auth:            authenticator,
+			Accounts:        accounts,
+			LegacyCutoff:    legacyCutoff,
+			Rooms:           roomsService,
+			RoomConnections: roomConns,
+			RoomEvents:      roomEvents,
+			AdminData:       adminData(db),
+			Settings:        limits,
+			RoomsEndpoint:   *roomsEndpoint,
+			RoomsPublicKey:  roomsPub,
+			Endpoint:        *endpoint,
+			DNS:             *dns,
+			PublicKey:       pub,
 		}),
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 15 * time.Second,
 		TLSConfig:    &tls.Config{MinVersion: tls.VersionTLS12},
 	}
 	srv.RegisterOnShutdown(hub.Close)
+	srv.RegisterOnShutdown(roomEvents.Close)
 	svc := &service{
 		http:            srv,
 		listen:          func() error { return srv.ListenAndServeTLS(*certFile, *keyFile) },
 		shutdownTimeout: shutdownTimeout,
-		background:      []func(context.Context){collector.Run},
-		saveLeases:      func() error { return registry.Save(*leases) },
+		background:      background,
+		saveLeases:      saveLeases,
 		writer:          writer,
 		db:              db,
 	}
@@ -133,6 +177,50 @@ func main() {
 		log.Fatal(err)
 	}
 	log.Print("provisiond stopped")
+}
+
+// openRooms wires the rooms on iface, or returns nils when the interface isn't up, so a server
+// without wg1 keeps serving the Discord tunnel.
+func openRooms(db *store.Mongo, limits *settings.Service, events *rooms.Broker, iface, endpoint, file string) (*rooms.Service, *rooms.Connections, string) {
+	wg := wireguard.NewCLI(iface)
+	pub, err := wg.PublicKey()
+	if err != nil {
+		log.Printf("rooms off: reading the public key of %s: %v", iface, err)
+		return nil, nil, ""
+	}
+	if endpoint == "" {
+		log.Fatal("set -rooms-endpoint to the public address of the rooms interface, for example 1.2.3.4:51822")
+	}
+	conns := rooms.NewConnections(wg, time.Now)
+	svc := rooms.New(rooms.Options{Store: db, Policy: limits.RoomPolicy, Notifier: conns, Broker: events, Now: time.Now, Random: rand.Reader})
+	conns.SetSource(svc)
+	conns.SetBroker(events)
+	restored, err := conns.Restore(file)
+	if err != nil {
+		log.Printf("restoring the room connections (connected apps will reconnect): %v", err)
+	}
+	log.Printf("rooms on %s at %s; connections restored: %d", iface, endpoint, restored)
+	return svc, conns, pub
+}
+
+// adminData keeps a nil *Mongo from becoming a non-nil interface.
+func adminData(db *store.Mongo) store.AdminData {
+	if db == nil {
+		return nil
+	}
+	return db
+}
+
+// mailSender sends through Resend, or only logs the emails on a server without its key.
+func mailSender(cfg config.Config) mail.Sender {
+	if cfg.ResendAPIKey == "" {
+		log.Print("no RESEND_API_KEY: login emails go to the log only")
+		return mail.Log{}
+	}
+	if cfg.MailFrom == "" || cfg.AppURL == "" {
+		log.Fatal("set MAIL_FROM and APP_URL: the login emails need a sender and the link's address")
+	}
+	return mail.Resend{APIKey: cfg.ResendAPIKey, From: cfg.MailFrom}
 }
 
 // service is what provisiond runs once it is wired.

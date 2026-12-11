@@ -38,9 +38,27 @@ O texto que o usuário final lê continua em pt-BR (TUI, CLI, painel). O glossá
 | inativo | inactive | Dispositivo sem lease que não conecta há mais de 5 dias. A página "Quem está usando" o esconde até o admin pedir para ver. |
 | túnel | tunnel | O túnel WireGuard por onde passa o Discord, levantado pelo transporte do cliente. |
 | perfil | profile | Configuração WireGuard que o cliente usa: um `.conf` na pasta ou a que vem de um lease. |
-| bandeja | tray | Ícone do cliente na área de notificação: no Windows junto do programa, no Linux um processo da sessão (`discord-go-vpn tray`) que controla o serviço. |
-| serviço | service | No Linux instalado, o processo root sob o systemd que segura o túnel e atende a bandeja e o painel pelo socket de controle. |
+| app | desktop app | O programa de janela (`govpn-app`) da v2: túnel do Discord, salas e conta, falando com o serviço. Fica na bandeja ao fechar. |
+| bandeja | tray | Ícone do cliente na área de notificação: no Windows junto do programa, no Linux um processo da sessão (`govpn tray`) que controla o serviço. |
+| serviço | service | O processo com privilégio que segura o túnel do Discord e a rede das salas e atende a bandeja, o painel e o app: no Linux, root sob o systemd, pelo socket de controle; no Windows, o serviço `govpn` como SYSTEM, pelo pipe `\\.\pipe\govpn`. |
 | atualização automática | update | O cliente de Linux e Windows trocando o próprio executável pela versão mais nova das Releases do GitHub, ao abrir e antes de conectar. Pacote `internal/update`. |
 | manifesto de atualização | update manifest | O `update.json` de cada release: versão e SHA-256 de cada binário, assinado com ed25519 no `update.json.sig`. |
 | bloco rápido | tile | Botão do app Android nas configurações rápidas, que liga e desliga o túnel. |
 | entrada de menu | desktop entry | O `.desktop` que abre o Discord no Linux. O cliente usa o que o usuário tem em `~/.local/share/applications` para abrir o Discord no túnel do mesmo jeito que o menu abriria. |
+| conta | account | Quem usa o Go VPN a partir da v2: um e-mail com apelido, papel (`user` ou `admin`) e estado (ativa ou suspensa). Nasce de um link de convite, ou sem convite para um e-mail listado em `ADMIN_EMAILS`. |
+| apelido | nickname | Como a conta aparece para os outros nas salas e no painel. |
+| pedido de login | login request | Uma entrada por e-mail em andamento: o código de 4 dígitos, o link do e-mail e o segredo que o app usa para consultar. Vale 10 minutos e uma vez só. |
+| código de confirmação | login code | Os 4 dígitos mostrados no app e no e-mail, para a pessoa conferir que o pedido é dela. |
+| sessão de conta | account session | O token `gvs_` que o app e o painel guardam depois do login; o servidor guarda só o hash. Diferente de *sessão*, que é o uso de um lease. |
+| código do convite | invite code | A parte final do link de cadastro (`/i/<código>`). Fica guardado no banco, para o painel copiar o link a qualquer hora. |
+| sala | room | Rede privada de um grupo, como uma LAN: a sala *n* é a `/24` `10.20.n.0/24` na `wg1`, e os membros só alcançam quem está na mesma sala. |
+| membro | member | Uma conta dentro de uma sala, com um endereço fixo nela (`host` de 1 a 253). |
+| dono | owner | O membro que criou a sala, ou para quem ela foi passada: expulsa, troca o código, muda o limite e apaga. |
+| código da sala | room code | Seis letras e números sem os que se confundem (`K7Q-4MX`) para entrar na sala; trocar o código invalida o anterior. |
+| conexão de sala | room connection | O peer de um dispositivo na `wg1`, com os endereços da conta em todas as suas salas. Uma por conta: conectar em outro PC derruba a anterior. |
+| conexão direta | direct connection | O caminho entre dois PCs da mesma sala sem passar pelo servidor (P2P); sem ela, o tráfego vai **via servidor** (relay). |
+| atividade | activity | O feed com o que aconteceu nas salas da conta: entradas, saídas, expulsões, nome e limite novos, código trocado, sala passada. |
+| configurações | settings | Os limites que o painel muda sem reiniciar o servidor: quem cria salas, salas por conta, pessoas por sala e túneis do Discord por conta. |
+| suspender (conta) | suspend | Bloquear uma conta: sessões, túneis e conexão de sala caem na hora, e ela não entra de novo até ser reativada. |
+| rede das salas, interface das salas | room interface | A interface `govpn0` que o cliente cria com wireguard-go: um endereço por sala e o servidor como peer de todas. `rooms up` liga, `rooms down` desliga. |
+| nome na sala | room name | `apelido.sala`: o nome DNS de um membro, respondido pelo próprio cliente em `10.20.255.53`. |

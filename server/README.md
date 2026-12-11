@@ -131,6 +131,7 @@ Compose tenta de novo. Na primeira subida o container gera o que falta e
 |---|---|---|
 | **51820/udp** | o túnel | sempre |
 | **51821/tcp** | clientes pedirem acesso | sempre |
+| **51822/udp** | as salas | sempre |
 | **80/tcp e 443/tcp** | Caddy e Let's Encrypt | só com o painel |
 
 Na Oracle há **duas barreiras**, e o sintoma das duas é o mesmo: o handshake
@@ -150,6 +151,7 @@ acima dele, mas se o handshake não acontecer, confira com
 ```sh
 sudo iptables -I INPUT 1 -p udp --dport 51820 -j ACCEPT
 sudo iptables -I INPUT 1 -p tcp --dport 51821 -j ACCEPT
+sudo iptables -I INPUT 1 -p udp --dport 51822 -j ACCEPT
 # com o painel:
 sudo iptables -I INPUT 1 -p tcp --dport 80  -j ACCEPT
 sudo iptables -I INPUT 1 -p tcp --dport 443 -j ACCEPT
@@ -325,7 +327,12 @@ Só o `MONGODB_URI` é obrigatório; o [`.env.example`](.env.example) é um mode
 | `VPN_LIVE_SECRET` | — | assina o stream ao vivo; sem ela, `/admin/live` responde 404 |
 | `PANEL_ORIGIN` | — | URL do painel liberada no CORS do stream |
 | `WG_SUBNET` | `10.9.0.0/24` | sub-rede do túnel, sempre um `/24`: a `wg0` fica com o `.1` e os clientes recebem de `.10` a `.250` |
-| `PANEL_DOMAIN` | — | domínio do Caddy |
+| `PANEL_DOMAIN` | — | domínio do Caddy, que serve `/admin/*` ao painel e `/v2/*` ao app |
+| `APP_URL` | — | endereço das páginas públicas (convite, sala, botão Autorizar do e-mail), ex.: `https://vpn.seudominio.com` |
+| `ADMIN_EMAILS` | — | e-mails, separados por vírgula, que criam conta sem convite e sempre têm papel de admin |
+| `RESEND_API_KEY` | — | envia os e-mails de login pelo [Resend](https://resend.com); sem ela, o link só aparece no log (serve para testes) |
+| `LEGACY_CUTOFF` | — | data (`AAAA-MM-DD`, meia-noite UTC) em que os tokens `dgv1_` da v1 deixam de valer; vazia, continuam valendo |
+| `MAIL_FROM` | — | remetente dos e-mails, ex.: `Go VPN <login@seudominio.com>`; obrigatório com `RESEND_API_KEY` |
 \* `PANEL=0` **não** desliga as rotas por completo: uma rota continua ativa se
 a secret dela for definida explicitamente, e `/admin/live` depende só de
 `VPN_LIVE_SECRET`.
@@ -341,6 +348,9 @@ Em `/etc/wireguard` (volume `dgb-wg-data`). Para ler um:
 | `wg0.conf` | configuração da interface | toda subida |
 | `provisiond.crt`, `provisiond.key` | certificado autoassinado (fixado pelos clientes) | primeira subida |
 | `panel-actions.token` | secret das ações do painel | se `VPN_PANEL_SECRET` vazia e `PANEL=1` |
+| `rooms-private.key`, `rooms-public.key` | chaves da `wg1` (salas) | primeira subida |
+| `wg1.conf` | configuração da interface das salas | toda subida |
+| `rooms.json` | conexões de sala ativas, para atravessar um restart | ao parar o `provisiond`; apagado assim que o seguinte o lê |
 | `leases.json` | acessos ativos, para atravessar um restart | ao parar o `provisiond`; apagado assim que o seguinte o lê |
 
 Um `provisiond.token` que tenha sobrado de versões antigas não é mais lido. Um arquivo de token vazio é tratado como ausente e gerado de novo; se a geração
@@ -348,11 +358,11 @@ falhar, o `provisiond-up.sh` para sem gravar nada.
 
 ### Rotas do `provisiond`
 
-HTTPS na porta 51821. Pelo Caddy, só as `/admin/*`.
+HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2, com o certificado público do domínio).
 
 | Método | Rota | Autenticação | O que faz |
 |---|---|---|---|
-| `POST` | `/lease` | convite (individual ou global) no corpo | cria um acesso e registra a máquina: `{token, pubkey, label, os_user}` → endereço, chave do servidor, endpoint e `ttl_seconds` |
+| `POST` | `/lease` | convite (individual ou global) no corpo; recusado com `401` depois do `LEGACY_CUTOFF` | cria um acesso e registra a máquina: `{token, pubkey, label, os_user}` → endereço, chave do servidor, endpoint e `ttl_seconds` |
 | `POST` | `/renew` | o mesmo token do `/lease` | renova o acesso; `410` se já expirou ou se o acesso é de outro convite |
 | `POST` | `/release` | idem | devolve o acesso na hora; `ok` sem efeito se ele não existe ou é de outro convite |
 | `GET` | `/health` | nenhuma | `200` enquanto o `wg` lê a interface, `503` quando não; não consulta o Mongo |
@@ -367,6 +377,32 @@ HTTPS na porta 51821. Pelo Caddy, só as `/admin/*`.
 | `GET` | `/admin/devices` | `Bearer VPN_PANEL_SECRET` | as 500 máquinas vistas por último e os nomes dos convites |
 | `GET` | `/admin/usage?from=AAAA-MM-DD[&device=id]` | `Bearer VPN_PANEL_SECRET` | consumo somado por dia, do servidor ou de uma máquina; cache de 30 s |
 | `POST` | `/admin/audit` | `Bearer VPN_PANEL_SECRET` | grava uma linha da auditoria das ações do painel |
+| `POST` | `/admin/signup-links` | `Bearer VPN_PANEL_SECRET` | cria um link de cadastro `{label, kind, max_signups, expires_at, created_by}` → `code`; `individual` vale um cadastro |
+| `GET` | `/admin/accounts` | `Bearer VPN_PANEL_SECRET` | as contas, com papel, status e se o app está nas salas agora |
+| `POST` | `/admin/accounts/{id}/suspend`, `/activate` | `Bearer VPN_PANEL_SECRET` | suspender derruba na hora as sessões, os túneis e a conexão de sala; reativar devolve o acesso |
+| `PUT` | `/admin/accounts/{id}/role` | `Bearer VPN_PANEL_SECRET` | `{role}`: `user` ou `admin` (quem está em `ADMIN_EMAILS` é sempre admin) |
+| `GET`, `DELETE` | `/admin/rooms`, `/admin/rooms/{id}` | `Bearer VPN_PANEL_SECRET` | todas as salas com membros; apagar qualquer sala |
+| `GET`, `PUT` | `/admin/settings` | `Bearer VPN_PANEL_SECRET` | quem cria salas (`everyone`, `admins`), salas por conta, limite padrão de pessoas e túneis do Discord por conta; vale em até 30 s |
+| `GET` | `/admin/overview` | `Bearer VPN_PANEL_SECRET` | contas, salas, conexões de sala e caminhos diretos |
+| `POST` | `/v2/auth/login` | nenhuma | começa um login: `{email, device_name, invite_code?, nickname?}` → `request_id`, `poll_secret` e o código de 4 dígitos; manda o e-mail. `404` sem conta e sem convite, `410` convite inválido, `429` mais de 5 pedidos por e-mail ou 20 por endereço em 15 min |
+| `POST` | `/v2/auth/poll` | `poll_secret` no corpo | `pending` até o link ser confirmado; depois `approved` com o token `gvs_` da sessão, entregue uma vez só; `410` expirado ou já usado |
+| `POST` | `/v2/auth/link` | token do link no corpo | o que a página do botão Autorizar mostra (e-mail, PC, código); não muda nada |
+| `POST` | `/v2/auth/confirm` | token do link no corpo | aprova o pedido e cria a conta no cadastro |
+| `POST` | `/v2/auth/logout` | `Bearer gvs_…` | encerra a sessão |
+| `GET` | `/v2/me` | `Bearer gvs_…` | a conta da sessão |
+| `GET` | `/v2/signup-links/{código}` | — | o nome do convite, se ele ainda aceita cadastros; `404` se não (conta para o limite de códigos errados) |
+| `GET`, `POST` | `/v2/rooms` | `Bearer gvs_…` | lista as salas da conta, com membros, endereços e quem está conectado; cria uma sala `{name, max_members}` com a conta como dona no `.1` |
+| `GET` | `/v2/room-codes/{código}` | `Bearer gvs_…` | o que a tela de entrar mostra antes de entrar: nome, dono, membros e limite |
+| `POST` | `/v2/rooms/join` | `Bearer gvs_…` | entra pelo código `{code}` |
+| `GET`, `PATCH`, `DELETE` | `/v2/rooms/{id}` | `Bearer gvs_…` | lê (só membros), renomeia ou muda o limite, apaga (só o dono) |
+| `POST` | `/v2/rooms/{id}/leave`, `/kick`, `/transfer`, `/code` | `Bearer gvs_…` | sair; expulsar e passar a sala `{account_id}` e trocar o código (só o dono) |
+| `POST` | `/v2/rooms/connection` | `Bearer gvs_…` | põe o peer do dispositivo na `wg1` `{pubkey, label, p2p, lan_endpoints}` → endereços, rotas, chave e endpoint da `wg1`; derruba a conexão anterior da conta |
+| `POST` | `/v2/rooms/connection/renew`, `/close` | `Bearer gvs_…` | `{id, direct}`; a renovação devolve os endereços atuais, então salas novas aparecem sem reconectar, e `direct` conta para o painel com quem o app fala direto |
+| `GET` | `/v2/rooms/peers` | `Bearer gvs_…` | quem das salas da conta está conectado, com endereços e, se os dois lados deixam, endpoints para a conexão direta |
+| `GET` | `/v2/activity?limit=` | `Bearer gvs_…` | o feed de atividade das salas da conta, mais novo primeiro (30 por padrão, até 100) |
+| `GET` | `/v2/events` | `Bearer gvs_…` | SSE: `peers` (a lista acima, a cada mudança e no início) e `rooms` (busque as salas de novo); fecha a cada 30 min com `end` |
+| `POST` | `/v2/lease` | `Bearer gvs_…` | o `/lease` de uma conta: `{pubkey, label, os_user}`; até 5 túneis do Discord ao mesmo tempo por conta |
+| `POST` | `/v2/renew`, `/v2/release` | `Bearer gvs_…` | `{id}`; como `/renew` e `/release`, só para os acessos da própria conta |
 
 O painel não tem conexão própria com o Atlas: tudo o que ele lê ou grava no
 banco passa por essas rotas. Sem banco, elas respondem `503`.
@@ -374,10 +410,22 @@ banco passa por essas rotas. Sem banco, elas respondem `503`.
 As rotas de administração respondem **404** a qualquer método quando a secret
 delas não está configurada.
 
+### Salas (`wg1`)
+
+A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 51820) e usa `10.20.0.0/16`: a sala *n* é `10.20.n.0/24`, até 254 salas e 253 membros cada. Ela não tem NAT e não alcança a internet nem a `wg0`; o `rooms-firewall.sh` só encaminha pacotes dentro da mesma `/24`, e os allowed IPs de cada peer, que o `provisiond` define, já prendem a origem aos endereços daquela conta. Sem a `wg1` no ar, o `provisiond` sobe com as salas desligadas e as rotas delas respondem `404`.
+
+**Conexão direta.** O servidor só apresenta os PCs: a cada 2 s ele lê na `wg1` de onde ouve cada um (o mapeamento do NAT dele) e manda esse endereço, mais os IPs da rede local que o app informou, para os colegas de sala conectados pelo `/v2/events`. Os apps então abrem o caminho direto entre si; enquanto ele não sai, o tráfego vai pela `wg1`. Quem desliga a conexão direta no app não tem os endereços mostrados nem recebe os dos outros.
+
 ### Tempos e limites
 
 | O quê | Valor |
 |---|---|
+| Duração de uma conexão de sala | 180 s, renovada pelo app a cada 60 s |
+| Salas por conta (como dona) | 10 |
+| Pessoas por sala | 8 por padrão, de 2 a 253 |
+| Leitura dos endpoints na `wg1` | a cada 2 s |
+| Feed de atividade (`room_events`) | apagado depois de 90 dias |
+| Validade de um pedido de login (link e código) | 10 min, uma vez só |
 | Duração de um acesso | 180 s, renovado pelo cliente a cada 60 s |
 | Limpeza de acessos vencidos | a cada 30 s (um cliente morto sai em ~3,5 min) |
 | Restart | ao parar (`SIGTERM`), o `provisiond` grava os acessos em `leases.json`; o seguinte readota os que não venceram e cujo peer continua na `wg0` com o mesmo endereço, e ninguém reconecta. O tráfego dos segundos em que nenhum dos dois roda não entra no consumo |

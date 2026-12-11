@@ -16,6 +16,11 @@ export interface InvitesResponse {
     created_at: string
     max_leases: number | null
     device_count: number
+    /** Set on signup links; legacy invites have only their token's prefix. */
+    code?: string
+    max_signups: number | null
+    signup_count: number
+    expires_at: string | null
   }[]
 }
 
@@ -43,6 +48,10 @@ export interface Invite {
   createdAt: Date
   maxLeases: number | null
   deviceCount: number
+  code: string | null
+  maxSignups: number | null
+  signupCount: number
+  expiresAt: Date | null
 }
 
 export interface NewInvite {
@@ -70,6 +79,10 @@ export async function listRecentInvites(): Promise<Invite[]> {
     createdAt: new Date(invite.created_at),
     maxLeases: invite.max_leases,
     deviceCount: invite.device_count,
+    code: invite.code ?? null,
+    maxSignups: invite.max_signups,
+    signupCount: invite.signup_count,
+    expiresAt: invite.expires_at ? new Date(invite.expires_at) : null,
   }))
 }
 

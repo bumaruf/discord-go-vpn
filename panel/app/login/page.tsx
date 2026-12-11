@@ -1,7 +1,8 @@
 import { redirect } from 'next/navigation'
-import { auth } from '@/auth'
+import { auth, passwordLoginEnabled } from '@/auth'
 import { BrandMark } from '@/components/ui/brand-mark'
 import { serverName } from '@/lib/env'
+import { EmailLogin } from './email-login'
 import { LoginForm } from './login-form'
 
 export default async function LoginPage() {
@@ -16,13 +17,22 @@ export default async function LoginPage() {
           <div className="flex flex-col gap-1">
             <h1 className="text-2xl font-semibold tracking-tight">Entrar no painel</h1>
             <p className="text-sm text-muted-foreground">
-              Acesso de administrador do servidor{' '}
+              Para contas de administrador do servidor{' '}
               <span className="font-mono text-foreground">{serverName()}</span>
             </p>
           </div>
         </div>
 
-        <LoginForm />
+        <EmailLogin />
+
+        {passwordLoginEnabled() ? (
+          <details className="text-sm text-muted-foreground">
+            <summary className="cursor-pointer text-center">Entrar com usuário e senha</summary>
+            <div className="mt-4">
+              <LoginForm />
+            </div>
+          </details>
+        ) : null}
       </div>
     </main>
   )

@@ -1,0 +1,25 @@
+package apiclient
+
+import (
+	"testing"
+
+	"github.com/bumaruf/discord-go-vpn/internal/contracttest"
+)
+
+func TestWireShapesMatchFixtures(t *testing.T) {
+	contracttest.AssertRoundTrip[LoginRequest](t, "auth-login-request.json")
+	contracttest.AssertRoundTrip[LoginResponse](t, "auth-login-response.json")
+	contracttest.AssertRoundTrip[pollRequest](t, "auth-poll-request.json")
+	contracttest.AssertRoundTrip[PollResponse](t, "auth-poll-response.json")
+	contracttest.AssertRoundTrip[Account](t, "account.json")
+	contracttest.AssertRoundTrip[roomList](t, "rooms.json")
+	contracttest.AssertRoundTrip[CreateRoom](t, "room-create.json")
+	contracttest.AssertRoundTrip[RoomPreview](t, "room-preview.json")
+	contracttest.AssertRoundTrip[ConnectRequest](t, "room-connect-request.json")
+	contracttest.AssertRoundTrip[Connection](t, "room-connect-response.json")
+	contracttest.AssertRoundTrip[RenewRequest](t, "room-renew-request.json")
+	contracttest.AssertRoundTrip[Renewal](t, "room-renew-response.json")
+	contracttest.AssertRoundTrip[peerList](t, "room-peers.json")
+	contracttest.AssertRoundTrip[activity](t, "room-activity.json")
+	contracttest.AssertRoundTrip[SignupLink](t, "signup-link-info.json")
+}
