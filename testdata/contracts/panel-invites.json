@@ -1,6 +1,20 @@
 {
   "invites": [
     {
+      "id": "65f1a2b3c4d5e6f7a8b9c0d0",
+      "label": "Galera do Valheim",
+      "kind": "global",
+      "prefix": "",
+      "status": "active",
+      "created_at": "2026-12-11T20:00:00Z",
+      "max_leases": null,
+      "device_count": 0,
+      "code": "k7qm4xa2pz",
+      "max_signups": 8,
+      "signup_count": 4,
+      "expires_at": "2026-12-31T23:59:59Z"
+    },
+    {
       "id": "65f1a2b3c4d5e6f7a8b9c0d1",
       "label": "Família",
       "kind": "global",
@@ -8,7 +22,10 @@
       "status": "active",
       "created_at": "2026-09-12T12:00:00Z",
       "max_leases": 5,
-      "device_count": 3
+      "device_count": 3,
+      "max_signups": null,
+      "signup_count": 0,
+      "expires_at": null
     },
     {
       "id": "65f1a2b3c4d5e6f7a8b9c0d2",
@@ -18,7 +35,10 @@
       "status": "revoked",
       "created_at": "2026-09-10T08:30:00Z",
       "max_leases": null,
-      "device_count": 0
+      "device_count": 0,
+      "max_signups": null,
+      "signup_count": 0,
+      "expires_at": null
     }
   ]
 }

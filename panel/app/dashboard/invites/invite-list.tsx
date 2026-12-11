@@ -1,27 +1,17 @@
 'use client'
 
-import { Ticket } from 'lucide-react'
 import { useTransition } from 'react'
 import { useLiveState } from '@/components/live-provider'
 import { Card } from '@/components/ui/card'
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from '@/components/ui/empty'
-import { PageHeader } from '@/components/ui/page-header'
 import { Table, TableBody, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { ActionResult } from '@/lib/action-result'
 import { toastResult } from '@/lib/toast-result'
-import { ROUTES } from '../routes'
 import { deleteInvite, reactivateInvite, revokeInvite, setInviteMaxLeases } from './actions'
 import { InviteTableRow, type InviteRow } from './invite-table-row'
 import { NewInviteDialog } from './new-invite-dialog'
 import { countOnlineByInvite } from './online-by-invite'
 
+/** The v1 invites: connection tokens, which work until the server's LEGACY_CUTOFF. */
 export function InviteList({ invites }: { invites: InviteRow[] }) {
   const { snapshot } = useLiveState()
   const [pending, startTransition] = useTransition()
@@ -71,55 +61,36 @@ export function InviteList({ invites }: { invites: InviteRow[] }) {
   }
 
   return (
-    <>
-      <PageHeader
-        title={ROUTES.invites.title}
-        description="Quem tem o token de um convite ativo entra no túnel."
-        actions={invites.length > 0 ? <NewInviteDialog /> : null}
-      />
-
-      {invites.length === 0 ? (
-        <Card>
-          <Empty className="py-16">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <Ticket />
-              </EmptyMedia>
-              <EmptyTitle>Nenhum convite ainda</EmptyTitle>
-              <EmptyDescription>
-                Crie um convite e envie o token de conexão para quem vai usar a VPN.
-              </EmptyDescription>
-            </EmptyHeader>
-            <EmptyContent>
-              <NewInviteDialog />
-            </EmptyContent>
-          </Empty>
-        </Card>
-      ) : (
-        <div className="flex flex-col gap-8">
-          {active.length > 0 ? (
-            table(active)
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Nenhum convite ativo: ninguém consegue entrar até você criar ou reativar um.
-            </p>
-          )}
-
-          {revoked.length > 0 ? (
-            <section className="flex flex-col gap-3" aria-labelledby="revoked-invites">
-              <div className="flex flex-col gap-0.5">
-                <h2 id="revoked-invites" className="text-base font-medium">
-                  Revogados
-                </h2>
-                <p className="text-sm text-muted-foreground">
-                  Sem acesso até serem reativados. Exclua os que não vão voltar.
-                </p>
-              </div>
-              {table(revoked)}
-            </section>
-          ) : null}
+    <section className="flex flex-col gap-4" aria-labelledby="legacy-invites">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-col gap-0.5">
+          <h2 id="legacy-invites" className="text-lg font-medium">
+            Tokens de conexão (v1)
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Para quem ainda usa o app antigo. Valem até a data de corte do servidor; o app avisa
+            para criar uma conta.
+          </p>
         </div>
-      )}
-    </>
+        <NewInviteDialog />
+      </div>
+      <div className="flex flex-col gap-8">
+        {active.length > 0 ? table(active) : null}
+
+        {revoked.length > 0 ? (
+          <section className="flex flex-col gap-3" aria-labelledby="revoked-invites">
+            <div className="flex flex-col gap-0.5">
+              <h3 id="revoked-invites" className="text-base font-medium">
+                Revogados
+              </h3>
+              <p className="text-sm text-muted-foreground">
+                Sem acesso até serem reativados. Exclua os que não vão voltar.
+              </p>
+            </div>
+            {table(revoked)}
+          </section>
+        ) : null}
+      </div>
+    </section>
   )
 }

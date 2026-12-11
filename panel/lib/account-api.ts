@@ -1,0 +1,122 @@
+import 'server-only'
+
+import { provisiondUrl } from './provisiond-url'
+
+// provisiond's public account routes (/v2/auth/*), which the panel calls like the app does: for
+// the admin's own login, the email's Authorizar page and the invite page.
+
+const TIMEOUT_MS = 5000
+
+/** POST /v2/auth/login (testdata/contracts/auth-login-request.json). */
+export interface LoginRequest {
+  email: string
+  device_name: string
+  invite_code?: string
+  nickname?: string
+}
+
+/** testdata/contracts/auth-login-response.json */
+export interface LoginResponse {
+  request_id: string
+  poll_secret: string
+  code: string
+  expires_at: string
+}
+
+/** POST /v2/auth/poll (testdata/contracts/auth-poll-request.json). */
+export interface PollRequest {
+  request_id: string
+  poll_secret: string
+}
+
+/** testdata/contracts/account.json */
+export interface AccountJSON {
+  id: string
+  email: string
+  nickname: string
+  role: string
+}
+
+/** testdata/contracts/auth-poll-response.json */
+export interface PollResponse {
+  status: 'pending' | 'approved' | 'consumed'
+  session_token?: string
+  account?: AccountJSON
+}
+
+/** POST /v2/auth/link and /confirm (testdata/contracts/auth-link-request.json). */
+export interface LinkRequest {
+  token: string
+}
+
+/** testdata/contracts/auth-link-response.json */
+export interface LinkResponse {
+  email: string
+  device_name: string
+  code: string
+  signup: boolean
+  expires_at: string
+}
+
+/** testdata/contracts/signup-link-info.json */
+export interface SignupLinkInfo {
+  label: string
+}
+
+/** A refusal provisiond explained in Portuguese, or `unavailable` when it didn't answer. */
+export type ApiResult<T> = { ok: true; data: T } | { ok: false; status: number; error: string }
+
+async function call<T>(
+  method: 'GET' | 'POST',
+  path: string,
+  body?: unknown,
+  token?: string,
+): Promise<ApiResult<T>> {
+  const url = provisiondUrl(path)
+  if (!url) return { ok: false, status: 0, error: 'O painel não sabe o endereço do servidor.' }
+  try {
+    const response = await fetch(url, {
+      method,
+      headers: {
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })
+    if (!response.ok) {
+      const text = (await response.text()).trim()
+      return { ok: false, status: response.status, error: text || 'O servidor recusou o pedido.' }
+    }
+    return { ok: true, data: (await response.json()) as T }
+  } catch {
+    return { ok: false, status: 0, error: 'Não consegui falar com o servidor agora.' }
+  }
+}
+
+export function startLogin(request: LoginRequest) {
+  return call<LoginResponse>('POST', '/v2/auth/login', request)
+}
+
+export function pollLogin(request: PollRequest) {
+  return call<PollResponse>('POST', '/v2/auth/poll', request)
+}
+
+export function readLoginLink(token: string) {
+  const body: LinkRequest = { token }
+  return call<LinkResponse>('POST', '/v2/auth/link', body)
+}
+
+export function confirmLoginLink(token: string) {
+  const body: LinkRequest = { token }
+  return call<{ ok: boolean }>('POST', '/v2/auth/confirm', body)
+}
+
+export function logoutSession(sessionToken: string) {
+  return call<{ ok: boolean }>('POST', '/v2/auth/logout', undefined, sessionToken)
+}
+
+export function readSignupLink(code: string) {
+  return call<SignupLinkInfo>('GET', `/v2/signup-links/${encodeURIComponent(code)}`)
+}

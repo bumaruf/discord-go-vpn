@@ -47,6 +47,7 @@ type InviteSummary struct {
 type DeviceSummary struct {
 	ID          string
 	InviteID    string // empty for a device without invite
+	AccountID   string // empty for a device from before accounts
 	Name        string
 	OSUser      string
 	LastIP      string
@@ -200,6 +201,7 @@ func (m *Mongo) ListDevices(ctx context.Context, limit int) ([]DeviceSummary, er
 	var docs []struct {
 		ID          bson.ObjectID  `bson:"_id"`
 		InviteID    *bson.ObjectID `bson:"inviteId"`
+		AccountID   *bson.ObjectID `bson:"accountId"`
 		Name        string         `bson:"name"`
 		OSUser      *string        `bson:"osUser"`
 		LastIP      string         `bson:"lastIp"`
@@ -223,6 +225,9 @@ func (m *Mongo) ListDevices(ctx context.Context, limit int) ([]DeviceSummary, er
 		}
 		if d.InviteID != nil {
 			devices[i].InviteID = d.InviteID.Hex()
+		}
+		if d.AccountID != nil {
+			devices[i].AccountID = d.AccountID.Hex()
 		}
 		if d.OSUser != nil {
 			devices[i].OSUser = *d.OSUser
