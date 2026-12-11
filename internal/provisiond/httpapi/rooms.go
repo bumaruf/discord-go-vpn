@@ -57,6 +57,15 @@ type accountIDRequest struct {
 type roomConnectRequest struct {
 	PubKey string `json:"pubkey"`
 	Label  string `json:"label"`
+	// P2P is whether the app tries direct connections; its endpoints are shared only then.
+	P2P          bool     `json:"p2p"`
+	LANEndpoints []string `json:"lan_endpoints"`
+}
+
+type roomRenewRequest struct {
+	ID string `json:"id"`
+	// Direct lists the room-mates' public keys the app has a direct path to.
+	Direct []string `json:"direct"`
 }
 
 // roomConnectResponse is the room interface's configuration: one address per room, and its
@@ -93,6 +102,9 @@ func (s *server) roomRoutes() map[string]http.Handler {
 		"POST /v2/rooms/connection":       session(s.handleRoomConnect),
 		"POST /v2/rooms/connection/renew": session(s.handleRoomRenew),
 		"POST /v2/rooms/connection/close": session(s.handleRoomDisconnect),
+		"GET /v2/rooms/peers":             session(s.handleRoomPeers),
+		"GET /v2/activity":                session(s.handleActivity),
+		"GET /v2/events":                  session(s.handleEvents),
 	}
 }
 
@@ -254,7 +266,10 @@ func (s *server) handleRoomConnect(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, leaseFailedMessage, http.StatusInternalServerError)
 		return
 	}
-	conn, err := s.roomConns.Connect(r.Context(), id, s.roomAccount(r).ID, cleanLabel(p.Label), p.PubKey)
+	conn, err := s.roomConns.Connect(r.Context(), rooms.ConnectRequest{
+		ID: id, AccountID: s.roomAccount(r).ID, Label: cleanLabel(p.Label), PubKey: p.PubKey,
+		P2P: p.P2P, LANEndpoints: p.LANEndpoints,
+	})
 	if err != nil {
 		log.Printf("rooms: connecting %s: %v", wireguard.ShortKey(p.PubKey), err)
 		http.Error(w, "não consegui conectar às salas agora; tente de novo em instantes", http.StatusServiceUnavailable)
@@ -272,11 +287,11 @@ func (s *server) handleRoomConnect(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleRoomRenew(w http.ResponseWriter, r *http.Request) {
-	var p leaseIDRequest
+	var p roomRenewRequest
 	if !decodeRequest(w, r, &p) {
 		return
 	}
-	conn, err := s.roomConns.Renew(p.ID, s.roomAccount(r).ID)
+	conn, err := s.roomConns.Renew(p.ID, s.roomAccount(r).ID, p.Direct)
 	if err != nil {
 		http.Error(w, "a conexão com as salas expirou ou foi aberta em outro PC", http.StatusGone)
 		return

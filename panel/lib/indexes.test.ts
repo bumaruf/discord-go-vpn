@@ -47,6 +47,7 @@ describe('ensureIndexes', () => {
       'invites.code (unique where present)',
       'rooms.index (unique), rooms.code (unique)',
       'room_members.roomId+host (unique), room_members.roomId+accountId (unique), room_members.accountId',
+      'room_events.roomId+at, room_events.at (TTL 90 days)',
       'samples (already exists)',
     ])
     expect(indexes('invites')).toEqual([
@@ -77,6 +78,10 @@ describe('ensureIndexes', () => {
       [{ roomId: 1, host: 1 }, { unique: true }],
       [{ roomId: 1, accountId: 1 }, { unique: true }],
       [{ accountId: 1 }],
+    ])
+    expect(indexes('room_events')).toEqual([
+      [{ roomId: 1, at: -1 }],
+      [{ at: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 }],
     ])
     expect(indexes('devices')).toEqual([
       [

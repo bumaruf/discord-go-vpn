@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/netip"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -151,7 +152,7 @@ func TestConnectionsFollowMemberships(t *testing.T) {
 	f := newFixture(t)
 	room, _ := f.svc.Create(ctx, otavio, "Sexta", 5)
 
-	conn, err := f.conns.Connect(ctx, "c1", otavio.ID, "pc", "key-otavio")
+	conn, err := f.conns.Connect(ctx, rooms.ConnectRequest{ID: "c1", AccountID: otavio.ID, Label: "pc", PubKey: "key-otavio"})
 	if err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
@@ -167,7 +168,7 @@ func TestConnectionsFollowMemberships(t *testing.T) {
 	if got := f.allowed(t, "key-otavio"); !equal(got, want) {
 		t.Errorf("allowed after joining = %v, want %v", got, want)
 	}
-	renewed, err := f.conns.Renew("c1", otavio.ID)
+	renewed, err := f.conns.Renew("c1", otavio.ID, nil)
 	if err != nil || len(renewed.Memberships) != 2 {
 		t.Errorf("Renew = %+v, %v", renewed, err)
 	}
@@ -180,16 +181,16 @@ func TestConnectionsFollowMemberships(t *testing.T) {
 	}
 
 	// A second device takes over the account's addresses.
-	if _, err := f.conns.Connect(ctx, "c2", otavio.ID, "notebook", "key-notebook"); err != nil {
+	if _, err := f.conns.Connect(ctx, rooms.ConnectRequest{ID: "c2", AccountID: otavio.ID, Label: "notebook", PubKey: "key-notebook"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := f.wg.AllowedIPs("key-otavio"); ok {
 		t.Error("the first device's peer is still on wg1")
 	}
-	if _, err := f.conns.Renew("c1", otavio.ID); !errors.Is(err, rooms.ErrConnectionGone) {
+	if _, err := f.conns.Renew("c1", otavio.ID, nil); !errors.Is(err, rooms.ErrConnectionGone) {
 		t.Errorf("renewing the replaced connection = %v, want ErrConnectionGone", err)
 	}
-	if _, err := f.conns.Renew("c2", lucas.ID); !errors.Is(err, rooms.ErrConnectionGone) {
+	if _, err := f.conns.Renew("c2", lucas.ID, nil); !errors.Is(err, rooms.ErrConnectionGone) {
 		t.Errorf("renewing another account's connection = %v, want ErrConnectionGone", err)
 	}
 
@@ -206,7 +207,7 @@ func TestConnectionsSurviveRestart(t *testing.T) {
 	if _, err := f.svc.Create(ctx, otavio, "Sexta", 5); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.conns.Connect(ctx, "c1", otavio.ID, "pc", "key-otavio"); err != nil {
+	if _, err := f.conns.Connect(ctx, rooms.ConnectRequest{ID: "c1", AccountID: otavio.ID, Label: "pc", PubKey: "key-otavio"}); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "rooms.json")
@@ -220,7 +221,7 @@ func TestConnectionsSurviveRestart(t *testing.T) {
 	if err != nil || n != 1 {
 		t.Fatalf("Restore = %d, %v", n, err)
 	}
-	if _, err := restarted.Renew("c1", otavio.ID); err != nil {
+	if _, err := restarted.Renew("c1", otavio.ID, nil); err != nil {
 		t.Errorf("Renew after restore: %v", err)
 	}
 	if n, _ := restarted.Restore(path); n != 0 {
@@ -258,4 +259,144 @@ func equal(a, b []netip.Prefix) bool {
 		}
 	}
 	return true
+}
+
+func TestPeersAndEndpoints(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	broker := rooms.NewBroker()
+	f.conns.SetBroker(broker)
+	room, _ := f.svc.Create(ctx, otavio, "Sexta", 5)
+	if _, err := f.svc.Join(ctx, lucas, room.Code); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Create(ctx, bia, "Outra", 5); err != nil {
+		t.Fatal(err)
+	}
+	sub, unsubscribe := broker.Subscribe(otavio.ID)
+	defer unsubscribe()
+
+	connect := func(a rooms.Account, p2p bool, lan ...string) {
+		t.Helper()
+		if _, err := f.conns.Connect(ctx, rooms.ConnectRequest{ID: "c-" + a.ID, AccountID: a.ID, PubKey: "key-" + a.Nickname, P2P: p2p, LANEndpoints: lan}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	connect(otavio, true)
+	sub.Take()
+	connect(bia, true)
+	if sig := sub.Take(); sig != 0 {
+		t.Errorf("a stranger connecting signalled %v", sig)
+	}
+	connect(lucas, true, "192.168.0.10:51900", "8.8.8.8:51900", "nonsense", "192.168.0.10:51900")
+	if sig := sub.Take(); sig&rooms.SignalPeers == 0 {
+		t.Error("a room-mate connecting didn't signal peers")
+	}
+
+	peers, err := f.conns.Peers(ctx, otavio.ID)
+	if err != nil || len(peers) != 1 {
+		t.Fatalf("Peers = %+v, %v", peers, err)
+	}
+	if p := peers[0]; p.PubKey != "key-lucas" || p.Addresses[0].String() != "10.20.1.2" || len(p.LANEndpoints) != 1 || p.LANEndpoints[0] != "192.168.0.10:51900" {
+		t.Errorf("peer = %+v", p)
+	}
+
+	f.wg.Stats = map[string]wireguard.PeerStat{"key-lucas": {Endpoint: "198.51.100.7:40000"}, "key-otavio": {Endpoint: "(none)"}}
+	f.conns.UpdateEndpoints()
+	if sub.Take()&rooms.SignalPeers == 0 {
+		t.Error("a moved endpoint didn't signal peers")
+	}
+	if peers, _ := f.conns.Peers(ctx, otavio.ID); peers[0].Endpoint != "198.51.100.7:40000" {
+		t.Errorf("endpoint = %q", peers[0].Endpoint)
+	}
+
+	connect(lucas, false)
+	if peers, _ := f.conns.Peers(ctx, otavio.ID); peers[0].Endpoint != "" || peers[0].LANEndpoints != nil {
+		t.Errorf("a peer without P2P showed its endpoints: %+v", peers[0])
+	}
+
+	renewed, err := f.conns.Renew("c-"+otavio.ID, otavio.ID, []string{"key-lucas", "key-bia", "key-lucas"})
+	if err != nil || len(renewed.Direct) != 1 || renewed.Direct[0] != "key-lucas" {
+		t.Errorf("Direct = %v, %v", renewed.Direct, err)
+	}
+	if conns, direct := f.conns.Stats(); conns != 3 || direct != 1 {
+		t.Errorf("Stats = %d, %d", conns, direct)
+	}
+
+	f.conns.Disconnect("c-"+lucas.ID, lucas.ID)
+	if sub.Take()&rooms.SignalPeers == 0 {
+		t.Error("a room-mate leaving didn't signal peers")
+	}
+	if peers, _ := f.conns.Peers(ctx, otavio.ID); len(peers) != 0 {
+		t.Errorf("peers after disconnect = %+v", peers)
+	}
+}
+
+func TestActivity(t *testing.T) {
+	ctx := context.Background()
+	store := roomstest.New()
+	broker := rooms.NewBroker()
+	now := time.Date(2026, 12, 11, 20, 0, 0, 0, time.UTC)
+	svc := rooms.New(rooms.Options{Store: store, Broker: broker, Now: func() time.Time { now = now.Add(time.Second); return now }, Random: rand.Reader})
+
+	room, _ := svc.Create(ctx, otavio, "Sexta", 5)
+	sub, unsubscribe := broker.Subscribe(lucas.ID)
+	defer unsubscribe()
+	if _, err := svc.Join(ctx, lucas, room.Code); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Update(ctx, otavio.ID, room.ID, "Sexta do Valheim", 6); err != nil {
+		t.Fatal(err)
+	}
+	if sub.Take()&rooms.SignalRooms == 0 {
+		t.Error("the member wasn't told the room changed")
+	}
+	if err := svc.Kick(ctx, otavio.ID, room.ID, lucas.ID); err != nil {
+		t.Fatal(err)
+	}
+	if sub.Take()&rooms.SignalRooms == 0 {
+		t.Error("the kicked member wasn't told")
+	}
+
+	events, err := svc.Activity(ctx, otavio.ID, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kinds []rooms.EventKind
+	for _, e := range events {
+		kinds = append(kinds, e.Kind)
+	}
+	want := []rooms.EventKind{rooms.EventKicked, rooms.EventLimit, rooms.EventRenamed, rooms.EventJoined, rooms.EventCreated}
+	if !slices.Equal(kinds, want) {
+		t.Errorf("kinds = %v, want %v", kinds, want)
+	}
+	if e := events[0]; e.TargetNickname != "lucas" || e.ActorNickname != "otavio" || e.RoomName != "Sexta do Valheim" {
+		t.Errorf("kick event = %+v", e)
+	}
+	if events[1].Detail != "6" || events[2].Detail != "Sexta do Valheim" {
+		t.Errorf("details = %q, %q", events[1].Detail, events[2].Detail)
+	}
+	if events, _ := svc.Activity(ctx, lucas.ID, 10); len(events) != 0 {
+		t.Errorf("a former member sees %d events", len(events))
+	}
+}
+
+func TestBrokerMergesSignals(t *testing.T) {
+	b := rooms.NewBroker()
+	sub, unsubscribe := b.Subscribe("a")
+	b.Notify(rooms.SignalRooms, "a", "b")
+	b.Notify(rooms.SignalPeers, "a")
+	<-sub.Ready
+	if sig := sub.Take(); sig != rooms.SignalRooms|rooms.SignalPeers {
+		t.Errorf("signals = %v", sig)
+	}
+	unsubscribe()
+	if _, open := <-sub.Ready; open {
+		t.Error("Ready stayed open after unsubscribing")
+	}
+	b.Close()
+	late, _ := b.Subscribe("a")
+	if _, open := <-late.Ready; open {
+		t.Error("a subscription after Close is open")
+	}
 }
