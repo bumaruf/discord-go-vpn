@@ -44,3 +44,9 @@ O texto que o usuário final lê continua em pt-BR (TUI, CLI, painel). O glossá
 | manifesto de atualização | update manifest | O `update.json` de cada release: versão e SHA-256 de cada binário, assinado com ed25519 no `update.json.sig`. |
 | bloco rápido | tile | Botão do app Android nas configurações rápidas, que liga e desliga o túnel. |
 | entrada de menu | desktop entry | O `.desktop` que abre o Discord no Linux. O cliente usa o que o usuário tem em `~/.local/share/applications` para abrir o Discord no túnel do mesmo jeito que o menu abriria. |
+| conta | account | Quem usa o Go VPN a partir da v2: um e-mail com apelido, papel (`user` ou `admin`) e estado (ativa ou suspensa). Nasce de um link de convite, ou sem convite para um e-mail listado em `ADMIN_EMAILS`. |
+| apelido | nickname | Como a conta aparece para os outros nas salas e no painel. |
+| pedido de login | login request | Uma entrada por e-mail em andamento: o código de 4 dígitos, o link do e-mail e o segredo que o app usa para consultar. Vale 10 minutos e uma vez só. |
+| código de confirmação | login code | Os 4 dígitos mostrados no app e no e-mail, para a pessoa conferir que o pedido é dela. |
+| sessão de conta | account session | O token `gvs_` que o app e o painel guardam depois do login; o servidor guarda só o hash. Diferente de *sessão*, que é o uso de um lease. |
+| código do convite | invite code | A parte final do link de cadastro (`/i/<código>`). Fica guardado no banco, para o painel copiar o link a qualquer hora. |

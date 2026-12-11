@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"strings"
 )
 
 const defaultMongoDatabase = "vpn"
@@ -22,6 +23,14 @@ type Config struct {
 	MongoDatabase string
 
 	WGSubnet string
+
+	// ResendAPIKey sends the login emails; without it they only go to the log.
+	ResendAPIKey string
+	MailFrom     string
+	// AppURL is where the public pages live (invite, room and login links).
+	AppURL string
+	// AdminEmails may sign up without invite and always hold the admin role.
+	AdminEmails []string
 }
 
 // Load is the only reader of the environment.
@@ -33,7 +42,21 @@ func Load() Config {
 		MongoURI:      os.Getenv("MONGODB_URI"),
 		MongoDatabase: os.Getenv("MONGODB_DB"),
 		WGSubnet:      os.Getenv("WG_SUBNET"),
+		ResendAPIKey:  os.Getenv("RESEND_API_KEY"),
+		MailFrom:      os.Getenv("MAIL_FROM"),
+		AppURL:        os.Getenv("APP_URL"),
+		AdminEmails:   splitList(os.Getenv("ADMIN_EMAILS")),
 	}
+}
+
+func splitList(raw string) []string {
+	var items []string
+	for item := range strings.SplitSeq(raw, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			items = append(items, item)
+		}
+	}
+	return items
 }
 
 func (c Config) MongoDatabaseName() string {

@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 func TestLoadConfig(t *testing.T) {
 	for name, value := range map[string]string{
@@ -10,6 +13,10 @@ func TestLoadConfig(t *testing.T) {
 		"MONGODB_URI":      "mongodb://localhost:27017",
 		"MONGODB_DB":       "vpn_test",
 		"WG_SUBNET":        "10.8.0.0/24",
+		"RESEND_API_KEY":   "re_key",
+		"MAIL_FROM":        "Go VPN <login@example.com>",
+		"APP_URL":          "https://vpn.example.com",
+		"ADMIN_EMAILS":     " a@example.com, ,b@example.com ",
 	} {
 		t.Setenv(name, value)
 	}
@@ -21,8 +28,12 @@ func TestLoadConfig(t *testing.T) {
 		MongoURI:      "mongodb://localhost:27017",
 		MongoDatabase: "vpn_test",
 		WGSubnet:      "10.8.0.0/24",
+		ResendAPIKey:  "re_key",
+		MailFrom:      "Go VPN <login@example.com>",
+		AppURL:        "https://vpn.example.com",
+		AdminEmails:   []string{"a@example.com", "b@example.com"},
 	}
-	if got := Load(); got != want {
+	if got := Load(); !reflect.DeepEqual(got, want) {
 		t.Errorf("Load() = %+v, want %+v", got, want)
 	}
 }
