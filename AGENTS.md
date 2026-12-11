@@ -57,7 +57,7 @@ Flow: `main.go` → `app.Run` → `startup.Run` (`update.Install`, then the `.co
 ## Android
 
 - `mobile/` is the gomobile-bound API: `Connect`/`ConnectFile` start the desktop's `supervisor` with `internal/transport/vpnservice` and a no-op `RestartDiscord`. gomobile binds only basic types: lists cross as comma-separated strings, errors carry already-translated text. `gobind -lang=java ./mobile` checks a signature change without the NDK.
-- `android/` only draws and owns the VPN: `TunnelService` implements the Go `Host` and `RoomsHost` and is the only writer of `Tunnel` and `RoomsNet`. Android allows one VPN per app, and a VPN filters either apps or destinations, so Discord's tunnel (only `com.discord`) and the room network (every app but ours, only the rooms' routes, no DNS) take turns. Either way the app's own sockets stay outside it. The theme copies `panel/app/globals.css` tokens; keep them in step.
+- `android/` only draws and owns the VPN: `TunnelService` implements the Go `Host` and is the only writer of `Tunnel`. The VPN allows only `com.discord`, so the app's own sockets stay outside it. The owner decided the phone gets no rooms: only Discord's tunnel, leased with a token, a `.conf` or the account. The theme copies `panel/app/globals.css` tokens; keep them in step.
 - `android` satisfies the `linux` build tag: a `_linux.go` file that must stay off Android needs `&& !android`.
 
 ## Panel

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,8 +18,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -32,6 +29,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,12 +42,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.bumaruf.discordgovpn.Account
+import io.github.bumaruf.discordgovpn.AccountInfo
 import io.github.bumaruf.discordgovpn.R
-import io.github.bumaruf.discordgovpn.RoomsNet
 import io.github.bumaruf.discordgovpn.Tunnel
 import io.github.bumaruf.discordgovpn.TunnelStatus
 import io.github.bumaruf.discordgovpn.mobile.Mobile
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -68,89 +69,41 @@ interface ScreenActions {
     fun changeToken()
     fun hasProfile(): Boolean
     fun deviceLabel(): String
-
-    fun startRooms()
-    fun stopRooms()
-    fun copy(text: String)
-    fun share(text: String)
 }
-
-private enum class Tab { Discord, Rooms }
 
 @Composable
 fun MainScreen(actions: ScreenActions) {
-    var tab by rememberSaveable { mutableStateOf(Tab.Discord) }
-    val link by Account.link.collectAsStateWithLifecycle()
-    val rooms by RoomsNet.status.collectAsStateWithLifecycle()
-    val tunnel by Tunnel.status.collectAsStateWithLifecycle()
-    LaunchedEffect(link) { if (link != null) tab = Tab.Rooms }
+    val status by Tunnel.status.collectAsStateWithLifecycle()
+    val connectError by Tunnel.connectError.collectAsStateWithLifecycle()
+    val account by Account.info.collectAsStateWithLifecycle()
+    var forgotten by remember { mutableIntStateOf(0) }
+    var signingIn by rememberSaveable { mutableStateOf(false) }
+    // Read again whenever a session ends or a connect fails: a refusal forgets the token.
+    val hasProfile = remember(status == null, connectError, forgotten, account) { actions.hasProfile() }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(account) { if (account != null) signingIn = false }
 
-    Column(
+    Box(
         Modifier
             .fillMaxSize()
             .background(Tokens.background)
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
-        Box(Modifier.weight(1f)) {
-            when (tab) {
-                Tab.Discord -> DiscordTab(actions, onSignIn = { tab = Tab.Rooms })
-                Tab.Rooms -> RoomsTab(actions)
-            }
-        }
-        TabBar(
-            listOf(
-                stringResource(R.string.tab_discord) to (tab == Tab.Discord),
-                stringResource(R.string.tab_rooms) to (tab == Tab.Rooms),
-            ),
-            live = listOf(tunnel != null, rooms != null),
-            onSelect = { tab = Tab.entries[it] },
-        )
-    }
-}
-
-@Composable
-private fun DiscordTab(actions: ScreenActions, onSignIn: () -> Unit) {
-    val status by Tunnel.status.collectAsStateWithLifecycle()
-    val connectError by Tunnel.connectError.collectAsStateWithLifecycle()
-    val account by Account.info.collectAsStateWithLifecycle()
-    var forgotten by remember { mutableIntStateOf(0) }
-    // Read again whenever a session ends or a connect fails: a refusal forgets the token.
-    val hasProfile = remember(status == null, connectError, forgotten, account) { actions.hasProfile() }
-
-    val current = status
-    when {
-        current != null -> StatusScreen(current, actions)
-        hasProfile -> StoppedScreen(connectError, actions, signedIn = account != null, onChangeToken = {
-            actions.changeToken()
-            forgotten++
-        })
-        else -> TokenScreen(connectError, actions, onSignIn)
-    }
-}
-
-/** The bottom tabs; a dot marks the one whose network is up. */
-@Composable
-private fun TabBar(tabs: List<Pair<String, Boolean>>, live: List<Boolean>, onSelect: (Int) -> Unit) {
-    Column {
-        Divider()
-        Row(Modifier.fillMaxWidth().height(56.dp)) {
-            tabs.forEachIndexed { i, (label, selected) ->
-                Row(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable(role = Role.Tab, onClick = { onSelect(i) }),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (live[i]) Box(Modifier.size(6.dp).clip(CircleShape).background(Tokens.success))
-                    Text(
-                        label,
-                        style = Type.label,
-                        color = if (selected) Tokens.foreground else Tokens.mutedForeground,
-                    )
-                }
-            }
+        val current = status
+        when {
+            current != null -> StatusScreen(current, actions)
+            hasProfile -> StoppedScreen(
+                connectError,
+                account,
+                actions,
+                onChangeToken = {
+                    actions.changeToken()
+                    forgotten++
+                },
+                onLogout = { scope.launch { withContext(Dispatchers.IO) { Account.logout() } } },
+            )
+            signingIn -> LoginScreen(actions, onBack = { signingIn = false })
+            else -> TokenScreen(connectError, actions, onSignIn = { signingIn = true })
         }
     }
 }
@@ -244,11 +197,21 @@ private fun TokenScreen(connectError: String?, actions: ScreenActions, onSignIn:
 }
 
 @Composable
-private fun StoppedScreen(connectError: String?, actions: ScreenActions, signedIn: Boolean, onChangeToken: () -> Unit) {
+private fun StoppedScreen(
+    connectError: String?,
+    account: AccountInfo?,
+    actions: ScreenActions,
+    onChangeToken: () -> Unit,
+    onLogout: () -> Unit,
+) {
     Screen(
         buttons = {
             PrimaryButton(stringResource(R.string.connect), onClick = { actions.connect(null) })
-            if (!signedIn) OutlineButton(stringResource(R.string.change_token), onClick = onChangeToken)
+            if (account != null) {
+                OutlineButton(stringResource(R.string.logout), onClick = onLogout)
+            } else {
+                OutlineButton(stringResource(R.string.change_token), onClick = onChangeToken)
+            }
         },
     ) {
         BrandHeader()
@@ -257,6 +220,7 @@ private fun StoppedScreen(connectError: String?, actions: ScreenActions, signedI
                 StatusDot(Tokens.mutedForeground.copy(alpha = 0.4f))
                 Text(Mobile.stateLabel(Mobile.StateStopped), style = Type.title, color = Tokens.foreground)
             }
+            if (account != null) InfoRow(stringResource(R.string.row_account), "${account.nickname} · ${account.email}")
             if (connectError != null) ErrorBox(connectError, at = 0, current = true)
         }
     }
@@ -324,7 +288,6 @@ private fun StatusScreen(status: TunnelStatus, actions: ScreenActions) {
             InfoNote(stringResource(R.string.close_discord_first))
             InfoNote(stringResource(R.string.only_discord))
         }
-        InfoNote(stringResource(R.string.one_at_a_time))
     }
 }
 
@@ -346,7 +309,7 @@ private fun DiscordRow(status: TunnelStatus) {
  * the tunnel is back up it stays, dimmed, as the desktop screen keeps it.
  */
 @Composable
-internal fun ErrorBox(message: String, at: Long, current: Boolean) {
+private fun ErrorBox(message: String, at: Long, current: Boolean) {
     val color = if (current) Tokens.destructive else Tokens.mutedForeground
     Row(
         Modifier
