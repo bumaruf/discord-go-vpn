@@ -1,0 +1,205 @@
+package desktop
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
+	"github.com/bumaruf/discord-go-vpn/internal/control"
+	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
+)
+
+type recorder struct {
+	mu     sync.Mutex
+	events map[string][]any
+}
+
+func (r *recorder) Emit(name string, data any) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.events == nil {
+		r.events = map[string][]any{}
+	}
+	r.events[name] = append(r.events[name], data)
+}
+
+func (r *recorder) last(name string) (any, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	list := r.events[name]
+	if len(list) == 0 {
+		return nil, false
+	}
+	return list[len(list)-1], true
+}
+
+// fakeService is the service's end of the control channel.
+type fakeService struct {
+	conn     *control.Conn
+	requests chan control.Request
+}
+
+func newApp(t *testing.T) (*App, *recorder, *fakeService) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	ours, theirs := net.Pipe()
+	svc := &fakeService{conn: control.NewConn(theirs), requests: make(chan control.Request, 16)}
+	go func() {
+		for {
+			var req control.Request
+			if svc.conn.Receive(&req) != nil {
+				return
+			}
+			svc.requests <- req
+		}
+	}()
+	rec := &recorder{}
+	app := New(rec)
+	dialed := false
+	app.dial = func() (*control.Conn, error) {
+		if dialed {
+			return nil, fmt.Errorf("gone")
+		}
+		dialed = true
+		return control.NewConn(ours), nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	app.Start(ctx)
+	return app, rec, svc
+}
+
+func (s *fakeService) send(t *testing.T, ev control.Event) {
+	t.Helper()
+	if err := s.conn.Send(ev); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (s *fakeService) next(t *testing.T) control.Request {
+	t.Helper()
+	select {
+	case req := <-s.requests:
+		return req
+	case <-time.After(5 * time.Second):
+		t.Fatal("no request reached the service")
+		return control.Request{}
+	}
+}
+
+func eventually(t *testing.T, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !ok() {
+		if time.Now().After(deadline) {
+			t.Fatal("condition never held")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestStateFollowsTheService(t *testing.T) {
+	app, _, svc := newApp(t)
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
+	svc.send(t, control.Event{Rooms: &control.RoomsStatus{
+		State: roomsupervisor.StateConnected, Addresses: []string{"10.20.7.2/24"}, Direct: []string{"a2"},
+	}})
+	eventually(t, func() bool { return app.State().Network.State == NetworkConnected })
+	st := app.State()
+	if st.Network.Addresses[0] != "10.20.7.2/24" || st.Network.Direct[0] != "a2" || st.Discord.Phase != control.PhaseIdle {
+		t.Fatalf("state = %+v", st)
+	}
+
+	if err := app.DiscordConnect(); err != nil {
+		t.Fatal(err)
+	}
+	if req := svc.next(t); req.Op != control.OpConnect {
+		t.Fatalf("op = %q", req.Op)
+	}
+}
+
+func TestWithoutTheServiceActionsSaySo(t *testing.T) {
+	app := New(&recorder{})
+	if err := app.DiscordConnect(); err != errNoService {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestLoginSavesTheSessionAndBringsRoomsUp(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v2/auth/login":
+			fmt.Fprint(w, `{"request_id":"r","poll_secret":"s","code":"4821","expires_at":"2026-12-11T12:00:00Z"}`)
+		case "/v2/auth/poll":
+			fmt.Fprint(w, `{"status":"approved","session_token":"gvs_ok","account":{"id":"a1","email":"bia@x.dev","nickname":"bia","role":"user"}}`)
+		default:
+			w.WriteHeader(http.StatusOK)
+		}
+	}))
+	defer srv.Close()
+
+	app, rec, svc := newApp(t)
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
+	eventually(t, func() bool { return app.State().Network.State == NetworkOff })
+
+	started, err := app.StartLogin(LoginForm{Server: srv.URL, Email: " bia@x.dev "})
+	if err != nil || started.Code != "4821" {
+		t.Fatalf("StartLogin = %+v, %v", started, err)
+	}
+	eventually(t, func() bool { _, ok := rec.last(EventLogin); return ok })
+	if res, _ := rec.last(EventLogin); res.(LoginResult).Error != "" {
+		t.Fatalf("login = %+v", res)
+	}
+	if sess, ok := apiclient.LoadSession(); !ok || sess.Token != "gvs_ok" || sess.Server != srv.URL {
+		t.Fatalf("saved session = %+v, %v", sess, ok)
+	}
+	req := svc.next(t)
+	if req.Op != control.OpRoomsUp || req.Rooms.Session != "gvs_ok" || req.Rooms.Server != srv.URL {
+		t.Fatalf("request = %+v", req)
+	}
+	if st := app.State(); !st.LoggedIn || st.Account.Nickname != "bia" {
+		t.Fatalf("state = %+v", st)
+	}
+}
+
+func TestSignedOutByTheServiceForgetsTheSession(t *testing.T) {
+	app, _, svc := newApp(t)
+	if err := apiclient.SaveSession(apiclient.Session{Server: "x", Token: "gvs_old"}); err != nil {
+		t.Fatal(err)
+	}
+	app.mu.Lock()
+	app.loggedIn = true
+	app.mu.Unlock()
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
+	svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateSignedOut, LastError: "sessão expirada"}})
+	eventually(t, func() bool { return !app.State().LoggedIn })
+	if _, ok := apiclient.LoadSession(); ok {
+		t.Fatal("session kept")
+	}
+}
+
+func TestParseLink(t *testing.T) {
+	cases := map[string]Link{
+		"govpn://room/K7Q2ZP":                         {Kind: LinkRoom, Code: "K7Q2ZP"},
+		"govpn://invite/abc?server=vpn.example.com":   {Kind: LinkSignup, Code: "abc", Server: "vpn.example.com"},
+		"https://vpn.bumaruf.dev/s/K7Q2ZP":            {Kind: LinkRoom, Code: "K7Q2ZP"},
+		"https://vpn.bumaruf.dev/i/abc?server=a.b:44": {Kind: LinkSignup, Code: "abc", Server: "a.b:44"},
+	}
+	for raw, want := range cases {
+		if got, ok := ParseLink(raw); !ok || got != want {
+			t.Errorf("ParseLink(%q) = %+v, %v", raw, got, ok)
+		}
+	}
+	for _, raw := range []string{"govpn://x/abc", "govpn://room/", "ftp://i/abc", "https://a.b/i/abc/extra"} {
+		if _, ok := ParseLink(raw); ok {
+			t.Errorf("ParseLink(%q) accepted", raw)
+		}
+	}
+}
