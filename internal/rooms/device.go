@@ -27,6 +27,7 @@ type Device struct {
 	tun     tun.Device
 	dev     *device.Device
 	name    string
+	port    int
 	applied Config
 }
 
@@ -46,11 +47,21 @@ func Open() (*Device, error) {
 		return nil, err
 	}
 	dev := device.NewDevice(tunDev, conn.NewDefaultBind(), device.NewLogger(device.LogLevelSilent, ""))
+	// A port left at 0 is drawn again each time the link goes down and up, and
+	// members aim at the one the server last saw.
+	port, err := freeUDPPort()
+	if err == nil {
+		err = dev.IpcSet(fmt.Sprintf("listen_port=%d\n", port))
+	}
+	if err != nil {
+		dev.Close()
+		return nil, fmt.Errorf("abrindo a porta da interface das salas: %w", err)
+	}
 	if err := dev.Up(); err != nil {
 		dev.Close()
 		return nil, fmt.Errorf("subindo a interface das salas: %w", err)
 	}
-	return &Device{tun: tunDev, dev: dev, name: name}, nil
+	return &Device{tun: tunDev, dev: dev, name: name, port: port}, nil
 }
 
 // Apply moves the device to cfg, leaving what didn't change alone.
@@ -92,6 +103,11 @@ func (d *Device) Handshakes() map[string]time.Time {
 	return parseHandshakes(uapi)
 }
 
+// ListenPort is the UDP port of the device's one socket, which the relay and
+// the direct peers share: the server sees its NAT mapping, which is what other
+// members then aim at.
+func (d *Device) ListenPort() int { return d.port }
+
 // Traffic sums every peer's bytes.
 func (d *Device) Traffic() (wg.Traffic, error) {
 	d.mu.Lock()
@@ -117,6 +133,15 @@ func (d *Device) Close() {
 		d.dev.Close()
 		d.dev = nil
 	}
+}
+
+func freeUDPPort() (int, error) {
+	c, err := net.ListenUDP("udp", &net.UDPAddr{})
+	if err != nil {
+		return 0, err
+	}
+	defer c.Close()
+	return c.LocalAddr().(*net.UDPAddr).Port, nil
 }
 
 func resolveEndpoint(endpoint string) (string, error) {

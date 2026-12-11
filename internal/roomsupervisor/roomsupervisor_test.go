@@ -3,6 +3,8 @@ package roomsupervisor
 import (
 	"context"
 	"errors"
+	"fmt"
+	"maps"
 	"net/http"
 	"sync"
 	"testing"
@@ -22,34 +24,41 @@ type fakeAPI struct {
 	connErr   error
 	renewErr  error
 	networks  apiclient.Networks
-	events    chan string
-	renewSeen chan struct{}
+	events    chan event
+	renewSeen chan apiclient.RenewRequest
+	lan       []string
+}
+
+type event struct {
+	name string
+	data string
 }
 
 func newFakeAPI() *fakeAPI {
 	return &fakeAPI{
 		networks:  apiclient.Networks{Addresses: []string{"10.20.7.1/32"}, Routes: []string{"10.20.7.0/24"}},
-		events:    make(chan string, 4),
-		renewSeen: make(chan struct{}, 16),
+		events:    make(chan event, 4),
+		renewSeen: make(chan apiclient.RenewRequest, 16),
 	}
 }
 
-func (f *fakeAPI) Connect(context.Context, apiclient.ConnectRequest) (apiclient.Connection, error) {
+func (f *fakeAPI) Connect(_ context.Context, req apiclient.ConnectRequest) (apiclient.Connection, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.connects++
+	f.lan = req.LANEndpoints
 	if f.connErr != nil {
 		return apiclient.Connection{}, f.connErr
 	}
 	return apiclient.Connection{ID: "c1", Networks: f.networks, ServerPubKey: serverKey, Endpoint: "203.0.113.1:51822", TTLSeconds: 180}, nil
 }
 
-func (f *fakeAPI) Renew(context.Context, apiclient.RenewRequest) (apiclient.Renewal, error) {
+func (f *fakeAPI) Renew(_ context.Context, req apiclient.RenewRequest) (apiclient.Renewal, error) {
 	f.mu.Lock()
 	f.renews++
 	err, n := f.renewErr, f.networks
 	f.mu.Unlock()
-	f.renewSeen <- struct{}{}
+	f.renewSeen <- req
 	if err != nil {
 		return apiclient.Renewal{}, err
 	}
@@ -68,17 +77,30 @@ func (f *fakeAPI) Events(ctx context.Context, fn func(string, []byte)) error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case name := <-f.events:
-			fn(name, nil)
+		case ev := <-f.events:
+			fn(ev.name, []byte(ev.data))
 		}
 	}
 }
 
 type fakeIface struct {
-	mu      sync.Mutex
-	configs []rooms.Config
-	closed  bool
-	down    chan struct{}
+	mu         sync.Mutex
+	configs    []rooms.Config
+	closed     bool
+	down       chan struct{}
+	handshakes map[string]time.Time
+}
+
+func (i *fakeIface) Handshakes() map[string]time.Time {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	return maps.Clone(i.handshakes)
+}
+func (i *fakeIface) ListenPort() int { return 41000 }
+func (i *fakeIface) last() rooms.Config {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	return i.configs[len(i.configs)-1]
 }
 
 func (i *fakeIface) Apply(c rooms.Config) error {
@@ -100,14 +122,16 @@ type harness struct {
 	api    *fakeAPI
 	ifaces chan *fakeIface
 	sup    *Supervisor
+	ticks  chan time.Time
 	cancel context.CancelFunc
 	done   chan error
 }
 
 func start(t *testing.T, api *fakeAPI) *harness {
 	t.Helper()
-	h := &harness{api: api, ifaces: make(chan *fakeIface, 8), done: make(chan error, 1)}
-	h.sup = New(Options{API: api, Label: "pc", Open: func() (Interface, error) {
+	h := &harness{api: api, ifaces: make(chan *fakeIface, 8), ticks: make(chan time.Time), done: make(chan error, 1)}
+	lan := func(port int) []string { return []string{fmt.Sprintf("192.168.0.10:%d", port)} }
+	h.sup = New(Options{API: api, Label: "pc", LANEndpoints: lan, Open: func() (Interface, error) {
 		i := &fakeIface{down: make(chan struct{})}
 		h.ifaces <- i
 		return i, nil
@@ -120,6 +144,7 @@ func start(t *testing.T, api *fakeAPI) *harness {
 		}
 		return ch
 	}
+	h.sup.pathTicker = func() (<-chan time.Time, func()) { return h.ticks, func() {} }
 	ctx, cancel := context.WithCancel(context.Background())
 	h.cancel = cancel
 	go func() { h.done <- h.sup.Run(ctx) }()
@@ -162,7 +187,7 @@ func TestConnectsRenewsOnRoomChangeAndClosesOnStop(t *testing.T) {
 	api.mu.Lock()
 	api.networks = apiclient.Networks{Addresses: []string{"10.20.7.1/32", "10.20.9.4/32"}, Routes: []string{"10.20.7.0/24", "10.20.9.0/24"}}
 	api.mu.Unlock()
-	api.events <- apiclient.EventRooms
+	api.events <- event{name: apiclient.EventRooms, data: "{}"}
 	<-api.renewSeen
 	deadline := time.After(5 * time.Second)
 	for len(h.sup.Status().Addresses) != 2 {
@@ -228,4 +253,54 @@ func TestFailedConnectRetries(t *testing.T) {
 	api.connErr = nil
 	api.mu.Unlock()
 	h.waitState(t, StateConnected)
+}
+
+const biaKey = "b2Xc7Yd9Zf1Ag3Bh5Cj7Dk9El1Fm3Gn5Ho7Ip9Jq1K="
+
+func TestHandshakeMakesAMemberDirect(t *testing.T) {
+	api := newFakeAPI()
+	h := start(t, api)
+	h.waitState(t, StateConnected)
+	iface := <-h.ifaces
+	api.mu.Lock()
+	lan := api.lan
+	api.mu.Unlock()
+	if len(lan) != 1 || lan[0] != "192.168.0.10:41000" {
+		t.Fatalf("LAN endpoints sent = %v", lan)
+	}
+
+	api.events <- event{name: apiclient.EventPeers, data: `{"peers":[{"account_id":"bia","pubkey":"` + biaKey + `","addresses":["10.20.7.3"],"endpoint":"198.51.100.7:40000"}]}`}
+	waitFor(t, func() bool { return len(iface.last().Peers) == 2 })
+	direct := iface.last().Peers[1]
+	if direct.PublicKey != biaKey || direct.Endpoint != "198.51.100.7:40000" || len(direct.AllowedIPs) != 0 {
+		t.Fatalf("direct peer before a handshake = %+v", direct)
+	}
+
+	iface.mu.Lock()
+	iface.handshakes = map[string]time.Time{biaKey: time.Now()}
+	iface.mu.Unlock()
+	h.ticks <- time.Now()
+	waitFor(t, func() bool { return len(iface.last().Peers[1].AllowedIPs) == 1 })
+	if got := iface.last().Peers[1].AllowedIPs[0].String(); got != "10.20.7.3/32" {
+		t.Fatalf("promoted to %s", got)
+	}
+	if d := h.sup.Status().Direct; len(d) != 1 || d[0] != "bia" {
+		t.Fatalf("Status.Direct = %v", d)
+	}
+
+	h.sup.Refresh()
+	if req := <-api.renewSeen; len(req.Direct) != 1 || req.Direct[0] != biaKey {
+		t.Fatalf("renewal reported direct %v", req.Direct)
+	}
+}
+
+func waitFor(t *testing.T, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatal("condition never held")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }

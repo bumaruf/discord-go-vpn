@@ -6,8 +6,10 @@ package roomsupervisor
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -32,6 +34,8 @@ type Status struct {
 	State State
 	// Addresses are this device's addresses in its rooms, while connected.
 	Addresses []netip.Prefix
+	// Direct lists the accounts whose device is reached without the relay.
+	Direct    []string
 	Since     time.Time
 	Attempt   int
 	LastError error
@@ -48,6 +52,8 @@ type API interface {
 // Interface is what the supervisor needs from rooms.Device.
 type Interface interface {
 	Apply(rooms.Config) error
+	Handshakes() map[string]time.Time
+	ListenPort() int
 	Closed() <-chan struct{}
 	Close()
 }
@@ -58,6 +64,8 @@ type Options struct {
 	Open func() (Interface, error)
 	// Label is the device's name on the server.
 	Label string
+	// LANEndpoints nil means rooms.LANEndpoints.
+	LANEndpoints func(port int) []string
 }
 
 // ErrSignedOut ends Run when the server no longer accepts the session.
@@ -69,8 +77,10 @@ const (
 	// minRenewInterval keeps a short TTL from renewing in a tight loop.
 	minRenewInterval = 20 * time.Second
 	eventsRetry      = 5 * time.Second
-	closeTimeout     = 5 * time.Second
-	requestTimeout   = 20 * time.Second
+	// pathEvery is how often handshakes are read to promote or demote direct paths.
+	pathEvery      = 2 * time.Second
+	closeTimeout   = 5 * time.Second
+	requestTimeout = 20 * time.Second
 )
 
 type Supervisor struct {
@@ -80,12 +90,16 @@ type Supervisor struct {
 	mu     sync.Mutex
 	status Status
 	// refresh asks for a renewal now, as when the server announces a room change.
-	refresh chan struct{}
-	now     func() time.Time
-	after   func(time.Duration) <-chan time.Time
+	refresh    chan struct{}
+	now        func() time.Time
+	after      func(time.Duration) <-chan time.Time
+	pathTicker func() (<-chan time.Time, func())
 }
 
 func New(opts Options) *Supervisor {
+	if opts.LANEndpoints == nil {
+		opts.LANEndpoints = rooms.LANEndpoints
+	}
 	if opts.Open == nil {
 		opts.Open = func() (Interface, error) { return rooms.Open() }
 	}
@@ -95,6 +109,10 @@ func New(opts Options) *Supervisor {
 		refresh: make(chan struct{}, 1),
 		now:     time.Now,
 		after:   time.After,
+		pathTicker: func() (<-chan time.Time, func()) {
+			t := time.NewTicker(pathEvery)
+			return t.C, t.Stop
+		},
 	}
 }
 
@@ -133,16 +151,16 @@ func (s *Supervisor) Run(ctx context.Context) error {
 	backoff := backoffStart
 	for attempt := 1; ; attempt++ {
 		s.publish(func(st *Status) {
-			st.State, st.Attempt, st.Addresses = StateConnecting, attempt, nil
+			st.State, st.Attempt, st.Addresses, st.Direct = StateConnecting, attempt, nil, nil
 		})
 		up, err := s.session(ctx)
 		switch {
 		case ctx.Err() != nil:
-			s.publish(func(st *Status) { st.State, st.Addresses, st.Since = StateStopped, nil, s.now() })
+			s.publish(func(st *Status) { st.State, st.Addresses, st.Direct, st.Since = StateStopped, nil, nil, s.now() })
 			return nil
 		case errors.Is(err, ErrSignedOut):
 			s.publish(func(st *Status) {
-				st.State, st.Addresses, st.LastError, st.Since = StateSignedOut, nil, err, s.now()
+				st.State, st.Addresses, st.Direct, st.LastError, st.Since = StateSignedOut, nil, nil, err, s.now()
 			})
 			return err
 		}
@@ -150,7 +168,7 @@ func (s *Supervisor) Run(ctx context.Context) error {
 			attempt, backoff = 0, backoffStart
 		}
 		s.publish(func(st *Status) {
-			st.State, st.Addresses, st.LastError, st.Since = StateRetrying, nil, err, s.now()
+			st.State, st.Addresses, st.Direct, st.LastError, st.Since = StateRetrying, nil, nil, err, s.now()
 		})
 		select {
 		case <-ctx.Done():
@@ -169,52 +187,73 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 	if err != nil {
 		return false, err
 	}
+	// Opened first: the connection announces the device's port to other members.
+	iface, err := s.opts.Open()
+	if err != nil {
+		return false, err
+	}
 	reqCtx, cancel := context.WithTimeout(ctx, requestTimeout)
-	conn, err := s.opts.API.Connect(reqCtx, apiclient.ConnectRequest{PubKey: pub, Label: s.opts.Label})
+	conn, err := s.opts.API.Connect(reqCtx, apiclient.ConnectRequest{
+		PubKey: pub, Label: s.opts.Label, P2P: true, LANEndpoints: s.opts.LANEndpoints(iface.ListenPort()),
+	})
 	cancel()
 	if err != nil {
+		iface.Close()
 		return false, classify(err)
 	}
+	// The interface goes before the connection, as the Discord tunnel does with its lease.
 	defer func() {
+		iface.Close()
 		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), closeTimeout)
 		defer cancel()
 		_ = s.opts.API.CloseConnection(closeCtx, conn.ID)
 	}()
 
-	iface, err := s.opts.Open()
-	if err != nil {
-		return false, err
-	}
-	defer iface.Close()
-
 	relay := rooms.Peer{PublicKey: conn.ServerPubKey, Endpoint: conn.Endpoint}
-	apply := func(n apiclient.Networks) error {
-		addresses, err := rooms.Addresses(n.Addresses, n.Routes)
-		if err != nil {
+	paths := rooms.NewPaths()
+	accounts := map[string]string{} // public key → account id
+	var addresses []netip.Prefix
+	apply := func() error {
+		relay.AllowedIPs = rooms.Routes(addresses)
+		peers := append([]rooms.Peer{relay}, paths.Peers()...)
+		if err := iface.Apply(rooms.Config{PrivateKey: priv, Addresses: addresses, Peers: peers}); err != nil {
 			return err
 		}
-		relay.AllowedIPs = rooms.Routes(addresses)
-		if err := iface.Apply(rooms.Config{PrivateKey: priv, Addresses: addresses, Peers: []rooms.Peer{relay}}); err != nil {
-			return err
+		var direct []string
+		for _, key := range paths.Direct() {
+			direct = append(direct, accounts[key])
 		}
 		s.publish(func(st *Status) {
 			if st.State != StateConnected {
 				st.Since = s.now()
 			}
-			st.State, st.Addresses, st.LastError = StateConnected, addresses, nil
+			st.State, st.Addresses, st.Direct, st.LastError = StateConnected, addresses, direct, nil
 		})
 		return nil
 	}
-	if err := apply(conn.Networks); err != nil {
+	setNetworks := func(n apiclient.Networks) error {
+		next, err := rooms.Addresses(n.Addresses, n.Routes)
+		if err != nil {
+			return err
+		}
+		addresses = next
+		return apply()
+	}
+	if err := setNetworks(conn.Networks); err != nil {
 		return false, err
 	}
 
 	sessionCtx, stop := context.WithCancel(ctx)
 	defer stop()
-	go s.followEvents(sessionCtx)
+	peerLists := make(chan []apiclient.Peer, 1)
+	go s.followEvents(sessionCtx, peerLists)
+
+	ticks, stopTicks := s.pathTicker()
+	defer stopTicks()
 
 	ttl := time.Duration(conn.TTLSeconds) * time.Second
 	interval := max(ttl/3, minRenewInterval)
+	renewAt := s.after(interval)
 	lastRenewed := s.now()
 	for {
 		select {
@@ -222,13 +261,31 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 			return true, ctx.Err()
 		case <-iface.Closed():
 			return true, errors.New("a interface das salas caiu")
+		case list := <-peerLists:
+			clear(accounts)
+			for _, p := range list {
+				accounts[p.PubKey] = p.AccountID
+			}
+			paths.SetMembers(members(list), s.now())
+			if err := apply(); err != nil {
+				return true, err
+			}
+			continue
+		case <-ticks:
+			if paths.Update(iface.Handshakes(), s.now()) {
+				if err := apply(); err != nil {
+					return true, err
+				}
+			}
+			continue
 		case <-s.refresh:
-		case <-s.after(interval):
+		case <-renewAt:
 		}
 
 		reqCtx, cancel := context.WithTimeout(ctx, requestTimeout)
-		renewal, err := s.opts.API.Renew(reqCtx, apiclient.RenewRequest{ID: conn.ID, Direct: []string{}})
+		renewal, err := s.opts.API.Renew(reqCtx, apiclient.RenewRequest{ID: conn.ID, Direct: paths.Direct()})
 		cancel()
+		renewAt = s.after(interval)
 		switch {
 		case err == nil:
 			lastRenewed = s.now()
@@ -236,7 +293,7 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 				ttl = time.Duration(renewal.TTLSeconds) * time.Second
 				interval = max(ttl/3, minRenewInterval)
 			}
-			if err := apply(renewal.Networks); err != nil {
+			if err := setNetworks(renewal.Networks); err != nil {
 				return true, err
 			}
 		case apiclient.IsGone(err), apiclient.IsSignedOut(err):
@@ -250,12 +307,26 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 	}
 }
 
-// followEvents asks for a renewal whenever the server says the rooms changed.
-func (s *Supervisor) followEvents(ctx context.Context) {
+// followEvents asks for a renewal whenever the server says the rooms changed,
+// and hands over each new member list, keeping only the latest.
+func (s *Supervisor) followEvents(ctx context.Context, peerLists chan []apiclient.Peer) {
 	for ctx.Err() == nil {
-		_ = s.opts.API.Events(ctx, func(name string, _ []byte) {
-			if name == apiclient.EventRooms {
+		_ = s.opts.API.Events(ctx, func(name string, data []byte) {
+			switch name {
+			case apiclient.EventRooms:
 				s.Refresh()
+			case apiclient.EventPeers:
+				var body struct {
+					Peers []apiclient.Peer `json:"peers"`
+				}
+				if json.Unmarshal(data, &body) != nil {
+					return
+				}
+				select {
+				case <-peerLists:
+				default:
+				}
+				peerLists <- body.Peers
 			}
 		})
 		select {
@@ -263,6 +334,26 @@ func (s *Supervisor) followEvents(ctx context.Context) {
 		case <-s.after(eventsRetry):
 		}
 	}
+}
+
+// members turns the server's peers into direct-path candidates: LAN addresses
+// first, which work behind the same router, then the public one.
+func members(peers []apiclient.Peer) []rooms.Member {
+	out := make([]rooms.Member, 0, len(peers))
+	for _, p := range peers {
+		m := rooms.Member{PublicKey: p.PubKey, Endpoints: append(slices.Clone(p.LANEndpoints), p.Endpoint)}
+		if p.Endpoint == "" {
+			// Without a public address the member has no direct path turned on.
+			m.Endpoints = nil
+		}
+		for _, a := range p.Addresses {
+			if addr, err := netip.ParseAddr(a); err == nil {
+				m.Addresses = append(m.Addresses, addr)
+			}
+		}
+		out = append(out, m)
+	}
+	return out
 }
 
 func classify(err error) error {

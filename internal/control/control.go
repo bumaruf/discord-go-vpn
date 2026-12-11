@@ -139,13 +139,15 @@ func (s Status) Supervisor() supervisor.Status {
 type RoomsStatus struct {
 	State     roomsupervisor.State `json:"state"`
 	Addresses []string             `json:"addresses,omitempty"`
-	Since     time.Time            `json:"since"`
-	Attempt   int                  `json:"attempt"`
-	LastError string               `json:"last_error,omitempty"`
+	// Direct lists the accounts reached without the relay.
+	Direct    []string  `json:"direct,omitempty"`
+	Since     time.Time `json:"since"`
+	Attempt   int       `json:"attempt"`
+	LastError string    `json:"last_error,omitempty"`
 }
 
 func RoomsStatusFrom(s roomsupervisor.Status) RoomsStatus {
-	out := RoomsStatus{State: s.State, Since: s.Since, Attempt: s.Attempt}
+	out := RoomsStatus{State: s.State, Direct: s.Direct, Since: s.Since, Attempt: s.Attempt}
 	for _, a := range s.Addresses {
 		out.Addresses = append(out.Addresses, a.String())
 	}

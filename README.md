@@ -248,6 +248,14 @@ executável). Entrar ou sair de uma sala, aqui ou em outro PC, atualiza a
 interface sozinho: o servidor avisa pelo stream de eventos e o cliente renova a
 conexão na hora.
 
+Para cada membro online, o cliente cria também um peer direto e tenta os
+endereços dele, 5 s cada: primeiro os da rede local, depois o IP:porta público
+que o servidor vê. Os dois lados tentam ao mesmo tempo, o que abre o NAT. Quando
+o handshake direto acontece, o `/32` do membro passa para esse peer e ganha do
+`/24` do servidor; se o handshake fica com mais de 3 minutos, o `/32` volta e o
+tráfego segue pelo servidor sozinho. `rooms status` mostra com quantos membros a
+conexão é direta.
+
 ### Na tela
 
 Ao abrir, o Clyde (o bichinho do Discord) atravessa uma lista de etapas:

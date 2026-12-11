@@ -41,9 +41,11 @@ func (a *roomsAPI) Events(ctx context.Context, _ func(string, []byte)) error {
 
 type roomsIface struct{ down chan struct{} }
 
-func (i roomsIface) Apply(rooms.Config) error { return nil }
-func (i roomsIface) Closed() <-chan struct{}  { return i.down }
-func (i roomsIface) Close()                   {}
+func (i roomsIface) Apply(rooms.Config) error         { return nil }
+func (i roomsIface) Closed() <-chan struct{}          { return i.down }
+func (i roomsIface) Close()                           {}
+func (i roomsIface) Handshakes() map[string]time.Time { return nil }
+func (i roomsIface) ListenPort() int                  { return 0 }
 
 func nextRooms(t *testing.T, conn *control.Conn, want roomsupervisor.State) control.RoomsStatus {
 	t.Helper()

@@ -25,6 +25,7 @@ const roomsUsage = `Uso: discord-go-vpn rooms [comando]
   leave SALA           sai de uma sala (pelo nome, código ou id)
   up                   liga a rede das salas neste PC
   down                 desliga a rede das salas
+  status               se a rede das salas está ligada e com quem a conexão é direta
 `
 
 func runRooms(args []string) int {
@@ -67,6 +68,8 @@ func runRooms(args []string) int {
 		return roomsUp(ctx, sess)
 	case "down":
 		return roomsDown()
+	case "status":
+		return roomsStatus()
 	default:
 		fmt.Fprint(os.Stderr, roomsUsage)
 		return 2
@@ -259,4 +262,42 @@ func printConnected(addresses []string) {
 		return
 	}
 	fmt.Printf("Rede das salas ligada. Seus endereços: %s\n", strings.Join(addresses, ", "))
+}
+
+// roomsStatus reads the state the service replays to every new client.
+func roomsStatus() int {
+	conn, err := control.Dial()
+	if err != nil {
+		fmt.Println("A rede das salas está desligada.")
+		return 0
+	}
+	defer conn.Close()
+	found := make(chan control.RoomsStatus, 1)
+	go func() {
+		for {
+			var ev control.Event
+			if conn.Receive(&ev) != nil {
+				return
+			}
+			if ev.Rooms != nil {
+				found <- *ev.Rooms
+				return
+			}
+		}
+	}()
+	select {
+	case st := <-found:
+		switch st.State {
+		case roomsupervisor.StateConnected:
+			printConnected(st.Addresses)
+			fmt.Printf("Conexão direta com %d membro(s); o resto passa pelo servidor.\n", len(st.Direct))
+		case roomsupervisor.StateConnecting, roomsupervisor.StateRetrying:
+			fmt.Println("A rede das salas está conectando.", st.LastError)
+		default:
+			fmt.Println("A rede das salas está desligada.", st.LastError)
+		}
+	case <-time.After(2 * time.Second):
+		fmt.Println("A rede das salas está desligada.")
+	}
+	return 0
 }
