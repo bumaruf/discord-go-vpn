@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+
+	"github.com/bumaruf/discord-go-vpn/internal/platform/appdir"
 )
 
 // Session is the logged-in account, saved in the person's own config folder:
@@ -18,11 +20,7 @@ type Session struct {
 func (s Session) Client() *Client { return &Client{Server: s.Server, Session: s.Token} }
 
 func sessionPath() (string, error) {
-	base, err := os.UserConfigDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(base, "discord-go-vpn", "session.json"), nil
+	return appdir.Path("session.json")
 }
 
 // LoadSession returns the saved session, if there is one.

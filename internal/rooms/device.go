@@ -34,6 +34,9 @@ type Device struct {
 
 // Open creates the interface, up and empty; Apply configures it.
 func Open() (*Device, error) {
+	if err := prepareTUN(); err != nil {
+		return nil, err
+	}
 	tunDev, err := tun.CreateTUN(InterfaceName, wg.DefaultMTU)
 	if err != nil {
 		return nil, fmt.Errorf("criando a interface das salas: %w", err)
@@ -67,8 +70,10 @@ func Open() (*Device, error) {
 		dev.Close()
 		return nil, err
 	}
-	// Without a resolver for the domain, rooms still work by address.
+	// Without a resolver for the domain, rooms still work by address; without
+	// the firewall rule, the person can still allow a game when Windows asks.
 	_ = setDNS(name)
+	_ = allowMembers(name)
 	return &Device{tun: tunDev, lan: hooked.lan, dev: dev, name: name, port: port}, nil
 }
 

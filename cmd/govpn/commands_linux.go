@@ -58,7 +58,7 @@ func runService(args []string) int {
 // writeIcon writes the menu entry's icon, so the installer ships no image.
 func writeIcon(args []string) int {
 	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "usage: discord-go-vpn icon PATH")
+		fmt.Fprintln(os.Stderr, "usage: govpn icon PATH")
 		return 2
 	}
 	blurple := color.NRGBA{0x58, 0x65, 0xF2, 0xFF}

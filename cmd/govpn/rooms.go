@@ -17,7 +17,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 )
 
-const roomsUsage = `Uso: discord-go-vpn rooms [comando]
+const roomsUsage = `Uso: govpn rooms [comando]
 
   list                 suas salas, com os membros (o padrão)
   create NOME [-max N] cria uma sala
@@ -82,7 +82,7 @@ func listRooms(ctx context.Context, sess apiclient.Session, api *apiclient.Clien
 		return fail(err)
 	}
 	if len(list) == 0 {
-		fmt.Println("Você ainda não está em nenhuma sala. Crie com: discord-go-vpn rooms create NOME")
+		fmt.Println("Você ainda não está em nenhuma sala. Crie com: govpn rooms create NOME")
 		return 0
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
@@ -208,7 +208,7 @@ func roomsUp(ctx context.Context, sess apiclient.Session) int {
 				fmt.Fprintf(os.Stderr, "Ainda não conectou (%s); o serviço segue tentando.\n", st.LastError)
 			}
 		case <-timeout:
-			fmt.Fprintln(os.Stderr, "A rede das salas ainda não subiu; o serviço segue tentando. Veja com: discord-go-vpn rooms")
+			fmt.Fprintln(os.Stderr, "A rede das salas ainda não subiu; o serviço segue tentando. Veja com: govpn rooms")
 			return 1
 		case <-ctx.Done():
 			return 1

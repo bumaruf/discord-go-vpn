@@ -1,5 +1,5 @@
-// Command discord-go-vpn runs Discord inside a WireGuard tunnel without
-// modifying the client.
+// Command govpn runs Discord inside a WireGuard tunnel without modifying the
+// client, and connects the person's rooms.
 package main
 
 import (
@@ -9,6 +9,7 @@ import (
 	"runtime"
 
 	"github.com/bumaruf/discord-go-vpn/internal/app"
+	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/platform/console"
 	"github.com/bumaruf/discord-go-vpn/internal/profile"
 	"github.com/bumaruf/discord-go-vpn/internal/routing"
@@ -54,8 +55,9 @@ func main() {
 		}
 	}
 
-	// The .exe manifest already requests elevation; this covers a build without it.
-	if mode == routing.ModeWiresock {
+	// With the service installed, it holds the tunnel; otherwise WireSock needs
+	// this process elevated.
+	if mode == routing.ModeWiresock && !serviceHolds(*configPath, *tokenFlag) {
 		console.EnsureElevated()
 	}
 
@@ -66,6 +68,20 @@ func main() {
 		TokenFlag:   *tokenFlag,
 		CheckUpdate: !*noUpdate,
 	}))
+}
+
+// serviceHolds says whether the run attaches to the service (internal/app)
+// rather than raising a tunnel of its own.
+func serviceHolds(configPath, token string) bool {
+	if configPath != "" || token != "" {
+		return false
+	}
+	conn, err := control.Dial()
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
 }
 
 // printUsage is the flag package's default usage with the header in Portuguese.

@@ -70,8 +70,8 @@ func Run() error {
 
 func (t *tray) ready() {
 	systray.SetIcon(ui.MascotPNG(idleColor, iconSize))
-	systray.SetTitle("discord-go-vpn")
-	systray.SetTooltip("discord-go-vpn")
+	systray.SetTitle("Go VPN")
+	systray.SetTooltip("Go VPN")
 
 	t.status = systray.AddMenuItem("procurando o serviço…", "")
 	t.status.Disable()
@@ -228,7 +228,7 @@ func (t *tray) setStatus(st supervisor.Status) {
 
 func (t *tray) show(label string, c color.Color) {
 	t.status.SetTitle(label)
-	systray.SetTooltip("discord-go-vpn — " + label)
+	systray.SetTooltip("Go VPN — " + label)
 	systray.SetIcon(ui.MascotPNG(c, iconSize))
 }
 

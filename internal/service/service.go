@@ -1,22 +1,17 @@
-//go:build linux && !android
+//go:build (linux && !android) || windows
 
-// Package service holds the tunnel as root under systemd, so the person runs
-// nothing with sudo. It stays idle until a client, the tray or the screen, asks
-// to connect, and streams what happens to every client on the control socket.
+// Package service holds the tunnels with the privileges they need, as root
+// under systemd or as a Windows service, so the person runs nothing elevated.
+// It stays idle until a client, the tray, the screen or the app, asks to
+// connect, and streams what happens to every client on the control channel.
 package service
 
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net"
-	"os"
-	"os/user"
-	"strconv"
 	"sync"
 	"time"
-
-	"golang.org/x/sys/unix"
 
 	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
@@ -30,15 +25,16 @@ import (
 )
 
 type Options struct {
-	// User owns the desktop Discord runs in. Only they and root may use the
-	// socket, and Discord is opened as them.
+	// User owns the desktop Discord runs in, on Linux. Only they and root may
+	// use the socket, and Discord is opened as them.
 	User        string
 	ConfigPath  string
 	DiscordPath string
 	Mode        routing.Mode
 	Version     string
 
-	// Socket defaults to control.SocketPath; CheckUpdate is off in tests.
+	// Socket, on Linux, defaults to the unit's RuntimeDirectory, else
+	// control.SocketPath; CheckUpdate is off in tests.
 	Socket      string
 	CheckUpdate bool
 
@@ -51,10 +47,6 @@ type Options struct {
 	OpenRooms func() (roomsupervisor.Interface, error)
 }
 
-// sessionEnv is what a client may set of the desktop session: the variables
-// graphicalEnv in internal/discord hands Discord.
-var sessionEnv = []string{"DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XDG_SESSION_TYPE", "DBUS_SESSION_BUS_ADDRESS", "LANG"}
-
 const (
 	readingEvery = time.Second
 	clientQueue  = 256
@@ -62,7 +54,7 @@ const (
 
 type Service struct {
 	opts Options
-	uid  int
+	gate gate
 
 	ctx         context.Context
 	quit        chan struct{} // closed to stop serving, for a restart
@@ -97,33 +89,13 @@ type client struct {
 // Run serves until ctx ends or startup installs a newer release, which it
 // returns for the caller to relaunch once the tunnel is down.
 func Run(ctx context.Context, opts Options) (*update.Installed, error) {
-	if opts.Socket == "" {
-		opts.Socket = control.SocketPath
-	}
-	u, err := user.Lookup(opts.User)
+	ln, gate, err := listen(&opts)
 	if err != nil {
-		return nil, fmt.Errorf("o usuário %q não existe: %w", opts.User, err)
+		return nil, err
 	}
-	uid, err := strconv.Atoi(u.Uid)
-	if err != nil {
-		return nil, fmt.Errorf("uid %q de %s: %w", u.Uid, opts.User, err)
-	}
-
-	// internal/discord and osuser act for the person who invoked sudo; the
-	// service stands in for that.
-	_ = os.Setenv("SUDO_USER", u.Username)
-	_ = os.Setenv("SUDO_UID", u.Uid)
-
-	_ = os.Remove(opts.Socket)
-	ln, err := net.Listen("unix", opts.Socket)
-	if err != nil {
-		return nil, fmt.Errorf("abrindo %s: %w", opts.Socket, err)
-	}
-	// Anyone may connect; acceptable checks who, by the socket's credentials.
-	_ = os.Chmod(opts.Socket, 0o666)
 
 	s := &Service{
-		opts: opts, uid: uid, ctx: ctx, quit: make(chan struct{}),
+		opts: opts, gate: gate, ctx: ctx, quit: make(chan struct{}),
 		clients: map[*client]struct{}{}, phase: control.PhaseIdle,
 	}
 	go func() {
@@ -139,7 +111,7 @@ func Run(ctx context.Context, opts Options) (*update.Installed, error) {
 		if err != nil {
 			break
 		}
-		if !s.acceptable(c) {
+		if !gate.acceptable(c) {
 			_ = c.Close()
 			continue
 		}
@@ -148,25 +120,17 @@ func Run(ctx context.Context, opts Options) (*update.Installed, error) {
 
 	s.disconnect()
 	s.roomsDown()
-	_ = os.Remove(opts.Socket)
+	gate.cleanup()
 	return s.restart, nil
 }
 
-// acceptable lets in root and the owner.
-func (s *Service) acceptable(c net.Conn) bool {
-	uc, ok := c.(*net.UnixConn)
-	if !ok {
-		return false
-	}
-	raw, err := uc.SyscallConn()
-	if err != nil {
-		return false
-	}
-	var cred *unix.Ucred
-	_ = raw.Control(func(fd uintptr) {
-		cred, err = unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED)
-	})
-	return err == nil && cred != nil && (cred.Uid == 0 || int(cred.Uid) == s.uid)
+// gate is the platform's half of the control channel.
+type gate interface {
+	// acceptable says whether a connected client may use the service.
+	acceptable(net.Conn) bool
+	// useSession takes the desktop session a client sent with OpConnect.
+	useSession(env map[string]string)
+	cleanup()
 }
 
 func (s *Service) serve(conn *control.Conn) {
@@ -293,11 +257,7 @@ func (s *Service) connect(env map[string]string) {
 		s.mu.Unlock()
 		return
 	}
-	for _, name := range sessionEnv {
-		if v, ok := env[name]; ok {
-			_ = os.Setenv(name, v)
-		}
-	}
+	s.gate.useSession(env)
 	ctx, cancel := context.WithCancel(s.ctx)
 	s.phase, s.cancel, s.done = control.PhaseStarting, cancel, make(chan struct{})
 	s.steps, s.tell, s.session, s.status = [2]*control.Step{}, "", nil, nil
