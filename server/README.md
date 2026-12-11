@@ -329,6 +329,7 @@ Só o `MONGODB_URI` é obrigatório; o [`.env.example`](.env.example) é um mode
 | `APP_URL` | — | endereço das páginas públicas (convite, sala, botão Autorizar do e-mail), ex.: `https://vpn.seudominio.com` |
 | `ADMIN_EMAILS` | — | e-mails, separados por vírgula, que criam conta sem convite e sempre têm papel de admin |
 | `RESEND_API_KEY` | — | envia os e-mails de login pelo [Resend](https://resend.com); sem ela, o link só aparece no log (serve para testes) |
+| `LEGACY_CUTOFF` | — | data (`AAAA-MM-DD`, meia-noite UTC) em que os tokens `dgv1_` da v1 deixam de valer; vazia, continuam valendo |
 | `MAIL_FROM` | — | remetente dos e-mails, ex.: `Go VPN <login@seudominio.com>`; obrigatório com `RESEND_API_KEY` |
 \* `PANEL=0` **não** desliga as rotas por completo: uma rota continua ativa se
 a secret dela for definida explicitamente, e `/admin/live` depende só de
@@ -356,7 +357,7 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 
 | Método | Rota | Autenticação | O que faz |
 |---|---|---|---|
-| `POST` | `/lease` | convite (individual ou global) no corpo | cria um acesso e registra a máquina: `{token, pubkey, label, os_user}` → endereço, chave do servidor, endpoint e `ttl_seconds` |
+| `POST` | `/lease` | convite (individual ou global) no corpo; recusado com `401` depois do `LEGACY_CUTOFF` | cria um acesso e registra a máquina: `{token, pubkey, label, os_user}` → endereço, chave do servidor, endpoint e `ttl_seconds` |
 | `POST` | `/renew` | o mesmo token do `/lease` | renova o acesso; `410` se já expirou ou se o acesso é de outro convite |
 | `POST` | `/release` | idem | devolve o acesso na hora; `ok` sem efeito se ele não existe ou é de outro convite |
 | `GET` | `/health` | nenhuma | `200` enquanto o `wg` lê a interface, `503` quando não; não consulta o Mongo |
@@ -377,6 +378,8 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `POST` | `/v2/auth/confirm` | token do link no corpo | aprova o pedido e cria a conta no cadastro |
 | `POST` | `/v2/auth/logout` | `Bearer gvs_…` | encerra a sessão |
 | `GET` | `/v2/me` | `Bearer gvs_…` | a conta da sessão |
+| `POST` | `/v2/lease` | `Bearer gvs_…` | o `/lease` de uma conta: `{pubkey, label, os_user}`; até 5 túneis do Discord ao mesmo tempo por conta |
+| `POST` | `/v2/renew`, `/v2/release` | `Bearer gvs_…` | `{id}`; como `/renew` e `/release`, só para os acessos da própria conta |
 
 O painel não tem conexão própria com o Atlas: tudo o que ele lê ou grava no
 banco passa por essas rotas. Sem banco, elas respondem `503`.

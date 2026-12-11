@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"maps"
 	"net"
 	"net/http"
 	"strings"
@@ -83,14 +84,16 @@ func (s *server) accountRoutes(mux *http.ServeMux) {
 			next.ServeHTTP(w, r)
 		})
 	}
-	handleGroup(mux, enabled, map[string]http.Handler{
+	routes := map[string]http.Handler{
 		"POST /v2/auth/login":   http.HandlerFunc(s.handleLogin),
 		"POST /v2/auth/poll":    http.HandlerFunc(s.handlePoll),
 		"POST /v2/auth/link":    http.HandlerFunc(s.handleLink),
 		"POST /v2/auth/confirm": http.HandlerFunc(s.handleConfirm),
 		"POST /v2/auth/logout":  s.requireSession(http.HandlerFunc(s.handleLogout)),
 		"GET /v2/me":            s.requireSession(http.HandlerFunc(s.handleMe)),
-	})
+	}
+	maps.Copy(routes, s.accountLeaseRoutes())
+	handleGroup(mux, enabled, routes)
 }
 
 func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {

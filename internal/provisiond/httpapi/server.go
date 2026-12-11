@@ -51,6 +51,7 @@ type server struct {
 	failures  failureLimiter
 
 	accounts        *account.Service // nil without a database
+	legacyCutoff    time.Time        // zero keeps dgv1_ tokens working
 	loginsByEmail   windowLimiter
 	loginsByAddress windowLimiter
 }
@@ -66,9 +67,11 @@ type Options struct {
 	Hub       *live.Hub
 	Auth      *auth.Authenticator
 	Accounts  *account.Service // nil without a database
-	Endpoint  string
-	DNS       string
-	PublicKey string
+	// LegacyCutoff is when invite tokens stop working; zero keeps them.
+	LegacyCutoff time.Time
+	Endpoint     string
+	DNS          string
+	PublicKey    string
 }
 
 // New returns the handler of every provisiond route.
@@ -88,6 +91,8 @@ func New(o Options) http.Handler {
 		hub:       o.Hub,
 		auth:      o.Auth,
 		accounts:  o.Accounts,
+
+		legacyCutoff: o.LegacyCutoff,
 
 		loginsByEmail:   windowLimiter{max: loginsPerEmail, window: loginWindow},
 		loginsByAddress: windowLimiter{max: loginsPerAddress, window: loginWindow},
@@ -159,7 +164,19 @@ func (s *server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !validKey(p.PubKey) {
+	s.grantLease(w, r, leaseOwner{key: invite.ID, maxLeases: invite.MaxLeases, inviteID: invite.ID}, p.PubKey, p.Label, p.OSUser)
+}
+
+// leaseOwner is who a new lease is for: a legacy invite, or an account (accountID set).
+type leaseOwner struct {
+	key       string
+	maxLeases int
+	inviteID  string
+	accountID string
+}
+
+func (s *server) grantLease(w http.ResponseWriter, r *http.Request, owner leaseOwner, pubKey, label, osUser string) {
+	if !validKey(pubKey) {
 		http.Error(w, "chave pública inválida", http.StatusBadRequest)
 		return
 	}
@@ -171,14 +188,14 @@ func (s *server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	device := store.Device{InviteID: invite.ID, Label: cleanLabel(p.Label), OSUser: cleanLabel(p.OSUser)}
+	device := store.Device{InviteID: owner.inviteID, AccountID: owner.accountID, Label: cleanLabel(label), OSUser: cleanLabel(osUser)}
 
 	// The request's address, since the peer's endpoint only shows up after its first handshake.
-	device.Origin = hostOf(r.RemoteAddr)
+	device.Origin = clientAddr(r)
 
-	ip, err := s.registry.Reserve(p.PubKey, invite.ID, invite.MaxLeases)
+	ip, err := s.registry.Reserve(pubKey, owner.key, owner.maxLeases)
 	if err != nil {
-		status, message := reserveFailure(err)
+		status, message := reserveFailure(err, owner.accountID != "")
 		http.Error(w, message, status)
 		return
 	}
@@ -188,14 +205,15 @@ func (s *server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 	deviceID := s.registerDevice(r.Context(), device)
 
 	s.registry.Grant(id, lease.Lease{
-		PubKey:   p.PubKey,
-		IP:       ip,
-		Label:    device.Label,
-		OSUser:   device.OSUser,
-		InviteID: invite.ID,
-		DeviceID: deviceID,
+		PubKey:    pubKey,
+		IP:        ip,
+		Label:     device.Label,
+		OSUser:    device.OSUser,
+		InviteID:  owner.inviteID,
+		AccountID: owner.accountID,
+		DeviceID:  deviceID,
 	})
-	log.Printf("lease granted: %s at %s", wireguard.ShortKey(p.PubKey), ip)
+	log.Printf("lease granted: %s at %s", wireguard.ShortKey(pubKey), ip)
 
 	respond(w, acquireResponse{
 		ID:        id,
@@ -267,6 +285,12 @@ func (s *server) identifyInvite(w http.ResponseWriter, r *http.Request, token, r
 		return auth.Invite{}, false
 	}
 
+	if !s.legacyCutoff.IsZero() && !s.now().Before(s.legacyCutoff) {
+		// A 401 makes the client drop the token, which is what the cutoff wants.
+		http.Error(w, "os tokens de convite não valem mais; crie sua conta pelo link de convite e entre com seu e-mail", http.StatusUnauthorized)
+		return auth.Invite{}, false
+	}
+
 	invite, ok, err := s.auth.Identify(r.Context(), token)
 	if err != nil {
 		log.Printf("invite lookup failed: %v", err)
@@ -281,10 +305,12 @@ func (s *server) identifyInvite(w http.ResponseWriter, r *http.Request, token, r
 }
 
 // reserveFailure maps a refused reservation to its status and the message the client reads.
-func reserveFailure(err error) (status int, message string) {
+func reserveFailure(err error, byAccount bool) (status int, message string) {
 	switch {
 	case errors.Is(err, lease.ErrLimitReached):
 		return http.StatusTooManyRequests, "limite de acessos simultâneos atingido"
+	case errors.Is(err, lease.ErrInviteLimitReached) && byAccount:
+		return http.StatusTooManyRequests, "sua conta já está conectada no limite de dispositivos; desconecte um deles"
 	case errors.Is(err, lease.ErrInviteLimitReached):
 		return http.StatusTooManyRequests, "este convite já está no limite de conexões simultâneas"
 	case errors.Is(err, lease.ErrNoFreeAddress):

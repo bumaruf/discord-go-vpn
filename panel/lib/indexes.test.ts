@@ -36,8 +36,8 @@ describe('ensureIndexes', () => {
     const lines = await ensureIndexes(database as unknown as Db)
 
     expect(lines).toEqual([
-      'invites.tokenHash (unique), invites.status+createdAt',
-      'devices.inviteId+name+osUser (unique, case-insensitive), devices.lastSeenAt',
+      'invites.tokenHash (unique where present), invites.status+createdAt',
+      'devices.inviteId+accountId+name+osUser (unique, case-insensitive), devices.lastSeenAt',
       'sessions.deviceId+startedAt',
       'daily_usage.identity+day',
       'audit_log.at',
@@ -48,7 +48,14 @@ describe('ensureIndexes', () => {
       'samples (already exists)',
     ])
     expect(indexes('invites')).toEqual([
-      [{ tokenHash: 1 }, { unique: true }],
+      [
+        { tokenHash: 1 },
+        {
+          unique: true,
+          partialFilterExpression: { tokenHash: { $exists: true } },
+          name: 'tokenHash_unique_when_present',
+        },
+      ],
       [{ status: 1, createdAt: -1 }],
       [{ code: 1 }, { unique: true, partialFilterExpression: { code: { $exists: true } } }],
     ])
@@ -62,11 +69,11 @@ describe('ensureIndexes', () => {
     expect(indexes('account_sessions')).toEqual([[{ accountId: 1 }]])
     expect(indexes('devices')).toEqual([
       [
-        { inviteId: 1, name: 1, osUser: 1 },
+        { inviteId: 1, accountId: 1, name: 1, osUser: 1 },
         {
           unique: true,
           collation: { locale: 'en', strength: 2 },
-          name: 'device_key_case_insensitive',
+          name: 'device_key_v2',
         },
       ],
       [{ lastSeenAt: -1 }],
@@ -84,6 +91,7 @@ describe('ensureIndexes', () => {
     await ensureIndexes(database as unknown as Db)
 
     expect(devices().dropIndex).toHaveBeenCalledWith('inviteId_1_name_1_osUser_1')
+    expect(devices().dropIndex).toHaveBeenCalledWith('device_key_case_insensitive')
     expect(devices().createIndex.mock.invocationCallOrder[0]).toBeLessThan(
       devices().dropIndex.mock.invocationCallOrder[0],
     )

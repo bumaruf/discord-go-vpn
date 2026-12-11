@@ -38,8 +38,24 @@ type Lease struct {
 	// Since is when the lease was granted; ExpiresAt moves forward on every renewal.
 	Since    time.Time `json:"since"`
 	InviteID string    `json:"invite_id"`
+	// AccountID is set instead of InviteID on a lease a v2 account holds.
+	AccountID string `json:"account_id,omitempty"`
 	// DeviceID outlives the lease, so usage history follows the machine rather than the peer.
 	DeviceID string `json:"device_id"`
+}
+
+// AccountOwner is the owner key of an account's leases, which Reserve, Renew and Release take
+// where a legacy lease passes its invite id.
+func AccountOwner(accountID string) string {
+	return "account:" + accountID
+}
+
+// Owner is the key the registry's ownership checks and limits compare.
+func (l *Lease) Owner() string {
+	if l.AccountID != "" {
+		return AccountOwner(l.AccountID)
+	}
+	return l.InviteID
 }
 
 // Registry holds the leases in memory and the peers they keep on the interface.
@@ -49,7 +65,7 @@ type Registry struct {
 
 	// reservedIPs holds the addresses whose peer is being added or removed outside r.mu, or
 	// whose granted lease is registering its device; they count as leases for the limits and freeIP.
-	// The value is the invite a new lease is reserved for, empty for a peer being removed.
+	// The value is the owner a new lease is reserved for, empty for a peer being removed.
 	reservedIPs map[string]string
 
 	subnet    netip.Prefix
@@ -70,11 +86,11 @@ func NewRegistry(wg wireguard.Interface, subnet netip.Prefix, now func() time.Ti
 	}
 }
 
-// Reserve reserves an address for a lease of inviteID and adds its peer, without r.mu held
-// during wg. maxLeases caps the invite's leases, reservations included; 0 means no cap. On
-// success the address stays in reservedIPs until Grant stores the lease.
-func (r *Registry) Reserve(pubKey, inviteID string, maxLeases int) (ip string, err error) {
-	ip, err = r.reserveAddress(inviteID, maxLeases)
+// Reserve reserves an address for a lease of owner (an invite id, or AccountOwner) and adds its
+// peer, without r.mu held during wg. maxLeases caps the owner's leases, reservations included; 0
+// means no cap. On success the address stays in reservedIPs until Grant stores the lease.
+func (r *Registry) Reserve(pubKey, owner string, maxLeases int) (ip string, err error) {
+	ip, err = r.reserveAddress(owner, maxLeases)
 	if err != nil {
 		return "", err
 	}
@@ -99,13 +115,13 @@ func (r *Registry) Grant(id string, l Lease) {
 	r.leases[id] = &l
 }
 
-// Renew pushes the expiry of the lease one TTL from now, and reports false when inviteID
-// has no such lease.
-func (r *Registry) Renew(id, inviteID string) bool {
+// Renew pushes the expiry of the lease one TTL from now, and reports false when owner has no
+// such lease.
+func (r *Registry) Renew(id, owner string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	l := r.ownedLease(id, inviteID)
+	l := r.ownedLease(id, owner)
 	if l == nil {
 		return false
 	}
@@ -113,10 +129,10 @@ func (r *Registry) Renew(id, inviteID string) bool {
 	return true
 }
 
-// Release removes the lease and its peer, and reports false when inviteID has no such lease.
-func (r *Registry) Release(id, inviteID string) (Lease, bool) {
+// Release removes the lease and its peer, and reports false when owner has no such lease.
+func (r *Registry) Release(id, owner string) (Lease, bool) {
 	return first(r.removeWhere(func(leaseID string, l *Lease) bool {
-		return leaseID == id && l.InviteID == inviteID
+		return leaseID == id && l.Owner() == owner
 	}))
 }
 
@@ -128,7 +144,12 @@ func (r *Registry) Disconnect(id string) (Lease, bool) {
 
 // DisconnectInvite removes every lease of the invite and returns how many there were.
 func (r *Registry) DisconnectInvite(inviteID string) int {
-	return len(r.removeWhere(func(_ string, l *Lease) bool { return l.InviteID == inviteID }))
+	return len(r.removeWhere(func(_ string, l *Lease) bool { return l.InviteID == inviteID && l.AccountID == "" }))
+}
+
+// DisconnectAccount removes every lease of the account and returns how many there were.
+func (r *Registry) DisconnectAccount(accountID string) int {
+	return len(r.removeWhere(func(_ string, l *Lease) bool { return l.AccountID == accountID }))
 }
 
 // Leases returns a copy of the stored leases, keyed by id.
@@ -147,12 +168,11 @@ func (r *Registry) MaxActive() int {
 	return r.maxActive
 }
 
-// ownedLease returns the lease only when it was acquired by the identity inviteID. Another
-// identity's lease is nil, like a missing one, so a caller can't learn that the id exists.
-// The caller holds r.mu.
-func (r *Registry) ownedLease(id, inviteID string) *Lease {
+// ownedLease returns the lease only when owner acquired it. Another owner's lease is nil, like
+// a missing one, so a caller can't learn that the id exists. The caller holds r.mu.
+func (r *Registry) ownedLease(id, owner string) *Lease {
 	l, ok := r.leases[id]
-	if !ok || l.InviteID != inviteID {
+	if !ok || l.Owner() != owner {
 		return nil
 	}
 	return l
@@ -190,7 +210,7 @@ func first(leases []Lease) (Lease, bool) {
 }
 
 // reserveAddress runs every check that can refuse a lease and reserves a free address.
-func (r *Registry) reserveAddress(inviteID string, maxLeases int) (string, error) {
+func (r *Registry) reserveAddress(owner string, maxLeases int) (string, error) {
 	r.ExpireStale()
 
 	onInterface, err := r.addressesOnInterface()
@@ -205,7 +225,7 @@ func (r *Registry) reserveAddress(inviteID string, maxLeases int) (string, error
 	if len(r.leases)+len(r.reservedIPs) >= r.maxActive {
 		return "", ErrLimitReached
 	}
-	if maxLeases > 0 && r.inviteLeases(inviteID) >= maxLeases {
+	if maxLeases > 0 && r.ownerLeases(owner) >= maxLeases {
 		return "", ErrInviteLimitReached
 	}
 
@@ -215,21 +235,21 @@ func (r *Registry) reserveAddress(inviteID string, maxLeases int) (string, error
 		return "", err
 	}
 
-	r.reservedIPs[ip] = inviteID
+	r.reservedIPs[ip] = owner
 	return ip, nil
 }
 
-// inviteLeases counts the invite's leases and the addresses reserved for new ones. The caller
+// ownerLeases counts the owner's leases and the addresses reserved for new ones. The caller
 // holds r.mu.
-func (r *Registry) inviteLeases(inviteID string) int {
+func (r *Registry) ownerLeases(owner string) int {
 	count := 0
 	for _, l := range r.leases {
-		if l.InviteID == inviteID {
+		if l.Owner() == owner {
 			count++
 		}
 	}
 	for _, reservedFor := range r.reservedIPs {
-		if reservedFor == inviteID {
+		if reservedFor == owner {
 			count++
 		}
 	}
