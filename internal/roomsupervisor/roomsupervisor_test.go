@@ -133,7 +133,11 @@ func start(t *testing.T, api *fakeAPI) *harness {
 	lan := func(port int) []string { return []string{fmt.Sprintf("192.168.0.10:%d", port)} }
 	h.sup = New(Options{API: api, Label: "pc", LANEndpoints: lan, Open: func() (Interface, error) {
 		i := &fakeIface{down: make(chan struct{})}
-		h.ifaces <- i
+		// Tests look at the first interfaces; failed attempts open more.
+		select {
+		case h.ifaces <- i:
+		default:
+		}
 		return i, nil
 	}})
 	h.sup.after = func(d time.Duration) <-chan time.Time {
