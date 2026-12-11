@@ -33,6 +33,7 @@ services:
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       MAIL_FROM: ${MAIL_FROM:-}
+      LEGACY_CUTOFF: ${LEGACY_CUTOFF:-}
       # Must match the address of the host's wg0.
       WG_SUBNET: ${WG_SUBNET:-}
 

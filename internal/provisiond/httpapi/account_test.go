@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"regexp"
 	"testing"
+	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/contracttest"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
@@ -189,4 +190,88 @@ func TestAccountContractFixtures(t *testing.T) {
 	t.Run("link request", func(t *testing.T) { contracttest.AssertRoundTrip[linkRequest](t, "auth-link-request.json") })
 	t.Run("link response", func(t *testing.T) { contracttest.AssertRoundTrip[linkResponse](t, "auth-link-response.json") })
 	t.Run("account", func(t *testing.T) { contracttest.AssertRoundTrip[accountJSON](t, "account.json") })
+}
+
+func TestAccountLease(t *testing.T) {
+	as := newAccountServer(t)
+	a := as.store.AddAccount(account.Account{Email: "bia@exemplo.com"})
+	token := as.sessionFor(t, "bia@exemplo.com")
+
+	req := postRequest(t, "/v2/lease", accountLeaseRequest{PubKey: testPublicKey(1), Label: "bia-desktop", OSUser: "bia"})
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := as.serve(req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("/v2/lease = %d %q", rec.Code, rec.Body.String())
+	}
+	got := decode[acquireResponse](t, rec.Body.Bytes())
+
+	l := as.leases()[got.ID]
+	if l == nil || l.AccountID != a.ID || l.InviteID != "" {
+		t.Fatalf("lease = %+v, want the account's", l)
+	}
+
+	renew := postRequest(t, "/v2/renew", leaseIDRequest{ID: got.ID})
+	renew.Header.Set("Authorization", "Bearer "+token)
+	if rec := as.serve(renew); rec.Code != http.StatusOK {
+		t.Errorf("/v2/renew = %d", rec.Code)
+	}
+
+	// A legacy token can't renew an account's lease.
+	if rec := as.post(t, "/renew", idRequest{Token: testToken, ID: got.ID}); rec.Code != http.StatusGone {
+		t.Errorf("/renew of an account lease with an invite = %d, want 410", rec.Code)
+	}
+
+	release := postRequest(t, "/v2/release", leaseIDRequest{ID: got.ID})
+	release.Header.Set("Authorization", "Bearer "+token)
+	as.serve(release)
+	if len(as.leases()) != 0 {
+		t.Errorf("leases after release = %v", as.leases())
+	}
+}
+
+func TestAccountLeaseLimit(t *testing.T) {
+	as := newAccountServer(t)
+	as.store.AddAccount(account.Account{Email: "bia@exemplo.com"})
+	token := as.sessionFor(t, "bia@exemplo.com")
+	for i := range defaultAccountMaxLeases + 1 {
+		req := postRequest(t, "/v2/lease", accountLeaseRequest{PubKey: testPublicKey(byte(i + 1))})
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := as.serve(req)
+		if want := http.StatusOK; i == defaultAccountMaxLeases {
+			if rec.Code != http.StatusTooManyRequests {
+				t.Errorf("lease past the account's limit = %d, want 429", rec.Code)
+			}
+		} else if rec.Code != want {
+			t.Fatalf("lease %d = %d %q", i, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestAccountLeaseNeedsSession(t *testing.T) {
+	as := newAccountServer(t)
+	if rec := as.post(t, "/v2/lease", accountLeaseRequest{PubKey: testPublicKey(1)}); rec.Code != http.StatusUnauthorized {
+		t.Errorf("/v2/lease without session = %d, want 401", rec.Code)
+	}
+}
+
+func TestLegacyCutoff(t *testing.T) {
+	ts := newTestServer(t)
+	ts.legacyCutoff = ts.clock.now().Add(time.Hour)
+	ts.acquire(t, testPublicKey(1))
+
+	ts.clock.advance(time.Hour)
+	if rec := ts.post(t, "/lease", acquireRequest{Token: testToken, PubKey: testPublicKey(2)}); rec.Code != http.StatusUnauthorized {
+		t.Errorf("/lease after the cutoff = %d, want 401", rec.Code)
+	}
+}
+
+// sessionFor logs the account in and returns its session token.
+func (as *accountServer) sessionFor(t *testing.T, email string) string {
+	t.Helper()
+	started := decode[loginResponse](t, as.post(t, "/v2/auth/login", loginRequest{Email: email}).Body.Bytes())
+	if rec := as.post(t, "/v2/auth/confirm", linkRequest{Token: as.lastLink(t)}); rec.Code != http.StatusOK {
+		t.Fatalf("confirm = %d", rec.Code)
+	}
+	res := decode[pollResponse](t, as.post(t, "/v2/auth/poll", pollRequest{RequestID: started.RequestID, PollSecret: started.PollSecret}).Body.Bytes())
+	return res.SessionToken
 }

@@ -22,24 +22,37 @@ type deviceQuery struct {
 // nothing matched.
 type updateDevice func(ctx context.Context, q deviceQuery) (id string, err error)
 
-// deviceKey identifies a device: its name and os user, within its invite. Names compare
-// ignoring case (deviceCollation).
+// deviceKey identifies a device: its name and os user, within its account, or within its
+// invite for a legacy device. Names compare ignoring case (deviceCollation).
 type deviceKey struct {
 	invite any // bson.ObjectID, or nil on a device the removed global token left behind
 	// anyInvite matches the machine under whichever invite it was registered with.
 	anyInvite bool
-	name      string
-	osUser    any // string, or nil when the client sent none
+	// account is set on the key of an account's device, which ignores the invite.
+	account *bson.ObjectID
+	// legacyOnly matches only devices no account has adopted yet.
+	legacyOnly bool
+	name       string
+	osUser     any // string, or nil when the client sent none
 }
 
-// registerDevice records an access of d's device and returns its id, or empty for an invite id
-// no invite can have.
+// registerDevice records an access of d's device and returns its id, or empty for an invite or
+// account id that can't exist.
 func registerDevice(ctx context.Context, d Device, update updateDevice) (string, error) {
-	invite, err := bson.ObjectIDFromHex(d.InviteID)
-	if err != nil {
-		return "", nil
+	key := deviceKey{name: cmp.Or(d.Label, unnamedDevice)}
+	if d.AccountID != "" {
+		account, err := bson.ObjectIDFromHex(d.AccountID)
+		if err != nil {
+			return "", nil
+		}
+		key.account = &account
+	} else {
+		invite, err := bson.ObjectIDFromHex(d.InviteID)
+		if err != nil {
+			return "", nil
+		}
+		key.invite = invite
 	}
-	key := deviceKey{invite: invite, name: cmp.Or(d.Label, unnamedDevice)}
 	if d.OSUser != "" {
 		key.osUser = d.OSUser
 	}
@@ -74,6 +87,9 @@ func findOrInsertDevice(ctx context.Context, d Device, key deviceKey, update upd
 // global token left) is still the same machine. Adopting it is what keeps a machine's usage
 // history, which is grouped by device id, whole when its invite changes.
 func (k deviceKey) olderKeys() []deviceKey {
+	if k.account != nil {
+		return k.accountOlderKeys()
+	}
 	older := []deviceKey{}
 	if k.osUser != nil {
 		older = append(older, deviceKey{invite: k.invite, name: k.name})
@@ -85,12 +101,29 @@ func (k deviceKey) olderKeys() []deviceKey {
 	return older
 }
 
+// accountOlderKeys are those of an account's device: the same account without an os user, then
+// the machine as a legacy device under any invite, which the account adopts on its first lease.
+func (k deviceKey) accountOlderKeys() []deviceKey {
+	older := []deviceKey{}
+	if k.osUser != nil {
+		older = append(older, deviceKey{account: k.account, name: k.name})
+	}
+	older = append(older, deviceKey{anyInvite: true, legacyOnly: true, name: k.name, osUser: k.osUser})
+	if k.osUser != nil {
+		older = append(older, deviceKey{anyInvite: true, legacyOnly: true, name: k.name})
+	}
+	return older
+}
+
 // adopt records the access and fills in what older lacks of k, so the next lease finds the
 // device by k itself. Adopting k is only recording the access.
 func (k deviceKey) adopt(older deviceKey, d Device) bson.M {
 	update := deviceAccess(d)
 	set := update["$set"].(bson.M)
-	if older.anyInvite {
+	switch {
+	case k.account != nil && older.account == nil:
+		set[fieldAccountID] = *k.account
+	case k.account == nil && older.anyInvite:
 		set[fieldInviteID] = k.invite
 	}
 	if older.osUser == nil && k.osUser != nil {
@@ -101,21 +134,31 @@ func (k deviceKey) adopt(older deviceKey, d Device) bson.M {
 
 func (k deviceKey) insert(d Device) bson.M {
 	insert := deviceAccess(d)
-	insert["$setOnInsert"] = bson.M{
+	onInsert := bson.M{
 		fieldInviteID:  k.invite,
 		fieldName:      k.name,
 		fieldOSUser:    k.osUser,
 		fieldFirstIP:   d.Origin,
 		fieldCreatedAt: d.LastSeenAt,
 	}
+	if k.account != nil {
+		onInsert[fieldAccountID] = *k.account
+	}
+	insert["$setOnInsert"] = onInsert
 	return insert
 }
 
 // filter also matches a missing field where the key part is nil.
 func (k deviceKey) filter() bson.M {
 	filter := bson.M{fieldName: k.name, fieldOSUser: k.osUser}
-	if !k.anyInvite {
+	switch {
+	case k.account != nil:
+		filter[fieldAccountID] = *k.account
+	case !k.anyInvite:
 		filter[fieldInviteID] = k.invite
+	}
+	if k.legacyOnly {
+		filter[fieldAccountID] = nil
 	}
 	return filter
 }

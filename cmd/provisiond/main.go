@@ -59,6 +59,10 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	legacyCutoff, err := cfg.LegacyCutoffTime()
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	wg := wireguard.NewCLI(*iface)
 	pub, err := wg.PublicKey()
@@ -114,18 +118,19 @@ func main() {
 	srv := &http.Server{
 		Addr: *listen,
 		Handler: httpapi.New(httpapi.Options{
-			Config:    cfg,
-			Registry:  registry,
-			WireGuard: wg,
-			Store:     db,
-			PanelData: db,
-			Collector: collector,
-			Hub:       hub,
-			Auth:      authenticator,
-			Accounts:  accounts,
-			Endpoint:  *endpoint,
-			DNS:       *dns,
-			PublicKey: pub,
+			Config:       cfg,
+			Registry:     registry,
+			WireGuard:    wg,
+			Store:        db,
+			PanelData:    db,
+			Collector:    collector,
+			Hub:          hub,
+			Auth:         authenticator,
+			Accounts:     accounts,
+			LegacyCutoff: legacyCutoff,
+			Endpoint:     *endpoint,
+			DNS:          *dns,
+			PublicKey:    pub,
 		}),
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 15 * time.Second,
