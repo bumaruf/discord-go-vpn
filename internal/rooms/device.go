@@ -1,4 +1,4 @@
-//go:build (linux && !android) || windows
+//go:build linux || windows
 
 package rooms
 
@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,7 +22,8 @@ import (
 )
 
 // Device is the room interface. It needs root on Linux and an administrator
-// on Windows, which the service provides.
+// on Windows, which the service provides; on Android the app's VpnService
+// creates it (OpenTUN).
 type Device struct {
 	mu      sync.Mutex
 	tun     tun.Device
@@ -30,6 +32,9 @@ type Device struct {
 	name    string
 	port    int
 	applied Config
+	// setAddresses replaces the system's address sync where the interface's
+	// owner sets them, as Android's VpnService does.
+	setAddresses func([]netip.Prefix) error
 }
 
 // Open creates the interface, up and empty; Apply configures it.
@@ -50,6 +55,33 @@ func Open() (*Device, error) {
 		tunDev.Close()
 		return nil, err
 	}
+	d, err := start(tunDev, name)
+	if err != nil {
+		return nil, err
+	}
+	if err := routeSpecial(name); err != nil {
+		d.Close()
+		return nil, err
+	}
+	// Without a resolver for the domain, rooms still work by address; without
+	// the firewall rule, the person can still allow a game when Windows asks.
+	_ = setDNS(name)
+	_ = allowMembers(name)
+	return d, nil
+}
+
+// OpenTUN runs the room interface on t, an interface someone else owns, which
+// setAddresses gives each new address list.
+func OpenTUN(t tun.Device, setAddresses func([]netip.Prefix) error) (*Device, error) {
+	d, err := start(t, InterfaceName)
+	if err != nil {
+		return nil, err
+	}
+	d.setAddresses = setAddresses
+	return d, nil
+}
+
+func start(tunDev tun.Device, name string) (*Device, error) {
 	hooked := &hookedTUN{Device: tunDev, lan: &lan{}}
 	dev := device.NewDevice(hooked, conn.NewDefaultBind(), device.NewLogger(device.LogLevelSilent, ""))
 	// A port left at 0 is drawn again each time the link goes down and up, and
@@ -66,14 +98,6 @@ func Open() (*Device, error) {
 		dev.Close()
 		return nil, fmt.Errorf("subindo a interface das salas: %w", err)
 	}
-	if err := routeSpecial(name); err != nil {
-		dev.Close()
-		return nil, err
-	}
-	// Without a resolver for the domain, rooms still work by address; without
-	// the firewall rule, the person can still allow a game when Windows asks.
-	_ = setDNS(name)
-	_ = allowMembers(name)
 	return &Device{tun: tunDev, lan: hooked.lan, dev: dev, name: name, port: port}, nil
 }
 
@@ -95,8 +119,17 @@ func (d *Device) Apply(cfg Config) error {
 		}
 	}
 	add, remove := addressDelta(d.applied.Addresses, cfg.Addresses)
-	if err := syncAddresses(d.name, add, remove); err != nil {
-		return err
+	switch {
+	case d.setAddresses != nil:
+		if len(add)+len(remove) > 0 {
+			if err := d.setAddresses(cfg.Addresses); err != nil {
+				return err
+			}
+		}
+	default:
+		if err := syncAddresses(d.name, add, remove); err != nil {
+			return err
+		}
 	}
 	d.applied = cfg
 	return nil

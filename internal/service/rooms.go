@@ -17,7 +17,7 @@ type roomsRun struct {
 	sup    *roomsupervisor.Supervisor
 }
 
-func (s *Service) roomsUp(req *control.RoomsRequest) {
+func (s *Service) roomsUp(req *control.AccountSession) {
 	if req == nil || req.Session == "" {
 		return
 	}

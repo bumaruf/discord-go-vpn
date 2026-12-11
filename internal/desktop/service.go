@@ -231,7 +231,7 @@ func (a *App) NetworkUp() error {
 	if !loggedIn {
 		return errors.New("entre na sua conta primeiro")
 	}
-	return a.send(control.Request{Op: control.OpRoomsUp, Rooms: &control.RoomsRequest{
+	return a.send(control.Request{Op: control.OpRoomsUp, Rooms: &control.AccountSession{
 		Server: sess.Server, Session: sess.Token, Label: apiclient.DeviceName(),
 	}})
 }
@@ -241,7 +241,7 @@ func (a *App) NetworkDown() error { return a.send(control.Request{Op: control.Op
 func (a *App) refreshNetwork() { _ = a.send(control.Request{Op: control.OpRoomsRefresh}) }
 
 func (a *App) DiscordConnect() error {
-	return a.send(control.Request{Op: control.OpConnect, Env: control.SessionEnv()})
+	return a.send(control.ConnectRequest())
 }
 
 func (a *App) DiscordDisconnect() error { return a.send(control.Request{Op: control.OpDisconnect}) }

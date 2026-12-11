@@ -166,7 +166,7 @@ func refreshRooms() {
 // roomsUp hands the session to the service, which keeps the interface up; with
 // no service, it holds the interface itself until interrupted.
 func roomsUp(ctx context.Context, sess apiclient.Session) int {
-	req := control.RoomsRequest{Server: sess.Server, Session: sess.Token, Label: apiclient.DeviceName()}
+	req := control.AccountSession{Server: sess.Server, Session: sess.Token, Label: apiclient.DeviceName()}
 	conn, err := control.Dial()
 	if err != nil {
 		return roomsForeground(ctx, req)
@@ -230,7 +230,7 @@ func roomsDown() int {
 	return 0
 }
 
-func roomsForeground(ctx context.Context, req control.RoomsRequest) int {
+func roomsForeground(ctx context.Context, req control.AccountSession) int {
 	if !canHoldInterface() {
 		fmt.Fprintln(os.Stderr, "Para ligar a rede das salas, instale o serviço (install.sh) ou rode como administrador.")
 		return 1

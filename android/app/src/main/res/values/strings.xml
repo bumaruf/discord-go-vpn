@@ -2,7 +2,7 @@
 <!-- Text people read is in Brazilian Portuguese; the state labels, errors and the token
      messages come from the Go side, shared with the desktop client. -->
 <resources>
-    <string name="app_name">discord-go-vpn</string>
+    <string name="app_name">Go VPN</string>
     <string name="tile_label">Discord VPN</string>
 
     <string name="token_title">Conectar ao servidor</string>
@@ -43,4 +43,61 @@
     <string name="notification_channel">Estado do túnel</string>
     <string name="notification_healthy">Discord dentro do túnel</string>
     <string name="notification_attempt">tentativa %1$d</string>
+    <string name="tab_discord">Discord</string>
+    <string name="tab_rooms">Salas</string>
+    <string name="sign_in_instead">Entrar com a minha conta</string>
+    <string name="one_at_a_time">O Android só deixa uma VPN ligada por vez: ligar a rede das salas tira o Discord do túnel, e conectar o Discord desliga a rede das salas.</string>
+
+    <string name="login_title">Entrar</string>
+    <string name="login_intro">Mandamos um e-mail com um botão para confirmar. Sem senha.</string>
+    <string name="login_submit">Mandar o e-mail</string>
+    <string name="login_have_invite">Tenho um convite</string>
+    <string name="signup_title">Criar conta</string>
+    <string name="signup_intro">Use o código do convite que você recebeu.</string>
+    <string name="signup_submit">Criar conta</string>
+    <string name="login_have_account">Já tenho conta</string>
+    <string name="field_email">E-mail</string>
+    <string name="field_invite">Código do convite</string>
+    <string name="field_nickname">Apelido</string>
+    <string name="waiting_title">Confira o seu e-mail</string>
+    <string name="waiting_intro">Abra o e-mail que mandamos para %1$s e toque em confirmar.</string>
+    <string name="waiting_match">O código no e-mail tem que ser este. Se não for, não confirme.</string>
+    <string name="signed_out">Sua sessão expirou; entre de novo.</string>
+    <string name="logout">Sair</string>
+    <string name="signed_in_as">%1$s · %2$s</string>
+
+    <string name="rooms_session">Salas do Go VPN</string>
+    <string name="rooms_off_label">Rede das salas desligada</string>
+    <string name="rooms_off_detail">Ligue para jogar e transmitir com quem está nas suas salas.</string>
+    <string name="rooms_on_detail">Só os endereços das salas passam por aqui; o resto do celular continua na rede normal.</string>
+    <string name="rooms_on">Ligar a rede das salas</string>
+    <string name="rooms_off">Desligar</string>
+    <string name="rooms_vpn_denied">Sem a permissão de VPN do Android a rede das salas não liga.</string>
+    <string name="rooms_notification_up">%1$d salas ligadas</string>
+    <string name="rooms_loading">Carregando as salas…</string>
+    <string name="rooms_empty">Você ainda não está em nenhuma sala. Crie uma ou entre com o código que te mandaram.</string>
+
+    <string name="room_create">Criar sala</string>
+    <string name="room_create_title">Nova sala</string>
+    <string name="field_room_name">Nome</string>
+    <string name="field_room_limit">Limite de pessoas</string>
+    <string name="room_join">Entrar com código</string>
+    <string name="room_join_intro">Ou só abra o link que te mandaram.</string>
+    <string name="room_join_submit">Entrar na sala</string>
+    <string name="room_preview">de %1$s · %2$d de %3$d</string>
+    <string name="room_full">lotada</string>
+    <string name="room_online">%1$d de %2$d online</string>
+    <string name="room_code">Código da sala</string>
+    <string name="room_members">Membros · %1$d de %2$d</string>
+    <string name="room_leave">Sair da sala</string>
+    <string name="room_delete">Apagar sala</string>
+    <string name="room_network_off">A rede das salas está desligada: ligue na tela anterior para falar com os membros.</string>
+    <string name="confirm_again">Toque de novo para confirmar</string>
+    <string name="member_you">(você)</string>
+    <string name="member_owner">dono</string>
+    <string name="member_direct">direto</string>
+    <string name="member_relay">via servidor</string>
+    <string name="copy">Copiar</string>
+    <string name="share">Compartilhar</string>
+    <string name="back">Voltar</string>
 </resources>

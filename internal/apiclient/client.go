@@ -23,6 +23,14 @@ var DefaultServer = "vpn-api.bumaruf.dev"
 // the room links people share; set beside DefaultServer.
 var DefaultPages = "https://vpn.bumaruf.dev"
 
+// PagesFor is where server's public pages live, known only for the default server.
+func PagesFor(server string) string {
+	if def, err := BaseURL(""); err == nil && server == def {
+		return DefaultPages
+	}
+	return ""
+}
+
 const (
 	httpTimeout  = 20 * time.Second
 	maxErrorBody = 512

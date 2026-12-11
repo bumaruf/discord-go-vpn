@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
 )
 
@@ -21,6 +22,21 @@ func StateLabel(s supervisor.State) string {
 		return "sem túnel"
 	}
 	return "parado"
+}
+
+// RoomsLabel names the room network's state.
+func RoomsLabel(s roomsupervisor.State) string {
+	switch s {
+	case roomsupervisor.StateConnecting:
+		return "conectando"
+	case roomsupervisor.StateConnected:
+		return "conectado"
+	case roomsupervisor.StateRetrying:
+		return "reconectando"
+	case roomsupervisor.StateSignedOut:
+		return "sessão expirada"
+	}
+	return "desligado"
 }
 
 // TokenAskReason says why a new connection token is asked for.

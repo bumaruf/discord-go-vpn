@@ -13,7 +13,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
+	"github.com/bumaruf/discord-go-vpn/internal/profile"
 	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
 )
@@ -38,15 +40,40 @@ type Request struct {
 	// Env is the desktop session Discord opens in, sent with OpConnect: under
 	// systemd the service has none of its own.
 	Env map[string]string `json:"env,omitempty"`
-	// Rooms comes with OpRoomsUp: the client holds the account session, and the
-	// service only borrows it to run the interface.
-	Rooms *RoomsRequest `json:"rooms,omitempty"`
+	// Rooms comes with OpRoomsUp, and Account with OpConnect: the client holds
+	// the account session, and the service only borrows it, to run the room
+	// interface or to lease Discord's tunnel.
+	Rooms   *AccountSession `json:"rooms,omitempty"`
+	Account *AccountSession `json:"account,omitempty"`
 }
 
-type RoomsRequest struct {
+type AccountSession struct {
 	Server  string `json:"server"`
 	Session string `json:"session"`
 	Label   string `json:"label"`
+}
+
+// Provisioning leases Discord's tunnel with the session; nil leases nothing.
+func (a *AccountSession) Provisioning() profile.Provisioning {
+	if a == nil {
+		return profile.Provisioning{}
+	}
+	return profile.Provisioning{Server: a.Server, Session: a.Session, Label: a.Label}
+}
+
+// LocalAccount is the account signed in on this computer, or nil.
+func LocalAccount() *AccountSession {
+	sess, ok := apiclient.LoadSession()
+	if !ok {
+		return nil
+	}
+	return &AccountSession{Server: sess.Server, Session: sess.Token, Label: apiclient.DeviceName()}
+}
+
+// ConnectRequest asks for Discord's tunnel with this process's desktop session
+// and, when someone is signed in here, their account.
+func ConnectRequest() Request {
+	return Request{Op: OpConnect, Env: SessionEnv(), Account: LocalAccount()}
 }
 
 // Event is one of its fields at a time.
