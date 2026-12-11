@@ -29,9 +29,34 @@ func syncAddresses(name string, add, remove []netip.Prefix) error {
 	return nil
 }
 
-func ip(args ...string) error {
-	if out, err := exec.Command("ip", args...).CombinedOutput(); err != nil {
-		return fmt.Errorf("ip %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
+// routeSpecial sends the room DNS address and limited broadcasts into the
+// interface: neither is in a room's /24, and without the route a game's
+// 255.255.255.255 discovery leaves by the default route only.
+func routeSpecial(name string) error {
+	for _, dst := range []string{DNSAddress.String() + "/32", limitedBroadcast.String() + "/32"} {
+		if err := ip("route", "replace", dst, "dev", name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// setDNS sends .sala lookups to the interface through systemd-resolved.
+func setDNS(name string) error {
+	if err := run("resolvectl", "dns", name, DNSAddress.String()); err != nil {
+		return err
+	}
+	return run("resolvectl", "domain", name, "~"+DNSDomain)
+}
+
+// clearDNS has nothing to undo: resolved forgets a link when it goes away.
+func clearDNS(string) {}
+
+func ip(args ...string) error { return run("ip", args...) }
+
+func run(name string, args ...string) error {
+	if out, err := exec.Command(name, args...).CombinedOutput(); err != nil {
+		return fmt.Errorf("%s %s: %v: %s", name, strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }

@@ -65,6 +65,12 @@ func (f *fakeAPI) Renew(_ context.Context, req apiclient.RenewRequest) (apiclien
 	return apiclient.Renewal{Networks: n, TTLSeconds: 180}, nil
 }
 
+func (f *fakeAPI) Rooms(context.Context) ([]apiclient.Room, error) {
+	return []apiclient.Room{{Subnet: "10.20.7.0/24", Members: []apiclient.Member{
+		{Nickname: "eu", Address: "10.20.7.1"}, {Nickname: "bia", Address: "10.20.7.3"},
+	}}, {Subnet: "10.20.200.0/24"}}, nil
+}
+
 func (f *fakeAPI) CloseConnection(_ context.Context, id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -85,6 +91,7 @@ func (f *fakeAPI) Events(ctx context.Context, fn func(string, []byte)) error {
 
 type fakeIface struct {
 	mu         sync.Mutex
+	dir        rooms.Directory
 	configs    []rooms.Config
 	closed     bool
 	down       chan struct{}
@@ -97,6 +104,11 @@ func (i *fakeIface) Handshakes() map[string]time.Time {
 	return maps.Clone(i.handshakes)
 }
 func (i *fakeIface) ListenPort() int { return 41000 }
+func (i *fakeIface) SetDirectory(d rooms.Directory) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	i.dir = d
+}
 func (i *fakeIface) last() rooms.Config {
 	i.mu.Lock()
 	defer i.mu.Unlock()
@@ -183,7 +195,18 @@ func TestConnectsRenewsOnRoomChangeAndClosesOnStop(t *testing.T) {
 		t.Fatalf("addresses = %v", st.Addresses)
 	}
 	iface := <-h.ifaces
-	first := iface.configs[0]
+	waitFor(t, func() bool {
+		iface.mu.Lock()
+		defer iface.mu.Unlock()
+		return len(iface.dir.Rooms) > 0
+	})
+	iface.mu.Lock()
+	first, dir := iface.configs[0], iface.dir
+	iface.mu.Unlock()
+	// The room this device has no address in is left out.
+	if len(dir.Rooms) != 1 || dir.Rooms[0].Self.String() != "10.20.7.1" || len(dir.Rooms[0].Members) != 2 {
+		t.Fatalf("directory = %+v", dir)
+	}
 	if len(first.Peers) != 1 || first.Peers[0].PublicKey != serverKey || first.Peers[0].AllowedIPs[0].String() != "10.20.7.0/24" {
 		t.Fatalf("relay = %+v", first.Peers)
 	}

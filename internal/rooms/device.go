@@ -25,6 +25,7 @@ import (
 type Device struct {
 	mu      sync.Mutex
 	tun     tun.Device
+	lan     *lan
 	dev     *device.Device
 	name    string
 	port    int
@@ -46,7 +47,8 @@ func Open() (*Device, error) {
 		tunDev.Close()
 		return nil, err
 	}
-	dev := device.NewDevice(tunDev, conn.NewDefaultBind(), device.NewLogger(device.LogLevelSilent, ""))
+	hooked := &hookedTUN{Device: tunDev, lan: &lan{}}
+	dev := device.NewDevice(hooked, conn.NewDefaultBind(), device.NewLogger(device.LogLevelSilent, ""))
 	// A port left at 0 is drawn again each time the link goes down and up, and
 	// members aim at the one the server last saw.
 	port, err := freeUDPPort()
@@ -61,7 +63,13 @@ func Open() (*Device, error) {
 		dev.Close()
 		return nil, fmt.Errorf("subindo a interface das salas: %w", err)
 	}
-	return &Device{tun: tunDev, dev: dev, name: name, port: port}, nil
+	if err := routeSpecial(name); err != nil {
+		dev.Close()
+		return nil, err
+	}
+	// Without a resolver for the domain, rooms still work by address.
+	_ = setDNS(name)
+	return &Device{tun: tunDev, lan: hooked.lan, dev: dev, name: name, port: port}, nil
 }
 
 // Apply moves the device to cfg, leaving what didn't change alone.
@@ -88,6 +96,9 @@ func (d *Device) Apply(cfg Config) error {
 	d.applied = cfg
 	return nil
 }
+
+// SetDirectory updates who is in each room, for broadcasts and .sala names.
+func (d *Device) SetDirectory(dir Directory) { d.lan.set(dir) }
 
 // Handshakes returns each peer's last handshake, by base64 public key.
 func (d *Device) Handshakes() map[string]time.Time {
@@ -130,6 +141,7 @@ func (d *Device) Close() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.dev != nil {
+		clearDNS(d.name)
 		d.dev.Close()
 		d.dev = nil
 	}

@@ -256,6 +256,16 @@ o handshake direto acontece, o `/32` do membro passa para esse peer e ganha do
 tráfego segue pelo servidor sozinho. `rooms status` mostra com quantos membros a
 conexão é direta.
 
+Jogos que procuram partidas na rede local também funcionam: um broadcast que o
+PC manda para a sala (`10.20.n.255`), para `255.255.255.255` ou para um grupo
+multicast vira uma cópia por membro, que chega a ele como pacote comum no
+endereço dele (o socket do jogo, ouvindo em `0.0.0.0`, recebe igual). E cada
+membro tem nome: `apelido.sala` (minúsculo, sem acento, espaço vira hífen)
+responde com o IP dele em cada sala em comum, por um DNS que roda dentro do
+próprio cliente em `10.20.255.53`. No Linux o domínio é configurado no
+systemd-resolved; no Windows, por uma regra NRPT que sai quando a rede das
+salas desliga.
+
 ### Na tela
 
 Ao abrir, o Clyde (o bichinho do Discord) atravessa uma lista de etapas:
@@ -544,6 +554,10 @@ install.sh             o instalador do Linux: serviço systemd, bandeja e atalho
 
 ## Limites conhecidos
 
+- **A rede das salas fica com os broadcasts.** Com ela ligada, o que vai para
+  `255.255.255.255` vai para as salas e não para a rede física da casa: a
+  descoberta entre dois PCs da mesma casa (Steam In-Home Streaming, por exemplo)
+  só volta com `rooms down`.
 - **A qualidade depende da saída.** IPs de VPN pública gratuita costumam ser
   compartilhados e saturados; um servidor próprio dá banda dedicada (veja
   [`server/`](server/README.md)).
