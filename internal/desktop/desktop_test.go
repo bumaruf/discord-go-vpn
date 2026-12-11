@@ -13,6 +13,8 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
+	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
+	"github.com/bumaruf/discord-go-vpn/internal/wg"
 )
 
 type recorder struct {
@@ -45,7 +47,7 @@ type fakeService struct {
 	requests chan control.Request
 }
 
-func newApp(t *testing.T) (*App, *recorder, *fakeService) {
+func newApp(t *testing.T, settings Settings) (*App, *recorder, *fakeService) {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
@@ -62,6 +64,7 @@ func newApp(t *testing.T) (*App, *recorder, *fakeService) {
 	}()
 	rec := &recorder{}
 	app := New(rec)
+	app.settings = settings
 	dialed := false
 	app.dial = func() (*control.Conn, error) {
 		if dialed {
@@ -106,7 +109,7 @@ func eventually(t *testing.T, ok func() bool) {
 }
 
 func TestStateFollowsTheService(t *testing.T) {
-	app, _, svc := newApp(t)
+	app, _, svc := newApp(t, Settings{})
 	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
 	svc.send(t, control.Event{Rooms: &control.RoomsStatus{
 		State: roomsupervisor.StateConnected, Addresses: []string{"10.20.7.2/24"}, Direct: []string{"a2"},
@@ -145,7 +148,7 @@ func TestLoginSavesTheSessionAndBringsRoomsUp(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	app, rec, svc := newApp(t)
+	app, rec, svc := newApp(t, Settings{})
 	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
 	eventually(t, func() bool { return app.State().Network.State == NetworkOff })
 
@@ -170,7 +173,7 @@ func TestLoginSavesTheSessionAndBringsRoomsUp(t *testing.T) {
 }
 
 func TestSignedOutByTheServiceForgetsTheSession(t *testing.T) {
-	app, _, svc := newApp(t)
+	app, _, svc := newApp(t, Settings{})
 	if err := apiclient.SaveSession(apiclient.Session{Server: "x", Token: "gvs_old"}); err != nil {
 		t.Fatal(err)
 	}
@@ -201,5 +204,27 @@ func TestParseLink(t *testing.T) {
 		if _, ok := ParseLink(raw); ok {
 			t.Errorf("ParseLink(%q) accepted", raw)
 		}
+	}
+}
+
+func TestMeterTurnsCountersIntoRates(t *testing.T) {
+	var m meter
+	var d Discord
+	start := time.Unix(0, 0)
+	reading := func(rx, tx uint64) supervisor.Reading {
+		return supervisor.Reading{Traffic: wg.Traffic{RxBytes: rx, TxBytes: tx}, Metered: true, HasTraffic: true, RTT: 18 * time.Millisecond}
+	}
+	m.read(&d, reading(1000, 500), start)
+	m.read(&d, reading(3000, 1500), start.Add(2*time.Second))
+	if d.Down != 1000 || d.Up != 500 || d.RTTMs != 18 || !d.Metered {
+		t.Fatalf("discord = %+v", d)
+	}
+}
+
+func TestOpeningTheAppConnectsDiscordOnce(t *testing.T) {
+	_, _, svc := newApp(t, Settings{AutoDiscord: true})
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
+	if req := svc.next(t); req.Op != control.OpConnect {
+		t.Fatalf("op = %q", req.Op)
 	}
 }

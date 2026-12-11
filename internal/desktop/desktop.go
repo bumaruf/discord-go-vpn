@@ -13,6 +13,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
+	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
 
 // Emitter sends an event to the frontend.
@@ -46,12 +47,15 @@ type App struct {
 	service     *control.Conn
 	network     Network
 	discord     Discord
+	settings    Settings
+	// autoDone says the Discord tunnel was already started once this run.
+	autoDone bool
 
 	ctx context.Context
 }
 
 func New(emit Emitter) *App {
-	a := &App{emit: emit, dial: control.Dial, ctx: context.Background()}
+	a := &App{emit: emit, dial: control.Dial, ctx: context.Background(), settings: loadSettings()}
 	a.session, a.loggedIn = apiclient.LoadSession()
 	return a
 }
@@ -102,6 +106,7 @@ type State struct {
 	DefaultServer string            `json:"default_server"`
 	Network       Network           `json:"network"`
 	Discord       Discord           `json:"discord"`
+	Version       string            `json:"version"`
 }
 
 func (a *App) State() State {
@@ -110,6 +115,7 @@ func (a *App) State() State {
 	return State{
 		LoggedIn: a.loggedIn, Account: a.session.Account, Server: a.session.Server,
 		DefaultServer: apiclient.DefaultServer, Network: a.network, Discord: a.discord,
+		Version: update.Version,
 	}
 }
 

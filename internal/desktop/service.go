@@ -44,6 +44,34 @@ type Discord struct {
 	Tunneled bool   `json:"tunneled"`
 	Progress string `json:"progress,omitempty"`
 	Error    string `json:"error,omitempty"`
+	Since    string `json:"since,omitempty"`
+	// RTTMs is zero while unknown. Down and Up are bytes per second, only
+	// when Metered: WireSock counts no traffic.
+	RTTMs   int64   `json:"rtt_ms"`
+	Metered bool    `json:"metered"`
+	Down    float64 `json:"down"`
+	Up      float64 `json:"up"`
+}
+
+// meter turns the service's counters into rates.
+type meter struct {
+	last supervisor.Reading
+	at   time.Time
+}
+
+func (m *meter) read(d *Discord, r supervisor.Reading, now time.Time) {
+	d.RTTMs, d.Metered = r.RTT.Milliseconds(), r.Metered
+	if !r.HasTraffic {
+		return
+	}
+	if !m.at.IsZero() && r.Traffic.RxBytes >= m.last.Traffic.RxBytes && r.Traffic.TxBytes >= m.last.Traffic.TxBytes {
+		secs := now.Sub(m.at).Seconds()
+		if secs > 0 {
+			d.Down = float64(r.Traffic.RxBytes-m.last.Traffic.RxBytes) / secs
+			d.Up = float64(r.Traffic.TxBytes-m.last.Traffic.TxBytes) / secs
+		}
+	}
+	m.last, m.at = r, now
 }
 
 var errNoService = errors.New("o serviço do Go VPN não está rodando; reinstale o app")
@@ -76,6 +104,7 @@ func (a *App) listen(conn *control.Conn) {
 	a.service = conn
 	a.network = Network{State: NetworkOff}
 	a.mu.Unlock()
+	var m meter
 	for {
 		var ev control.Event
 		if conn.Receive(&ev) != nil {
@@ -88,7 +117,11 @@ func (a *App) listen(conn *control.Conn) {
 			a.mu.Unlock()
 		case ev.Status != nil:
 			a.mu.Lock()
-			a.discord = discordFrom(a.discord.Phase, *ev.Status)
+			a.discord = discordFrom(a.discord, *ev.Status)
+			a.mu.Unlock()
+		case ev.Reading != nil:
+			a.mu.Lock()
+			m.read(&a.discord, *ev.Reading, time.Now())
 			a.mu.Unlock()
 		case ev.Session != nil:
 			a.mu.Lock()
@@ -112,6 +145,7 @@ func (a *App) listen(conn *control.Conn) {
 		if ev.Hello != nil {
 			// The replay after Hello says whether rooms are already up.
 			time.AfterFunc(replayWait, a.bringRoomsUp)
+			a.autoDiscord(ev.Hello.Phase)
 		}
 	}
 }
@@ -127,6 +161,18 @@ func (a *App) bringRoomsUp() {
 	}
 }
 
+// autoDiscord starts the tunnel the first time the app reaches the service,
+// when the person wants it; a reconnection keeps what they chose since.
+func (a *App) autoDiscord(phase string) {
+	a.mu.Lock()
+	want := !a.autoDone && a.settings.AutoDiscord && phase == control.PhaseIdle
+	a.autoDone = true
+	a.mu.Unlock()
+	if want {
+		_ = a.DiscordConnect()
+	}
+}
+
 func phaseLabel(phase string) string {
 	switch phase {
 	case control.PhaseStarting:
@@ -137,14 +183,19 @@ func phaseLabel(phase string) string {
 	return statustext.StateLabel(supervisor.StateStopped)
 }
 
-func discordFrom(phase string, st control.Status) Discord {
-	if phase == control.PhaseIdle {
-		phase = control.PhaseRunning
+// discordFrom keeps the last reading, which arrives apart from the status.
+func discordFrom(prev Discord, st control.Status) Discord {
+	d := prev
+	if d.Phase == control.PhaseIdle {
+		d.Phase = control.PhaseRunning
 	}
-	return Discord{
-		Phase: phase, Label: statustext.StateLabel(st.State), Healthy: st.State == supervisor.StateHealthy,
-		Tunneled: st.DiscordTunneled, Progress: st.Progress, Error: st.LastError,
+	d.Label, d.Healthy = statustext.StateLabel(st.State), st.State == supervisor.StateHealthy
+	d.Tunneled, d.Progress, d.Error = st.DiscordTunneled, st.Progress, st.LastError
+	d.Since = ""
+	if !st.Since.IsZero() {
+		d.Since = st.Since.Format(time.RFC3339)
 	}
+	return d
 }
 
 func networkFrom(st control.RoomsStatus) Network {
