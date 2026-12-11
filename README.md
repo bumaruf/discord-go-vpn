@@ -220,6 +220,34 @@ no túnel.
 Se o terminal não consegue desenhar a interface, o programa segue em modo texto,
 uma linha por mudança de estado.
 
+### Conta e salas pela linha de comando
+
+A partir da v2, quem tem conta entra com o e-mail e usa as salas pelo terminal
+enquanto a janela nova não chega:
+
+```sh
+discord-go-vpn login voce@exemplo.com                     # entra; confira o código e clique em Autorizar no e-mail
+discord-go-vpn login -invite k2m9pdq4 -nickname bia voce@exemplo.com  # cria a conta pelo convite
+discord-go-vpn rooms                                      # suas salas, membros, IPs e quem está online
+discord-go-vpn rooms create "Sexta do Valheim" -max 5
+discord-go-vpn rooms join K7Q-4MX
+discord-go-vpn rooms up                                   # liga a rede das salas neste PC
+discord-go-vpn rooms down
+discord-go-vpn logout
+```
+
+A sessão fica em `session.json`, na pasta de configuração da pessoa. `-server`
+troca o servidor (o padrão é `vpn-api.bumaruf.dev`).
+
+`rooms up` cria a interface `govpn0` com wireguard-go dentro do próprio
+programa, com o endereço da pessoa em cada sala e o servidor como peer de todas
+elas. Com o serviço instalado no Linux, ele segura a interface depois que o
+comando termina; sem serviço, o comando fica aberto até o `Ctrl+C` e precisa de
+root (no Windows, pede administrador e precisa do `wintun.dll` ao lado do
+executável). Entrar ou sair de uma sala, aqui ou em outro PC, atualiza a
+interface sozinho: o servidor avisa pelo stream de eventos e o cliente renova a
+conexão na hora.
+
 ### Na tela
 
 Ao abrir, o Clyde (o bichinho do Discord) atravessa uma lista de etapas:
@@ -476,6 +504,7 @@ build/                 manifest, ícone e metadados do .exe (viram rsrc_windows_
 cmd/discord-go-vpn/    o cliente: opções e escolha do perfil
 cmd/provisiond/        o servidor de acessos: flags e a ligação dos pacotes de internal/provisiond/
 cmd/updatesign/        cria a chave de atualização e assina o update.json de uma release
+internal/apiclient/    fala com as rotas /v2 do servidor (login, salas, conexão de sala) e guarda a sessão
 internal/app/          liga as peças e controla o ciclo de vida (TUI, modo texto, bandeja)
 internal/contracttest/ confere os formatos de rede de testdata/contracts/ contra os tipos Go
 internal/control/      o socket local entre o serviço Linux e seus clientes (bandeja e painel)
@@ -485,6 +514,8 @@ internal/connectiontoken/ lê, pede, valida e guarda o token de conexão
 internal/platform/     console, elevação e bandeja do Windows
 internal/profile/      de onde vem a configuração: .conf local ou acesso do servidor
 internal/provisiond/   o servidor de acessos por dentro: leases, convites, métricas, stream e ações do painel
+internal/rooms/        a interface das salas (govpn0) com wireguard-go
+internal/roomsupervisor/ mantém a conexão de sala de pé, segue as mudanças de sala e reconecta
 internal/routing/      os modos de rota (netns, wiresock)
 internal/service/      o serviço Linux: segura o túnel como root e atende a bandeja e o painel
 internal/supervisor/   mantém o túnel de pé, reconecta e faz o fallback

@@ -1,4 +1,4 @@
-package profile
+package wg
 
 import (
 	"encoding/base64"
@@ -8,9 +8,9 @@ import (
 // A generated key must pass the validator that reads profiles from disk, or the
 // tunnel would only fail when coming up.
 func TestKeyPairHasWireGuardFormat(t *testing.T) {
-	priv, pub, err := keyPair()
+	priv, pub, err := NewKeyPair()
 	if err != nil {
-		t.Fatalf("keyPair: %v", err)
+		t.Fatalf("NewKeyPair: %v", err)
 	}
 	for name, key := range map[string]string{"private": priv, "public": pub} {
 		raw, err := base64.StdEncoding.DecodeString(key)
@@ -27,9 +27,19 @@ func TestKeyPairHasWireGuardFormat(t *testing.T) {
 }
 
 func TestKeyPairIsUnique(t *testing.T) {
-	a, _, _ := keyPair()
-	b, _, _ := keyPair()
+	a, _, _ := NewKeyPair()
+	b, _, _ := NewKeyPair()
 	if a == b {
 		t.Error("two calls generated the same private key")
+	}
+}
+
+func TestHexKey(t *testing.T) {
+	got, err := HexKey(base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	if err != nil || got != "0000000000000000000000000000000000000000000000000000000000000000" {
+		t.Fatalf("HexKey = %q, %v", got, err)
+	}
+	if _, err := HexKey("short"); err == nil {
+		t.Fatal("HexKey accepted a short key")
 	}
 }

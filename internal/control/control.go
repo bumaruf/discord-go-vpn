@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
+	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
 )
 
@@ -26,6 +27,11 @@ const (
 	OpReconnect  = "reconnect"
 	// OpToken answers an Ask, or replaces the token of a running tunnel.
 	OpToken = "token"
+	// OpRoomsUp brings the room interface up with Rooms' session, replacing a
+	// running one; the service keeps it up after the client leaves.
+	OpRoomsUp      = "rooms_up"
+	OpRoomsDown    = "rooms_down"
+	OpRoomsRefresh = "rooms_refresh"
 )
 
 type Request struct {
@@ -34,6 +40,15 @@ type Request struct {
 	// Env is the desktop session Discord opens in, sent with OpConnect: under
 	// systemd the service has none of its own.
 	Env map[string]string `json:"env,omitempty"`
+	// Rooms comes with OpRoomsUp: the client holds the account session, and the
+	// service only borrows it to run the interface.
+	Rooms *RoomsRequest `json:"rooms,omitempty"`
+}
+
+type RoomsRequest struct {
+	Server  string `json:"server"`
+	Session string `json:"session"`
+	Label   string `json:"label"`
 }
 
 // Event is one of its fields at a time.
@@ -45,6 +60,7 @@ type Event struct {
 	Session *Session            `json:"session,omitempty"`
 	Status  *Status             `json:"status,omitempty"`
 	Reading *supervisor.Reading `json:"reading,omitempty"`
+	Rooms   *RoomsStatus        `json:"rooms,omitempty"`
 }
 
 // Phases of the service.
@@ -117,6 +133,26 @@ func (s Status) Supervisor() supervisor.Status {
 		Progress: s.Progress, Warning: s.Warning, TokenAsk: s.TokenAsk,
 		Endpoint: s.Endpoint, Address: s.Address,
 	}
+}
+
+// RoomsStatus is roomsupervisor.Status with the error as the text a person reads.
+type RoomsStatus struct {
+	State     roomsupervisor.State `json:"state"`
+	Addresses []string             `json:"addresses,omitempty"`
+	Since     time.Time            `json:"since"`
+	Attempt   int                  `json:"attempt"`
+	LastError string               `json:"last_error,omitempty"`
+}
+
+func RoomsStatusFrom(s roomsupervisor.Status) RoomsStatus {
+	out := RoomsStatus{State: s.State, Since: s.Since, Attempt: s.Attempt}
+	for _, a := range s.Addresses {
+		out.Addresses = append(out.Addresses, a.String())
+	}
+	if s.LastError != nil {
+		out.LastError = errtext.Translate(s.LastError)
+	}
+	return out
 }
 
 // Conn is one end of the socket, safe to Send on from several goroutines.
