@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -214,5 +215,39 @@ func TestEnabled(t *testing.T) {
 		if got := testUpdater("", tc.version, tc.key).enabled(); got != tc.want {
 			t.Errorf("version %q, key %q: enabled = %v, want %v", tc.version, tc.key, got, tc.want)
 		}
+	}
+}
+
+func TestInstallBringsTheAppBesideAlong(t *testing.T) {
+	pub, priv := newKey(t)
+	dist := t.TempDir()
+	for name, data := range map[string]string{"govpn": "new cli", "govpn-app": "new app"} {
+		if err := os.WriteFile(filepath.Join(dist, name), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m, err := BuildManifest("v1.2.0", dist, map[string]string{
+		testPlatform: "govpn", AppPlatform(runtime.GOOS, runtime.GOARCH): "govpn-app",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest, signature, err := Sign(m, priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	url := serve(t, release{manifest, signature, map[string][]byte{"v1.2.0/govpn-app": []byte("new app")}})
+
+	dir := t.TempDir()
+	exe, app := filepath.Join(dir, "govpn"), filepath.Join(dir, "govpn-app")
+	if err := os.WriteFile(app, []byte("old app"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	u := testUpdater(url, "v1.0.0", pub)
+	u.platform = Platform(runtime.GOOS, runtime.GOARCH)
+	u.installApp(context.Background(), m, exe)
+
+	if got, _ := os.ReadFile(app); string(got) != "new app" {
+		t.Fatalf("app = %q", got)
 	}
 }

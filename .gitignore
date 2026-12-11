@@ -15,3 +15,8 @@
 # Downloaded by make wintun and embedded in the Windows build.
 /internal/rooms/wintun/*.dll
 /build/wintun-*.zip
+
+# The desktop app's frontend: make app-web builds dist/, which the binary embeds.
+/govpn-app
+/cmd/govpn-app/frontend/node_modules/
+/cmd/govpn-app/frontend/dist/

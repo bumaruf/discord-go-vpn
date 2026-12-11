@@ -1,6 +1,7 @@
 #!/bin/sh
 # Installs Go VPN on Linux: a root systemd service that holds the Discord tunnel
-# and the room interface, and a tray icon in the desktop session. Updates come
+# and the room interface, and the desktop app (amd64 with WebKitGTK 6; the
+# tray icon elsewhere) in the desktop session. Updates come
 # through the client's own signed updater, which the service runs before each
 # connection. An install from before the rename (discord-go-vpn) is moved over.
 #
@@ -9,6 +10,7 @@
 # Options (after "sh -s --" when piped):
 #   --user NAME      whose Discord the tunnel carries (default: who ran sudo)
 #   --binary PATH    install this build instead of downloading the latest release
+#   --app PATH       with --binary, the desktop app build to install beside it
 #   --uninstall      remove everything but the saved token
 #   --purge          with --uninstall, the saved token too
 set -eu
@@ -16,6 +18,7 @@ set -eu
 REPO=bumaruf/discord-go-vpn
 PREFIX=/opt/govpn
 BIN=$PREFIX/govpn
+APP=$PREFIX/govpn-app
 LINK=/usr/local/bin/govpn
 UNIT=/etc/systemd/system/govpn.service
 STATE=/var/lib/govpn
@@ -35,6 +38,7 @@ LEGACY_ICON=/usr/share/icons/hicolor/256x256/apps/discord-go-vpn.png
 
 owner=${SUDO_USER:-}
 binary=
+app_binary=
 action=install
 purge=
 
@@ -45,6 +49,7 @@ while [ $# -gt 0 ]; do
 	case $1 in
 	--user) owner=${2:?--user precisa de um nome}; shift ;;
 	--binary) binary=${2:?--binary precisa de um caminho}; shift ;;
+	--app) app_binary=${2:?--app precisa de um caminho}; shift ;;
 	--uninstall) action=uninstall ;;
 	--purge) purge=1 ;;
 	*) die "opção desconhecida: $1" ;;
@@ -70,7 +75,8 @@ uninstall() {
 	remove_legacy
 	systemctl disable --now govpn.service 2>/dev/null || true
 	pkill -x -f "$BIN tray" 2>/dev/null || true
-	rm -f "$UNIT" "$LINK" "$LEGACY_LINK" "$APP_ENTRY" "$AUTOSTART" "$ICON" "$BIN"
+	pkill -f "^$APP" 2>/dev/null || true
+	rm -f "$UNIT" "$LINK" "$LEGACY_LINK" "$APP_ENTRY" "$AUTOSTART" "$ICON" "$BIN" "$APP"
 	rmdir "$PREFIX" 2>/dev/null || true
 	systemctl daemon-reload
 	if [ -n "$purge" ]; then
@@ -96,10 +102,17 @@ for cmd in ip sudo; do
 done
 
 case $(uname -m) in
-x86_64 | amd64) asset=govpn ;;
-aarch64 | arm64) asset=govpn-arm64 ;;
+x86_64 | amd64) asset=govpn app_asset=govpn-app ;;
+aarch64 | arm64) asset=govpn-arm64 app_asset= ;;
 *) die "arquitetura $(uname -m) sem build publicado" ;;
 esac
+
+# The app links GTK 4 and WebKitGTK 6 from the system; without them the tray
+# icon stands in.
+if [ -n "$app_asset" ] && ! ldconfig -p 2>/dev/null | grep -q 'libwebkitgtk-6.0.so'; then
+	say "sem WebKitGTK 6 (pacote libwebkitgtk-6.0-4 ou webkitgtk-6.0): instalo só a bandeja"
+	app_asset=
+fi
 
 echo
 say "instalando o Go VPN para $owner"
@@ -109,6 +122,11 @@ trap 'rm -rf "$tmp"' EXIT
 
 if [ -n "$binary" ]; then
 	cp "$binary" "$tmp/$asset"
+	if [ -n "$app_asset" ] && [ -n "$app_binary" ]; then
+		cp "$app_binary" "$tmp/$app_asset"
+	else
+		app_asset=
+	fi
 else
 	command -v curl >/dev/null || die "falta o comando curl"
 	base=https://github.com/$REPO/releases/latest/download
@@ -116,6 +134,13 @@ else
 	curl -fsSL -o "$tmp/$asset" "$base/$asset" || die "não consegui baixar $base/$asset"
 	curl -fsSL -o "$tmp/SHA256SUMS" "$base/SHA256SUMS" || die "não consegui baixar o SHA256SUMS da release"
 	(cd "$tmp" && grep " $asset\$" SHA256SUMS | sha256sum -c --status) || die "o arquivo baixado não confere com o SHA256SUMS"
+	# A release from before the app has none.
+	if [ -n "$app_asset" ] && grep -q " $app_asset\$" "$tmp/SHA256SUMS"; then
+		curl -fsSL -o "$tmp/$app_asset" "$base/$app_asset" || die "não consegui baixar $base/$app_asset"
+		(cd "$tmp" && grep " $app_asset\$" SHA256SUMS | sha256sum -c --status) || die "o app baixado não confere com o SHA256SUMS"
+	else
+		app_asset=
+	fi
 fi
 
 # A run with sudo left the old tunnel up: two would fight over the same netns.
@@ -124,6 +149,12 @@ remove_legacy
 
 install -d -m 0755 "$PREFIX"
 install -m 0755 "$tmp/$asset" "$BIN"
+# The service updates the app beside it along with itself.
+if [ -n "$app_asset" ]; then
+	install -m 0755 "$tmp/$app_asset" "$APP"
+else
+	rm -f "$APP"
+fi
 ln -sf "$BIN" "$LINK"
 ln -sf "$BIN" "$LEGACY_LINK"
 
@@ -168,7 +199,25 @@ EOF
 install -d "$(dirname "$ICON")" "$(dirname "$APP_ENTRY")" "$(dirname "$AUTOSTART")"
 "$BIN" icon "$ICON"
 
-cat >"$APP_ENTRY" <<EOF
+if [ -n "$app_asset" ]; then
+	# The app turns its own start at login on, per user, so each can turn it off.
+	cat >"$APP_ENTRY" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Go VPN
+Comment=O Discord num túnel WireGuard só dele, e salas para jogar em rede
+Exec=$APP %u
+Icon=govpn
+Categories=Network;
+Keywords=discord;vpn;wireguard;lan;salas;
+MimeType=x-scheme-handler/govpn;
+StartupWMClass=govpn
+EOF
+	rm -f "$AUTOSTART"
+	command -v update-desktop-database >/dev/null && update-desktop-database -q "$(dirname "$APP_ENTRY")" 2>/dev/null || true
+	session_cmd="$APP --hidden"
+else
+	cat >"$APP_ENTRY" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Go VPN
@@ -178,8 +227,7 @@ Icon=govpn
 Categories=Network;
 Keywords=discord;vpn;wireguard;lan;
 EOF
-
-cat >"$AUTOSTART" <<EOF
+	cat >"$AUTOSTART" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Go VPN
@@ -188,6 +236,8 @@ Exec=$LINK tray
 Icon=govpn
 X-GNOME-Autostart-enabled=true
 EOF
+	session_cmd="$LINK tray"
+fi
 
 command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q /usr/share/icons/hicolor 2>/dev/null || true
 
@@ -195,15 +245,20 @@ systemctl daemon-reload
 systemctl enable --now govpn.service >/dev/null
 say "serviço ativo (systemctl status govpn)"
 
-# The tray belongs to the desktop session; its systemd user manager has the
-# session's environment when the compositor exported it.
-if [ -S "/run/user/$uid/bus" ] && systemd-run --user --machine="$owner@" --collect --quiet "$LINK" tray 2>/dev/null; then
-	say "bandeja aberta"
+# The app and the tray belong to the desktop session; its systemd user manager
+# has the session's environment when the compositor exported it.
+# shellcheck disable=SC2086 # session_cmd is a command and its flag
+if [ -S "/run/user/$uid/bus" ] && systemd-run --user --machine="$owner@" --collect --quiet $session_cmd 2>/dev/null; then
+	say "aberto na bandeja"
 else
-	say "a bandeja abre no próximo login; para abrir agora: govpn tray &"
+	say "abre no próximo login; para abrir agora: $session_cmd &"
 fi
 
 echo
-say "pronto. A bandeja conecta o túnel; o painel abre por ela, ou com: govpn"
-say "para as salas: govpn login, depois govpn rooms up."
+if [ -n "$app_asset" ]; then
+	say "pronto. Abra o Go VPN pelo menu de aplicativos e entre com o seu e-mail."
+else
+	say "pronto. A bandeja conecta o túnel; o painel abre por ela, ou com: govpn"
+	say "para as salas: govpn login, depois govpn rooms up."
+fi
 echo

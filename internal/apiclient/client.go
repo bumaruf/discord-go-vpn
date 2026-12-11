@@ -19,6 +19,10 @@ import (
 // DefaultServer is the official build's server; release builds may set it with -ldflags -X.
 var DefaultServer = "vpn-api.bumaruf.dev"
 
+// DefaultPages is where DefaultServer's public pages live (the panel), such as
+// the room links people share; set beside DefaultServer.
+var DefaultPages = "https://vpn.bumaruf.dev"
+
 const (
 	httpTimeout  = 20 * time.Second
 	maxErrorBody = 512

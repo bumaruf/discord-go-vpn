@@ -60,3 +60,11 @@ func ForgetSession() {
 		_ = os.Remove(path)
 	}
 }
+
+// DeviceName is the name this computer gets in the panel, in emails and in rooms.
+func DeviceName() string {
+	if name, err := os.Hostname(); err == nil {
+		return name
+	}
+	return "PC"
+}

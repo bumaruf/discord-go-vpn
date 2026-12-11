@@ -222,8 +222,8 @@ uma linha por mudança de estado.
 
 ### Conta e salas pela linha de comando
 
-A partir da v2, quem tem conta entra com o e-mail e usa as salas pelo terminal
-enquanto a janela nova não chega:
+A partir da v2, quem tem conta entra com o e-mail. O [app](#o-app) faz tudo
+pela janela; pelo terminal fica assim:
 
 ```sh
 govpn login voce@exemplo.com                     # entra; confira o código e clique em Autorizar no e-mail
@@ -265,6 +265,31 @@ responde com o IP dele em cada sala em comum, por um DNS que roda dentro do
 próprio cliente em `10.20.255.53`. No Linux o domínio é configurado no
 systemd-resolved; no Windows, por uma regra NRPT que sai quando a rede das
 salas desliga.
+
+### O app
+
+O Go VPN da v2 é um app de janela (`govpn-app`), feito com o Wails: o mesmo Go
+do cliente por baixo e uma interface web por cima, no visual do painel. Ele
+mostra o túnel do Discord (conectar, RTT, download e upload), as salas com quem
+está online, o IP de cada um e se a conexão é direta ou via servidor, a
+atividade das salas, a criação e a entrada por código, e as configurações. Fica
+na bandeja ao fechar a janela.
+
+Quem segura a rede é sempre o serviço (Linux ou Windows): o app só conversa com
+ele, como a bandeja e o `govpn`, e empresta a sessão da conta para a rede das
+salas subir. Depois do login, as salas sobem sozinhas; ao abrir, o túnel do
+Discord liga se a opção estiver marcada (padrão).
+
+- **Linux:** o instalador põe o app em `/opt/govpn/govpn-app` quando acha o
+  WebKitGTK 6 (`libwebkitgtk-6.0-4` no Debian e no Ubuntu 24.04+, `webkitgtk6.0`
+  no Fedora) em amd64. Sem ele, ou em arm64, fica a bandeja de sempre.
+- **Windows:** `govpn-app.exe` ao lado do `govpn.exe`, com o serviço instalado
+  (`govpn service install`). Precisa do WebView2, que já vem no Windows 10 e 11.
+- **Links:** os links de convite e de sala do painel abrem o app
+  (`govpn://invite/<código>` e `govpn://room/<código>`); colar o link da página
+  também funciona.
+- **Atualização:** o serviço atualiza o app junto com ele; um app instalado
+  numa pasta do próprio usuário também se atualiza sozinho ao abrir.
 
 ### Na tela
 
@@ -339,6 +364,8 @@ coisas:
   único que mexe na rede. Ele fica parado até alguém pedir para conectar, e
   então faz o que o `sudo ./govpn` fazia: atualização, acesso, túnel e
   Discord, aberto como o seu usuário, na sua sessão;
+- **o [app](#o-app)**, onde há WebKitGTK 6 em amd64, que abre na bandeja a
+  cada login; em outros casos,
 - **um ícone na bandeja**, que abre sozinho a cada login e conecta o túnel. O
   ícone é o Clyde, na cor do estado: azul conectado, amarelo reconectando,
   vermelho com o Discord na rede normal, cinza desconectado. O menu tem
@@ -394,6 +421,7 @@ Como instalar, usar e compilar: [`android/README.md`](android/README.md).
 
 ```sh
 make          # binário para este sistema
+make app      # o app de janela para este sistema (precisa de Node e, no Linux, de GTK 4 e WebKitGTK 6 de desenvolvimento)
 make dist     # Linux e Windows amd64/arm64, com SHA256SUMS (VERSION=v1.2.3 numa versão publicada)
 make test     # gofmt + go vet (Linux e Windows) + testes
 make lint     # golangci-lint (Linux e Windows), configurado em .golangci.yml
@@ -401,7 +429,7 @@ make android  # APK do app Android em dist/ (precisa do Android SDK e do NDK)
 ```
 
 O CI (`.github/workflows/ci.yml`) roda `make test`, `make lint`, `make android`
-(só para garantir que compila; o APK publicado vem da release) e o lint, typecheck, Prettier, Vitest e build
+(só para garantir que compila; o APK publicado vem da release), `make app` e o lint, typecheck, Prettier, Vitest e build
 do painel em todo pull request e em todo push no `main`.
 
 Para compilar para Windows a partir de outro sistema sem o Makefile:
@@ -534,12 +562,14 @@ acesso morre junto.
 android/               o app Android (Kotlin, Jetpack Compose)
 build/                 manifest, ícone e metadados do .exe (viram rsrc_windows_*.syso)
 cmd/govpn/             o cliente: opções e escolha do perfil
+cmd/govpn-app/         o app de janela (Wails, só com -tags app) e a sua interface em frontend/
 cmd/provisiond/        o servidor de acessos: flags e a ligação dos pacotes de internal/provisiond/
 cmd/updatesign/        cria a chave de atualização e assina o update.json de uma release
 internal/apiclient/    fala com as rotas /v2 do servidor (login, salas, conexão de sala) e guarda a sessão
 internal/app/          liga as peças e controla o ciclo de vida (TUI, modo texto, bandeja)
 internal/contracttest/ confere os formatos de rede de testdata/contracts/ contra os tipos Go
 internal/control/      o socket local entre o serviço Linux e seus clientes (bandeja e painel)
+internal/desktop/      o que o app mostra e faz, fora da janela: conta, salas e o serviço
 internal/discord/      encontra, fecha e reabre o cliente do Discord
 internal/errtext/      traduz para pt-BR os erros mostrados a quem usa
 internal/connectiontoken/ lê, pede, valida e guarda o token de conexão
@@ -563,7 +593,7 @@ panel/                 painel de administração (Next.js num Cloudflare Worker)
 server/                o que roda na VPS (Docker Compose, Caddy, scripts)
 testdata/contracts/    os formatos de rede que o Go e o painel conferem
 docs/                  glossário dos termos do domínio e notas de suporte
-install.sh             o instalador do Linux: serviço systemd, bandeja e atalhos
+install.sh             o instalador do Linux: serviço systemd, app (ou bandeja) e atalhos
 ```
 
 ## Limites conhecidos

@@ -38,7 +38,7 @@ func runLogin(args []string) int {
 	defer stop()
 	client := &apiclient.Client{Server: *server}
 	login, err := client.Login(ctx, apiclient.LoginRequest{
-		Email: email, DeviceName: deviceName(), InviteCode: strings.TrimSpace(*invite), Nickname: strings.TrimSpace(*nickname),
+		Email: email, DeviceName: apiclient.DeviceName(), InviteCode: strings.TrimSpace(*invite), Nickname: strings.TrimSpace(*nickname),
 	})
 	if err != nil {
 		return fail(err)
@@ -77,13 +77,6 @@ func session() (apiclient.Session, bool) {
 		fmt.Fprintln(os.Stderr, "Você ainda não entrou na sua conta: rode govpn login")
 	}
 	return sess, ok
-}
-
-func deviceName() string {
-	if name, err := os.Hostname(); err == nil {
-		return name
-	}
-	return "PC"
 }
 
 func prompt(in *bufio.Reader, label string) string {

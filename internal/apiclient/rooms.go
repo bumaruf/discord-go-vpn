@@ -2,6 +2,7 @@ package apiclient
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 )
 
@@ -78,4 +79,69 @@ func (c *Client) LeaveRoom(ctx context.Context, id string) error {
 
 func (c *Client) DeleteRoom(ctx context.Context, id string) error {
 	return c.do(ctx, "DELETE", roomPath(id), nil, nil)
+}
+
+type accountRef struct {
+	AccountID string `json:"account_id"`
+}
+
+// UpdateRoom renames the room or changes its limit; only its owner may.
+func (c *Client) UpdateRoom(ctx context.Context, id string, req CreateRoom) (Room, error) {
+	var out Room
+	err := c.do(ctx, "PATCH", roomPath(id), req, &out)
+	return out, err
+}
+
+func (c *Client) KickMember(ctx context.Context, id, accountID string) (Room, error) {
+	var out Room
+	err := c.do(ctx, "POST", roomPath(id)+"/kick", accountRef{AccountID: accountID}, &out)
+	return out, err
+}
+
+func (c *Client) TransferRoom(ctx context.Context, id, accountID string) (Room, error) {
+	var out Room
+	err := c.do(ctx, "POST", roomPath(id)+"/transfer", accountRef{AccountID: accountID}, &out)
+	return out, err
+}
+
+// RotateCode gives the room a new code; the old one stops working.
+func (c *Client) RotateCode(ctx context.Context, id string) (Room, error) {
+	var out Room
+	err := c.do(ctx, "POST", roomPath(id)+"/code", struct{}{}, &out)
+	return out, err
+}
+
+// Event is one line of the rooms' activity.
+type Event struct {
+	ID             string `json:"id"`
+	RoomID         string `json:"room_id"`
+	RoomName       string `json:"room_name"`
+	Kind           string `json:"kind"`
+	ActorID        string `json:"actor_id"`
+	ActorNickname  string `json:"actor_nickname"`
+	TargetID       string `json:"target_id,omitempty"`
+	TargetNickname string `json:"target_nickname,omitempty"`
+	Detail         string `json:"detail,omitempty"`
+	At             string `json:"at"`
+}
+
+type activity struct {
+	Events []Event `json:"events"`
+}
+
+func (c *Client) Activity(ctx context.Context, limit int) ([]Event, error) {
+	var out activity
+	err := c.do(ctx, "GET", fmt.Sprintf("/v2/activity?limit=%d", limit), nil, &out)
+	return out.Events, err
+}
+
+// SignupLink is what an invite link shows before signing up.
+type SignupLink struct {
+	Label string `json:"label"`
+}
+
+func (c *Client) SignupLink(ctx context.Context, code string) (SignupLink, error) {
+	var out SignupLink
+	err := c.do(ctx, "GET", "/v2/signup-links/"+url.PathEscape(code), nil, &out)
+	return out, err
 }

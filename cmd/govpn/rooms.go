@@ -166,7 +166,7 @@ func refreshRooms() {
 // roomsUp hands the session to the service, which keeps the interface up; with
 // no service, it holds the interface itself until interrupted.
 func roomsUp(ctx context.Context, sess apiclient.Session) int {
-	req := control.RoomsRequest{Server: sess.Server, Session: sess.Token, Label: deviceName()}
+	req := control.RoomsRequest{Server: sess.Server, Session: sess.Token, Label: apiclient.DeviceName()}
 	conn, err := control.Dial()
 	if err != nil {
 		return roomsForeground(ctx, req)

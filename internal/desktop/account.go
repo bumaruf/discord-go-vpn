@@ -1,0 +1,130 @@
+package desktop
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
+	"github.com/bumaruf/discord-go-vpn/internal/errtext"
+)
+
+// LoginForm is the login screen, or the signup one when InviteCode is set.
+type LoginForm struct {
+	Server     string `json:"server"`
+	Email      string `json:"email"`
+	InviteCode string `json:"invite_code"`
+	Nickname   string `json:"nickname"`
+}
+
+// LoginStarted is what the waiting screen shows.
+type LoginStarted struct {
+	Email     string `json:"email"`
+	Code      string `json:"code"`
+	ExpiresAt string `json:"expires_at"`
+}
+
+// LoginResult ends a login, successful when Error is empty.
+type LoginResult struct {
+	Error string `json:"error,omitempty"`
+}
+
+// StartLogin sends the email and waits for its button in the background,
+// reporting with EventLogin. A new start cancels the previous one.
+func (a *App) StartLogin(form LoginForm) (LoginStarted, error) {
+	server, err := apiclient.BaseURL(form.Server)
+	if err != nil {
+		return LoginStarted{}, err
+	}
+	client := &apiclient.Client{Server: server}
+	ctx, cancel := a.request()
+	login, err := client.Login(ctx, apiclient.LoginRequest{
+		Email: strings.TrimSpace(form.Email), DeviceName: apiclient.DeviceName(),
+		InviteCode: strings.TrimSpace(form.InviteCode), Nickname: strings.TrimSpace(form.Nickname),
+	})
+	cancel()
+	if err != nil {
+		return LoginStarted{}, errors.New(errtext.Translate(err))
+	}
+
+	waitCtx, stop := context.WithCancel(a.ctx)
+	a.mu.Lock()
+	if a.cancelLogin != nil {
+		a.cancelLogin()
+	}
+	a.cancelLogin = stop
+	a.mu.Unlock()
+
+	go func() {
+		defer stop()
+		token, account, err := client.WaitApproval(waitCtx, login)
+		if waitCtx.Err() != nil {
+			return
+		}
+		if err != nil {
+			a.emit.Emit(EventLogin, LoginResult{Error: errtext.Translate(err)})
+			return
+		}
+		sess := apiclient.Session{Server: server, Token: token, Account: account}
+		if err := apiclient.SaveSession(sess); err != nil {
+			a.emit.Emit(EventLogin, LoginResult{Error: "não consegui salvar a sessão: " + errtext.Translate(err)})
+			return
+		}
+		a.mu.Lock()
+		a.session, a.loggedIn = sess, true
+		a.mu.Unlock()
+		a.emit.Emit(EventLogin, LoginResult{})
+		a.publish()
+		a.startFeed()
+		// Rooms are the point of logging in: bring them up right away.
+		_ = a.NetworkUp()
+	}()
+	return LoginStarted{Email: form.Email, Code: login.Code, ExpiresAt: login.ExpiresAt}, nil
+}
+
+func (a *App) CancelLogin() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.cancelLogin != nil {
+		a.cancelLogin()
+		a.cancelLogin = nil
+	}
+}
+
+// Logout ends the session here and on the server, and takes the rooms down.
+func (a *App) Logout() error {
+	ctx, cancel := a.request()
+	defer cancel()
+	// A server that doesn't answer still loses the session here.
+	_ = a.client().Logout(ctx)
+	_ = a.NetworkDown()
+	a.signedOut()
+	return nil
+}
+
+func (a *App) signedOut() {
+	apiclient.ForgetSession()
+	a.mu.Lock()
+	a.session, a.loggedIn = apiclient.Session{}, false
+	if a.cancelFeed != nil {
+		a.cancelFeed()
+		a.cancelFeed = nil
+	}
+	a.mu.Unlock()
+	a.publish()
+}
+
+// SignupLink shows who invited, before signing up.
+func (a *App) SignupLink(server, code string) (apiclient.SignupLink, error) {
+	base, err := apiclient.BaseURL(server)
+	if err != nil {
+		return apiclient.SignupLink{}, err
+	}
+	ctx, cancel := a.request()
+	defer cancel()
+	link, err := (&apiclient.Client{Server: base}).SignupLink(ctx, code)
+	if err != nil {
+		return link, errors.New(errtext.Translate(err))
+	}
+	return link, nil
+}
