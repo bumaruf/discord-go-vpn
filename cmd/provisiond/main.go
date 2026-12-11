@@ -25,6 +25,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/mail"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/metrics"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/rooms"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/settings"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/store"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/tlscert"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/wireguard"
@@ -118,8 +119,9 @@ func main() {
 		AdminEmails: cfg.AdminEmails,
 	})
 
+	limits := settings.New(adminData(db), time.Now)
 	roomEvents := rooms.NewBroker()
-	roomsService, roomConns, roomsPub := openRooms(db, roomEvents, *roomsIface, *roomsEndpoint, *roomsFile)
+	roomsService, roomConns, roomsPub := openRooms(db, limits, roomEvents, *roomsIface, *roomsEndpoint, *roomsFile)
 	background := []func(context.Context){collector.Run}
 	saveLeases := func() error { return registry.Save(*leases) }
 	if roomConns != nil {
@@ -148,6 +150,8 @@ func main() {
 			Rooms:           roomsService,
 			RoomConnections: roomConns,
 			RoomEvents:      roomEvents,
+			AdminData:       adminData(db),
+			Settings:        limits,
 			RoomsEndpoint:   *roomsEndpoint,
 			RoomsPublicKey:  roomsPub,
 			Endpoint:        *endpoint,
@@ -177,7 +181,7 @@ func main() {
 
 // openRooms wires the rooms on iface, or returns nils when the interface isn't up, so a server
 // without wg1 keeps serving the Discord tunnel.
-func openRooms(db *store.Mongo, events *rooms.Broker, iface, endpoint, file string) (*rooms.Service, *rooms.Connections, string) {
+func openRooms(db *store.Mongo, limits *settings.Service, events *rooms.Broker, iface, endpoint, file string) (*rooms.Service, *rooms.Connections, string) {
 	wg := wireguard.NewCLI(iface)
 	pub, err := wg.PublicKey()
 	if err != nil {
@@ -188,7 +192,7 @@ func openRooms(db *store.Mongo, events *rooms.Broker, iface, endpoint, file stri
 		log.Fatal("set -rooms-endpoint to the public address of the rooms interface, for example 1.2.3.4:51822")
 	}
 	conns := rooms.NewConnections(wg, time.Now)
-	svc := rooms.New(rooms.Options{Store: db, Notifier: conns, Broker: events, Now: time.Now, Random: rand.Reader})
+	svc := rooms.New(rooms.Options{Store: db, Policy: limits.RoomPolicy, Notifier: conns, Broker: events, Now: time.Now, Random: rand.Reader})
 	conns.SetSource(svc)
 	conns.SetBroker(events)
 	restored, err := conns.Restore(file)
@@ -197,6 +201,14 @@ func openRooms(db *store.Mongo, events *rooms.Broker, iface, endpoint, file stri
 	}
 	log.Printf("rooms on %s at %s; connections restored: %d", iface, endpoint, restored)
 	return svc, conns, pub
+}
+
+// adminData keeps a nil *Mongo from becoming a non-nil interface.
+func adminData(db *store.Mongo) store.AdminData {
+	if db == nil {
+		return nil
+	}
+	return db
 }
 
 // mailSender sends through Resend, or only logs the emails on a server without its key.

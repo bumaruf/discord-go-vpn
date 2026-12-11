@@ -257,3 +257,21 @@ func (m *Mongo) RecentEvents(ctx context.Context, roomIDs []string, limit int) (
 	}
 	return out, nil
 }
+
+func (m *Mongo) AllRooms(ctx context.Context) ([]rooms.Room, error) {
+	ctx, cancel := context.WithTimeout(ctx, panelReadTimeout)
+	defer cancel()
+	cursor, err := m.db.Collection(roomsCollection).Find(ctx, bson.M{}, options.Find().SetSort(bson.D{{Key: fieldIndex, Value: 1}}))
+	if err != nil {
+		return nil, err
+	}
+	var docs []roomDoc
+	if err := cursor.All(ctx, &docs); err != nil {
+		return nil, err
+	}
+	out := make([]rooms.Room, len(docs))
+	for i, d := range docs {
+		out[i] = d.room()
+	}
+	return out, nil
+}

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/rooms"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/wireguard"
 )
@@ -120,7 +121,7 @@ func (s *server) requireRooms(next http.HandlerFunc) http.HandlerFunc {
 
 func (s *server) roomAccount(r *http.Request) rooms.Account {
 	a := identityFrom(r.Context()).Account
-	return rooms.Account{ID: a.ID, Nickname: a.Nickname}
+	return rooms.Account{ID: a.ID, Nickname: a.Nickname, Admin: a.Role == account.RoleAdmin}
 }
 
 func (s *server) handleListRooms(w http.ResponseWriter, r *http.Request) {
@@ -369,6 +370,8 @@ func (s *server) roomFailed(w http.ResponseWriter, err error) bool {
 		status, message = http.StatusConflict, "você já é dono do máximo de salas; apague uma para criar outra"
 	case errors.Is(err, rooms.ErrNoFreeRoom):
 		status, message = http.StatusServiceUnavailable, "o servidor está sem espaço para salas novas"
+	case errors.Is(err, rooms.ErrNotAllowed):
+		status, message = http.StatusForbidden, "neste servidor só administradores criam salas"
 	case errors.Is(err, rooms.ErrOwnerCantLeave):
 		status, message = http.StatusConflict, "o dono não sai da sala: passe a sala para outra pessoa ou apague"
 	default:

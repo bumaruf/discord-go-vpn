@@ -8,9 +8,6 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/wireguard"
 )
 
-// defaultAccountMaxLeases caps an account's simultaneous Discord tunnels.
-const defaultAccountMaxLeases = 5
-
 type accountLeaseRequest struct {
 	PubKey string `json:"pubkey"`
 	Label  string `json:"label"`
@@ -35,7 +32,7 @@ func (s *server) handleAccountAcquire(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a := identityFrom(r.Context()).Account
-	owner := leaseOwner{key: lease.AccountOwner(a.ID), maxLeases: defaultAccountMaxLeases, accountID: a.ID}
+	owner := leaseOwner{key: lease.AccountOwner(a.ID), maxLeases: s.settings.Current(r.Context()).AccountMaxLeases, accountID: a.ID}
 	s.grantLease(w, r, owner, p.PubKey, p.Label, p.OSUser)
 }
 

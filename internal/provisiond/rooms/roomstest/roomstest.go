@@ -164,3 +164,14 @@ func (s *Store) RecentEvents(_ context.Context, roomIDs []string, limit int) ([]
 	}
 	return out, nil
 }
+
+func (s *Store) AllRooms(context.Context) ([]rooms.Room, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []rooms.Room{}
+	for _, r := range s.rooms {
+		out = append(out, *r)
+	}
+	slices.SortFunc(out, func(a, b rooms.Room) int { return a.Index - b.Index })
+	return out, nil
+}
