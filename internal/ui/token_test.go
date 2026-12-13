@@ -143,3 +143,18 @@ func TestTokenFieldPastesTheClipboardOnAShortcutTheConsoleDidNotHandle(t *testin
 		t.Errorf("token handed over = %q, want the clipboard pasted twice", got)
 	}
 }
+
+// The Windows console's paste carries a NUL for each Shift it presses, invisible on screen.
+func TestTokenFieldDropsTheNULsOfAWindowsPaste(t *testing.T) {
+	var got string
+	m := askingModel(supervisor.TokenRefused, func(typed string) error {
+		got = typed
+		return nil
+	})
+
+	next, _ := m.Update(tea.PasteMsg{Content: "dgv1\x00_\x00eyJ\x00Z"})
+	pressKey(next.(Model), "enter")
+	if got != "dgv1_eyJZ" {
+		t.Errorf("token handed over = %q, want it without the NULs", got)
+	}
+}
