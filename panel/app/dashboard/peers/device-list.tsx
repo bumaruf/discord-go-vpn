@@ -1,8 +1,8 @@
 'use client'
 
 import { ArrowDown, ArrowUp, ChevronsUpDown, CircleAlert, MonitorOff, SearchX } from 'lucide-react'
-import { useRouter, useSearchParams } from 'next/navigation'
-import { Fragment } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { Fragment, useState } from 'react'
 import { useLiveState } from '@/components/live-provider'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -16,6 +16,7 @@ import {
   EmptyTitle,
 } from '@/components/ui/empty'
 import { PageHeader } from '@/components/ui/page-header'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import {
   Table,
   TableBody,
@@ -44,24 +45,27 @@ import { groupByOwner, ownerLabel, type OwnerLabels } from './owner-groups'
 import { listedDevices, type ListedDevice } from './listed-devices'
 
 const DEVICE_TABLE_HEADERS: { label: string; sort?: SortKey }[] = [
-  { label: 'Máquina', sort: 'name' },
+  { label: 'Dispositivo', sort: 'name' },
   { label: 'Origem' },
   { label: 'IP interno' },
   { label: 'Tráfego', sort: 'traffic' },
   { label: 'Sessão', sort: 'session' },
 ]
 
-const machines = (count: number) => `${count} ${count === 1 ? 'máquina' : 'máquinas'}`
+const devicesCount = (count: number) => `${count} ${count === 1 ? 'dispositivo' : 'dispositivos'}`
 
 /** `devices` is `null` when the database didn't answer: only who is on the stream is left. */
 export function DeviceList({ devices, labels }: { devices: Device[] | null; labels: OwnerLabels }) {
   const { snapshot } = useLiveState()
   const params = useSearchParams()
-  const router = useRouter()
 
   const listed = listedDevices(devices ?? [], snapshot.peers)
   const selectedId = params.get('device')
   const selected = selectedId ? listed.find((device) => device.id === selectedId) : undefined
+  // The panel keeps the last device while it slides out.
+  const [shownId, setShownId] = useState(selectedId)
+  if (selected && selectedId !== shownId) setShownId(selectedId)
+  const opened = selected ?? listed.find((device) => device.id === shownId)
 
   const listParams = new URLSearchParams(params)
   listParams.delete('device')
@@ -69,24 +73,16 @@ export function DeviceList({ devices, labels }: { devices: Device[] | null; labe
   const withQuery = (query: URLSearchParams) =>
     query.size > 0 ? `${ROUTES.peers.href}?${query}` : ROUTES.peers.href
 
-  // The detail replaces the list, and the id lives in the query string so it can be linked.
-  if (selectedId && selected) {
-    return (
-      <DeviceDetail
-        device={selected}
-        ownerLabel={ownerLabel(selected, labels)}
-        backHref={withQuery(listParams)}
-      />
-    )
-  }
-
   const filters = parseFilters(params)
   // Only the query string changes, so the server isn't asked for the page again on each keystroke.
+  // The device id lives in the query string, so a panel can be linked and the back button closes it.
+  const openDevice = (href: string) => window.history.pushState(null, '', href)
+  const closeDevice = () => window.history.pushState(null, '', withQuery(listParams))
   const setFilters = (next: DeviceFilters) =>
     window.history.replaceState(null, '', withQuery(filtersToParams(next, listParams)))
   const clearFilters = () =>
     setFilters({ ...filters, query: '', status: 'all', invites: [], group: false })
-  const showInactive = () => setFilters({ ...filters, inactive: true })
+  const showInactive = () => setFilters({ ...filters, status: 'inactive' })
 
   // The stream's clock, so the list changes only when a snapshot arrives.
   const now = Date.parse(snapshot.generated_at) || undefined
@@ -121,7 +117,7 @@ export function DeviceList({ devices, labels }: { devices: Device[] | null; labe
           key={device.id}
           device={device}
           href={href}
-          onOpen={() => router.push(href)}
+          onOpen={() => openDevice(href)}
           invite={filters.group ? undefined : ownerLabel(device, labels)}
         />
       )
@@ -131,7 +127,7 @@ export function DeviceList({ devices, labels }: { devices: Device[] | null; labe
     <>
       <PageHeader
         title={ROUTES.peers.title}
-        description={`${machines(listed.length)} com acesso, ${snapshot.online} no ar agora.`}
+        description={`${snapshot.online} ${snapshot.online === 1 ? 'conectado' : 'conectados'} agora, de ${devicesCount(listed.length)}.`}
       />
 
       {devices === null ? (
@@ -139,8 +135,8 @@ export function DeviceList({ devices, labels }: { devices: Device[] | null; labe
           <CircleAlert />
           <AlertTitle>O banco não respondeu</AlertTitle>
           <AlertDescription>
-            A lista abaixo tem só quem está conectado agora, que vem do servidor. As máquinas
-            desconectadas e o histórico voltam quando o banco responder.
+            A lista abaixo tem só quem está conectado agora, que vem do servidor. Os dispositivos
+            desconectados e o histórico voltam quando o banco responder.
           </AlertDescription>
         </Alert>
       ) : null}
@@ -167,14 +163,14 @@ export function DeviceList({ devices, labels }: { devices: Device[] | null; labe
               <EmptyMedia variant="icon">
                 <MonitorOff />
               </EmptyMedia>
-              <EmptyTitle>Nenhuma máquina por aqui</EmptyTitle>
+              <EmptyTitle>Nenhum dispositivo por aqui</EmptyTitle>
               <EmptyDescription>
-                Cada máquina aparece nesta lista a partir da primeira vez que entra com um convite,
-                e continua nela depois de desconectar.
+                Cada dispositivo aparece nesta lista a partir da primeira vez que entra com um
+                convite, e continua nela depois de desconectar.
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
-        ) : shown.length === 0 && listed.length === inactive && !filters.inactive ? (
+        ) : shown.length === 0 && listed.length === inactive && filters.status === 'all' ? (
           <Empty className="py-16">
             <EmptyHeader>
               <EmptyMedia variant="icon">
@@ -182,12 +178,12 @@ export function DeviceList({ devices, labels }: { devices: Device[] | null; labe
               </EmptyMedia>
               <EmptyTitle>Ninguém conectou nos últimos {INACTIVE_AFTER_DAYS} dias</EmptyTitle>
               <EmptyDescription>
-                As máquinas que não conectam há mais tempo ficam ocultas.
+                Os dispositivos que não conectam há mais tempo ficam em Inativos.
               </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
               <Button variant="outline" size="sm" onClick={showInactive}>
-                Mostrar {machines(inactive)} inativas
+                Ver {inactive === 1 ? '1 inativo' : `${inactive} inativos`}
               </Button>
             </EmptyContent>
           </Empty>
@@ -197,8 +193,10 @@ export function DeviceList({ devices, labels }: { devices: Device[] | null; labe
               <EmptyMedia variant="icon">
                 <SearchX />
               </EmptyMedia>
-              <EmptyTitle>Nenhuma máquina encontrada</EmptyTitle>
-              <EmptyDescription>Nenhuma máquina combina com a busca e os filtros.</EmptyDescription>
+              <EmptyTitle>Nenhum dispositivo encontrado</EmptyTitle>
+              <EmptyDescription>
+                Nenhum dispositivo combina com a busca e os filtros.
+              </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
               <Button variant="outline" size="sm" onClick={clearFilters}>
@@ -252,7 +250,7 @@ export function DeviceList({ devices, labels }: { devices: Device[] | null; labe
                       >
                         {group.label}
                         <span className="ml-2 font-normal text-muted-foreground tabular-nums">
-                          {machines(group.devices.length)}
+                          {devicesCount(group.devices.length)}
                         </span>
                       </TableCell>
                     </TableRow>
@@ -264,6 +262,17 @@ export function DeviceList({ devices, labels }: { devices: Device[] | null; labe
           </Table>
         )}
       </Card>
+
+      <Sheet
+        open={selected !== undefined}
+        onOpenChange={(open) => {
+          if (!open) closeDevice()
+        }}
+      >
+        <SheetContent className="w-full gap-0 sm:max-w-2xl">
+          {opened ? <DeviceDetail device={opened} ownerLabel={ownerLabel(opened, labels)} /> : null}
+        </SheetContent>
+      </Sheet>
     </>
   )
 }

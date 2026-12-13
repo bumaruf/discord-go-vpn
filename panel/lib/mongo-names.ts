@@ -69,6 +69,8 @@ const STORED_NAMES = {
     setAccountRole: 'set_account_role',
     deleteRoom: 'delete_room',
     saveSettings: 'save_settings',
+    blockDevice: 'block_device',
+    unblockDevice: 'unblock_device',
   },
 } as const
 

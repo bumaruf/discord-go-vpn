@@ -14,3 +14,9 @@ nesse dia.
 | unidade `discord-go-vpn.service`, `/opt/discord-go-vpn`, `/var/lib/discord-go-vpn` | `govpn.service`, `/opt/govpn`, `/var/lib/govpn` | A unidade antiga segue rodando o binário atualizado. Rodar o `install.sh` de novo a remove, instala a nova e copia o token salvo. |
 | entrada de menu, ícone e autostart `discord-go-vpn*` | `govpn*` | Removidos pelo `install.sh` novo. |
 | arquivos da release `discord-go-vpn*` | `govpn*` | Só as releases até a v1 têm os nomes antigos. |
+
+## Painel
+
+| Antigo | Novo | Onde o antigo continua valendo |
+|---|---|---|
+| query string de "Quem está usando" `?inactive=1` | `?status=inactive` | O antigo somava os inativos à lista; o novo lista só os inativos. O painel lê o antigo como o novo quando não há `status` (`panel/app/dashboard/peers/device-filters.ts`). |

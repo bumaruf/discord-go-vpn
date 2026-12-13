@@ -58,7 +58,15 @@ describe('GET /api/usage', () => {
     it('reads the device from ?device=', async () => {
       await GET(request('?device=d1'))
 
-      expect(findDeviceUsage).toHaveBeenCalledWith('d1')
+      expect(findDeviceUsage).toHaveBeenCalledWith('d1', '30d')
+    })
+
+    it('reads the period from ?period=, falling back to the default', async () => {
+      await GET(request('?device=d1&period=7d'))
+      await GET(request('?device=d1&period=forever'))
+
+      expect(findDeviceUsage).toHaveBeenNthCalledWith(1, 'd1', '7d')
+      expect(findDeviceUsage).toHaveBeenNthCalledWith(2, 'd1', '30d')
     })
 
     it('ignores any other parameter', async () => {

@@ -97,7 +97,7 @@ export function InviteTableRow({
           {online > 0 ? (
             <span className="flex items-center gap-1.5 text-xs text-success">
               <StatusDot tone="online" />
-              {online} no ar
+              {online} {online === 1 ? 'conectado' : 'conectados'}
             </span>
           ) : null}
         </div>
@@ -177,7 +177,7 @@ export function InviteTableRow({
               <DialogHeader>
                 <DialogTitle>Limite de {invite.label}</DialogTitle>
                 <DialogDescription>
-                  Quantas máquinas podem usar o token ao mesmo tempo. Quem já está conectado não
+                  Quantos dispositivos podem usar o token ao mesmo tempo. Quem já está conectado não
                   cai; o limite vale para as próximas conexões.
                 </DialogDescription>
               </DialogHeader>
@@ -221,8 +221,8 @@ function ConfirmationText({
 }) {
   const dropped =
     online === 0
-      ? 'Nenhuma máquina está conectada por ele agora.'
-      : `${online === 1 ? 'A máquina conectada' : `As ${online} máquinas conectadas`} por ele ${online === 1 ? 'cai' : 'caem'} na hora.`
+      ? 'Nenhum dispositivo está conectado por ele agora.'
+      : `${online === 1 ? 'O dispositivo conectado' : `Os ${online} dispositivos conectados`} por ele ${online === 1 ? 'cai' : 'caem'} na hora.`
 
   return (
     <AlertDialogHeader>
@@ -232,7 +232,7 @@ function ConfirmationText({
       <AlertDialogDescription>
         {dropped}{' '}
         {kind === 'delete'
-          ? 'O token deixa de funcionar e o convite some desta lista; o histórico de uso das máquinas continua no painel. Não dá para desfazer.'
+          ? 'O token deixa de funcionar e o convite some desta lista; o histórico de uso dos dispositivos continua no painel. Não dá para desfazer.'
           : 'O token para de funcionar até você reativar o convite.'}
       </AlertDialogDescription>
     </AlertDialogHeader>

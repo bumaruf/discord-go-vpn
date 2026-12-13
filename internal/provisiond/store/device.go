@@ -39,22 +39,9 @@ type deviceKey struct {
 // registerDevice records an access of d's device and returns its id, or empty for an invite or
 // account id that can't exist.
 func registerDevice(ctx context.Context, d Device, update updateDevice) (string, error) {
-	key := deviceKey{name: cmp.Or(d.Label, unnamedDevice)}
-	if d.AccountID != "" {
-		account, err := bson.ObjectIDFromHex(d.AccountID)
-		if err != nil {
-			return "", nil
-		}
-		key.account = &account
-	} else {
-		invite, err := bson.ObjectIDFromHex(d.InviteID)
-		if err != nil {
-			return "", nil
-		}
-		key.invite = invite
-	}
-	if d.OSUser != "" {
-		key.osUser = d.OSUser
+	key, ok := keyOf(d)
+	if !ok {
+		return "", nil
 	}
 
 	id, err := findOrInsertDevice(ctx, d, key, update)
@@ -66,6 +53,48 @@ func registerDevice(ctx context.Context, d Device, update updateDevice) (string,
 		}
 	}
 	return id, err
+}
+
+// keyOf reports false for an invite or account id that can't exist.
+func keyOf(d Device) (deviceKey, bool) {
+	key := deviceKey{name: cmp.Or(d.Label, unnamedDevice)}
+	if d.AccountID != "" {
+		account, err := bson.ObjectIDFromHex(d.AccountID)
+		if err != nil {
+			return deviceKey{}, false
+		}
+		key.account = &account
+	} else {
+		invite, err := bson.ObjectIDFromHex(d.InviteID)
+		if err != nil {
+			return deviceKey{}, false
+		}
+		key.invite = invite
+	}
+	if d.OSUser != "" {
+		key.osUser = d.OSUser
+	}
+	return key, true
+}
+
+// findDevice reports whether a device matches filter and whether that device is blocked.
+type findDevice func(ctx context.Context, filter bson.M) (found, blocked bool, err error)
+
+// deviceBlocked looks the device up by the same keys, in the same order, as findOrInsertDevice,
+// so the answer is about the device the lease would be recorded on. A device no key finds is
+// new, and not blocked.
+func deviceBlocked(ctx context.Context, d Device, find findDevice) (bool, error) {
+	key, ok := keyOf(d)
+	if !ok {
+		return false, nil
+	}
+	for _, candidate := range append([]deviceKey{key}, key.olderKeys()...) {
+		found, blocked, err := find(ctx, candidate.filter())
+		if err != nil || found {
+			return blocked, err
+		}
+	}
+	return false, nil
 }
 
 // findOrInsertDevice records the access on the device key matches, or else on one still

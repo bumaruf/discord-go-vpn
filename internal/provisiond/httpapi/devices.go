@@ -24,3 +24,18 @@ func (s *server) registerDevice(ctx context.Context, d store.Device) string {
 	}
 	return id
 }
+
+// deviceBlocked answers false when the database doesn't: leases work without it, so an outage
+// must not refuse every client.
+func (s *server) deviceBlocked(ctx context.Context, d store.Device) bool {
+	if s.store == nil {
+		return false
+	}
+
+	blocked, err := s.store.DeviceBlocked(ctx, d)
+	if err != nil {
+		log.Printf("checking whether device %q is blocked: %v", d.Label, err)
+		return false
+	}
+	return blocked
+}

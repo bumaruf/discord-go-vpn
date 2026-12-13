@@ -152,6 +152,11 @@ func (r *Registry) DisconnectAccount(accountID string) int {
 	return len(r.removeWhere(func(_ string, l *Lease) bool { return l.AccountID == accountID }))
 }
 
+// DisconnectDevice removes every lease of the device and returns how many there were.
+func (r *Registry) DisconnectDevice(deviceID string) int {
+	return len(r.removeWhere(func(_ string, l *Lease) bool { return l.DeviceID == deviceID }))
+}
+
 // Leases returns a copy of the stored leases, keyed by id.
 func (r *Registry) Leases() map[string]Lease {
 	r.mu.Lock()
