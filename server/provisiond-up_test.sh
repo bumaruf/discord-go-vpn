@@ -90,6 +90,9 @@ check "PANEL=0 leaves the panel secret empty" "$out" "panel="
 run "$tmp/ports" ENDPOINT= > /dev/null
 check "default ports" "$(cat "$tmp/args")" "-interface wg0 -listen :51821 -endpoint 198.51.100.1:51820 -rooms-endpoint 198.51.100.1:51822"
 
+run "$tmp/test-stack" ENDPOINT=203.0.113.1:51830 ROOMS_ENDPOINT=203.0.113.1:51832 > /dev/null
+check "ROOMS_ENDPOINT wins" "$(cat "$tmp/args")" "-interface wg0 -listen :51821 -endpoint 203.0.113.1:51830 -rooms-endpoint 203.0.113.1:51832"
+
 v=$tmp/no-random
 mkdir "$tmp/broken"
 printf '#!/bin/sh\nexit 1\n' > "$tmp/broken/head"

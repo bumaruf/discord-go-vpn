@@ -68,4 +68,19 @@ services() {
 check "docker-compose.yml without a profile leaves caddy out" "$(services)" "provisiond wireguard "
 check "docker-compose.yml with profile panel runs caddy" "$(services --profile panel)" "caddy provisiond wireguard "
 
+ports() {
+    compose docker-compose.yml "$@" -- config --format json |
+        jq -r '[.services.wireguard.ports[] | "\(.host_ip // "")\(if .host_ip then ":" else "" end)\(.published)"] | join(" ")'
+}
+check "docker-compose.yml publishes the default ports" "$(ports)" "51820 51822 51821 80 443"
+check "docker-compose.yml moves every port for a test stack" \
+    "$(ports WG_PORT=51830 ROOMS_PORT=51832 API_PORT=51831 HTTP_PORT=127.0.0.1:18080 HTTPS_PORT=127.0.0.1:18443)" \
+    "51830 51832 51831 127.0.0.1:18080 127.0.0.1:18443"
+
+volumes() {
+    compose docker-compose.yml "$@" -- --profile panel config --format json | jq -r '[.volumes[].name] | sort | join(" ")'
+}
+check "docker-compose.yml keeps production's volume names" "$(volumes)" "dgb-caddy-config dgb-caddy-data dgb-wg-data"
+check "VOLUME_PREFIX renames the volumes" "$(volumes VOLUME_PREFIX=govpn-test)" "govpn-test-caddy-config govpn-test-caddy-data govpn-test-wg-data"
+
 exit "$failed"

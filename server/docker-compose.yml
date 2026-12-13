@@ -25,13 +25,14 @@ services:
     sysctls:
       - net.ipv4.ip_forward=1
 
-    # provisiond and caddy share this network stack, so their ports are published here.
+    # provisiond and caddy share this network stack, so their ports are published here. The
+    # *_PORT variables move them for a test stack beside production (test-stack.sh).
     ports:
-      - "51820:51820/udp"
-      - "51822:51822/udp"
-      - "51821:51821/tcp"
-      - "80:80/tcp"
-      - "443:443/tcp"
+      - "${WG_PORT:-51820}:51820/udp"
+      - "${ROOMS_PORT:-51822}:51822/udp"
+      - "${API_PORT:-51821}:51821/tcp"
+      - "${HTTP_PORT:-80}:80/tcp"
+      - "${HTTPS_PORT:-443}:443/tcp"
 
     environment: *subnet-env
 
@@ -54,6 +55,7 @@ services:
     environment:
       <<: *subnet-env
       ENDPOINT: ${ENDPOINT:-}
+      ROOMS_ENDPOINT: ${ROOMS_ENDPOINT:-}
       PANEL: ${PANEL:-1}
       MONGODB_URI: ${MONGODB_URI:-}
       MONGODB_DB: ${MONGODB_DB:-vpn}
@@ -97,8 +99,8 @@ services:
 volumes:
   # Deleting it invalidates every distributed client.
   wg-data:
-    name: dgb-wg-data
+    name: ${VOLUME_PREFIX:-dgb}-wg-data
   caddy-data:
-    name: dgb-caddy-data
+    name: ${VOLUME_PREFIX:-dgb}-caddy-data
   caddy-config:
-    name: dgb-caddy-config
+    name: ${VOLUME_PREFIX:-dgb}-caddy-config

@@ -315,60 +315,103 @@ No GitHub:
 
 ## Ambiente de teste
 
-Para testar uma versão nova sem mexer em quem usa a VPN, suba um segundo
-servidor completo, com banco, painel e clientes próprios. Ele não pode dividir
-a VPS com o de produção: o stack usa portas fixas (51820/udp, 51821/tcp,
-51822/udp, 80 e 443) e as interfaces `wg0` e `wg1`.
+Para testar uma versão nova na mesma VPS sem mexer em quem usa a VPN, suba uma
+segunda pilha ao lado da de produção, com banco, painel e clientes próprios.
+Ela roda o [`docker-compose.yml`](docker-compose.yml) completo, com o WireGuard
+dentro do próprio container: a `wg0` e a `wg1` do teste ficam no namespace de
+rede dele e não esbarram na `wg0` da VPS. O que muda são as portas, os volumes
+e o nome do projeto do Compose, todos no `.env.test`, e o
+[`test-stack.sh`](test-stack.sh) roda o Compose sempre com eles.
 
-**1. Servidor.** Crie outra VPS (na Oracle, o Always Free ainda comporta uma
-segunda VM ARM), siga o [passo a passo](#passo-a-passo) com o código da versão
-em teste (`git checkout v2`, por exemplo) e libere as mesmas portas. No
-`server/.env`:
+| | Produção | Teste |
+|---|---|---|
+| Túnel do Discord | 51820/udp | 51830/udp |
+| `provisiond` | 51821/tcp | 51831/tcp |
+| Salas | 51822/udp | 51832/udp |
+| Sub-rede do túnel | `10.9.0.0/24` | `10.9.1.0/24` |
+| Banco | `vpn` | `vpn_teste` |
+| Domínio da API | o atual | um subdomínio novo, como `vpn-api-teste.seudominio.com` |
 
-| Variável | Valor no teste |
-|---|---|
-| `MONGODB_URI` | o mesmo cluster serve |
-| `MONGODB_DB` | um banco só do teste, como `vpn_teste`: nada do de produção é lido nem escrito |
-| `PANEL_DOMAIN` | um subdomínio novo apontando para a VPS de teste, como `vpn-api-teste.seudominio.com` |
-| `ADMIN_EMAILS` | o seu e-mail, para entrar no painel de teste sem convite |
-| `RESEND_API_KEY` | vazia: o link de login aparece em `sudo docker compose logs provisiond` em vez de ir por e-mail |
-| `APP_URL`, `PANEL_ORIGIN` | a URL do painel de teste (passo 2) |
-| `VPN_LIVE_SECRET` | um valor novo, diferente do de produção |
+**1. Servidor.** Num diretório separado do de produção:
 
-Suba com `sudo docker compose --profile panel up -d --build` e rode o
-`npm run setup` do painel com `MONGODB_DB` apontando para o banco de teste,
-para criar os índices.
+```sh
+git clone -b v2 https://github.com/bumaruf/discord-go-vpn.git ~/govpn-teste
+cd ~/govpn-teste/server
+cp .env.test.example .env.test   # preencha o IP, o MONGODB_URI e o resto
+sudo ./test-stack.sh up -d --build
+sudo ./test-stack.sh logs provisiond   # sem RESEND_API_KEY, o link de login aparece aqui
+```
 
-**2. Painel.** O Workers Preview do pull request da versão (`pr-<n>`, com a URL
+Libere 51830/udp, 51831/tcp e 51832/udp na Security List e no iptables, como
+no [passo 4](#4-libere-as-portas). Rode o `npm run setup` do painel com
+`MONGODB_DB=vpn_teste`, para criar os índices do banco de teste.
+
+**2. Domínio.** Aponte o subdomínio de teste para o IP da VPS. O Caddy de
+produção, que já ocupa as portas 80 e 443, passa a servir também esse domínio:
+acrescente ao `Caddyfile` dele (o do diretório de produção) e recarregue, o que
+não derruba conexão nenhuma:
+
+```
+vpn-api-teste.seudominio.com {
+	handle /v2/* {
+		reverse_proxy https://localhost:51831 {
+			transport http {
+				tls
+				tls_insecure_skip_verify
+			}
+			flush_interval -1
+		}
+	}
+	handle /admin/* {
+		reverse_proxy https://localhost:51831 {
+			transport http {
+				tls
+				tls_insecure_skip_verify
+			}
+			flush_interval -1
+		}
+	}
+}
+```
+
+```sh
+sudo docker compose -f docker-compose.host.yml exec caddy caddy reload --config /etc/caddy/Caddyfile
+```
+
+**3. Painel.** O Workers Preview do pull request da versão (`pr-<n>`, com a URL
 comentada no PR) é o painel de teste. Os Previews têm secrets próprias,
-divididas entre todos eles: aponte-as para o servidor de teste com
-`npx wrangler preview base-config secret put NOME` (`PROVISIOND_URL`,
-`PROVISIOND_LEASE_URL`, `PROVISIOND_FINGERPRINT`, `VPN_PANEL_SECRET`,
-`VPN_LIVE_SECRET` e `NEXTAUTH_URL`). Veja
-[`../panel/README.md`](../panel/README.md#montando-do-zero).
+divididas entre todos eles: aponte-as para o teste com
+`npx wrangler preview base-config secret put NOME` (`PROVISIOND_URL` com o
+domínio de teste, `PROVISIOND_LEASE_URL` com a porta 51831,
+`PROVISIOND_FINGERPRINT`, `VPN_PANEL_SECRET`, `VPN_LIVE_SECRET` e
+`NEXTAUTH_URL`). A `VPN_PANEL_SECRET` do teste sai de
+`sudo ./test-stack.sh exec provisiond cat /etc/wireguard/panel-actions.token`.
+Veja [`../panel/README.md`](../panel/README.md#montando-do-zero).
 
-**3. Clientes.** Em *Settings → Secrets and variables → Variables*, defina
-`TEST_SERVER` (o `PANEL_DOMAIN` do teste) e `TEST_PAGES` (a URL do painel de
-teste) e mande a versão para o branch `test-build`
-(`git push origin v2:test-build`). O workflow
-[`test-build.yml`](../.github/workflows/test-build.yml) gera o artefato
-`govpn-test`: os binários de Linux e Windows, o app e o APK, todos apontando
-para o servidor de teste e sem nunca se atualizar sozinhos. O APK se instala ao
-lado do app de verdade, como **Go VPN (teste)**.
+**4. Clientes.** Em *Settings → Secrets and variables → Variables*, defina
+`TEST_SERVER` (o domínio de teste) e `TEST_PAGES` (a URL do painel de teste) e
+mande a versão para o branch `test-build` (`git push origin v2:test-build`). O
+workflow [`test-build.yml`](../.github/workflows/test-build.yml) gera o
+artefato `govpn-test`: os binários de Linux e Windows, o app e o APK, todos
+apontando para o servidor de teste e sem nunca se atualizar sozinhos. O APK se
+instala ao lado do app de verdade, como **Go VPN (teste)**.
 
 Cuidados para não atrapalhar o uso normal:
 
+- **Rode a pilha de teste só pelo `test-stack.sh`.** Um `docker compose` direto
+  no diretório usa o projeto de produção.
 - **Não marque tag** de versão durante o teste: os clientes de produção se
   atualizam para a release mais nova.
 - **No PC do dia a dia, não rode o `install.sh` nem o `govpn service install`**
   da versão em teste: eles substituem o cliente instalado. Teste o serviço e o
   app numa VM ou em outro PC.
-- Os dois clientes usam a mesma interface de rede, então **não rode os dois
-  túneis do Discord juntos**: pare o de produção antes
-  (`sudo systemctl stop discord-go-vpn` no Linux) e suba de novo no fim. As
-  salas (`govpn0`) não esbarram no túnel de produção.
+- Os dois clientes usam a mesma interface de rede no PC, então **não rode os
+  dois túneis do Discord juntos**: pare o de produção antes
+  (`sudo systemctl stop discord-go-vpn` no Linux) e suba de novo no fim.
 - No Android só uma VPN fica ligada por vez: ligar o app de teste desliga o de
   verdade até você ligá-lo de novo.
+- Para desmontar: `sudo ./test-stack.sh down -v` apaga a pilha e os volumes
+  dela, e o bloco do domínio de teste sai do `Caddyfile`.
 
 ## Referência
 
@@ -379,6 +422,9 @@ Só o `MONGODB_URI` é obrigatório; o [`.env.example`](.env.example) é um mode
 | Variável | Padrão | Para quê |
 |---|---|---|
 | `ENDPOINT` | descoberto sozinho | endereço que os clientes discam, **`host:porta`**: definido, a porta não é acrescentada |
+| `ROOMS_ENDPOINT` | o host do `ENDPOINT` com a porta 51822 | endereço das salas que os clientes discam, **`host:porta`** |
+| `WG_PORT`, `API_PORT`, `ROOMS_PORT`, `HTTP_PORT`, `HTTPS_PORT` | 51820, 51821, 51822, 80, 443 | só no `docker-compose.yml`: as portas publicadas no host, para a [pilha de teste](#ambiente-de-teste) |
+| `VOLUME_PREFIX` | `dgb` | só no `docker-compose.yml`: o prefixo dos volumes |
 | `PANEL` | `1` | `0` impede a geração automática da secret das ações do painel* |
 | `MONGODB_URI`, `MONGODB_DB` | obrigatório, `vpn` | convites, dispositivos e métricas; sem o banco, o `provisiond` não sobe |
 | `VPN_PANEL_SECRET` | gerada | ações do painel |

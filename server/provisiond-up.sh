@@ -64,6 +64,6 @@ while ! wg show wg0 >/dev/null 2>&1 || ! wg show wg1 >/dev/null 2>&1; do
 done
 
 # The rooms listen on the same host as the Discord tunnel, on their own port.
-ROOMS_ENDPOINT="${ENDPOINT%:*}:51822"
+ROOMS_ENDPOINT="${ROOMS_ENDPOINT:-${ENDPOINT%:*}:51822}"
 
 exec provisiond -interface wg0 -listen :51821 -endpoint "$ENDPOINT" -rooms-endpoint "$ROOMS_ENDPOINT"
