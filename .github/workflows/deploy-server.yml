@@ -52,9 +52,33 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+  # The panel's setup is idempotent, so every deploy runs it; Atlas must accept GitHub's runners.
+  database:
+    name: Create the database indexes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: vps
+    defaults:
+      run:
+        working-directory: panel
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: panel/package-lock.json
+      - run: npm ci
+      - run: npm run setup
+        env:
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          MONGODB_DB: ${{ vars.MONGODB_DB }}
+
   deploy:
     name: Deploy to the VPS
-    needs: image
+    needs: [image, database]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Not "production": environment names ignore case, and Vercel's Production is the panel's.
@@ -69,10 +93,22 @@ jobs:
           KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
           HOST: ${{ secrets.DEPLOY_HOST }}
           SHA: ${{ needs.image.outputs.sha }}
+          # The .env settings deploy.sh accepts; an unset one empties its line.
+          BETA_EMAILS: ${{ vars.BETA_EMAILS }}
+          ADMIN_EMAILS: ${{ vars.ADMIN_EMAILS }}
+          APP_URL: ${{ vars.APP_URL }}
+          MAIL_FROM: ${{ vars.MAIL_FROM }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ROOMS: ${{ vars.ROOMS }}
+          ROOMS_ENDPOINT: ${{ vars.ROOMS_ENDPOINT }}
+          LEGACY_CUTOFF: ${{ vars.LEGACY_CUTOFF }}
         run: |
           install -d -m 700 ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          for key in BETA_EMAILS ADMIN_EMAILS APP_URL MAIL_FROM RESEND_API_KEY ROOMS ROOMS_ENDPOINT LEGACY_CUTOFF; do
+            printf '%s=%s\n' "$key" "$(printenv "$key")"
+          done > settings
           # The key's forced command hands this SHA to server/deploy.sh as its only argument.
-          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes "deploy@$HOST" "$SHA"
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes "deploy@$HOST" "$SHA" < settings
