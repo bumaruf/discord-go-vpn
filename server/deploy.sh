@@ -8,7 +8,13 @@
 # commit SHA and the settings are its only inputs, and nothing runs before they are validated.
 #
 #   sudo ./deploy.sh <commit sha> [< settings]
+#   sudo ./deploy.sh preview <commit sha> [< settings]    (deploy-preview.sh)
 set -eu
+
+if [ "${1:-}" = preview ]; then
+    shift
+    exec sh "$(dirname "$0")/deploy-preview.sh" "$@"
+fi
 
 IMAGE=ghcr.io/bumaruf/discord-go-vpn/provisiond
 HEALTH_URL=https://localhost:51821/health
@@ -16,9 +22,9 @@ HEALTH_TRIES=30
 KEEP_IMAGES=3
 # Where server/Dockerfile puts the files installed next to this script.
 IMAGE_FILES=/usr/local/share/govpn/server
-INSTALLED="docker-compose.host.yml Caddyfile db-setup.cjs"
+INSTALLED="docker-compose.host.yml Caddyfile db-setup.cjs docker-compose.preview.yml deploy-preview.sh"
 # The .env keys CI owns: each one it sends replaces its line, and every other line stays.
-SETTINGS="BETA_EMAILS ADMIN_EMAILS APP_URL MAIL_FROM RESEND_API_KEY ROOMS ROOMS_ENDPOINT LEGACY_CUTOFF"
+SETTINGS="BETA_EMAILS ADMIN_EMAILS APP_URL MAIL_FROM RESEND_API_KEY ROOMS ROOMS_ENDPOINT LEGACY_CUTOFF PREVIEW_DOMAIN PREVIEW_DEPLOY_KEY"
 
 sha=${1:-}
 case $sha in
@@ -142,6 +148,29 @@ while IFS= read -r line; do
     set_line "${line%%=*}" "$line"
 done < "$settings"
 set_line PROVISIOND_TAG "PROVISIOND_TAG=$sha"
+
+# The preview deploy key may run only "deploy.sh preview <sha>"; an empty PREVIEW_DEPLOY_KEY
+# removes it. Lines are found by their comment, so the production key's line is never touched.
+authorize_preview_key() {
+    # The type and the key, without the comment a .pub file ends with.
+    key=$(sed -n "s/^PREVIEW_DEPLOY_KEY='\(.*\)'\$/\1/p" .env | tail -n 1 | awk '{ print $1, $2 }')
+    key=${key% }
+    case $key in
+        "" | "ssh-ed25519 "*) ;;
+        *) echo "warning: PREVIEW_DEPLOY_KEY is not an ssh-ed25519 public key; ignored" >&2; return ;;
+    esac
+    case ${key#ssh-ed25519 } in
+        *[!A-Za-z0-9+/=]*) echo "warning: PREVIEW_DEPLOY_KEY is not a valid key; ignored" >&2; return ;;
+    esac
+    home=$(getent passwd deploy | cut -d: -f6)
+    [ -n "$home" ] && [ -f "$home/.ssh/authorized_keys" ] || return 0
+    keys=$home/.ssh/authorized_keys
+    awk '$NF != "govpn-preview-deploy"' "$keys" > "$work/keys"
+    [ -z "$key" ] || printf 'restrict,command="sudo -n %s/deploy.sh preview \\"$SSH_ORIGINAL_COMMAND\\"" %s govpn-preview-deploy\n' \
+        "$(pwd)" "$key" >> "$work/keys"
+    cmp -s "$work/keys" "$keys" || cat "$work/keys" > "$keys"
+}
+authorize_preview_key
 
 # Idempotent, so it runs on every deploy, before any service changes.
 if [ -f db-setup.cjs ] && ! compose run --rm db-setup; then

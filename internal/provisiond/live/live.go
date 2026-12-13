@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -98,14 +99,33 @@ func NewHandler(secret, panelOrigin string, now func() time.Time, collector *met
 // AllowPanelOrigin lets the panel's browser call next from the panel's origin.
 func (h *Handler) AllowPanelOrigin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if h.panelOrigin != "" {
-			w.Header().Set("Access-Control-Allow-Origin", h.panelOrigin)
+		if origin := h.allowedOrigin(r.Header.Get("Origin")); origin != "" {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Vary", "Origin")
 			w.Header().Set("Access-Control-Allow-Headers", "Authorization")
 			w.Header().Set("Access-Control-Max-Age", "600")
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// allowedOrigin is the Access-Control-Allow-Origin for a request from origin. A "*" in the panel
+// origin stands for the label prefix of each panel preview (pr-20-…workers.dev), whose origins
+// differ only there, so a match echoes the request's own origin.
+func (h *Handler) allowedOrigin(origin string) string {
+	prefix, suffix, wildcard := strings.Cut(h.panelOrigin, "*")
+	if !wildcard {
+		return h.panelOrigin
+	}
+	label, ok := strings.CutPrefix(origin, prefix)
+	if !ok {
+		return ""
+	}
+	label, ok = strings.CutSuffix(label, suffix)
+	if !ok || label == "" || strings.ContainsAny(label, "./:@") {
+		return ""
+	}
+	return origin
 }
 
 // Preflight answers the check the browser sends before Stream, because the stream request

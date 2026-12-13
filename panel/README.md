@@ -235,9 +235,11 @@ sempre depois do job `Panel` passar e só quando `panel/` mudou:
 5. **Secrets do Worker**, as variáveis da tabela acima sem as `NEXT_PUBLIC_*` e
    sem `MONGODB_*`, que o Worker não usa: `npx wrangler secret bulk arquivo.json`
    (ou `secret put NOME`, num terminal interativo: pelo `!` do Claude Code o
-   wrangler lê o valor vazio e grava o secret em branco) para produção, e
-   `npx wrangler preview base-config secret put NOME` para os Previews, que
-   não herdam os de produção. `NEXTAUTH_URL` é a URL pública do painel.
+   wrangler lê o valor vazio e grava o secret em branco) para produção.
+   `NEXTAUTH_URL` é a URL pública do painel. Os Previews não herdam os de
+   produção: recebem os seus do
+   [ambiente de preview](../server/README.md#ambiente-de-preview), que os
+   aponta para um `provisiond` só deles.
 6. **Domínio próprio:** com a zona ativa na conta, o hostname em `routes` no
    `wrangler.jsonc` (`custom_domain: true`) e em `NEXTAUTH_URL`. Se o hostname
    já tem um registro (como o CNAME da Vercel tinha), o deploy falha com

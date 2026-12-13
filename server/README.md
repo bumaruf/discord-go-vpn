@@ -22,6 +22,7 @@ uma banda só seus.
 - [Migrando um servidor que já está no ar](#migrando-um-servidor-que-já-está-no-ar)
 - [Deploy contínuo](#deploy-contínuo)
 - [Liberando a v2 aos poucos](#liberando-a-v2-aos-poucos)
+- [Ambiente de preview](#ambiente-de-preview)
 - [Referência](#referência)
 - [Por que é assim](#por-que-é-assim)
 
@@ -289,6 +290,7 @@ linhas do `.env`, como `MONGODB_URI` e os segredos do painel, ficam como estão.
 |---|---|---|
 | `BETA_EMAILS`, `ADMIN_EMAILS`, `APP_URL`, `MAIL_FROM`, `ROOMS`, `ROOMS_ENDPOINT`, `LEGACY_CUTOFF` | variable | os da [tabela de variáveis](#variáveis) |
 | `RESEND_API_KEY` | secret | a chave da API do Resend |
+| `PREVIEW_DOMAIN`, `PREVIEW_DEPLOY_KEY` | variable | os do [ambiente de preview](#ambiente-de-preview) |
 
 Para mudar só uma configuração, sem commit novo: *Actions → Deploy server →
 Run workflow* na `main`.
@@ -397,6 +399,69 @@ do `rooms-firewall.sh` só pegam o tráfego da `wg1`; a `wg0` não muda.
 **4. Abrindo para todos:** apague `BETA_EMAILS`, recrie o `provisiond` e marque
 a tag `v2.0.0`.
 
+## Ambiente de preview
+
+Os Previews do painel (`pr-<n>-…workers.dev`) falam com um `provisiond` só
+deles, na mesma VPS, para que testar num Preview nunca mexa em quem usa a
+produção. Ele roda o [`docker-compose.preview.yml`](docker-compose.preview.yml)
+no projeto `govpn-preview`, com o WireGuard dentro do próprio contêiner:
+
+| | Produção | Preview |
+|---|---|---|
+| túnel, rotas dos clientes, salas | 51820/udp, 51821/tcp, 51822/udp | 51830/udp, 51831/tcp, 51832/udp |
+| sub-rede | `10.9.0.0/24` (`wg0` do host) | `10.9.1.0/24` (`wg0` do contêiner) |
+| banco | `vpn` | `vpn_preview` |
+| `.env`, volume | `.env`, `/etc/wireguard` | `preview/.env`, `govpn-preview-wg-data` |
+| rotas do painel | `PANEL_DOMAIN` | `PREVIEW_DOMAIN`, no mesmo Caddy |
+
+**Como sobe.** Um pull request que muda a imagem do `provisiond` roda, depois
+de `make test` e `make lint`, o
+[`deploy-preview-server.yml`](../.github/workflows/deploy-preview-server.yml):
+publica a imagem do commit, entra na VPS com a chave do preview, que só roda
+`deploy.sh preview <sha>` ([`deploy-preview.sh`](deploy-preview.sh)), e grava
+na configuração base dos Previews da Cloudflare o endereço, a impressão digital
+e os segredos desse servidor, mais o login do painel. Vale o último pull
+request publicado. Para publicar outro commit (a `main`, por exemplo): *Actions
+→ Deploy preview server → Run workflow*. Um Preview já no ar só pega
+configurações novas no próximo push do seu pull request.
+
+O `deploy-preview.sh` só toma da imagem do pull request o `provisiond` e o
+setup do banco: o compose e o próprio script vêm do deploy de produção, e ele
+nunca toca nos serviços, no `.env` ou na `wg0` da produção. Na primeira vez,
+gera no `preview/.env` os segredos do painel (`VPN_PANEL_SECRET`,
+`VPN_LIVE_SECRET`, `AUTH_SECRET`), que se mantêm entre deploys.
+
+**Preparação (uma vez):**
+
+1. **DNS:** um registro `A` do `PREVIEW_DOMAIN` (por exemplo
+   `vpn-api-preview.bumaruf.dev`) para o IP da VPS, sem proxy da Cloudflare.
+2. **Chave:** `ssh-keygen -t ed25519 -N "" -f preview_deploy_key`.
+3. **Environment `vps`:** as variables `PREVIEW_DOMAIN` e
+   `PREVIEW_DEPLOY_KEY` (o conteúdo de `preview_deploy_key.pub`). O próximo
+   deploy de produção instala o compose e o script do preview, autoriza a chave
+   no usuário `deploy` com o comando forçado do preview e serve o
+   `PREVIEW_DOMAIN` no Caddy.
+4. **Environment `vps-preview`**, aberto a todas as branches:
+   - secrets `DEPLOY_SSH_KEY` (a chave privada `preview_deploy_key`),
+     `DEPLOY_HOST` e `DEPLOY_KNOWN_HOSTS` (os mesmos do `vps`),
+     `PREVIEW_ADMIN_PASSWORD` (a senha do login dos Previews) e, opcional,
+     `PREVIEW_MONGODB_URI`: um usuário do Atlas só com acesso ao
+     `vpn_preview`. Sem ele, o preview usa o `MONGODB_URI` da produção, com o
+     banco `vpn_preview`;
+   - variables `PREVIEW_PANEL_ORIGIN`
+     (`https://*-discord-go-vpn-panel.<subdomínio>.workers.dev`, para o CORS
+     do ao vivo), `PREVIEW_ADMIN_USERNAME` (padrão `admin`) e, opcionais,
+     `PREVIEW_ADMIN_EMAILS` e `PREVIEW_BETA_EMAILS`.
+5. Rode *Actions → Deploy preview server → Run workflow*.
+
+Para clientes de teste entrarem no preview, libere também 51830/udp,
+51831/tcp e 51832/udp ([passo 4](#4-libere-as-portas)) e gere os builds de
+teste com `TEST_SERVER` apontando para o `PREVIEW_DOMAIN`; o painel não precisa
+delas.
+
+Para desligar: `sudo docker compose -p govpn-preview down` na VPS (o volume
+fica, com as chaves do preview) e esvazie `PREVIEW_DEPLOY_KEY`.
+
 ## Referência
 
 ### Variáveis de ambiente
@@ -412,7 +477,7 @@ Só o `MONGODB_URI` é obrigatório; o [`.env.example`](.env.example) é um mode
 | `MONGODB_URI`, `MONGODB_DB` | obrigatório, `vpn` | convites, dispositivos e métricas; sem o banco, o `provisiond` não sobe |
 | `VPN_PANEL_SECRET` | gerada | ações do painel |
 | `VPN_LIVE_SECRET` | — | assina o stream ao vivo; sem ela, `/admin/live` responde 404 |
-| `PANEL_ORIGIN` | — | URL do painel liberada no CORS do stream |
+| `PANEL_ORIGIN` | — | URL do painel liberada no CORS do stream; um `*` vale por um trecho sem `.`, como o `pr-20` dos Previews |
 | `WG_SUBNET` | `10.9.0.0/24` | sub-rede do túnel, sempre um `/24`: a `wg0` fica com o `.1` e os clientes recebem de `.10` a `.250` |
 | `PANEL_DOMAIN` | — | domínio do Caddy, que serve `/admin/*` ao painel e `/v2/*` ao app |
 | `APP_URL` | — | endereço das páginas públicas (convite, sala, botão Autorizar do e-mail), ex.: `https://vpn.seudominio.com` |

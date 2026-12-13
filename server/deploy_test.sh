@@ -31,7 +31,9 @@ cat > "$tmp/bin/curl" <<STUB
 ! grep -q "^PROVISIOND_TAG=$bad\\\$" "$tmp/server/.env"
 STUB
 printf '#!/bin/sh\nexit 0\n' > "$tmp/bin/sleep"
-chmod +x "$tmp/bin/docker" "$tmp/bin/curl" "$tmp/bin/sleep"
+printf '#!/bin/sh\necho "deploy:x:1:1::%s/home:/bin/sh"\n' "$tmp" > "$tmp/bin/getent"
+chmod +x "$tmp/bin/docker" "$tmp/bin/curl" "$tmp/bin/sleep" "$tmp/bin/getent"
+mkdir -p "$tmp/home/.ssh"
 
 # run ENV SHA [SETTINGS] runs the script with .env holding ENV and SETTINGS on stdin; its exit
 # code goes to $status and the docker commands it ran to $tmp/docker. Each run starts from
@@ -152,5 +154,31 @@ check "the new deploy.sh deploys" "$(env_file)" "PROVISIOND_TAG=$good ROOMS='1' 
 leftover=$(sed -n 's/^updated run: //p' "$tmp/log")
 check "the new deploy.sh gets the old run's folder" "${leftover:+set}" set
 check "the new deploy.sh deletes that folder" "$(ls -d "$leftover" 2>/dev/null)" ""
+
+prod_key='restrict,command="sudo -n deploy.sh \\"$SSH_ORIGINAL_COMMAND\\"" ssh-ed25519 AAAAprod github-deploy'
+printf '%s\n' "$prod_key" > "$tmp/home/.ssh/authorized_keys"
+run "PROVISIOND_TAG=$previous\n" "$good" 'PREVIEW_DEPLOY_KEY=ssh-ed25519 AAAA+preview/key=\n'
+check "the preview key is authorized" "$(sed -n 2p "$tmp/home/.ssh/authorized_keys")" \
+    "restrict,command=\"sudo -n $tmp/server/deploy.sh preview \\\"\$SSH_ORIGINAL_COMMAND\\\"\" ssh-ed25519 AAAA+preview/key= govpn-preview-deploy"
+check "the production key stays first" "$(sed -n 1p "$tmp/home/.ssh/authorized_keys")" "$prod_key"
+
+run "PROVISIOND_TAG=$previous\n" "$good" 'PREVIEW_DEPLOY_KEY=ssh-ed25519 AAAAother me@pc\n'
+check "a new preview key replaces the old" "$(wc -l < "$tmp/home/.ssh/authorized_keys" | tr -d ' ')" 2
+check "the new preview key goes without its comment" "$(grep -c 'AAAAother govpn-preview-deploy$' "$tmp/home/.ssh/authorized_keys")" 1
+
+run "PROVISIOND_TAG=$previous\n" "$good" 'PREVIEW_DEPLOY_KEY=ssh-ed25519 AAAA x\nssh-rsa B\n'
+check "rejects a second line" "$status" 2
+run "PROVISIOND_TAG=$previous\n" "$good" 'PREVIEW_DEPLOY_KEY=ssh-ed25519 AAAA"x\n'
+check "ignores an invalid key" "$(grep -c 'AAAA"x' "$tmp/home/.ssh/authorized_keys")" 0
+
+run "PROVISIOND_TAG=$previous\n" "$good" 'PREVIEW_DEPLOY_KEY=\n'
+check "an empty preview key removes it" "$(cat "$tmp/home/.ssh/authorized_keys")" "$prod_key"
+
+cp "$script" "$tmp/server/deploy.sh"
+rm -f "$tmp/docker"
+printf 'echo "preview: $*"\n' > "$tmp/server/deploy-preview.sh"
+env -i PATH="$tmp/bin:$PATH" sh "$tmp/server/deploy.sh" preview "$good" < /dev/null > "$tmp/log" 2>&1
+check "deploy-preview.sh gets the sha" "$(cat "$tmp/log")" "preview: $good"
+check "preview runs no production docker command" "$(cat "$tmp/docker" 2>/dev/null)" ""
 
 exit "$failed"

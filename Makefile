@@ -162,6 +162,7 @@ test:
 	sh server/compose_test.sh
 	sh server/rooms-firewall_test.sh
 	sh server/deploy_test.sh
+	sh server/deploy-preview_test.sh
 
 clean:
 	rm -f $(BIN) $(BIN).exe $(BIN)-arm64.exe $(APP)
