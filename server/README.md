@@ -21,6 +21,7 @@ uma banda só seus.
 - [Painel (perfil `panel`)](#painel-perfil-panel)
 - [Migrando um servidor que já está no ar](#migrando-um-servidor-que-já-está-no-ar)
 - [Deploy contínuo](#deploy-contínuo)
+- [Ambiente de teste](#ambiente-de-teste)
 - [Referência](#referência)
 - [Por que é assim](#por-que-é-assim)
 
@@ -311,6 +312,63 @@ No GitHub:
   pull`, sem mexer no servidor. Em *Packages → provisiond → Package settings*,
   deixe a imagem **pública** e rode o workflow de novo: a VPS baixa sem login, e
   a imagem não contém segredos (eles ficam no `.env` e em `/etc/wireguard`).
+
+## Ambiente de teste
+
+Para testar uma versão nova sem mexer em quem usa a VPN, suba um segundo
+servidor completo, com banco, painel e clientes próprios. Ele não pode dividir
+a VPS com o de produção: o stack usa portas fixas (51820/udp, 51821/tcp,
+51822/udp, 80 e 443) e as interfaces `wg0` e `wg1`.
+
+**1. Servidor.** Crie outra VPS (na Oracle, o Always Free ainda comporta uma
+segunda VM ARM), siga o [passo a passo](#passo-a-passo) com o código da versão
+em teste (`git checkout v2`, por exemplo) e libere as mesmas portas. No
+`server/.env`:
+
+| Variável | Valor no teste |
+|---|---|
+| `MONGODB_URI` | o mesmo cluster serve |
+| `MONGODB_DB` | um banco só do teste, como `vpn_teste`: nada do de produção é lido nem escrito |
+| `PANEL_DOMAIN` | um subdomínio novo apontando para a VPS de teste, como `vpn-api-teste.seudominio.com` |
+| `ADMIN_EMAILS` | o seu e-mail, para entrar no painel de teste sem convite |
+| `RESEND_API_KEY` | vazia: o link de login aparece em `sudo docker compose logs provisiond` em vez de ir por e-mail |
+| `APP_URL`, `PANEL_ORIGIN` | a URL do painel de teste (passo 2) |
+| `VPN_LIVE_SECRET` | um valor novo, diferente do de produção |
+
+Suba com `sudo docker compose --profile panel up -d --build` e rode o
+`npm run setup` do painel com `MONGODB_DB` apontando para o banco de teste,
+para criar os índices.
+
+**2. Painel.** O Workers Preview do pull request da versão (`pr-<n>`, com a URL
+comentada no PR) é o painel de teste. Os Previews têm secrets próprias,
+divididas entre todos eles: aponte-as para o servidor de teste com
+`npx wrangler preview base-config secret put NOME` (`PROVISIOND_URL`,
+`PROVISIOND_LEASE_URL`, `PROVISIOND_FINGERPRINT`, `VPN_PANEL_SECRET`,
+`VPN_LIVE_SECRET` e `NEXTAUTH_URL`). Veja
+[`../panel/README.md`](../panel/README.md#montando-do-zero).
+
+**3. Clientes.** Em *Settings → Secrets and variables → Variables*, defina
+`TEST_SERVER` (o `PANEL_DOMAIN` do teste) e `TEST_PAGES` (a URL do painel de
+teste) e mande a versão para o branch `test-build`
+(`git push origin v2:test-build`). O workflow
+[`test-build.yml`](../.github/workflows/test-build.yml) gera o artefato
+`govpn-test`: os binários de Linux e Windows, o app e o APK, todos apontando
+para o servidor de teste e sem nunca se atualizar sozinhos. O APK se instala ao
+lado do app de verdade, como **Go VPN (teste)**.
+
+Cuidados para não atrapalhar o uso normal:
+
+- **Não marque tag** de versão durante o teste: os clientes de produção se
+  atualizam para a release mais nova.
+- **No PC do dia a dia, não rode o `install.sh` nem o `govpn service install`**
+  da versão em teste: eles substituem o cliente instalado. Teste o serviço e o
+  app numa VM ou em outro PC.
+- Os dois clientes usam a mesma interface de rede, então **não rode os dois
+  túneis do Discord juntos**: pare o de produção antes
+  (`sudo systemctl stop discord-go-vpn` no Linux) e suba de novo no fim. As
+  salas (`govpn0`) não esbarram no túnel de produção.
+- No Android só uma VPN fica ligada por vez: ligar o app de teste desliga o de
+  verdade até você ligá-lo de novo.
 
 ## Referência
 

@@ -11,6 +11,9 @@ plugins {
 // signed with another key.
 val releaseKeystore: String? = System.getenv("ANDROID_KEYSTORE")
 
+// A test build (test-build.yml) installs beside the real app instead of replacing it.
+val testBuild = System.getenv("ANDROID_TEST_BUILD") == "1"
+
 android {
     namespace = "io.github.bumaruf.discordgovpn"
     compileSdk = 35
@@ -21,6 +24,8 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+        if (testBuild) applicationIdSuffix = ".test"
+        manifestPlaceholders["appLabel"] = if (testBuild) "Go VPN (teste)" else "@string/app_name"
     }
 
     signingConfigs {
