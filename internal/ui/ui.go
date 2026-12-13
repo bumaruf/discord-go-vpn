@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/startup"
 	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
@@ -442,10 +443,9 @@ func (m Model) typeKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// typeText drops spaces: a pasted token sometimes brings one, and none belongs
-// inside a token.
+// typeText keeps only what can be part of a token, so the field shows what will be sent.
 func (m *Model) typeText(text string) {
-	runes := []rune(strings.Join(strings.Fields(text), ""))
+	runes := []rune(connectiontoken.Clean(text))
 	room := maxTokenField - len(m.tokenField)
 	m.tokenField = append(m.tokenField, runes[:min(len(runes), room)]...)
 }
