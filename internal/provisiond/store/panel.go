@@ -48,6 +48,7 @@ type DeviceSummary struct {
 	CreatedAt   time.Time
 	LastSeenAt  time.Time
 	AccessCount int
+	BlockedAt   *time.Time // nil unless the admin blocked it
 }
 
 type DayUsage struct {
@@ -193,6 +194,7 @@ func (m *Mongo) ListDevices(ctx context.Context, limit int) ([]DeviceSummary, er
 		CreatedAt   time.Time      `bson:"createdAt"`
 		LastSeenAt  time.Time      `bson:"lastSeenAt"`
 		AccessCount int            `bson:"accessCount"`
+		BlockedAt   *time.Time     `bson:"blockedAt"`
 	}
 	if err := cursor.All(ctx, &docs); err != nil {
 		return nil, err
@@ -207,6 +209,7 @@ func (m *Mongo) ListDevices(ctx context.Context, limit int) ([]DeviceSummary, er
 			CreatedAt:   d.CreatedAt,
 			LastSeenAt:  d.LastSeenAt,
 			AccessCount: d.AccessCount,
+			BlockedAt:   d.BlockedAt,
 		}
 		if d.InviteID != nil {
 			devices[i].InviteID = d.InviteID.Hex()

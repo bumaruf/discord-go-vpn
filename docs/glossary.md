@@ -29,13 +29,15 @@ O texto que o usuário final lê continua em pt-BR (TUI, CLI, painel). O glossá
 | papel | role | Nível de acesso de quem está logado no painel (hoje só `admin`). |
 | auditoria | audit log | Registro das ações do admin. |
 | revogar, reativar | revoke, reactivate | Invalidar um convite e desfazer isso. |
-| desconectar | disconnect | Derrubar um lease ativo. |
+| desconectar | disconnect | Derrubar um lease ativo. O cliente pede outro em seguida; para manter fora, bloquear. |
 | servidor | server | A VPS com WireGuard e `provisiond`. Em amostras e consumo, é o escopo agregado. |
 | usuário | user | Quem usa a VPN. Em amostras e consumo, é o escopo por identidade. |
 | identidade | identity | Chave de agregação do consumo: o id do dispositivo, `peer:<chave>` quando não há banco para registrá-lo, ou o servidor. |
 | sem nome | unnamed | Dispositivo cujo cliente não enviou rótulo. |
 | adotar | adopt | Trazer para a chave atual um dispositivo da mesma máquina gravado sob uma chave antiga (sem usuário do sistema, ou sob outro convite, inclusive o nulo que o token global deixou), preenchendo o que falta nela. O consumo continua no mesmo id. |
-| inativo | inactive | Dispositivo sem lease que não conecta há mais de 5 dias. A página "Quem está usando" o esconde até o admin pedir para ver. |
+| inativo | inactive | Dispositivo sem lease que não conecta há mais de 15 dias. A página "Quem está usando" o lista só no status "Inativos". Nada é apagado. |
+| bloquear, desbloquear | block, unblock | Derrubar os leases de um dispositivo e recusar os próximos (`423`) até o admin desfazer. Campo `blockedAt` no dispositivo. O convite e os outros dispositivos dele não mudam. |
+| período | period | O intervalo de consumo escolhido no painel: hoje, 7 dias, 30 dias ou desde o início. Vai na URL como `?period=`. |
 | túnel | tunnel | O túnel WireGuard por onde passa o Discord, levantado pelo transporte do cliente. |
 | perfil | profile | Configuração WireGuard que o cliente usa: um `.conf` na pasta ou a que vem de um lease. |
 | bandeja | tray | Ícone do cliente na área de notificação: no Windows junto do programa, no Linux um processo da sessão (`discord-go-vpn tray`) que controla o serviço. |

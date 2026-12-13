@@ -42,7 +42,9 @@ export function InviteList({ invites }: { invites: InviteRow[] }) {
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead className="h-10 text-muted-foreground">Convite</TableHead>
-              <TableHead className="h-10 w-32 text-muted-foreground sm:w-48">Máquinas</TableHead>
+              <TableHead className="h-10 w-32 text-muted-foreground sm:w-48">
+                Dispositivos
+              </TableHead>
               <TableHead className="hidden h-10 w-36 text-muted-foreground sm:table-cell">
                 Criado em
               </TableHead>

@@ -1,7 +1,7 @@
 # Painel
 
 Interface web de administração da VPN: gerar convites, ver quem está conectado,
-desconectar máquinas e revogar acessos. **Next.js num Cloudflare Worker (OpenNext),
+bloquear dispositivos e revogar acessos. **Next.js num Cloudflare Worker (OpenNext),
 MongoDB no Atlas.**
 
 - Arquitetura do projeto inteiro, com diagrama: [`../README.md`](../README.md#arquitetura)
@@ -36,11 +36,12 @@ conexão** `dgv1_…`. O token já leva o endereço do servidor, o fingerprint d
 certificado e o acesso, então a pessoa só cola no programa quando ele pedir. A
 lista de quem está usando se agrupa por convite.
 
-**Desconectar ≠ revogar:**
+**Bloquear ≠ revogar:**
 
 | Ação | Alcance | Efeito |
 |---|---|---|
-| **Desconectar** | uma máquina | derruba o acesso atual; ela volta em segundos |
+| **Bloquear** | um dispositivo | derruba o acesso atual e recusa os próximos, até desbloquear; o convite e os outros dispositivos dele seguem funcionando |
+| **Desbloquear** | um dispositivo | volta a aceitar o dispositivo, que reconecta sozinho |
 | **Revogar** | o convite inteiro | derruba todas as máquinas do convite e impede novas entradas |
 | **Reativar** | o convite inteiro | libera o convite de novo (não reconecta ninguém sozinho) |
 | **Excluir** | o convite inteiro | revoga e apaga o convite; o histórico das máquinas continua, como "Convite removido". Não tem volta |
@@ -244,7 +245,7 @@ Nomes de arquivo em inglês e em kebab-case (`device-list.tsx`, `use-live.ts`).
 ```
 app/
   login/                  login do administrador
-  dashboard/              visão geral (KPIs, throughput, 30 dias)
+  dashboard/              visão geral (KPIs, throughput, consumo do período)
     header.tsx            cabeçalho único: servidor, status ao vivo, conta e as abas
     routes.ts             as páginas do painel, lidas pela navegação e pelos títulos
     peers/                quem está usando: toda máquina cadastrada, conectada ou não, agrupada por convite, e o detalhe dela
@@ -254,7 +255,7 @@ app/
   api/usage/              consumo diário de uma máquina
 components/
   live-provider.tsx       provider do stream, compartilhado por cabeçalho e telas
-  charts/                 Throughput (ao vivo) e DailyBars (30 dias), em Recharts
+  charts/                 Throughput (ao vivo) e DailyBars (consumo por dia do período), em Recharts
   ui/                     componentes do shadcn/ui e os do painel (PageHeader, StatusDot, TrafficPair)
 hooks/
   use-live.ts             SSE, fallback e backoff atrás de uma interface só
@@ -317,4 +318,4 @@ trafegando. Excluir segue a mesma regra: revoga no servidor e só então apaga o
 convite.
 
 **Toda ação fica registrada** na coleção `audit_log`: criar, revogar, reativar e
-excluir convite, e desconectar máquina.
+excluir convite, e bloquear e desbloquear dispositivo.

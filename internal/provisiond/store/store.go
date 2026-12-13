@@ -25,6 +25,11 @@ type Store interface {
 	ReactivateInvite(ctx context.Context, inviteID string) error
 	// RegisterDevice returns an empty id, and no error, for an invite id no invite can have.
 	RegisterDevice(ctx context.Context, d Device) (deviceID string, err error)
+	// DeviceBlocked reports whether the device RegisterDevice would record d on is blocked.
+	DeviceBlocked(ctx context.Context, d Device) (bool, error)
+	// BlockDevice and UnblockDevice return false when no device has the id.
+	BlockDevice(ctx context.Context, deviceID string, at time.Time) (bool, error)
+	UnblockDevice(ctx context.Context, deviceID string) (bool, error)
 }
 
 var ErrInvalidInviteID = errors.New("invalid invite id")
@@ -152,6 +157,56 @@ func (m *Mongo) RegisterDevice(ctx context.Context, d Device) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, clientRequestTimeout)
 	defer cancel()
 	return registerDevice(ctx, d, m.updateDevice)
+}
+
+func (m *Mongo) DeviceBlocked(ctx context.Context, d Device) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, clientRequestTimeout)
+	defer cancel()
+	return deviceBlocked(ctx, d, m.findDevice)
+}
+
+// findDevice looks at the most recently seen of the matching devices, like updateDevice.
+func (m *Mongo) findDevice(ctx context.Context, filter bson.M) (found, blocked bool, err error) {
+	var doc struct {
+		BlockedAt *time.Time `bson:"blockedAt"`
+	}
+	err = m.db.Collection(devicesCollection).
+		FindOne(ctx, filter,
+			options.FindOne().
+				SetCollation(deviceCollation).
+				SetSort(bson.D{{Key: fieldLastSeenAt, Value: -1}}).
+				SetProjection(bson.M{fieldBlockedAt: 1}),
+		).Decode(&doc)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, err
+	}
+	return true, doc.BlockedAt != nil, nil
+}
+
+func (m *Mongo) BlockDevice(ctx context.Context, deviceID string, at time.Time) (bool, error) {
+	return m.updateDeviceByID(ctx, deviceID, bson.M{"$set": bson.M{fieldBlockedAt: at}})
+}
+
+func (m *Mongo) UnblockDevice(ctx context.Context, deviceID string) (bool, error) {
+	return m.updateDeviceByID(ctx, deviceID, bson.M{"$unset": bson.M{fieldBlockedAt: ""}})
+}
+
+func (m *Mongo) updateDeviceByID(ctx context.Context, deviceID string, update bson.M) (bool, error) {
+	oid, err := bson.ObjectIDFromHex(deviceID)
+	if err != nil {
+		return false, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
+	defer cancel()
+
+	res, err := m.db.Collection(devicesCollection).UpdateOne(ctx, bson.M{"_id": oid}, update)
+	if err != nil {
+		return false, err
+	}
+	return res.MatchedCount == 1, nil
 }
 
 // deviceCollation compares device names and os users ignoring case, the same collation as the

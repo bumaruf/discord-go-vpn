@@ -16,7 +16,6 @@ const DEFAULTS: DeviceFilters = {
   status: 'all',
   invites: [],
   group: false,
-  inactive: false,
   dir: 'asc',
 }
 
@@ -56,7 +55,6 @@ describe('parseFilters and filtersToParams', () => {
       status: 'offline',
       invites: ['inv-1', ''],
       group: true,
-      inactive: true,
       sort: 'traffic',
       dir: 'desc',
     }
@@ -71,6 +69,15 @@ describe('parseFilters and filtersToParams', () => {
     expect(params.toString()).toBe('x=1')
   })
 
+  it('reads the legacy ?inactive=1 as the inactive status, and writes it back as the status', () => {
+    const legacy = new URLSearchParams('inactive=1')
+    const filters = parseFilters(legacy)
+
+    expect(filters.status).toBe('inactive')
+    expect(filtersToParams(filters, legacy).toString()).toBe('status=inactive')
+    expect(parseFilters(new URLSearchParams('inactive=1&status=online')).status).toBe('online')
+  })
+
   it('ignores values it does not know', () => {
     const filters = parseFilters(new URLSearchParams('status=maybe&sort=rtt&dir=up'))
     expect(filters).toEqual(DEFAULTS)
@@ -78,10 +85,9 @@ describe('parseFilters and filtersToParams', () => {
 })
 
 describe('hiddenFilterCount', () => {
-  it('counts each invite, the grouping and the inactive machines, behind the Filters button', () => {
+  it('counts each invite and the grouping, behind the Filters button', () => {
     expect(hiddenFilterCount({ ...DEFAULTS, query: 'x', status: 'online' })).toBe(0)
     expect(hiddenFilterCount({ ...DEFAULTS, invites: ['a', ''], group: true })).toBe(3)
-    expect(hiddenFilterCount({ ...DEFAULTS, inactive: true })).toBe(1)
   })
 })
 
@@ -120,10 +126,10 @@ describe('filterDevices', () => {
     expect(ids(filterDevices(devices, filters, labels, NOW))).toEqual(['notebook', 'orphan'])
   })
 
-  it('hides the machines off the tunnel for more than 5 days unless asked for', () => {
+  it('lists the devices off the tunnel for more than 15 days only under the inactive status', () => {
     const withOld = [
       ...devices,
-      device('old', { lastSeenAt: daysAgo(6) }),
+      device('old', { lastSeenAt: daysAgo(16) }),
       device('leasing', { lastSeenAt: daysAgo(30), peer: peer({ online: false }) }),
     ]
 
@@ -133,18 +139,21 @@ describe('filterDevices', () => {
       'orphan',
       'leasing',
     ])
-    expect(ids(filterDevices(withOld, { ...DEFAULTS, inactive: true }, labels, NOW))).toContain(
+    expect(ids(filterDevices(withOld, { ...DEFAULTS, status: 'inactive' }, labels, NOW))).toEqual([
       'old',
-    )
+    ])
+    expect(
+      ids(filterDevices(withOld, { ...DEFAULTS, status: 'offline' }, labels, NOW)),
+    ).not.toContain('old')
   })
 })
 
 describe('isInactive', () => {
   it('counts from the last time seen, and never while the machine holds a lease', () => {
-    expect(isInactive(device('a', { lastSeenAt: daysAgo(5) }), NOW)).toBe(false)
-    expect(isInactive(device('a', { lastSeenAt: daysAgo(5.1) }), NOW)).toBe(true)
+    expect(isInactive(device('a', { lastSeenAt: daysAgo(15) }), NOW)).toBe(false)
+    expect(isInactive(device('a', { lastSeenAt: daysAgo(15.1) }), NOW)).toBe(true)
     expect(isInactive(device('a', { lastSeenAt: undefined }), NOW)).toBe(true)
-    expect(isInactive(device('a', { lastSeenAt: daysAgo(9), peer: peer() }), NOW)).toBe(false)
+    expect(isInactive(device('a', { lastSeenAt: daysAgo(20), peer: peer() }), NOW)).toBe(false)
   })
 })
 

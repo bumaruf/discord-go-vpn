@@ -1,21 +1,30 @@
+import { PeriodSelect } from '@/components/period-select'
 import { PageHeader } from '@/components/ui/page-header'
 import { monthlyQuotaGb, serverName, wireguardPort } from '@/lib/env'
 import { findServerUsage } from '@/lib/usage'
+import { parseUsagePeriod, USAGE_PERIOD_PARAM } from '@/lib/usage-period'
 import { Overview } from './overview'
 import { ROUTES } from './routes'
 
 export const dynamic = 'force-dynamic'
 
-export default async function OverviewPage() {
-  const { month, history } = await findServerUsage()
+export default async function OverviewPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  const param = (await searchParams)[USAGE_PERIOD_PARAM]
+  const period = parseUsagePeriod(typeof param === 'string' ? param : undefined)
+  const { month, selected } = await findServerUsage(period)
 
   return (
     <>
       <PageHeader
         title={ROUTES.overview.title}
         description={`Tráfego ao vivo e consumo do servidor ${serverName()}, com WireGuard na porta ${wireguardPort()}.`}
+        actions={<PeriodSelect refetch />}
       />
-      <Overview month={month} history={history} quotaGb={monthlyQuotaGb()} />
+      <Overview period={period} usage={selected} month={month} quotaGb={monthlyQuotaGb()} />
     </>
   )
 }

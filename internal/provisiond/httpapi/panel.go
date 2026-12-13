@@ -54,6 +54,7 @@ type deviceJSON struct {
 	FirstSeenAt string `json:"first_seen_at"`
 	LastSeenAt  string `json:"last_seen_at"`
 	AccessCount int    `json:"access_count"`
+	BlockedAt   string `json:"blocked_at,omitempty"`
 }
 
 type devicesResponse struct {
@@ -190,6 +191,9 @@ func (s *server) handleListDevices(w http.ResponseWriter, r *http.Request) {
 			FirstSeenAt: formatTime(d.CreatedAt),
 			LastSeenAt:  formatTime(d.LastSeenAt),
 			AccessCount: d.AccessCount,
+		}
+		if d.BlockedAt != nil {
+			resp.Devices[i].BlockedAt = formatTime(*d.BlockedAt)
 		}
 	}
 	respond(w, resp)

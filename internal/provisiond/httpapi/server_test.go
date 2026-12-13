@@ -319,6 +319,15 @@ func TestLeaseAcquire(t *testing.T) {
 type deviceStore struct {
 	store.Store
 	register func(d store.Device) string
+	// blocked answers DeviceBlocked; nil blocks nobody.
+	blocked func(d store.Device) (bool, error)
+}
+
+func (f deviceStore) DeviceBlocked(_ context.Context, d store.Device) (bool, error) {
+	if f.blocked == nil {
+		return false, nil
+	}
+	return f.blocked(d)
 }
 
 func (f deviceStore) RegisterDevice(_ context.Context, d store.Device) (string, error) {
@@ -334,6 +343,39 @@ func (ts *testServer) recordDevices() *[]string {
 		return "device-" + d.Label
 	}}
 	return &labels
+}
+
+func TestLeaseOfABlockedDevice(t *testing.T) {
+	register := func(d store.Device) string { return "device-" + d.Label }
+
+	t.Run("is refused with 423, leaving no lease, peer or device access", func(t *testing.T) {
+		ts := newTestServer(t)
+		registered := 0
+		ts.store = deviceStore{
+			register: func(d store.Device) string { registered++; return register(d) },
+			blocked:  func(d store.Device) (bool, error) { return d.Label == "laptop", nil },
+		}
+
+		rec := ts.post(t, "/lease", acquireRequest{Token: testToken, PubKey: testPublicKey(1), Label: "laptop"})
+		assertStatus(t, rec, http.StatusLocked)
+		if len(ts.leases()) != 0 || len(ts.wg.Peers) != 0 || registered != 0 {
+			t.Errorf("leases %v, peers %v, %d registrations; want none", ts.leases(), ts.wg.Peers, registered)
+		}
+
+		rec = ts.post(t, "/lease", acquireRequest{Token: testToken, PubKey: testPublicKey(2), Label: "desktop"})
+		assertStatus(t, rec, http.StatusOK)
+	})
+
+	t.Run("is granted when the database can't say whether it is blocked", func(t *testing.T) {
+		ts := newTestServer(t)
+		ts.store = deviceStore{
+			register: register,
+			blocked:  func(store.Device) (bool, error) { return false, errors.New("server selection error") },
+		}
+
+		rec := ts.post(t, "/lease", acquireRequest{Token: testToken, PubKey: testPublicKey(1), Label: "laptop"})
+		assertStatus(t, rec, http.StatusOK)
+	})
 }
 
 func TestLeaseDeviceRegistration(t *testing.T) {
