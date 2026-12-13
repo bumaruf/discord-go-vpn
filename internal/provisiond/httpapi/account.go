@@ -147,6 +147,8 @@ func loginFailure(err error) (status int, message string) {
 		return http.StatusNotFound, "não há conta com este e-mail; para criar uma, abra o link de convite que te mandaram"
 	case errors.Is(err, account.ErrSuspended):
 		return http.StatusForbidden, "esta conta está suspensa"
+	case errors.Is(err, account.ErrNotInBeta):
+		return http.StatusForbidden, "a v2 ainda está em teste fechado, e este e-mail não foi liberado"
 	case errors.Is(err, account.ErrInvalidInvite):
 		return http.StatusGone, "este convite não vale mais; peça um novo a quem te convidou"
 	default:

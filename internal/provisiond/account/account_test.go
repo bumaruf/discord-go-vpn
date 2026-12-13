@@ -159,6 +159,35 @@ func TestStartLoginRefusals(t *testing.T) {
 	}
 }
 
+func TestBetaLetsOnlyItsEmailsIn(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, "admin@exemplo.com")
+	f.svc = account.New(account.Options{
+		Store:       f.store,
+		Mail:        f.outbox,
+		Now:         func() time.Time { return f.now },
+		Random:      rand.Reader,
+		AppURL:      "https://vpn.example.com/",
+		AdminEmails: []string{"admin@exemplo.com"},
+		BetaEmails:  []string{" Bia@Exemplo.com "},
+	})
+	f.store.AddAccount(account.Account{Email: "rafa@exemplo.com", Status: account.StatusActive})
+	f.store.AddInvite(accounttest.Invite{Code: "ok"})
+
+	if _, err := f.svc.StartLogin(ctx, account.LoginInput{Email: "rafa@exemplo.com"}); !errors.Is(err, account.ErrNotInBeta) {
+		t.Errorf("an account outside the beta: StartLogin = %v, want ErrNotInBeta", err)
+	}
+	if _, err := f.svc.StartLogin(ctx, account.LoginInput{Email: "new@exemplo.com", InviteCode: "ok", Nickname: "nn"}); !errors.Is(err, account.ErrNotInBeta) {
+		t.Errorf("a signup outside the beta: StartLogin = %v, want ErrNotInBeta", err)
+	}
+	if _, err := f.svc.StartLogin(ctx, account.LoginInput{Email: "bia@exemplo.com", InviteCode: "ok", Nickname: "bia"}); err != nil {
+		t.Errorf("a beta email: StartLogin = %v", err)
+	}
+	if _, err := f.svc.StartLogin(ctx, account.LoginInput{Email: "admin@exemplo.com"}); err != nil {
+		t.Errorf("an admin email: StartLogin = %v", err)
+	}
+}
+
 func TestAdminSignsUpWithoutInvite(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, "Admin@Exemplo.com")

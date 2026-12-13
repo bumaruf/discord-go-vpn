@@ -21,6 +21,7 @@ uma banda só seus.
 - [Painel (perfil `panel`)](#painel-perfil-panel)
 - [Migrando um servidor que já está no ar](#migrando-um-servidor-que-já-está-no-ar)
 - [Deploy contínuo](#deploy-contínuo)
+- [Liberando a v2 aos poucos](#liberando-a-v2-aos-poucos)
 - [Referência](#referência)
 - [Por que é assim](#por-que-é-assim)
 
@@ -312,6 +313,77 @@ No GitHub:
   deixe a imagem **pública** e rode o workflow de novo: a VPS baixa sem login, e
   a imagem não contém segredos (eles ficam no `.env` e em `/etc/wireguard`).
 
+## Liberando a v2 aos poucos
+
+A v2 entra no servidor de produção sem mudar nada para quem usa a v1. Os tokens
+`dgv1_`, a rota `/lease` e a `wg0` seguem iguais (com o `LEGACY_CUTOFF`
+vazio). As novidades ficam atrás de duas chaves no `.env`:
+
+- **`BETA_EMAILS`**: com ela definida, só esses e-mails (e os do
+  `ADMIN_EMAILS`) entram ou criam conta. Para qualquer outro, a v2 responde que
+  está em teste fechado.
+- **`ROOMS`**: no `docker-compose.host.yml` ela vem desligada (`0`). O
+  `provisiond` sobe só com a `wg0`, e as salas ficam fora do ar até você
+  criar a `wg1` no host e ligar a chave.
+
+Os clientes da v1 só mudam quando sai uma release: **não marque tag** enquanto
+a v2 estiver em teste. Quem testa usa os builds de teste (abaixo), que nunca se
+atualizam sozinhos.
+
+**1. Antes do merge da v2 na `main`**, que publica o servidor e o painel:
+
+```sh
+# no .env do servidor de produção
+BETA_EMAILS=voce@exemplo.com
+ADMIN_EMAILS=voce@exemplo.com
+APP_URL=https://vpn.seudominio.com   # o painel, que tem as páginas de login, convite e sala
+# sem RESEND_API_KEY, o link de login aparece em:
+#   sudo docker compose -f docker-compose.host.yml logs provisiond
+```
+
+Rode o `npm run setup` do painel contra o banco de produção, que cria os
+índices das coleções novas sem mexer nas antigas. Depois do merge, copie para a
+VPS o `Caddyfile` e o `docker-compose.host.yml` novos (o Caddy passa a servir
+`/v2/*`) e recarregue o Caddy:
+
+```sh
+sudo docker compose -f docker-compose.host.yml exec caddy caddy reload --config /etc/caddy/Caddyfile
+```
+
+O painel novo continua aceitando a senha da v1 enquanto `ADMIN_USERNAME`
+estiver definida, então o seu acesso a ele não muda.
+
+**2. Clientes de teste.** `git push origin main:test-build` roda o
+[`test-build.yml`](../.github/workflows/test-build.yml), que gera o artefato
+`govpn-test`: os binários de Linux e Windows, o app e o APK, com a versão `dev`,
+que nunca se atualiza. O APK se instala ao lado do app de verdade, como
+**Go VPN (teste)**. Num PC que usa a v1, não rode o `install.sh` nem o
+`govpn service install` da v2, que substituem o cliente instalado; teste o
+serviço e o app numa VM ou em outro PC. Os dois clientes usam a mesma
+interface no PC, então pare o túnel da v1 antes de subir o da v2.
+
+**3. Salas.** Elas precisam da `wg1` no host. Copie o
+[`rooms-firewall.sh`](rooms-firewall.sh) para `/usr/local/bin/`, gere as
+chaves com `wg genkey | tee rooms-private.key | wg pubkey > rooms-public.key`
+em `/etc/wireguard` (com `umask 077`) e crie o `/etc/wireguard/wg1.conf`:
+
+```ini
+[Interface]
+Address = 10.20.0.1/16
+ListenPort = 51822
+PrivateKey = <o conteúdo de rooms-private.key>
+PostUp = /usr/local/bin/rooms-firewall.sh up %i
+PostDown = /usr/local/bin/rooms-firewall.sh down %i
+```
+
+Suba com `sudo systemctl enable --now wg-quick@wg1`, libere a 51822/udp
+([passo 4](#4-libere-as-portas)), ponha `ROOMS=1` no `.env` e recrie o
+`provisiond` (`sudo docker compose -f docker-compose.host.yml up -d`). As regras
+do `rooms-firewall.sh` só pegam o tráfego da `wg1`; a `wg0` não muda.
+
+**4. Abrindo para todos:** apague `BETA_EMAILS`, recrie o `provisiond` e marque
+a tag `v2.0.0`.
+
 ## Referência
 
 ### Variáveis de ambiente
@@ -321,6 +393,8 @@ Só o `MONGODB_URI` é obrigatório; o [`.env.example`](.env.example) é um mode
 | Variável | Padrão | Para quê |
 |---|---|---|
 | `ENDPOINT` | descoberto sozinho | endereço que os clientes discam, **`host:porta`**: definido, a porta não é acrescentada |
+| `ROOMS_ENDPOINT` | o host do `ENDPOINT` com a porta 51822 | endereço das salas que os clientes discam, **`host:porta`** |
+| `ROOMS` | `1`; `0` no `docker-compose.host.yml` | `0` sobe o `provisiond` sem esperar a `wg1`, com as salas desligadas |
 | `PANEL` | `1` | `0` impede a geração automática da secret das ações do painel* |
 | `MONGODB_URI`, `MONGODB_DB` | obrigatório, `vpn` | convites, dispositivos e métricas; sem o banco, o `provisiond` não sobe |
 | `VPN_PANEL_SECRET` | gerada | ações do painel |
@@ -330,6 +404,7 @@ Só o `MONGODB_URI` é obrigatório; o [`.env.example`](.env.example) é um mode
 | `PANEL_DOMAIN` | — | domínio do Caddy, que serve `/admin/*` ao painel e `/v2/*` ao app |
 | `APP_URL` | — | endereço das páginas públicas (convite, sala, botão Autorizar do e-mail), ex.: `https://vpn.seudominio.com` |
 | `ADMIN_EMAILS` | — | e-mails, separados por vírgula, que criam conta sem convite e sempre têm papel de admin |
+| `BETA_EMAILS` | — | e-mails, separados por vírgula: definida, só eles (e os do `ADMIN_EMAILS`) entram ou criam conta na v2 |
 | `RESEND_API_KEY` | — | envia os e-mails de login pelo [Resend](https://resend.com); sem ela, o link só aparece no log (serve para testes) |
 | `LEGACY_CUTOFF` | — | data (`AAAA-MM-DD`, meia-noite UTC) em que os tokens `dgv1_` da v1 deixam de valer; vazia, continuam valendo |
 | `MAIL_FROM` | — | remetente dos e-mails, ex.: `Go VPN <login@seudominio.com>`; obrigatório com `RESEND_API_KEY` |

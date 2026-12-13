@@ -8,6 +8,9 @@
 #   make test      gofmt, go vet and the test suites
 #   make lint      golangci-lint on Linux and Windows
 #   make android   Android APK (needs the Android SDK and NDK)
+#
+# SERVER=host and PAGES=url build clients for another server than the official one;
+# test-build.yml builds the beta clients in CI.
 
 BIN     := govpn
 PKG     := ./cmd/govpn
@@ -21,6 +24,12 @@ DIST    := dist
 VERSION ?= dev
 GOFLAGS := -trimpath
 LDFLAGS := -buildid= -X github.com/bumaruf/discord-go-vpn/internal/update.Version=$(VERSION)
+ifneq ($(SERVER),)
+LDFLAGS += -X github.com/bumaruf/discord-go-vpn/internal/apiclient.DefaultServer=$(SERVER)
+endif
+ifneq ($(PAGES),)
+LDFLAGS += -X github.com/bumaruf/discord-go-vpn/internal/apiclient.DefaultPages=$(PAGES)
+endif
 
 .PHONY: all app app-web dist wintun sign icon syso lint test clean provisiond android
 

@@ -53,6 +53,8 @@ var (
 	// ErrNoAccount answers a login for an email without account and without invite.
 	ErrNoAccount = errors.New("no account for this email")
 	ErrSuspended = errors.New("account suspended")
+	// ErrNotInBeta refuses an email outside BETA_EMAILS while the v2 is a closed beta.
+	ErrNotInBeta = errors.New("email not in the beta")
 	// ErrInvalidInvite covers an invite that doesn't exist, is revoked, expired or full.
 	ErrInvalidInvite = errors.New("invalid invite")
 	// ErrRequestGone covers an unknown, expired or already used login request.
@@ -147,6 +149,8 @@ type Options struct {
 	AppURL string
 	// AdminEmails may sign up without invite and always hold the admin role.
 	AdminEmails []string
+	// BetaEmails, when set, are the only emails besides AdminEmails that may log in or sign up.
+	BetaEmails []string
 }
 
 type Service struct {
@@ -156,6 +160,7 @@ type Service struct {
 	random io.Reader
 	appURL string
 	admins []string
+	beta   []string
 
 	mu      sync.Mutex
 	cache   map[string]cachedSession
@@ -169,21 +174,26 @@ type cachedSession struct {
 }
 
 func New(o Options) *Service {
-	admins := make([]string, 0, len(o.AdminEmails))
-	for _, e := range o.AdminEmails {
-		if e, err := NormalizeEmail(e); err == nil {
-			admins = append(admins, e)
-		}
-	}
 	return &Service{
 		store:  o.Store,
 		mail:   o.Mail,
 		now:    o.Now,
 		random: o.Random,
 		appURL: strings.TrimRight(o.AppURL, "/"),
-		admins: admins,
+		admins: normalizeEmails(o.AdminEmails),
+		beta:   normalizeEmails(o.BetaEmails),
 		cache:  make(map[string]cachedSession),
 	}
+}
+
+func normalizeEmails(raw []string) []string {
+	out := make([]string, 0, len(raw))
+	for _, e := range raw {
+		if e, err := NormalizeEmail(e); err == nil {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // NormalizeEmail lowercases and trims the address, rejecting anything but a bare address.
@@ -220,6 +230,9 @@ func (s *Service) StartLogin(ctx context.Context, in LoginInput) (Started, error
 	email, err := NormalizeEmail(in.Email)
 	if err != nil {
 		return Started{}, err
+	}
+	if len(s.beta) > 0 && !s.isAdmin(email) && !slices.Contains(s.beta, email) {
+		return Started{}, ErrNotInBeta
 	}
 
 	existing, err := s.store.FindAccountByEmail(ctx, email)

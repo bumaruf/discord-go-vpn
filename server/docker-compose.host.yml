@@ -23,6 +23,9 @@ services:
 
     environment:
       ENDPOINT: ${ENDPOINT:-}
+      # The rooms need a wg1 on the host (server/README.md, Liberando a v2 aos poucos).
+      ROOMS: ${ROOMS:-0}
+      ROOMS_ENDPOINT: ${ROOMS_ENDPOINT:-}
       PANEL: ${PANEL:-1}
       MONGODB_URI: ${MONGODB_URI:-}
       MONGODB_DB: ${MONGODB_DB:-vpn}
@@ -31,6 +34,7 @@ services:
       PANEL_ORIGIN: ${PANEL_ORIGIN:-}
       APP_URL: ${APP_URL:-}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      BETA_EMAILS: ${BETA_EMAILS:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       MAIL_FROM: ${MAIL_FROM:-}
       LEGACY_CUTOFF: ${LEGACY_CUTOFF:-}
