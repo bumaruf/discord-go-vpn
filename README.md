@@ -430,9 +430,13 @@ make lint     # golangci-lint (Linux e Windows), configurado em .golangci.yml
 make android  # APK do app Android em dist/ (precisa do Android SDK e do NDK)
 ```
 
-O CI (`.github/workflows/ci.yml`) roda `make test`, `make lint`, `make android`
-(só para garantir que compila; o APK publicado vem da release), `make app` e o lint, typecheck, Prettier, Vitest e build
-do painel em todo pull request e em todo push no `main`.
+O CI (`.github/workflows/ci.yml`) roda `make test`, `make lint` e o lint,
+typecheck, Prettier, Vitest e build do painel em todo pull request e em todo
+push no `main`. Os clientes, o app de janela e o APK só são compilados na
+release (tag `v*`) e nos builds de teste
+([`test-build.yml`](.github/workflows/test-build.yml), por push na branch
+`test-build` ou em *Actions → Run workflow*): um erro que só aparece ao compilar
+o app ou o Kotlin surge ali.
 
 Para compilar para Windows a partir de outro sistema sem o Makefile:
 
