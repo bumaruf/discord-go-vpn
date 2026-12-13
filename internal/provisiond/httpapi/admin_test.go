@@ -32,9 +32,16 @@ func revokePath(inviteID string) string { return "/admin/invites/" + inviteID + 
 
 func reactivatePath(inviteID string) string { return "/admin/invites/" + inviteID + "/reactivate" }
 
-// actionRoutes lists every panel action path, with a lease or invite id filled in.
+func blockPath(deviceID string) string { return "/admin/devices/" + deviceID + "/block" }
+
+func unblockPath(deviceID string) string { return "/admin/devices/" + deviceID + "/unblock" }
+
+// actionRoutes lists every panel action path, with a lease, invite or device id filled in.
 func actionRoutes() []string {
-	return []string{disconnectPath("some-lease"), revokePath(testInviteID), reactivatePath(testInviteID)}
+	return []string{
+		disconnectPath("some-lease"), revokePath(testInviteID), reactivatePath(testInviteID),
+		blockPath("some-device"), unblockPath("some-device"),
+	}
 }
 
 func TestAdminRoutesRequireTheirSecret(t *testing.T) {
@@ -143,6 +150,106 @@ func TestAdminDisconnect(t *testing.T) {
 		ts.config.PanelSecret = secret
 		assertStatus(t, ts.serve(adminRequest(http.MethodGet, disconnectPath("x"), secret)), http.StatusMethodNotAllowed)
 	})
+}
+
+// deviceBlockStore records block changes and answers them with found and err, and registers
+// every device as "device-<label>"; any other store call panics on the nil embedded store.
+type deviceBlockStore struct {
+	deviceStore
+	missing bool
+	err     error
+	calls   []string
+}
+
+func (f *deviceBlockStore) BlockDevice(_ context.Context, deviceID string, at time.Time) (bool, error) {
+	f.calls = append(f.calls, "block "+deviceID+" at "+at.Format(time.RFC3339))
+	return !f.missing, f.err
+}
+
+func (f *deviceBlockStore) UnblockDevice(_ context.Context, deviceID string) (bool, error) {
+	f.calls = append(f.calls, "unblock "+deviceID)
+	return !f.missing, f.err
+}
+
+func TestAdminDeviceBlock(t *testing.T) {
+	const secret = "panel-secret-for-tests"
+
+	// newServer grants a lease to the devices "laptop" and "desktop".
+	newServer := func(t *testing.T) (*testServer, *deviceBlockStore) {
+		t.Helper()
+		ts := newTestServer(t)
+		ts.config.PanelSecret = secret
+		st := &deviceBlockStore{deviceStore: deviceStore{register: func(d store.Device) string { return "device-" + d.Label }}}
+		ts.store = st
+		for i, label := range []string{"laptop", "desktop"} {
+			rec := ts.post(t, "/lease", acquireRequest{Token: testToken, PubKey: testPublicKey(byte(i + 1)), Label: label})
+			assertStatus(t, rec, http.StatusOK)
+		}
+		return ts, st
+	}
+
+	t.Run("blocking stores the time and drops only the device's leases", func(t *testing.T) {
+		ts, st := newServer(t)
+
+		rec := ts.serve(adminRequest(http.MethodPost, blockPath("device-laptop"), secret))
+		assertStatus(t, rec, http.StatusOK)
+
+		if resp := decodeAction(t, rec); !resp.OK || resp.Affected != 1 {
+			t.Errorf("response = %+v, want ok with 1 affected", resp)
+		}
+		want := []string{"block device-laptop at " + ts.clock.now().UTC().Format(time.RFC3339)}
+		if !slices.Equal(st.calls, want) {
+			t.Errorf("store calls = %q, want %q", st.calls, want)
+		}
+		if _, kept := ts.wg.Peers[testPublicKey(1)]; kept {
+			t.Error("the blocked device's peer is still on the interface")
+		}
+		if _, kept := ts.wg.Peers[testPublicKey(2)]; !kept || len(ts.leases()) != 1 {
+			t.Errorf("leases = %v, want only the other device's", ts.leases())
+		}
+	})
+
+	t.Run("unblocking disconnects nobody", func(t *testing.T) {
+		ts, st := newServer(t)
+
+		rec := ts.serve(adminRequest(http.MethodPost, unblockPath("device-laptop"), secret))
+		assertStatus(t, rec, http.StatusOK)
+
+		if resp := decodeAction(t, rec); !resp.OK || resp.Affected != 0 {
+			t.Errorf("response = %+v, want ok with 0 affected", resp)
+		}
+		if !slices.Equal(st.calls, []string{"unblock device-laptop"}) || len(ts.leases()) != 2 {
+			t.Errorf("store calls = %q, leases = %v; want one unblock and both leases", st.calls, ts.leases())
+		}
+	})
+
+	for _, path := range []string{blockPath("device-laptop"), unblockPath("device-laptop")} {
+		t.Run(path, func(t *testing.T) {
+			t.Run("400 for a device that doesn't exist, keeping the leases", func(t *testing.T) {
+				ts, st := newServer(t)
+				st.missing = true
+				assertStatus(t, ts.serve(adminRequest(http.MethodPost, path, secret)), http.StatusBadRequest)
+				if len(ts.leases()) != 2 {
+					t.Errorf("leases = %v, want both kept", ts.leases())
+				}
+			})
+
+			t.Run("500 when the database fails, keeping the leases", func(t *testing.T) {
+				ts, st := newServer(t)
+				st.err = errors.New("server selection error")
+				assertStatus(t, ts.serve(adminRequest(http.MethodPost, path, secret)), http.StatusInternalServerError)
+				if len(ts.leases()) != 2 {
+					t.Errorf("leases = %v, want both kept", ts.leases())
+				}
+			})
+
+			t.Run("503 without a database", func(t *testing.T) {
+				ts := newTestServer(t)
+				ts.config.PanelSecret = secret
+				assertStatus(t, ts.serve(adminRequest(http.MethodPost, path, secret)), http.StatusServiceUnavailable)
+			})
+		})
+	}
 }
 
 func decodeAction(t *testing.T, rec *httptest.ResponseRecorder) actionResponse {
