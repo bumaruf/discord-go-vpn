@@ -12,6 +12,7 @@ import (
 	"errors"
 	"net/url"
 	"strings"
+	"unicode"
 
 	"github.com/bumaruf/discord-go-vpn/internal/profile"
 )
@@ -28,10 +29,22 @@ type Token struct {
 	Invite      string `json:"invite"`
 }
 
+// Clean drops what a paste brings around and inside a token, none of which belongs in it:
+// spaces, line breaks, and invisible runes. A paste into the Windows console carries a NUL
+// for every Shift press the console synthesizes, before each capital letter and the "_".
+func Clean(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || !unicode.IsGraphic(r) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
 // Parse rejects anything that would only fail later at the server, so a typo is told apart
 // from a revoked invite.
 func Parse(s string) (Token, error) {
-	encoded, ok := strings.CutPrefix(strings.TrimSpace(s), prefix)
+	encoded, ok := strings.CutPrefix(Clean(s), prefix)
 	if !ok {
 		return Token{}, errMalformed
 	}
