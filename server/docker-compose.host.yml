@@ -46,6 +46,18 @@ services:
 
     restart: unless-stopped
 
+  # Creates the collections and indexes the code needs: server/deploy.sh runs it before each deploy.
+  db-setup:
+    profiles: ["setup"]
+    image: node:24-alpine
+    network_mode: "host"
+    command: ["node", "/db-setup.cjs"]
+    environment:
+      MONGODB_URI: ${MONGODB_URI:-}
+      MONGODB_DB: ${MONGODB_DB:-vpn}
+    volumes:
+      - ./db-setup.cjs:/db-setup.cjs:ro
+
   caddy:
     image: caddy:2-alpine
     network_mode: "host"

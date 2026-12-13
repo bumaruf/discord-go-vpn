@@ -20,9 +20,10 @@ mkdir "$tmp/bin" "$tmp/server" "$tmp/image"
 cat > "$tmp/bin/docker" <<STUB
 #!/bin/sh
 echo "\$*" >> "$tmp/docker"
-case "\$1" in
-    create) echo container ;;
-    cp) cp -R "$tmp/image/." "\$3" ;;
+case "\$*" in
+    create*) echo container ;;
+    cp*) cp -R "$tmp/image/." "\$3" ;;
+    *"run --rm db-setup") [ ! -e "$tmp/setup-fails" ] ;;
 esac
 STUB
 cat > "$tmp/bin/curl" <<STUB
@@ -64,6 +65,10 @@ ups() {
     grep -c '^compose -f docker-compose.host.yml up -d$' "$tmp/docker" 2>/dev/null || true
 }
 
+setups() {
+    grep -c 'run --rm db-setup' "$tmp/docker" 2>/dev/null || true
+}
+
 reloads() {
     grep -c 'caddy reload' "$tmp/docker" 2>/dev/null || true
 }
@@ -81,6 +86,7 @@ check "the image is pulled" "$(head -n 1 "$tmp/docker")" "pull -q ghcr.io/bumaru
 check "the services are brought up once" "$(ups)" 1
 check "an unchanged Caddyfile is not reloaded" "$(reloads)" 0
 check "an image without files leaves the Caddyfile" "$(cat "$tmp/server/Caddyfile")" old-caddy
+check "no database setup runs without one" "$(setups)" 0
 
 run 'SECRET=x' "$good"
 check "the tag goes on its own line when .env lacks a final newline" "$(env_file)" "SECRET=x PROVISIOND_TAG=$good "
@@ -124,6 +130,20 @@ printf 'new-caddy\n' > "$tmp/image/Caddyfile"
 run "PROVISIOND_TAG=$previous\n" "$bad"
 check "an unhealthy deploy restores the Caddyfile" "$(cat "$tmp/server/Caddyfile")" old-caddy
 check "the restored Caddyfile is reloaded too" "$(reloads)" 2
+
+echo setup > "$tmp/image/db-setup.cjs"
+run "PROVISIOND_TAG=$previous\n" "$good"
+check "the database setup runs" "$(setups)" 1
+
+echo setup > "$tmp/image/db-setup.cjs"
+printf 'new-caddy\n' > "$tmp/image/Caddyfile"
+touch "$tmp/setup-fails"
+run "PROVISIOND_TAG=$previous\n" "$good" 'ROOMS=1\n'
+rm "$tmp/setup-fails"
+check "a failed database setup fails the deploy" "$status" 1
+check "a failed database setup restarts nothing" "$(ups)" 0
+check "a failed database setup restores .env" "$(env_file)" "PROVISIOND_TAG=$previous "
+check "a failed database setup restores the Caddyfile" "$(cat "$tmp/server/Caddyfile")" old-caddy
 
 sed 's/^set -eu$/&\necho "updated run: ${DEPLOY_LEFTOVER:-}"/' "$script" > "$tmp/image/deploy.sh"
 run "PROVISIOND_TAG=$previous\n" "$good" 'ROOMS=1\n'

@@ -258,22 +258,22 @@ Vale para o servidor no modo acima (`docker-compose.host.yml`). Todo push na
 `main` que muda o que entra na imagem do `provisiond` (`cmd/provisiond`,
 `internal/provisiond`, `go.mod`, `go.sum` e os arquivos que o `Dockerfile`
 copia de `server/`, entre eles o `docker-compose.host.yml`, o `Caddyfile` e o
-próprio `deploy.sh`) ou os índices do banco (`panel/lib/indexes.ts`) dispara,
-depois de `make test` e `make lint` passarem, o workflow
+próprio `deploy.sh`, e o `npm run setup` do painel) dispara, depois de `make
+test` e `make lint` passarem, o workflow
 [`deploy-server.yml`](../.github/workflows/deploy-server.yml):
 
 1. constrói a imagem e publica em `ghcr.io/bumaruf/discord-go-vpn/provisiond:<sha>`;
-2. roda o `npm run setup` do painel contra o banco, que cria o que faltar de
-   coleções e índices (o Atlas precisa aceitar conexões dos runners do GitHub);
-3. entra por SSH na VPS com uma chave que só executa o [`deploy.sh`](deploy.sh),
+2. entra por SSH na VPS com uma chave que só executa o [`deploy.sh`](deploy.sh),
    mandando pela entrada as [configurações do `.env`](#configurações-pelo-github);
-4. o `deploy.sh` baixa a imagem; se o `deploy.sh` dela for diferente, instala e
+3. o `deploy.sh` baixa a imagem; se o `deploy.sh` dela for diferente, instala e
    roda o novo; grava as configurações e o commit (`PROVISIOND_TAG`) no `.env`,
-   instala o `docker-compose.host.yml` e o `Caddyfile` da imagem, sobe os
+   instala o `docker-compose.host.yml` e o `Caddyfile` da imagem, roda o
+   `npm run setup` do painel (empacotado na imagem como `db-setup.cjs`, com o
+   `MONGODB_URI` do `.env`), que cria o que faltar de coleções e índices, sobe os
    serviços (só os que mudaram são recriados), recarrega o Caddy se o
-   `Caddyfile` mudou e espera o `GET /health` responder `200` por até ~1 min; se
-   não responder, volta `.env`, `Caddyfile` e compose ao que eram e o workflow
-   falha.
+   `Caddyfile` mudou e espera o `GET /health` responder `200` por até ~1 min. Se
+   o setup falhar, nenhum serviço é tocado; se o `/health` não responder, `.env`,
+   `Caddyfile` e compose voltam ao que eram. Nos dois casos o workflow falha.
 
 Recriar o `provisiond` não derruba ninguém: os acessos atravessam o restart
 (veja [Tempos e limites](#tempos-e-limites)). Como o `deploy.sh` se atualiza
@@ -289,8 +289,6 @@ linhas do `.env`, como `MONGODB_URI` e os segredos do painel, ficam como estão.
 |---|---|---|
 | `BETA_EMAILS`, `ADMIN_EMAILS`, `APP_URL`, `MAIL_FROM`, `ROOMS`, `ROOMS_ENDPOINT`, `LEGACY_CUTOFF` | variable | os da [tabela de variáveis](#variáveis) |
 | `RESEND_API_KEY` | secret | a chave da API do Resend |
-| `MONGODB_URI` | secret | só para o `npm run setup`; o `provisiond` lê a do `.env` |
-| `MONGODB_DB` | variable | idem, se não for `vpn` |
 
 Para mudar só uma configuração, sem commit novo: *Actions → Deploy server →
 Run workflow* na `main`.
@@ -360,7 +358,7 @@ atualizam sozinhos.
 **1. Antes do merge da v2 na `main`**, que publica o servidor e o painel,
 cadastre as [configurações no GitHub](#configurações-pelo-github): pelo menos
 `BETA_EMAILS`, `ADMIN_EMAILS`, `APP_URL` (o painel, que tem as páginas de
-login, convite e sala), `MAIL_FROM`, `RESEND_API_KEY` e `MONGODB_URI`, e
+login, convite e sala), `MAIL_FROM` e `RESEND_API_KEY`, e
 reinstale o `deploy.sh` na VPS ([Preparação](#preparação-uma-vez)). O deploy
 cria os índices novos, instala o `Caddyfile` que serve `/v2/*` e recarrega o
 Caddy.

@@ -1,8 +1,9 @@
 #!/bin/sh
 #
-# Deploys one commit of the server: its provisiond image, the docker-compose.host.yml, Caddyfile
-# and deploy.sh that image carries, and the settings CI sends on stdin as KEY=value lines. When
-# provisiond doesn't answer /health, all of it goes back to what it was.
+# Deploys one commit of the server: its provisiond image, the docker-compose.host.yml, Caddyfile,
+# database setup and deploy.sh that image carries, and the settings CI sends on stdin as KEY=value
+# lines. When the setup fails or provisiond doesn't answer /health, all of it goes back to what it
+# was.
 # It is the forced command of the CI's SSH key (server/README.md, Deploy contínuo), so the
 # commit SHA and the settings are its only inputs, and nothing runs before they are validated.
 #
@@ -15,7 +16,7 @@ HEALTH_TRIES=30
 KEEP_IMAGES=3
 # Where server/Dockerfile puts the files installed next to this script.
 IMAGE_FILES=/usr/local/share/govpn/server
-INSTALLED="docker-compose.host.yml Caddyfile"
+INSTALLED="docker-compose.host.yml Caddyfile db-setup.cjs"
 # The .env keys CI owns: each one it sends replaces its line, and every other line stays.
 SETTINGS="BETA_EMAILS ADMIN_EMAILS APP_URL MAIL_FROM RESEND_API_KEY ROOMS ROOMS_ENDPOINT LEGACY_CUTOFF"
 
@@ -141,6 +142,13 @@ while IFS= read -r line; do
     set_line "${line%%=*}" "$line"
 done < "$settings"
 set_line PROVISIOND_TAG "PROVISIOND_TAG=$sha"
+
+# Idempotent, so it runs on every deploy, before any service changes.
+if [ -f db-setup.cjs ] && ! compose run --rm db-setup; then
+    echo "deploy failed: the database setup failed; nothing was restarted" >&2
+    restore
+    exit 1
+fi
 
 if start && healthy; then
     echo "==> $sha deployed"
