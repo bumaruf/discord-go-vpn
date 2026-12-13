@@ -46,7 +46,7 @@ func Attach(conn *Conn, r startup.Reporter) (*Remote, *Session, error) {
 		return nil, nil, errors.New("o serviço não se apresentou")
 	}
 	if hello.Hello.Phase == PhaseIdle {
-		if err := conn.Send(Request{Op: OpConnect, Env: SessionEnv()}); err != nil {
+		if err := conn.Send(ConnectRequest()); err != nil {
 			return nil, nil, err
 		}
 	}

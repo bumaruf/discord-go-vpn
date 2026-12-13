@@ -1,0 +1,6 @@
+{
+  "room_creation": "everyone",
+  "rooms_per_account": 10,
+  "default_max_members": 8,
+  "account_max_leases": 5
+}

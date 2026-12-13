@@ -88,7 +88,24 @@ check "PANEL=0 generates nothing" "$(ls "$v")" ""
 check "PANEL=0 leaves the panel secret empty" "$out" "panel="
 
 run "$tmp/ports" ENDPOINT= > /dev/null
-check "default ports" "$(cat "$tmp/args")" "-interface wg0 -listen :51821 -endpoint 198.51.100.1:51820"
+check "default ports" "$(cat "$tmp/args")" "-interface wg0 -listen :51821 -endpoint 198.51.100.1:51820 -rooms-endpoint 198.51.100.1:51822"
+
+run "$tmp/rooms-endpoint" ROOMS_ENDPOINT=203.0.113.1:51832 > /dev/null
+check "ROOMS_ENDPOINT wins" "$(cat "$tmp/args")" "-interface wg0 -listen :51821 -endpoint 203.0.113.1:51820 -rooms-endpoint 203.0.113.1:51832"
+
+# A host without wg1, as under docker-compose.host.yml before the rooms are turned on.
+mkdir "$tmp/no-wg1"
+printf '#!/bin/sh
+[ "$2" != wg1 ]
+' > "$tmp/no-wg1/wg"
+printf '#!/bin/sh
+exit 0
+' > "$tmp/no-wg1/sleep"
+chmod +x "$tmp/no-wg1/wg" "$tmp/no-wg1/sleep"
+run "$tmp/rooms-off" PATH="$tmp/no-wg1:$tmp/bin:$PATH" ROOMS=0 > /dev/null
+check "ROOMS=0 starts provisiond without wg1" "$([ -s "$tmp/args" ] && echo started || echo "exit $status")" started
+run "$tmp/rooms-on" PATH="$tmp/no-wg1:$tmp/bin:$PATH" > /dev/null
+check "the rooms on wait for wg1" "$([ "$status" -ne 0 ] && grep -q "wg1 did not appear" "$tmp/log" && echo stopped || echo "exit $status")" stopped
 
 v=$tmp/no-random
 mkdir "$tmp/broken"

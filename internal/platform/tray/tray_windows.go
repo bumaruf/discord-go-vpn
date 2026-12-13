@@ -114,7 +114,7 @@ func New(tooltip string) (*Tray, error) {
 	console, _, _ := procGetConsoleWindow.Call()
 
 	hinst, _, _ := procGetModuleHandleW.Call(0)
-	className, _ := syscall.UTF16PtrFromString("discord-go-vpn-tray")
+	className, _ := syscall.UTF16PtrFromString("govpn-tray")
 
 	t := &Tray{console: syscall.Handle(console)}
 

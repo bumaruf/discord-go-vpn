@@ -1,5 +1,6 @@
 # Built binaries; release binaries are published separately, with SHA256SUMS.
 /discord-go-vpn
+/govpn
 /provisiond
 *.exe
 /dist/
@@ -10,3 +11,12 @@
 
 # The build no longer reads it, but old copies still hold the global token.
 /.provision
+
+# Downloaded by make wintun and embedded in the Windows build.
+/internal/rooms/wintun/*.dll
+/build/wintun-*.zip
+
+# The desktop app's frontend: make app-web builds dist/, which the binary embeds.
+/govpn-app
+/cmd/govpn-app/frontend/node_modules/
+/cmd/govpn-app/frontend/dist/

@@ -1,0 +1,72 @@
+//go:build (linux && !android) || windows
+
+package service
+
+import (
+	"context"
+
+	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
+	"github.com/bumaruf/discord-go-vpn/internal/control"
+	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
+)
+
+// roomsRun is the room interface the service holds, apart from Discord's tunnel.
+type roomsRun struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+	sup    *roomsupervisor.Supervisor
+}
+
+func (s *Service) roomsUp(req *control.AccountSession) {
+	if req == nil || req.Session == "" {
+		return
+	}
+	s.roomsDown()
+
+	api := roomsupervisor.API(&apiclient.Client{Server: req.Server, Session: req.Session})
+	if s.opts.RoomsAPI != nil {
+		api = s.opts.RoomsAPI(req.Server, req.Session)
+	}
+	sup := roomsupervisor.New(roomsupervisor.Options{API: api, Label: req.Label, Open: s.opts.OpenRooms})
+	ctx, cancel := context.WithCancel(s.ctx)
+	run := &roomsRun{cancel: cancel, done: make(chan struct{}), sup: sup}
+	s.mu.Lock()
+	s.rooms = run
+	s.mu.Unlock()
+
+	go func() {
+		for st := range sup.Updates() {
+			status := control.RoomsStatusFrom(st)
+			s.mu.Lock()
+			s.roomsStatus = &status
+			s.mu.Unlock()
+			s.broadcast(control.Event{Rooms: &status})
+		}
+	}()
+	go func() {
+		defer close(run.done)
+		_ = sup.Run(ctx)
+	}()
+}
+
+// roomsDown takes the interface down and waits until the server was told.
+func (s *Service) roomsDown() {
+	s.mu.Lock()
+	run := s.rooms
+	s.rooms = nil
+	s.mu.Unlock()
+	if run == nil {
+		return
+	}
+	run.cancel()
+	<-run.done
+}
+
+func (s *Service) roomsRefresh() {
+	s.mu.Lock()
+	run := s.rooms
+	s.mu.Unlock()
+	if run != nil {
+		run.sup.Refresh()
+	}
+}

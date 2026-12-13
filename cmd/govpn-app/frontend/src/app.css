@@ -1,0 +1,146 @@
+@import 'tailwindcss';
+
+/* The panel's tokens (panel/app/globals.css): keep them in step. */
+:root {
+  color-scheme: dark;
+  --background: #000;
+  --foreground: #ededed;
+  --card: #0a0a0a;
+  --muted: #1a1a1a;
+  --muted-foreground: #a1a1a1;
+  --accent: #1f1f1f;
+  --destructive: #ff6166;
+  --border: #242424;
+  --input: #2e2e2e;
+  --ring: #52a8ff;
+  --download: #52a8ff;
+  --upload: #f5a623;
+  --success: #45d483;
+  --warning: #f5a623;
+}
+
+@theme inline {
+  --font-sans: 'Geist Variable', system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-download: var(--download);
+  --color-upload: var(--upload);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body,
+  #root {
+    @apply h-full;
+  }
+  html {
+    @apply font-sans;
+    scrollbar-width: thin;
+    scrollbar-color: var(--input) transparent;
+  }
+  body {
+    @apply bg-background text-foreground text-sm antialiased select-none;
+  }
+  input,
+  .selectable {
+    @apply select-text;
+  }
+  ::selection {
+    background: color-mix(in oklch, var(--ring) 35%, transparent);
+  }
+}
+
+/* Motion from the approved v2 design. */
+@keyframes gv-drift {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(60px, -30px) scale(1.15);
+  }
+}
+@keyframes gv-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes gv-ping {
+  75%,
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+@keyframes gv-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes gv-bar {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+@keyframes gv-shine {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@utility animate-gv-drift {
+  animation: gv-drift 16s ease-in-out infinite;
+}
+@utility animate-gv-rise {
+  animation: gv-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@utility animate-gv-ping {
+  animation: gv-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+@utility animate-gv-spin {
+  animation: gv-spin 6s linear infinite;
+}
+@utility animate-gv-bar {
+  transform-origin: bottom;
+  animation: gv-bar 1.6s ease-in-out infinite;
+}
+@utility animate-gv-shine {
+  background-size: 200% 100%;
+  animation: gv-shine 3.5s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

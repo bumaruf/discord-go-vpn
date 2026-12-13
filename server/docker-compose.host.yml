@@ -23,12 +23,21 @@ services:
 
     environment:
       ENDPOINT: ${ENDPOINT:-}
+      # The rooms need a wg1 on the host (server/README.md, Liberando a v2 aos poucos).
+      ROOMS: ${ROOMS:-0}
+      ROOMS_ENDPOINT: ${ROOMS_ENDPOINT:-}
       PANEL: ${PANEL:-1}
       MONGODB_URI: ${MONGODB_URI:-}
       MONGODB_DB: ${MONGODB_DB:-vpn}
       VPN_PANEL_SECRET: ${VPN_PANEL_SECRET:-}
       VPN_LIVE_SECRET: ${VPN_LIVE_SECRET:-}
       PANEL_ORIGIN: ${PANEL_ORIGIN:-}
+      APP_URL: ${APP_URL:-}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      BETA_EMAILS: ${BETA_EMAILS:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      LEGACY_CUTOFF: ${LEGACY_CUTOFF:-}
       # Must match the address of the host's wg0.
       WG_SUBNET: ${WG_SUBNET:-}
 
@@ -36,6 +45,18 @@ services:
       - /etc/wireguard:/etc/wireguard
 
     restart: unless-stopped
+
+  # Creates the collections and indexes the code needs: server/deploy.sh runs it before each deploy.
+  db-setup:
+    profiles: ["setup"]
+    image: node:24-alpine
+    network_mode: "host"
+    command: ["node", "/db-setup.cjs"]
+    environment:
+      MONGODB_URI: ${MONGODB_URI:-}
+      MONGODB_DB: ${MONGODB_DB:-vpn}
+    volumes:
+      - ./db-setup.cjs:/db-setup.cjs:ro
 
   caddy:
     image: caddy:2-alpine

@@ -1,0 +1,29 @@
+{
+  "rooms": [
+    {
+      "id": "65f1a2b3c4d5e6f7a8b9c0e1",
+      "name": "Sexta do Valheim",
+      "code": "K7Q-4MX",
+      "owner_id": "65f1a2b3c4d5e6f7a8b9c0d1",
+      "max_members": 5,
+      "subnet": "10.20.7.0/24",
+      "created_at": "2026-12-11T20:00:00Z",
+      "members": [
+        {
+          "account_id": "65f1a2b3c4d5e6f7a8b9c0d1",
+          "nickname": "otavio",
+          "address": "10.20.7.1",
+          "owner": true,
+          "online": true
+        },
+        {
+          "account_id": "65f1a2b3c4d5e6f7a8b9c0d2",
+          "nickname": "lucas",
+          "address": "10.20.7.3",
+          "owner": false,
+          "online": false
+        }
+      ]
+    }
+  ]
+}

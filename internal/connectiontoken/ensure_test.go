@@ -136,7 +136,7 @@ func TestTokenPersistence(t *testing.T) {
 		t.Errorf("read %q, saved %q", got, token.String())
 	}
 
-	info, err := os.Stat(filepath.Join(configDir, "discord-go-vpn", "token"))
+	info, err := os.Stat(filepath.Join(configDir, "govpn", "token"))
 	if err != nil {
 		t.Fatalf("file was not created: %v", err)
 	}

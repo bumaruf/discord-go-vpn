@@ -5,24 +5,37 @@ const SAMPLES_TTL_SECONDS = 48 * 60 * 60
 
 /** Case-insensitive, like the queries provisiond's `deviceCollation` sends. */
 const DEVICE_COLLATION: CollationOptions = { locale: 'en', strength: 2 }
-const DEVICE_KEY_INDEX = 'device_key_case_insensitive'
-/** The name Mongo gave the case-sensitive index this one replaced. */
-const OLD_DEVICE_KEY_INDEX = `${FIELD.inviteId}_1_${FIELD.name}_1_${FIELD.osUser}_1`
+const DEVICE_KEY_INDEX = 'device_key_v2'
+/** The indexes this one replaced: the case-sensitive one, then the one without accounts. */
+const OLD_DEVICE_KEY_INDEXES = [
+  `${FIELD.inviteId}_1_${FIELD.name}_1_${FIELD.osUser}_1`,
+  'device_key_case_insensitive',
+]
+const TOKEN_HASH_INDEX = 'tokenHash_unique_when_present'
+const OLD_TOKEN_HASH_INDEX = `${FIELD.tokenHash}_1`
+
+/** Case-insensitive, like the queries provisiond's `accountCollation` sends. */
+const ACCOUNT_COLLATION: CollationOptions = { locale: 'en', strength: 2 }
 
 /** Idempotent, so `npm run setup` can run again; returns the lines the script prints. */
+const ROOM_EVENTS_TTL_SECONDS = 90 * 24 * 60 * 60
+
 export async function ensureIndexes(db: Db): Promise<string[]> {
   const { invites, devices, sessions, dailyUsage, auditLog } = COLLECTION
+  const { accounts, loginRequests, accountSessions, rooms, roomMembers, roomEvents } = COLLECTION
   const done: string[] = []
 
-  // provisiond looks invites up by hash on every lease request.
-  await db.collection(invites).createIndex({ [FIELD.tokenHash]: 1 }, { unique: true })
+  // provisiond looks legacy invites up by hash on every lease request; signup links have none.
+  await ensureTokenHashIndex(db)
   await db.collection(invites).createIndex({ [FIELD.status]: 1, [FIELD.createdAt]: -1 })
-  done.push(`${invites}.${FIELD.tokenHash} (unique), ${invites}.${FIELD.status}+${FIELD.createdAt}`)
+  done.push(
+    `${invites}.${FIELD.tokenHash} (unique where present), ${invites}.${FIELD.status}+${FIELD.createdAt}`,
+  )
 
   await ensureDeviceKeyIndex(db)
   await db.collection(devices).createIndex({ [FIELD.lastSeenAt]: -1 })
   done.push(
-    `${devices}.${FIELD.inviteId}+${FIELD.name}+${FIELD.osUser} (unique, case-insensitive), ${devices}.${FIELD.lastSeenAt}`,
+    `${devices}.${FIELD.inviteId}+${FIELD.accountId}+${FIELD.name}+${FIELD.osUser} (unique, case-insensitive), ${devices}.${FIELD.lastSeenAt}`,
   )
 
   // npm run merge-devices moves sessions by device.
@@ -35,21 +48,71 @@ export async function ensureIndexes(db: Db): Promise<string[]> {
   await db.collection(auditLog).createIndex({ [FIELD.at]: -1 })
   done.push(`${auditLog}.${FIELD.at}`)
 
+  await db
+    .collection(accounts)
+    .createIndex({ [FIELD.email]: 1 }, { unique: true, collation: ACCOUNT_COLLATION })
+  done.push(`${accounts}.${FIELD.email} (unique, case-insensitive)`)
+
+  // Expired login requests go away on their own; a link is looked up by its hash.
+  await db
+    .collection(loginRequests)
+    .createIndex({ [FIELD.expiresAt]: 1 }, { expireAfterSeconds: 0 })
+  await db.collection(loginRequests).createIndex({ [FIELD.linkHash]: 1 }, { unique: true })
+  done.push(
+    `${loginRequests}.${FIELD.expiresAt} (TTL), ${loginRequests}.${FIELD.linkHash} (unique)`,
+  )
+
+  await db.collection(accountSessions).createIndex({ [FIELD.accountId]: 1 })
+  done.push(`${accountSessions}.${FIELD.accountId}`)
+
+  // Only invites made as signup links have a code.
+  await db
+    .collection(invites)
+    .createIndex(
+      { [FIELD.code]: 1 },
+      { unique: true, partialFilterExpression: { [FIELD.code]: { $exists: true } } },
+    )
+  done.push(`${invites}.${FIELD.code} (unique where present)`)
+
+  // Unique so two rooms created at once can't share a network or a code.
+  await db.collection(rooms).createIndex({ [FIELD.index]: 1 }, { unique: true })
+  await db.collection(rooms).createIndex({ [FIELD.code]: 1 }, { unique: true })
+  done.push(`${rooms}.${FIELD.index} (unique), ${rooms}.${FIELD.code} (unique)`)
+
+  // Unique so two members joining at once can't share an address.
+  await db
+    .collection(roomMembers)
+    .createIndex({ [FIELD.roomId]: 1, [FIELD.host]: 1 }, { unique: true })
+  await db
+    .collection(roomMembers)
+    .createIndex({ [FIELD.roomId]: 1, [FIELD.accountId]: 1 }, { unique: true })
+  await db.collection(roomMembers).createIndex({ [FIELD.accountId]: 1 })
+  done.push(
+    `${roomMembers}.${FIELD.roomId}+${FIELD.host} (unique), ${roomMembers}.${FIELD.roomId}+${FIELD.accountId} (unique), ${roomMembers}.${FIELD.accountId}`,
+  )
+
+  // The app's activity feed only shows recent events.
+  await db.collection(roomEvents).createIndex({ [FIELD.roomId]: 1, [FIELD.at]: -1 })
+  await db
+    .collection(roomEvents)
+    .createIndex({ [FIELD.at]: 1 }, { expireAfterSeconds: ROOM_EVENTS_TTL_SECONDS })
+  done.push(`${roomEvents}.${FIELD.roomId}+${FIELD.at}, ${roomEvents}.${FIELD.at} (TTL 90 days)`)
+
   done.push(await ensureSamplesCollection(db))
   return done
 }
 
 /**
- * Unique because simultaneous leases from one computer would otherwise create two devices. The
- * case-sensitive index it replaces is dropped only once this one exists, so the devices are never
- * left without one.
+ * Unique because simultaneous leases from one computer would otherwise create two devices; the
+ * account is part of the key, since account devices have no invite. The indexes it replaces are
+ * dropped only once this one exists, so the devices are never left without one.
  */
 async function ensureDeviceKeyIndex(db: Db): Promise<void> {
   const devices = db.collection(COLLECTION.devices)
 
   try {
     await devices.createIndex(
-      { [FIELD.inviteId]: 1, [FIELD.name]: 1, [FIELD.osUser]: 1 },
+      { [FIELD.inviteId]: 1, [FIELD.accountId]: 1, [FIELD.name]: 1, [FIELD.osUser]: 1 },
       { unique: true, collation: DEVICE_COLLATION, name: DEVICE_KEY_INDEX },
     )
   } catch (error) {
@@ -59,7 +122,26 @@ async function ensureDeviceKeyIndex(db: Db): Promise<void> {
     )
   }
 
-  if (await devices.indexExists(OLD_DEVICE_KEY_INDEX)) await devices.dropIndex(OLD_DEVICE_KEY_INDEX)
+  for (const old of OLD_DEVICE_KEY_INDEXES) {
+    if (await devices.indexExists(old)) await devices.dropIndex(old)
+  }
+}
+
+/**
+ * Signup links have no tokenHash, and a plain unique index would let only one of them exist. Two
+ * indexes on the same key can't differ only in their filter, so the old one goes first.
+ */
+async function ensureTokenHashIndex(db: Db): Promise<void> {
+  const invites = db.collection(COLLECTION.invites)
+  if (await invites.indexExists(OLD_TOKEN_HASH_INDEX)) await invites.dropIndex(OLD_TOKEN_HASH_INDEX)
+  await invites.createIndex(
+    { [FIELD.tokenHash]: 1 },
+    {
+      unique: true,
+      partialFilterExpression: { [FIELD.tokenHash]: { $exists: true } },
+      name: TOKEN_HASH_INDEX,
+    },
+  )
 }
 
 function isDuplicateKey(error: unknown): boolean {

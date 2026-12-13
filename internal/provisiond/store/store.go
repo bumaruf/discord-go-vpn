@@ -34,8 +34,10 @@ type Store interface {
 
 var ErrInvalidInviteID = errors.New("invalid invite id")
 
+// Device is one access of a machine: through a legacy invite, or by an account (AccountID set).
 type Device struct {
 	InviteID   string
+	AccountID  string
 	Label      string
 	OSUser     string
 	Origin     string
@@ -51,6 +53,7 @@ type UserSample struct {
 type Session struct {
 	LeaseID       string
 	InviteID      string
+	AccountID     string
 	DeviceID      string
 	Label         string
 	PublicKey     string
@@ -297,6 +300,10 @@ func sessionUpsert(s Session) (filter, update bson.M) {
 	}
 	if !s.LastHandshake.IsZero() {
 		doc[fieldLastHandshake] = s.LastHandshake
+	}
+	// Only account leases have the field, so legacy sessions keep their shape.
+	if oid, err := bson.ObjectIDFromHex(s.AccountID); err == nil {
+		doc[fieldAccountID] = oid
 	}
 
 	return bson.M{"_id": s.LeaseID}, bson.M{"$set": doc, "$setOnInsert": bson.M{fieldStartedAt: s.StartedAt}}

@@ -59,9 +59,9 @@ export function NewInviteDialog() {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>
-        <Button size="lg">
+        <Button variant="outline">
           <Plus aria-hidden />
-          Novo convite
+          Novo token
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">

@@ -4,6 +4,7 @@ package startup
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 
@@ -48,6 +49,9 @@ type Options struct {
 	ConfigPath  string
 	TokenFlag   string
 	CheckUpdate bool
+	// Account leases with the signed-in account's session, ahead of a saved
+	// connection token; a typed token still wins.
+	Account profile.Provisioning
 }
 
 type Result struct {
@@ -117,6 +121,10 @@ func access(opts Options, r Reporter) (Result, error) {
 		return Result{Source: source, Origin: source.Origin}, nil
 	}
 
+	if opts.TokenFlag == "" && opts.Account.Configured() {
+		return accountAccess(opts.Account, r)
+	}
+
 	r.Step(StepAccess, Running, "procurando o token de conexão…", NoFraction)
 	token, lease, err := connectiontoken.Ensure(opts.TokenFlag, checking{r})
 	if err != nil {
@@ -132,6 +140,24 @@ func access(opts Options, r Reporter) (Result, error) {
 	}
 	r.Step(StepAccess, Done, "token aceito pelo servidor", NoFraction)
 	return res, nil
+}
+
+// ErrSignedOut is a session the server no longer takes.
+var ErrSignedOut = errors.New("sua sessão expirou; entre de novo no app ou com govpn login")
+
+func accountAccess(prov profile.Provisioning, r Reporter) (Result, error) {
+	r.Step(StepAccess, Running, "entrando com a sua conta…", NoFraction)
+	source, err := profile.Open("", prov)
+	switch {
+	case profile.IsRefusal(err):
+		r.Step(StepAccess, Failed, ErrSignedOut.Error(), NoFraction)
+		return Result{}, ErrSignedOut
+	case err != nil:
+		r.Step(StepAccess, Failed, "o servidor não respondeu; sigo tentando ao conectar", NoFraction)
+		return Result{Provision: prov, Origin: profile.LeaseOrigin}, nil
+	}
+	r.Step(StepAccess, Done, "conta aceita pelo servidor", NoFraction)
+	return Result{Provision: prov, Source: source, Origin: profile.LeaseOrigin}, nil
 }
 
 // checking turns Ensure's announcement of a validation into a step update.

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/bumaruf/discord-go-vpn/internal/platform/appdir"
 	"github.com/bumaruf/discord-go-vpn/internal/profile"
 )
 
@@ -136,11 +137,7 @@ func Validate(prov profile.Provisioning) (Validation, *profile.Source) {
 // tokenPath is in the user config dir rather than beside the executable, which on Windows
 // often sits in a folder the program cannot write to.
 func tokenPath() (string, error) {
-	base, err := os.UserConfigDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(base, "discord-go-vpn", "token"), nil
+	return appdir.Path("token")
 }
 
 func Saved() string {

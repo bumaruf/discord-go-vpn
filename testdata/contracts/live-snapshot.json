@@ -3,7 +3,7 @@
   "down_bps": 1250000,
   "up_bps": 310000.5,
   "online": 1,
-  "active": 2,
+  "active": 3,
   "limit": 50,
   "peers": [
     {
@@ -30,6 +30,22 @@
       "ip": "10.9.0.11",
       "origin": "203.0.113.x",
       "origin_ip": "203.0.113.9",
+      "down_bps": 0,
+      "up_bps": 0,
+      "rx_bytes": 0,
+      "tx_bytes": 0,
+      "online": false
+    },
+    {
+      "id": "b6d767d2f8ed5d21",
+      "account_id": "65f1a2b3c4d5e6f7a8b9c0d1",
+      "device_id": "66e2f1a0c3b4d5e6f7a8b9c2",
+      "label": "bia-desktop",
+      "os_user": "bia",
+      "key": "YmlhLXB1YmxpYy1rZXktZm9yLXRoZS1maXh0dXJlISE=",
+      "ip": "10.9.0.12",
+      "origin": "198.51.100.x",
+      "origin_ip": "198.51.100.8",
       "down_bps": 0,
       "up_bps": 0,
       "rx_bytes": 0,

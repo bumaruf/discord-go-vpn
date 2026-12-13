@@ -1,6 +1,7 @@
 import { PeriodSelect } from '@/components/period-select'
 import { PageHeader } from '@/components/ui/page-header'
 import { monthlyQuotaGb, serverName, wireguardPort } from '@/lib/env'
+import { readOverview } from '@/lib/overview'
 import { findServerUsage } from '@/lib/usage'
 import { parseUsagePeriod, USAGE_PERIOD_PARAM } from '@/lib/usage-period'
 import { Overview } from './overview'
@@ -15,7 +16,7 @@ export default async function OverviewPage({
 }) {
   const param = (await searchParams)[USAGE_PERIOD_PARAM]
   const period = parseUsagePeriod(typeof param === 'string' ? param : undefined)
-  const { month, selected } = await findServerUsage(period)
+  const [{ month, selected }, counts] = await Promise.all([findServerUsage(period), readOverview()])
 
   return (
     <>
@@ -24,7 +25,13 @@ export default async function OverviewPage({
         description={`Tráfego ao vivo e consumo do servidor ${serverName()}, com WireGuard na porta ${wireguardPort()}.`}
         actions={<PeriodSelect refetch />}
       />
-      <Overview period={period} usage={selected} month={month} quotaGb={monthlyQuotaGb()} />
+      <Overview
+        period={period}
+        usage={selected}
+        month={month}
+        quotaGb={monthlyQuotaGb()}
+        counts={counts}
+      />
     </>
   )
 }

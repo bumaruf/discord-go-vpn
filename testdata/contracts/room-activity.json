@@ -1,0 +1,25 @@
+{
+  "events": [
+    {
+      "id": "6759b1c2e4a8f3d2c1b0a9a1",
+      "room_id": "6759b1c2e4a8f3d2c1b0a990",
+      "room_name": "Sexta do Valheim",
+      "kind": "kicked",
+      "actor_id": "6759b1c2e4a8f3d2c1b0a999",
+      "actor_nickname": "otavio",
+      "target_id": "6759b1c2e4a8f3d2c1b0a997",
+      "target_nickname": "bia",
+      "at": "2026-12-11T21:04:00Z"
+    },
+    {
+      "id": "6759b1c2e4a8f3d2c1b0a9a0",
+      "room_id": "6759b1c2e4a8f3d2c1b0a990",
+      "room_name": "Sexta do Valheim",
+      "kind": "renamed",
+      "actor_id": "6759b1c2e4a8f3d2c1b0a999",
+      "actor_nickname": "otavio",
+      "detail": "Sexta do Valheim",
+      "at": "2026-12-11T21:00:00Z"
+    }
+  ]
+}

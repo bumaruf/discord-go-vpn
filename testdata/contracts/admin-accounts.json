@@ -1,0 +1,23 @@
+{
+  "accounts": [
+    {
+      "id": "6759b1c2e4a8f3d2c1b0a999",
+      "email": "otavio@exemplo.com",
+      "nickname": "otavio",
+      "role": "admin",
+      "status": "active",
+      "created_at": "2026-12-11T20:00:00Z",
+      "rooms_online": true
+    },
+    {
+      "id": "6759b1c2e4a8f3d2c1b0a998",
+      "email": "lucas@exemplo.com",
+      "nickname": "lucas",
+      "role": "user",
+      "status": "suspended",
+      "invite_id": "6759b1c2e4a8f3d2c1b0a990",
+      "created_at": "2026-12-11T20:30:00Z",
+      "rooms_online": false
+    }
+  ]
+}

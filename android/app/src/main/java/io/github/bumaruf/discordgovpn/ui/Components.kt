@@ -121,9 +121,10 @@ fun InfoRow(label: String, value: String, color: Color = Tokens.foreground, mono
 private val buttonPadding = PaddingValues(horizontal = 14.dp)
 
 @Composable
-fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Button(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier.fillMaxWidth().height(48.dp),
         shape = Tokens.radius,
         colors = ButtonDefaults.buttonColors(
@@ -134,9 +135,10 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 }
 
 @Composable
-fun OutlineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun OutlineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     OutlinedButton(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier.fillMaxWidth().height(48.dp),
         shape = Tokens.radius,
         border = BorderStroke(1.dp, Tokens.input),
@@ -145,9 +147,10 @@ fun OutlineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 }
 
 @Composable
-fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Button(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier.height(44.dp),
         shape = Tokens.radius,
         border = BorderStroke(1.dp, Tokens.input),
@@ -159,6 +162,49 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
     ) { Text(text, style = Type.label) }
 }
 
+/** The panel's Input: one line in a bordered box, with a placeholder. */
+@Composable
+fun TextInput(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    placeholder: String = "",
+    mono: Boolean = false,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    imeAction: ImeAction = ImeAction.Done,
+    onDone: () -> Unit = {},
+) {
+    val style = if (mono) Type.mono else Type.body
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        textStyle = style.copy(color = Tokens.foreground),
+        cursorBrush = SolidColor(Tokens.foreground),
+        keyboardOptions = KeyboardOptions(
+            autoCorrectEnabled = false,
+            keyboardType = keyboardType,
+            imeAction = imeAction,
+        ),
+        keyboardActions = KeyboardActions(onDone = { onDone() }, onGo = { onDone() }),
+        modifier = modifier
+            .height(44.dp)
+            .semantics { contentDescription = label },
+        decorationBox = { inner ->
+            Box(
+                Modifier
+                    .border(1.dp, Tokens.input, Tokens.radius)
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (value.isEmpty()) Text(placeholder, style = style, color = Tokens.mutedForeground)
+                inner()
+            }
+        },
+    )
+}
+
 /**
  * The token field with its paste button. Whitespace is dropped as it is typed, as on the
  * desktop: a pasted token often brings a line break, and none belongs inside one.
@@ -167,35 +213,15 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
 fun TokenField(value: String, onValueChange: (String) -> Unit, onDone: () -> Unit, label: String) {
     val context = LocalContext.current
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        BasicTextField(
+        TextInput(
             value = value,
             onValueChange = { onValueChange(it.filterNot(Char::isWhitespace)) },
-            singleLine = true,
-            textStyle = Type.mono.copy(color = Tokens.foreground),
-            cursorBrush = SolidColor(Tokens.foreground),
-            keyboardOptions = KeyboardOptions(
-                autoCorrectEnabled = false,
-                keyboardType = KeyboardType.Ascii,
-                imeAction = ImeAction.Done,
-            ),
-            keyboardActions = KeyboardActions(onDone = { onDone() }),
-            modifier = Modifier
-                .weight(1f)
-                .height(44.dp)
-                .semantics { contentDescription = label },
-            decorationBox = { inner ->
-                Box(
-                    Modifier
-                        .border(1.dp, Tokens.input, Tokens.radius)
-                        .padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (value.isEmpty()) {
-                        Text(stringResource(R.string.token_placeholder), style = Type.mono, color = Tokens.mutedForeground)
-                    }
-                    inner()
-                }
-            },
+            label = label,
+            placeholder = stringResource(R.string.token_placeholder),
+            mono = true,
+            keyboardType = KeyboardType.Ascii,
+            onDone = onDone,
+            modifier = Modifier.weight(1f),
         )
         SecondaryButton(stringResource(R.string.paste), onClick = {
             val clip = context.getSystemService(ClipboardManager::class.java).primaryClip

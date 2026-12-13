@@ -27,7 +27,8 @@ const (
 
 type Manifest struct {
 	Version string `json:"version"`
-	// Assets is keyed by GOOS/GOARCH, such as "windows/arm64".
+	// Assets is keyed by GOOS/GOARCH, such as "windows/arm64", and the
+	// desktop app's by GOOS/GOARCH/app.
 	Assets map[string]Asset `json:"assets"`
 }
 
@@ -38,6 +39,8 @@ type Asset struct {
 }
 
 func Platform(goos, goarch string) string { return goos + "/" + goarch }
+
+func AppPlatform(goos, goarch string) string { return Platform(goos, goarch) + "/app" }
 
 // BuildManifest hashes each file in dir; files maps a platform to its file name.
 func BuildManifest(version, dir string, files map[string]string) (Manifest, error) {

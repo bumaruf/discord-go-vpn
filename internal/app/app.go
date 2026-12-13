@@ -118,6 +118,7 @@ func (r *run) boot(rep startup.Reporter) (ui.Session, error) {
 
 	res, err := startup.Run(r.ctx, startup.Options{
 		ConfigPath: r.opts.ConfigPath, TokenFlag: r.opts.TokenFlag, CheckUpdate: r.opts.CheckUpdate,
+		Account: control.LocalAccount().Provisioning(),
 	}, rep)
 	switch {
 	case err != nil:

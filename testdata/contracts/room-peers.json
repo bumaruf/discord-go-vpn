@@ -1,0 +1,16 @@
+{
+  "peers": [
+    {
+      "account_id": "6759b1c2e4a8f3d2c1b0a998",
+      "pubkey": "b2Xc7Yd9Zf1Ag3Bh5Cj7Dk9El1Fm3Gn5Ho7Ip9Jq1K=",
+      "addresses": ["10.20.1.2"],
+      "endpoint": "198.51.100.7:40000",
+      "lan_endpoints": ["192.168.0.11:51900"]
+    },
+    {
+      "account_id": "6759b1c2e4a8f3d2c1b0a997",
+      "pubkey": "c3Yd8Ze0Ag2Bh4Ci6Dj8Ek0Fl2Gm4Hn6Io8Jp0Kq2L=",
+      "addresses": ["10.20.1.3", "10.20.4.2"]
+    }
+  ]
+}

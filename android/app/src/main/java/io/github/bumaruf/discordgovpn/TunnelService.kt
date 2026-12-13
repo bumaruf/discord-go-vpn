@@ -62,15 +62,17 @@ class TunnelService : VpnService(), Host {
 
         worker.execute {
             val conf = Profiles.conf(this)
+            val label = Profiles.deviceLabel(this)
             try {
-                Tunnel.session = if (conf != null) {
-                    Mobile.connectFile(conf.path, this)
-                } else {
-                    Mobile.connect(token ?: Mobile.savedToken(), Profiles.deviceLabel(this), this)
+                Tunnel.session = when {
+                    conf != null -> Mobile.connectFile(conf.path, this)
+                    token == null && Account.info.value != null -> Mobile.connectAccount(label, this)
+                    else -> Mobile.connect(token ?: Mobile.savedToken(), label, this)
                 }
             } catch (e: Exception) {
                 // A .conf that fails to open fails the same way every time.
                 if (conf != null) Profiles.forgetConf(this)
+                Account.reload()
                 Tunnel.reportConnectError(e.message)
                 finish()
             } finally {

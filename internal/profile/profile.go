@@ -31,15 +31,18 @@ func (s *Source) Close() {
 // Provisioning is where to lease from, as the connection token carries it: the server, its
 // certificate fingerprint and the invite to present. Label is the device's name in the
 // panel, which the token doesn't carry; empty means the hostname.
+// Provisioning leases with a connection token (pinned to Fingerprint) or, from
+// v2, an account session (Session, on the server's public certificate).
 type Provisioning struct {
 	Server      string
 	Token       string
 	Fingerprint string
+	Session     string
 	Label       string
 }
 
 func (p Provisioning) Configured() bool {
-	return p.Server != "" && p.Token != "" && p.Fingerprint != ""
+	return p.Server != "" && (p.Session != "" || p.Token != "" && p.Fingerprint != "")
 }
 
 func Open(path string, prov Provisioning) (*Source, error) {
@@ -52,7 +55,7 @@ func Open(path string, prov Provisioning) (*Source, error) {
 	}
 
 	if prov.Configured() {
-		client := &Client{Server: prov.Server, Token: prov.Token, Fingerprint: prov.Fingerprint, Label: prov.Label}
+		client := &Client{Server: prov.Server, Token: prov.Token, Fingerprint: prov.Fingerprint, Session: prov.Session, Label: prov.Label}
 		lease, err := client.Acquire()
 		if err != nil {
 			return nil, fmt.Errorf("não consegui obter um acesso: %w", err)

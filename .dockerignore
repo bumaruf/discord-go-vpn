@@ -1,4 +1,4 @@
-# The build context only needs provisiond's source.
+# The build context only needs provisiond's source and the panel's database setup.
 .git
 .claude
 dist
@@ -7,3 +7,4 @@ build
 *.syso
 *.conf
 discord-go-vpn
+**/node_modules

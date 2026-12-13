@@ -2,11 +2,19 @@ import 'server-only'
 
 import { readProvisiond } from './provisiond'
 
+/** From the database: the stream sends only the ids. */
+export interface OwnerLabels {
+  invites: Record<string, string>
+  /** Nicknames by account id. */
+  accounts: Record<string, string>
+}
+
 /** GET /admin/devices (testdata/contracts/panel-devices.json). */
 export interface DevicesResponse {
   devices: {
     id: string
     invite_id?: string
+    account_id?: string
     name: string
     os_user?: string
     last_ip?: string
@@ -17,12 +25,15 @@ export interface DevicesResponse {
     blocked_at?: string
   }[]
   invite_labels: Record<string, string>
+  /** Nicknames by account id. */
+  account_labels: Record<string, string>
 }
 
 /** Dates as ISO strings: the list is rendered by a client component. */
 export interface Device {
   id: string
   inviteId?: string
+  accountId?: string
   name: string
   osUser?: string
   lastIp?: string
@@ -34,8 +45,7 @@ export interface Device {
 
 export interface DeviceDirectory {
   devices: Device[]
-  /** Invite labels keyed by invite id. */
-  inviteLabels: Record<string, string>
+  labels: OwnerLabels
 }
 
 /**
@@ -48,6 +58,7 @@ export async function listDevices(): Promise<DeviceDirectory> {
     devices: response.devices.map((device) => ({
       id: device.id,
       inviteId: device.invite_id,
+      accountId: device.account_id,
       name: device.name,
       osUser: device.os_user,
       lastIp: device.last_ip,
@@ -56,6 +67,6 @@ export async function listDevices(): Promise<DeviceDirectory> {
       accessCount: device.access_count,
       blockedAt: device.blocked_at,
     })),
-    inviteLabels: response.invite_labels,
+    labels: { invites: response.invite_labels, accounts: response.account_labels ?? {} },
   }
 }

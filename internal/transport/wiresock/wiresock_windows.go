@@ -88,7 +88,7 @@ func firstLine(text string) string {
 // writeConfig writes the file wiresock-client runs, which only reads its config
 // from a file. Close removes it.
 func writeConfig(cfg *wg.Config) (string, error) {
-	path := filepath.Join(os.TempDir(), "discord-go-vpn.conf")
+	path := filepath.Join(os.TempDir(), "govpn.conf")
 	// 0600: the file holds the private key.
 	if err := os.WriteFile(path, []byte(renderConfig(cfg)), 0o600); err != nil {
 		return "", fmt.Errorf("gravando %s: %w", path, err)

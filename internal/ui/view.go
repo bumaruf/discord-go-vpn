@@ -40,7 +40,7 @@ func (m Model) View() tea.View {
 	content, geom := m.screen()
 	v := tea.NewView(content)
 	v.AltScreen = true
-	v.WindowTitle = "discord-go-vpn · " + m.stateWord()
+	v.WindowTitle = "Go VPN · " + m.stateWord()
 	v.ProgressBar = m.taskbar()
 	if m.phase == phaseDashboard && geom.w > 0 {
 		v.MouseMode = tea.MouseModeAllMotion
@@ -139,7 +139,7 @@ func (m Model) compactHeader(width int) string {
 }
 
 func (m Model) title() string {
-	return boldPaint(m.theme.brand, "discord-go-vpn") + " " + paint(m.theme.dim, m.opts.Version)
+	return boldPaint(m.theme.brand, "Go VPN") + " " + paint(m.theme.dim, m.opts.Version)
 }
 
 // headerInfo is the mascot's mood and the lines beside it: the state, where

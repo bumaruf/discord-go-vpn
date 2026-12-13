@@ -1,5 +1,5 @@
 import { deviceName } from './device-name'
-import { inviteLabel, type InviteLabels } from './invite-groups'
+import { ownerKey, ownerLabel, type OwnerLabels } from './owner-groups'
 import type { ListedDevice } from './listed-devices'
 
 /** Off the tunnel for longer than this, a device is listed only under the `inactive` status. */
@@ -87,7 +87,7 @@ export function isInactive(device: ListedDevice, now = Date.now()): boolean {
 export function filterDevices(
   devices: ListedDevice[],
   filters: DeviceFilters,
-  inviteLabels: InviteLabels,
+  labels: OwnerLabels,
   now = Date.now(),
 ): ListedDevice[] {
   const terms = normalize(filters.query).split(/\s+/).filter(Boolean)
@@ -98,7 +98,7 @@ export function filterDevices(
     const online = device.peer?.online ?? false
     if (filters.status === 'online' && !online) return false
     if (filters.status === 'offline' && online) return false
-    if (invites.size > 0 && !invites.has(device.inviteId ?? '')) return false
+    if (invites.size > 0 && !invites.has(ownerKey(device))) return false
     if (terms.length === 0) return true
 
     const haystack = normalize(
@@ -107,7 +107,7 @@ export function filterDevices(
         device.peer?.ip,
         device.originIp,
         device.origin,
-        inviteLabel(device.inviteId, inviteLabels),
+        ownerLabel(device, labels),
       ].join(' '),
     )
     return terms.every((term) => haystack.includes(term))

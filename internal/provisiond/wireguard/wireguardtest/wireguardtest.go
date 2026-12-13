@@ -2,6 +2,7 @@
 package wireguardtest
 
 import (
+	"net/netip"
 	"sync"
 	"testing"
 
@@ -10,8 +11,10 @@ import (
 
 // Fake records peers in memory. Set the exported fields before handing it to concurrent code.
 type Fake struct {
-	mu      sync.Mutex
-	Peers   map[string]string // public key -> tunnel IP
+	mu    sync.Mutex
+	Peers map[string]string // public key -> tunnel IP
+	// Allowed holds what SetPeer set, for wg1's peers with several addresses.
+	Allowed map[string][]netip.Prefix
 	Stats   map[string]wireguard.PeerStat
 	AddErr  error
 	DumpErr error
@@ -26,7 +29,7 @@ type gate struct {
 }
 
 func NewFake() *Fake {
-	return &Fake{Peers: make(map[string]string), gates: make(map[string]*gate)}
+	return &Fake{Peers: make(map[string]string), Allowed: make(map[string][]netip.Prefix), gates: make(map[string]*gate)}
 }
 
 // Hold blocks AddPeer and RemovePeer on publicKey until release is called; entered closes
@@ -64,11 +67,31 @@ func (f *Fake) AddPeer(publicKey, ip string) error {
 	return nil
 }
 
+func (f *Fake) SetPeer(publicKey string, allowed []netip.Prefix) error {
+	f.waitGate(publicKey)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.AddErr != nil {
+		return f.AddErr
+	}
+	f.Allowed[publicKey] = append([]netip.Prefix(nil), allowed...)
+	return nil
+}
+
+// AllowedIPs returns what SetPeer last set for the peer, and false when it has none.
+func (f *Fake) AllowedIPs(publicKey string) ([]netip.Prefix, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	a, ok := f.Allowed[publicKey]
+	return a, ok
+}
+
 func (f *Fake) RemovePeer(publicKey string) error {
 	f.waitGate(publicKey)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	delete(f.Peers, publicKey)
+	delete(f.Allowed, publicKey)
 	f.Removed = append(f.Removed, publicKey)
 	return nil
 }

@@ -23,11 +23,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,11 +41,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.bumaruf.discordgovpn.Account
+import io.github.bumaruf.discordgovpn.AccountInfo
 import io.github.bumaruf.discordgovpn.R
 import io.github.bumaruf.discordgovpn.Tunnel
 import io.github.bumaruf.discordgovpn.TunnelStatus
 import io.github.bumaruf.discordgovpn.mobile.Mobile
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -61,15 +68,20 @@ interface ScreenActions {
     fun pickConf()
     fun changeToken()
     fun hasProfile(): Boolean
+    fun deviceLabel(): String
 }
 
 @Composable
 fun MainScreen(actions: ScreenActions) {
     val status by Tunnel.status.collectAsStateWithLifecycle()
     val connectError by Tunnel.connectError.collectAsStateWithLifecycle()
+    val account by Account.info.collectAsStateWithLifecycle()
     var forgotten by remember { mutableIntStateOf(0) }
+    var signingIn by rememberSaveable { mutableStateOf(false) }
     // Read again whenever a session ends or a connect fails: a refusal forgets the token.
-    val hasProfile = remember(status == null, connectError, forgotten) { actions.hasProfile() }
+    val hasProfile = remember(status == null, connectError, forgotten, account) { actions.hasProfile() }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(account) { if (account != null) signingIn = false }
 
     Box(
         Modifier
@@ -80,18 +92,25 @@ fun MainScreen(actions: ScreenActions) {
         val current = status
         when {
             current != null -> StatusScreen(current, actions)
-            hasProfile -> StoppedScreen(connectError, actions, onChangeToken = {
-                actions.changeToken()
-                forgotten++
-            })
-            else -> TokenScreen(connectError, actions)
+            hasProfile -> StoppedScreen(
+                connectError,
+                account,
+                actions,
+                onChangeToken = {
+                    actions.changeToken()
+                    forgotten++
+                },
+                onLogout = { scope.launch { withContext(Dispatchers.IO) { Account.logout() } } },
+            )
+            signingIn -> LoginScreen(actions, onBack = { signingIn = false })
+            else -> TokenScreen(connectError, actions, onSignIn = { signingIn = true })
         }
     }
 }
 
 /** A screen's frame: scrolling content above, the buttons pinned below. */
 @Composable
-private fun Screen(
+internal fun Screen(
     buttons: @Composable ColumnScope.() -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -107,7 +126,7 @@ private fun Screen(
 }
 
 @Composable
-private fun TokenScreen(connectError: String?, actions: ScreenActions) {
+private fun TokenScreen(connectError: String?, actions: ScreenActions, onSignIn: () -> Unit) {
     var typed by rememberSaveable { mutableStateOf("") }
     var localError by remember { mutableStateOf<String?>(null) }
     val submit = {
@@ -161,6 +180,7 @@ private fun TokenScreen(connectError: String?, actions: ScreenActions) {
                 }
 
                 PrimaryButton(stringResource(R.string.connect), onClick = submit)
+                OutlineButton(stringResource(R.string.sign_in_instead), onClick = onSignIn)
             }
 
             Row(Modifier.fillMaxWidth().padding(top = 28.dp), horizontalArrangement = Arrangement.Center) {
@@ -177,11 +197,21 @@ private fun TokenScreen(connectError: String?, actions: ScreenActions) {
 }
 
 @Composable
-private fun StoppedScreen(connectError: String?, actions: ScreenActions, onChangeToken: () -> Unit) {
+private fun StoppedScreen(
+    connectError: String?,
+    account: AccountInfo?,
+    actions: ScreenActions,
+    onChangeToken: () -> Unit,
+    onLogout: () -> Unit,
+) {
     Screen(
         buttons = {
             PrimaryButton(stringResource(R.string.connect), onClick = { actions.connect(null) })
-            OutlineButton(stringResource(R.string.change_token), onClick = onChangeToken)
+            if (account != null) {
+                OutlineButton(stringResource(R.string.logout), onClick = onLogout)
+            } else {
+                OutlineButton(stringResource(R.string.change_token), onClick = onChangeToken)
+            }
         },
     ) {
         BrandHeader()
@@ -190,6 +220,7 @@ private fun StoppedScreen(connectError: String?, actions: ScreenActions, onChang
                 StatusDot(Tokens.mutedForeground.copy(alpha = 0.4f))
                 Text(Mobile.stateLabel(Mobile.StateStopped), style = Type.title, color = Tokens.foreground)
             }
+            if (account != null) InfoRow(stringResource(R.string.row_account), "${account.nickname} · ${account.email}")
             if (connectError != null) ErrorBox(connectError, at = 0, current = true)
         }
     }

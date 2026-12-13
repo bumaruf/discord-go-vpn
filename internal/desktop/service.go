@@ -1,0 +1,247 @@
+package desktop
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
+	"github.com/bumaruf/discord-go-vpn/internal/control"
+	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
+	"github.com/bumaruf/discord-go-vpn/internal/statustext"
+	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
+)
+
+const (
+	serviceRetry = 3 * time.Second
+	replayWait   = time.Second
+)
+
+// Room network states the frontend draws.
+const (
+	NetworkNoService  = "no_service"
+	NetworkOff        = "off"
+	NetworkConnecting = "connecting"
+	NetworkConnected  = "connected"
+	NetworkRetrying   = "retrying"
+)
+
+// Network is the room interface the service holds.
+type Network struct {
+	State     string   `json:"state"`
+	Addresses []string `json:"addresses,omitempty"`
+	// Direct lists the accounts reached without the relay.
+	Direct []string `json:"direct,omitempty"`
+	Error  string   `json:"error,omitempty"`
+}
+
+// Discord is the service's Discord tunnel.
+type Discord struct {
+	// Phase is a control phase: idle, starting or running.
+	Phase    string `json:"phase"`
+	Label    string `json:"label"`
+	Healthy  bool   `json:"healthy"`
+	Tunneled bool   `json:"tunneled"`
+	Progress string `json:"progress,omitempty"`
+	Error    string `json:"error,omitempty"`
+	Since    string `json:"since,omitempty"`
+	// RTTMs is zero while unknown. Down and Up are bytes per second, only
+	// when Metered: WireSock counts no traffic.
+	RTTMs   int64   `json:"rtt_ms"`
+	Metered bool    `json:"metered"`
+	Down    float64 `json:"down"`
+	Up      float64 `json:"up"`
+}
+
+// meter turns the service's counters into rates.
+type meter struct {
+	last supervisor.Reading
+	at   time.Time
+}
+
+func (m *meter) read(d *Discord, r supervisor.Reading, now time.Time) {
+	d.RTTMs, d.Metered = r.RTT.Milliseconds(), r.Metered
+	if !r.HasTraffic {
+		return
+	}
+	if !m.at.IsZero() && r.Traffic.RxBytes >= m.last.Traffic.RxBytes && r.Traffic.TxBytes >= m.last.Traffic.TxBytes {
+		secs := now.Sub(m.at).Seconds()
+		if secs > 0 {
+			d.Down = float64(r.Traffic.RxBytes-m.last.Traffic.RxBytes) / secs
+			d.Up = float64(r.Traffic.TxBytes-m.last.Traffic.TxBytes) / secs
+		}
+	}
+	m.last, m.at = r, now
+}
+
+var errNoService = errors.New("o serviço do Go VPN não está rodando; reinstale o app")
+
+// followService keeps a connection to the service, reconnecting until ctx ends.
+func (a *App) followService(ctx context.Context) {
+	for ctx.Err() == nil {
+		conn, err := a.dial()
+		if err == nil {
+			stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+			a.listen(conn)
+			stop()
+		}
+		a.mu.Lock()
+		a.service = nil
+		a.network = Network{State: NetworkNoService}
+		a.discord = Discord{Phase: control.PhaseIdle, Label: statustext.StateLabel(supervisor.StateStopped)}
+		a.mu.Unlock()
+		a.publish()
+		select {
+		case <-ctx.Done():
+		case <-time.After(serviceRetry):
+		}
+	}
+}
+
+func (a *App) listen(conn *control.Conn) {
+	defer conn.Close()
+	a.mu.Lock()
+	a.service = conn
+	a.network = Network{State: NetworkOff}
+	a.mu.Unlock()
+	var m meter
+	for {
+		var ev control.Event
+		if conn.Receive(&ev) != nil {
+			return
+		}
+		switch {
+		case ev.Hello != nil:
+			a.mu.Lock()
+			a.discord = Discord{Phase: ev.Hello.Phase, Label: phaseLabel(ev.Hello.Phase)}
+			a.mu.Unlock()
+		case ev.Status != nil:
+			a.mu.Lock()
+			a.discord = discordFrom(a.discord, *ev.Status)
+			a.mu.Unlock()
+		case ev.Reading != nil:
+			a.mu.Lock()
+			m.read(&a.discord, *ev.Reading, time.Now())
+			a.mu.Unlock()
+		case ev.Session != nil:
+			a.mu.Lock()
+			if ev.Session.Error != "" {
+				a.discord = Discord{Phase: control.PhaseIdle, Label: phaseLabel(control.PhaseIdle), Error: ev.Session.Error}
+			} else {
+				a.discord.Phase = control.PhaseRunning
+			}
+			a.mu.Unlock()
+		case ev.Rooms != nil:
+			if ev.Rooms.State == roomsupervisor.StateSignedOut {
+				a.signedOut()
+			}
+			a.mu.Lock()
+			a.network = networkFrom(*ev.Rooms)
+			a.mu.Unlock()
+		default:
+			continue
+		}
+		a.publish()
+		if ev.Hello != nil {
+			// The replay after Hello says whether rooms are already up.
+			time.AfterFunc(replayWait, a.bringRoomsUp)
+			a.autoDiscord(ev.Hello.Phase)
+		}
+	}
+}
+
+// bringRoomsUp starts the room interface for a signed-in account when the
+// service holds none, as after a reboot.
+func (a *App) bringRoomsUp() {
+	a.mu.Lock()
+	want := a.loggedIn && a.network.State == NetworkOff
+	a.mu.Unlock()
+	if want {
+		_ = a.NetworkUp()
+	}
+}
+
+// autoDiscord starts the tunnel the first time the app reaches the service,
+// when the person wants it; a reconnection keeps what they chose since.
+func (a *App) autoDiscord(phase string) {
+	a.mu.Lock()
+	want := !a.autoDone && a.settings.AutoDiscord && phase == control.PhaseIdle
+	a.autoDone = true
+	a.mu.Unlock()
+	if want {
+		_ = a.DiscordConnect()
+	}
+}
+
+func phaseLabel(phase string) string {
+	switch phase {
+	case control.PhaseStarting:
+		return statustext.StateLabel(supervisor.StateStarting)
+	case control.PhaseRunning:
+		return statustext.StateLabel(supervisor.StateHealthy)
+	}
+	return statustext.StateLabel(supervisor.StateStopped)
+}
+
+// discordFrom keeps the last reading, which arrives apart from the status.
+func discordFrom(prev Discord, st control.Status) Discord {
+	d := prev
+	if d.Phase == control.PhaseIdle {
+		d.Phase = control.PhaseRunning
+	}
+	d.Label, d.Healthy = statustext.StateLabel(st.State), st.State == supervisor.StateHealthy
+	d.Tunneled, d.Progress, d.Error = st.DiscordTunneled, st.Progress, st.LastError
+	d.Since = ""
+	if !st.Since.IsZero() {
+		d.Since = st.Since.Format(time.RFC3339)
+	}
+	return d
+}
+
+func networkFrom(st control.RoomsStatus) Network {
+	n := Network{Addresses: st.Addresses, Direct: st.Direct, Error: st.LastError}
+	switch st.State {
+	case roomsupervisor.StateConnecting:
+		n.State = NetworkConnecting
+	case roomsupervisor.StateConnected:
+		n.State, n.Error = NetworkConnected, ""
+	case roomsupervisor.StateRetrying:
+		n.State = NetworkRetrying
+	default:
+		n.State, n.Addresses, n.Direct = NetworkOff, nil, nil
+	}
+	return n
+}
+
+func (a *App) send(req control.Request) error {
+	a.mu.Lock()
+	conn := a.service
+	a.mu.Unlock()
+	if conn == nil {
+		return errNoService
+	}
+	return conn.Send(req)
+}
+
+// NetworkUp lends the session to the service, which keeps the rooms up.
+func (a *App) NetworkUp() error {
+	a.mu.Lock()
+	sess, loggedIn := a.session, a.loggedIn
+	a.mu.Unlock()
+	if !loggedIn {
+		return errors.New("entre na sua conta primeiro")
+	}
+	return a.send(control.Request{Op: control.OpRoomsUp, Rooms: &control.AccountSession{
+		Server: sess.Server, Session: sess.Token, Label: apiclient.DeviceName(),
+	}})
+}
+
+func (a *App) NetworkDown() error { return a.send(control.Request{Op: control.OpRoomsDown}) }
+
+func (a *App) refreshNetwork() { _ = a.send(control.Request{Op: control.OpRoomsRefresh}) }
+
+func (a *App) DiscordConnect() error {
+	return a.send(control.ConnectRequest())
+}
+
+func (a *App) DiscordDisconnect() error { return a.send(control.Request{Op: control.OpDisconnect}) }

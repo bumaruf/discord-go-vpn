@@ -41,7 +41,7 @@ import {
 } from './device-filters'
 import { DeviceRow } from './device-row'
 import { DeviceToolbar } from './device-toolbar'
-import { groupByInvite, inviteLabel, type InviteLabels } from './invite-groups'
+import { groupByOwner, ownerLabel, type OwnerLabels } from './owner-groups'
 import { listedDevices, type ListedDevice } from './listed-devices'
 
 const DEVICE_TABLE_HEADERS: { label: string; sort?: SortKey }[] = [
@@ -55,13 +55,7 @@ const DEVICE_TABLE_HEADERS: { label: string; sort?: SortKey }[] = [
 const devicesCount = (count: number) => `${count} ${count === 1 ? 'dispositivo' : 'dispositivos'}`
 
 /** `devices` is `null` when the database didn't answer: only who is on the stream is left. */
-export function DeviceList({
-  devices,
-  inviteLabels,
-}: {
-  devices: Device[] | null
-  inviteLabels: InviteLabels
-}) {
+export function DeviceList({ devices, labels }: { devices: Device[] | null; labels: OwnerLabels }) {
   const { snapshot } = useLiveState()
   const params = useSearchParams()
 
@@ -93,9 +87,9 @@ export function DeviceList({
   // The stream's clock, so the list changes only when a snapshot arrives.
   const now = Date.parse(snapshot.generated_at) || undefined
   const inactive = listed.filter((device) => isInactive(device, now)).length
-  const shown = sortDevices(filterDevices(listed, filters, inviteLabels, now), filters)
+  const shown = sortDevices(filterDevices(listed, filters, labels, now), filters)
   const groups = filters.group
-    ? groupByInvite(shown, inviteLabels)
+    ? groupByOwner(shown, labels)
     : [{ id: 'all', label: '', devices: shown }]
 
   const toggleSort = (sort: SortKey) =>
@@ -124,7 +118,7 @@ export function DeviceList({
           device={device}
           href={href}
           onOpen={() => openDevice(href)}
-          invite={filters.group ? undefined : inviteLabel(device.inviteId, inviteLabels)}
+          invite={filters.group ? undefined : ownerLabel(device, labels)}
         />
       )
     })
@@ -150,7 +144,7 @@ export function DeviceList({
       {listed.length > 0 ? (
         <DeviceToolbar
           filters={filters}
-          invites={groupByInvite(listed, inviteLabels).map((group) => ({
+          invites={groupByOwner(listed, labels).map((group) => ({
             id: group.id,
             label: group.label,
             count: group.devices.length,
@@ -276,12 +270,7 @@ export function DeviceList({
         }}
       >
         <SheetContent className="w-full gap-0 sm:max-w-2xl">
-          {opened ? (
-            <DeviceDetail
-              device={opened}
-              inviteLabel={inviteLabel(opened.inviteId, inviteLabels)}
-            />
-          ) : null}
+          {opened ? <DeviceDetail device={opened} ownerLabel={ownerLabel(opened, labels)} /> : null}
         </SheetContent>
       </Sheet>
     </>

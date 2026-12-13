@@ -221,6 +221,59 @@ func TestRegisterDevice(t *testing.T) {
 	}
 }
 
+func TestRegisterAccountDevice(t *testing.T) {
+	const accountHex = "65f1a2b3c4d5e6f7a8b9c0e1"
+	account, _ := bson.ObjectIDFromHex(accountHex)
+	d := Device{AccountID: accountHex, Label: "bia-desktop", OSUser: "bia", Origin: "198.51.100.7", LastSeenAt: deviceTestTime}
+
+	t.Run("finds the account's device by its key", func(t *testing.T) {
+		f := &fakeDevices{replies: []deviceReply{{id: "dev1"}}}
+		id, err := registerDevice(context.Background(), d, f.update)
+		if err != nil || id != "dev1" {
+			t.Fatalf("registerDevice = %q, %v", id, err)
+		}
+		want := bson.M{fieldAccountID: account, fieldName: "bia-desktop", fieldOSUser: "bia"}
+		if !reflect.DeepEqual(f.queries[0].filter, want) {
+			t.Errorf("filter = %v, want %v", f.queries[0].filter, want)
+		}
+	})
+
+	t.Run("adopts the machine's legacy device", func(t *testing.T) {
+		f := &fakeDevices{replies: []deviceReply{{}, {}, {id: "legacy"}}}
+		id, err := registerDevice(context.Background(), d, f.update)
+		if err != nil || id != "legacy" {
+			t.Fatalf("registerDevice = %q, %v", id, err)
+		}
+		q := f.queries[2]
+		wantFilter := bson.M{fieldAccountID: nil, fieldName: "bia-desktop", fieldOSUser: "bia"}
+		if !reflect.DeepEqual(q.filter, wantFilter) {
+			t.Errorf("filter = %v, want %v", q.filter, wantFilter)
+		}
+		if set := q.update["$set"].(bson.M); set[fieldAccountID] != account {
+			t.Errorf("adoption doesn't move the device to the account: %v", q.update)
+		}
+	})
+
+	t.Run("inserts a new device under the account", func(t *testing.T) {
+		f := &fakeDevices{replies: []deviceReply{{}, {}, {}, {}, {id: "new"}}}
+		id, err := registerDevice(context.Background(), d, f.update)
+		if err != nil || id != "new" {
+			t.Fatalf("registerDevice = %q, %v", id, err)
+		}
+		last := f.queries[len(f.queries)-1]
+		if !last.upsert || last.update["$setOnInsert"].(bson.M)[fieldAccountID] != account {
+			t.Errorf("insert = %+v", last)
+		}
+	})
+
+	t.Run("an id that can't exist registers nothing", func(t *testing.T) {
+		f := &fakeDevices{}
+		if id, err := registerDevice(context.Background(), Device{AccountID: "nope"}, f.update); id != "" || err != nil || len(f.queries) != 0 {
+			t.Errorf("registerDevice = %q, %v with %d queries", id, err, len(f.queries))
+		}
+	})
+}
+
 func TestDeviceBlocked(t *testing.T) {
 	inviteOID, err := bson.ObjectIDFromHex(deviceTestInvite)
 	if err != nil {
@@ -230,6 +283,10 @@ func TestDeviceBlocked(t *testing.T) {
 	exact := bson.M{fieldInviteID: inviteOID, fieldName: "laptop", fieldOSUser: "ana"}
 	withoutOSUser := bson.M{fieldInviteID: inviteOID, fieldName: "laptop", fieldOSUser: nil}
 	errStore := errors.New("server selection error")
+	accountOID, err := bson.ObjectIDFromHex("65f1a2b3c4d5e6f7a8b9c0e1")
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	type reply struct {
 		found, blocked bool
@@ -252,6 +309,9 @@ func TestDeviceBlocked(t *testing.T) {
 			{fieldName: "laptop", fieldOSUser: "ana"},
 			{fieldName: "laptop", fieldOSUser: nil},
 		}},
+		{"an account's device is looked up by its account",
+			Device{AccountID: accountOID.Hex(), Label: "laptop", OSUser: "ana"}, []reply{{found: true, blocked: true}}, true, nil,
+			[]bson.M{{fieldAccountID: accountOID, fieldName: "laptop", fieldOSUser: "ana"}}},
 		{"a failed lookup is an error", device, []reply{{err: errStore}}, false, errStore, []bson.M{exact}},
 		{"an invite id no invite can have is not looked up", Device{InviteID: "nope", Label: "laptop"}, nil, false, nil, nil},
 	}

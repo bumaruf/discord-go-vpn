@@ -21,6 +21,7 @@ uma banda só seus.
 - [Painel (perfil `panel`)](#painel-perfil-panel)
 - [Migrando um servidor que já está no ar](#migrando-um-servidor-que-já-está-no-ar)
 - [Deploy contínuo](#deploy-contínuo)
+- [Liberando a v2 aos poucos](#liberando-a-v2-aos-poucos)
 - [Referência](#referência)
 - [Por que é assim](#por-que-é-assim)
 
@@ -131,6 +132,7 @@ Compose tenta de novo. Na primeira subida o container gera o que falta e
 |---|---|---|
 | **51820/udp** | o túnel | sempre |
 | **51821/tcp** | clientes pedirem acesso | sempre |
+| **51822/udp** | as salas | sempre |
 | **80/tcp e 443/tcp** | Caddy e Let's Encrypt | só com o painel |
 
 Na Oracle há **duas barreiras**, e o sintoma das duas é o mesmo: o handshake
@@ -150,6 +152,7 @@ acima dele, mas se o handshake não acontecer, confira com
 ```sh
 sudo iptables -I INPUT 1 -p udp --dport 51820 -j ACCEPT
 sudo iptables -I INPUT 1 -p tcp --dport 51821 -j ACCEPT
+sudo iptables -I INPUT 1 -p udp --dport 51822 -j ACCEPT
 # com o painel:
 sudo iptables -I INPUT 1 -p tcp --dport 80  -j ACCEPT
 sudo iptables -I INPUT 1 -p tcp --dport 443 -j ACCEPT
@@ -254,30 +257,55 @@ outros peers e o serviço de metadata da nuvem (`169.254.169.254`).
 Vale para o servidor no modo acima (`docker-compose.host.yml`). Todo push na
 `main` que muda o que entra na imagem do `provisiond` (`cmd/provisiond`,
 `internal/provisiond`, `go.mod`, `go.sum` e os arquivos que o `Dockerfile`
-copia de `server/`) dispara, depois de `make test` e `make lint` passarem, o
-workflow [`deploy-server.yml`](../.github/workflows/deploy-server.yml):
+copia de `server/`, entre eles o `docker-compose.host.yml`, o `Caddyfile` e o
+próprio `deploy.sh`, e o `npm run setup` do painel) dispara, depois de `make
+test` e `make lint` passarem, o workflow
+[`deploy-server.yml`](../.github/workflows/deploy-server.yml):
 
 1. constrói a imagem e publica em `ghcr.io/bumaruf/discord-go-vpn/provisiond:<sha>`;
-2. entra por SSH na VPS com uma chave que só executa o [`deploy.sh`](deploy.sh);
-3. o `deploy.sh` baixa a imagem, grava o commit em `PROVISIOND_TAG` no `.env`,
-   recria o `provisiond` e espera o `GET /health` responder `200` por até ~1 min;
-   se não responder, volta para a tag anterior e o workflow falha.
+2. entra por SSH na VPS com uma chave que só executa o [`deploy.sh`](deploy.sh),
+   mandando pela entrada as [configurações do `.env`](#configurações-pelo-github);
+3. o `deploy.sh` baixa a imagem; se o `deploy.sh` dela for diferente, instala e
+   roda o novo; grava as configurações e o commit (`PROVISIOND_TAG`) no `.env`,
+   instala o `docker-compose.host.yml` e o `Caddyfile` da imagem, roda o
+   `npm run setup` do painel (empacotado na imagem como `db-setup.cjs`, com o
+   `MONGODB_URI` do `.env`), que cria o que faltar de coleções e índices, sobe os
+   serviços (só os que mudaram são recriados), recarrega o Caddy se o
+   `Caddyfile` mudou e espera o `GET /health` responder `200` por até ~1 min. Se
+   o setup falhar, nenhum serviço é tocado; se o `/health` não responder, `.env`,
+   `Caddyfile` e compose voltam ao que eram. Nos dois casos o workflow falha.
 
 Recriar o `provisiond` não derruba ninguém: os acessos atravessam o restart
-(veja [Tempos e limites](#tempos-e-limites)). Mudanças no
-`docker-compose.host.yml`, no `Caddyfile` ou no próprio `deploy.sh` não passam
-pela imagem: copie para a VPS à mão.
+(veja [Tempos e limites](#tempos-e-limites)). Como o `deploy.sh` se atualiza
+pela imagem, quem faz merge na `main` controla o que ele roda como root na VPS.
+
+### Configurações pelo GitHub
+
+No environment `vps`, estes valores vão para o `.env` a cada deploy. Cada um
+substitui a sua linha; um que não estiver cadastrado esvazia a sua. As outras
+linhas do `.env`, como `MONGODB_URI` e os segredos do painel, ficam como estão.
+
+| No GitHub | Tipo | Valor |
+|---|---|---|
+| `BETA_EMAILS`, `ADMIN_EMAILS`, `APP_URL`, `MAIL_FROM`, `ROOMS`, `ROOMS_ENDPOINT`, `LEGACY_CUTOFF` | variable | os da [tabela de variáveis](#variáveis) |
+| `RESEND_API_KEY` | secret | a chave da API do Resend |
+
+Para mudar só uma configuração, sem commit novo: *Actions → Deploy server →
+Run workflow* na `main`.
 
 **Rollback:** em *Actions → Deploy server → Run workflow*, informe o SHA de um
 commit anterior; a imagem é reconstruída se não existir.
 
 ### Preparação (uma vez)
 
-Na VPS, na pasta do `docker-compose.host.yml` (aqui `~/dgb/server`):
+Na VPS, na pasta do `docker-compose.host.yml` (aqui `~/dgb/server`). Um
+`deploy.sh` anterior às configurações pelo GitHub não se atualiza sozinho:
+reinstale-o com as duas primeiras linhas abaixo, uma vez.
 
 ```sh
 # o script, com dono root: quem o edita ganha root pelo sudo abaixo
-sudo install -o root -g root -m 755 deploy.sh ~/dgb/server/deploy.sh
+curl -fsSL -o /tmp/deploy.sh https://raw.githubusercontent.com/bumaruf/discord-go-vpn/main/server/deploy.sh
+sudo install -o root -g root -m 755 /tmp/deploy.sh ~/dgb/server/deploy.sh
 
 # fixe a versão que já roda, para o primeiro deploy ter para onde voltar
 sudo docker tag dgb-provisiond:latest ghcr.io/bumaruf/discord-go-vpn/provisiond:<sha atual>
@@ -292,7 +320,7 @@ sudo chmod 440 /etc/sudoers.d/deploy
 Gere a chave fora da VPS (`ssh-keygen -t ed25519 -N "" -f deploy_key`) e
 autorize a pública no usuário `deploy` com comando forçado: qualquer coisa que
 a chave peça vira só o argumento do `deploy.sh`, que recusa o que não for um
-SHA.
+SHA, e a entrada só aceita as configurações da tabela acima.
 
 ```text
 # /home/deploy/.ssh/authorized_keys
@@ -310,6 +338,65 @@ No GitHub:
   deixe a imagem **pública** e rode o workflow de novo: a VPS baixa sem login, e
   a imagem não contém segredos (eles ficam no `.env` e em `/etc/wireguard`).
 
+## Liberando a v2 aos poucos
+
+A v2 entra no servidor de produção sem mudar nada para quem usa a v1. Os tokens
+`dgv1_`, a rota `/lease` e a `wg0` seguem iguais (com o `LEGACY_CUTOFF`
+vazio). As novidades ficam atrás de duas chaves no `.env`:
+
+- **`BETA_EMAILS`**: com ela definida, só esses e-mails (e os do
+  `ADMIN_EMAILS`) entram ou criam conta. Para qualquer outro, a v2 responde que
+  está em teste fechado.
+- **`ROOMS`**: no `docker-compose.host.yml` ela vem desligada (`0`). O
+  `provisiond` sobe só com a `wg0`, e as salas ficam fora do ar até você
+  criar a `wg1` no host e ligar a chave.
+
+Os clientes da v1 só mudam quando sai uma release: **não marque tag** enquanto
+a v2 estiver em teste. Quem testa usa os builds de teste (abaixo), que nunca se
+atualizam sozinhos.
+
+**1. Antes do merge da v2 na `main`**, que publica o servidor e o painel,
+cadastre as [configurações no GitHub](#configurações-pelo-github): pelo menos
+`BETA_EMAILS`, `ADMIN_EMAILS`, `APP_URL` (o painel, que tem as páginas de
+login, convite e sala), `MAIL_FROM` e `RESEND_API_KEY`, e
+reinstale o `deploy.sh` na VPS ([Preparação](#preparação-uma-vez)). O deploy
+cria os índices novos, instala o `Caddyfile` que serve `/v2/*` e recarrega o
+Caddy.
+
+O painel novo continua aceitando a senha da v1 enquanto `ADMIN_USERNAME`
+estiver definida, então o seu acesso a ele não muda.
+
+**2. Clientes de teste.** `git push origin main:test-build` roda o
+[`test-build.yml`](../.github/workflows/test-build.yml), que gera o artefato
+`govpn-test`: os binários de Linux e Windows, o app e o APK, com a versão `dev`,
+que nunca se atualiza. O APK se instala ao lado do app de verdade, como
+**Go VPN (teste)**. Num PC que usa a v1, não rode o `install.sh` nem o
+`govpn service install` da v2, que substituem o cliente instalado; teste o
+serviço e o app numa VM ou em outro PC. Os dois clientes usam a mesma
+interface no PC, então pare o túnel da v1 antes de subir o da v2.
+
+**3. Salas.** Elas precisam da `wg1` no host. Copie o
+[`rooms-firewall.sh`](rooms-firewall.sh) para `/usr/local/bin/`, gere as
+chaves com `wg genkey | tee rooms-private.key | wg pubkey > rooms-public.key`
+em `/etc/wireguard` (com `umask 077`) e crie o `/etc/wireguard/wg1.conf`:
+
+```ini
+[Interface]
+Address = 10.20.0.1/16
+ListenPort = 51822
+PrivateKey = <o conteúdo de rooms-private.key>
+PostUp = /usr/local/bin/rooms-firewall.sh up %i
+PostDown = /usr/local/bin/rooms-firewall.sh down %i
+```
+
+Suba com `sudo systemctl enable --now wg-quick@wg1`, libere a 51822/udp
+([passo 4](#4-libere-as-portas)), ponha `ROOMS=1` no `.env` e recrie o
+`provisiond` (`sudo docker compose -f docker-compose.host.yml up -d`). As regras
+do `rooms-firewall.sh` só pegam o tráfego da `wg1`; a `wg0` não muda.
+
+**4. Abrindo para todos:** apague `BETA_EMAILS`, recrie o `provisiond` e marque
+a tag `v2.0.0`.
+
 ## Referência
 
 ### Variáveis de ambiente
@@ -319,13 +406,21 @@ Só o `MONGODB_URI` é obrigatório; o [`.env.example`](.env.example) é um mode
 | Variável | Padrão | Para quê |
 |---|---|---|
 | `ENDPOINT` | descoberto sozinho | endereço que os clientes discam, **`host:porta`**: definido, a porta não é acrescentada |
+| `ROOMS_ENDPOINT` | o host do `ENDPOINT` com a porta 51822 | endereço das salas que os clientes discam, **`host:porta`** |
+| `ROOMS` | `1`; `0` no `docker-compose.host.yml` | `0` sobe o `provisiond` sem esperar a `wg1`, com as salas desligadas |
 | `PANEL` | `1` | `0` impede a geração automática da secret das ações do painel* |
 | `MONGODB_URI`, `MONGODB_DB` | obrigatório, `vpn` | convites, dispositivos e métricas; sem o banco, o `provisiond` não sobe |
 | `VPN_PANEL_SECRET` | gerada | ações do painel |
 | `VPN_LIVE_SECRET` | — | assina o stream ao vivo; sem ela, `/admin/live` responde 404 |
 | `PANEL_ORIGIN` | — | URL do painel liberada no CORS do stream |
 | `WG_SUBNET` | `10.9.0.0/24` | sub-rede do túnel, sempre um `/24`: a `wg0` fica com o `.1` e os clientes recebem de `.10` a `.250` |
-| `PANEL_DOMAIN` | — | domínio do Caddy |
+| `PANEL_DOMAIN` | — | domínio do Caddy, que serve `/admin/*` ao painel e `/v2/*` ao app |
+| `APP_URL` | — | endereço das páginas públicas (convite, sala, botão Autorizar do e-mail), ex.: `https://vpn.seudominio.com` |
+| `ADMIN_EMAILS` | — | e-mails, separados por vírgula, que criam conta sem convite e sempre têm papel de admin |
+| `BETA_EMAILS` | — | e-mails, separados por vírgula: definida, só eles (e os do `ADMIN_EMAILS`) entram ou criam conta na v2 |
+| `RESEND_API_KEY` | — | envia os e-mails de login pelo [Resend](https://resend.com); sem ela, o link só aparece no log (serve para testes) |
+| `LEGACY_CUTOFF` | — | data (`AAAA-MM-DD`, meia-noite UTC) em que os tokens `dgv1_` da v1 deixam de valer; vazia, continuam valendo |
+| `MAIL_FROM` | — | remetente dos e-mails, ex.: `Go VPN <login@seudominio.com>`; obrigatório com `RESEND_API_KEY` |
 \* `PANEL=0` **não** desliga as rotas por completo: uma rota continua ativa se
 a secret dela for definida explicitamente, e `/admin/live` depende só de
 `VPN_LIVE_SECRET`.
@@ -341,6 +436,9 @@ Em `/etc/wireguard` (volume `dgb-wg-data`). Para ler um:
 | `wg0.conf` | configuração da interface | toda subida |
 | `provisiond.crt`, `provisiond.key` | certificado autoassinado (fixado pelos clientes) | primeira subida |
 | `panel-actions.token` | secret das ações do painel | se `VPN_PANEL_SECRET` vazia e `PANEL=1` |
+| `rooms-private.key`, `rooms-public.key` | chaves da `wg1` (salas) | primeira subida |
+| `wg1.conf` | configuração da interface das salas | toda subida |
+| `rooms.json` | conexões de sala ativas, para atravessar um restart | ao parar o `provisiond`; apagado assim que o seguinte o lê |
 | `leases.json` | acessos ativos, para atravessar um restart | ao parar o `provisiond`; apagado assim que o seguinte o lê |
 
 Um `provisiond.token` que tenha sobrado de versões antigas não é mais lido. Um arquivo de token vazio é tratado como ausente e gerado de novo; se a geração
@@ -348,11 +446,11 @@ falhar, o `provisiond-up.sh` para sem gravar nada.
 
 ### Rotas do `provisiond`
 
-HTTPS na porta 51821. Pelo Caddy, só as `/admin/*`.
+HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2, com o certificado público do domínio).
 
 | Método | Rota | Autenticação | O que faz |
 |---|---|---|---|
-| `POST` | `/lease` | convite (individual ou global) no corpo | cria um acesso e registra a máquina: `{token, pubkey, label, os_user}` → endereço, chave do servidor, endpoint e `ttl_seconds` |
+| `POST` | `/lease` | convite (individual ou global) no corpo; recusado com `401` depois do `LEGACY_CUTOFF` | cria um acesso e registra a máquina: `{token, pubkey, label, os_user}` → endereço, chave do servidor, endpoint e `ttl_seconds` |
 | `POST` | `/renew` | o mesmo token do `/lease` | renova o acesso; `410` se já expirou ou se o acesso é de outro convite |
 | `POST` | `/release` | idem | devolve o acesso na hora; `ok` sem efeito se ele não existe ou é de outro convite |
 | `GET` | `/health` | nenhuma | `200` enquanto o `wg` lê a interface, `503` quando não; não consulta o Mongo |
@@ -369,6 +467,32 @@ HTTPS na porta 51821. Pelo Caddy, só as `/admin/*`.
 | `GET` | `/admin/devices` | `Bearer VPN_PANEL_SECRET` | as 500 máquinas vistas por último e os nomes dos convites |
 | `GET` | `/admin/usage?from=AAAA-MM-DD[&device=id]` | `Bearer VPN_PANEL_SECRET` | consumo somado por dia, do servidor ou de uma máquina; cache de 30 s |
 | `POST` | `/admin/audit` | `Bearer VPN_PANEL_SECRET` | grava uma linha da auditoria das ações do painel |
+| `POST` | `/admin/signup-links` | `Bearer VPN_PANEL_SECRET` | cria um link de cadastro `{label, kind, max_signups, expires_at, created_by}` → `code`; `individual` vale um cadastro |
+| `GET` | `/admin/accounts` | `Bearer VPN_PANEL_SECRET` | as contas, com papel, status e se o app está nas salas agora |
+| `POST` | `/admin/accounts/{id}/suspend`, `/activate` | `Bearer VPN_PANEL_SECRET` | suspender derruba na hora as sessões, os túneis e a conexão de sala; reativar devolve o acesso |
+| `PUT` | `/admin/accounts/{id}/role` | `Bearer VPN_PANEL_SECRET` | `{role}`: `user` ou `admin` (quem está em `ADMIN_EMAILS` é sempre admin) |
+| `GET`, `DELETE` | `/admin/rooms`, `/admin/rooms/{id}` | `Bearer VPN_PANEL_SECRET` | todas as salas com membros; apagar qualquer sala |
+| `GET`, `PUT` | `/admin/settings` | `Bearer VPN_PANEL_SECRET` | quem cria salas (`everyone`, `admins`), salas por conta, limite padrão de pessoas e túneis do Discord por conta; vale em até 30 s |
+| `GET` | `/admin/overview` | `Bearer VPN_PANEL_SECRET` | contas, salas, conexões de sala e caminhos diretos |
+| `POST` | `/v2/auth/login` | nenhuma | começa um login: `{email, device_name, invite_code?, nickname?}` → `request_id`, `poll_secret` e o código de 4 dígitos; manda o e-mail. `404` sem conta e sem convite, `410` convite inválido, `429` mais de 5 pedidos por e-mail ou 20 por endereço em 15 min |
+| `POST` | `/v2/auth/poll` | `poll_secret` no corpo | `pending` até o link ser confirmado; depois `approved` com o token `gvs_` da sessão, entregue uma vez só; `410` expirado ou já usado |
+| `POST` | `/v2/auth/link` | token do link no corpo | o que a página do botão Autorizar mostra (e-mail, PC, código); não muda nada |
+| `POST` | `/v2/auth/confirm` | token do link no corpo | aprova o pedido e cria a conta no cadastro |
+| `POST` | `/v2/auth/logout` | `Bearer gvs_…` | encerra a sessão |
+| `GET` | `/v2/me` | `Bearer gvs_…` | a conta da sessão |
+| `GET` | `/v2/signup-links/{código}` | — | o nome do convite, se ele ainda aceita cadastros; `404` se não (conta para o limite de códigos errados) |
+| `GET`, `POST` | `/v2/rooms` | `Bearer gvs_…` | lista as salas da conta, com membros, endereços e quem está conectado; cria uma sala `{name, max_members}` com a conta como dona no `.1` |
+| `GET` | `/v2/room-codes/{código}` | `Bearer gvs_…` | o que a tela de entrar mostra antes de entrar: nome, dono, membros e limite |
+| `POST` | `/v2/rooms/join` | `Bearer gvs_…` | entra pelo código `{code}` |
+| `GET`, `PATCH`, `DELETE` | `/v2/rooms/{id}` | `Bearer gvs_…` | lê (só membros), renomeia ou muda o limite, apaga (só o dono) |
+| `POST` | `/v2/rooms/{id}/leave`, `/kick`, `/transfer`, `/code` | `Bearer gvs_…` | sair; expulsar e passar a sala `{account_id}` e trocar o código (só o dono) |
+| `POST` | `/v2/rooms/connection` | `Bearer gvs_…` | põe o peer do dispositivo na `wg1` `{pubkey, label, p2p, lan_endpoints}` → endereços, rotas, chave e endpoint da `wg1`; derruba a conexão anterior da conta |
+| `POST` | `/v2/rooms/connection/renew`, `/close` | `Bearer gvs_…` | `{id, direct}`; a renovação devolve os endereços atuais, então salas novas aparecem sem reconectar, e `direct` conta para o painel com quem o app fala direto |
+| `GET` | `/v2/rooms/peers` | `Bearer gvs_…` | quem das salas da conta está conectado, com endereços e, se os dois lados deixam, endpoints para a conexão direta |
+| `GET` | `/v2/activity?limit=` | `Bearer gvs_…` | o feed de atividade das salas da conta, mais novo primeiro (30 por padrão, até 100) |
+| `GET` | `/v2/events` | `Bearer gvs_…` | SSE: `peers` (a lista acima, a cada mudança e no início) e `rooms` (busque as salas de novo); fecha a cada 30 min com `end` |
+| `POST` | `/v2/lease` | `Bearer gvs_…` | o `/lease` de uma conta: `{pubkey, label, os_user}`; até 5 túneis do Discord ao mesmo tempo por conta |
+| `POST` | `/v2/renew`, `/v2/release` | `Bearer gvs_…` | `{id}`; como `/renew` e `/release`, só para os acessos da própria conta |
 
 O painel não tem conexão própria com o Atlas: tudo o que ele lê ou grava no
 banco passa por essas rotas. Sem banco, elas respondem `503`.
@@ -376,10 +500,22 @@ banco passa por essas rotas. Sem banco, elas respondem `503`.
 As rotas de administração respondem **404** a qualquer método quando a secret
 delas não está configurada.
 
+### Salas (`wg1`)
+
+A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 51820) e usa `10.20.0.0/16`: a sala *n* é `10.20.n.0/24`, até 254 salas e 253 membros cada. Ela não tem NAT e não alcança a internet nem a `wg0`; o `rooms-firewall.sh` só encaminha pacotes dentro da mesma `/24`, e os allowed IPs de cada peer, que o `provisiond` define, já prendem a origem aos endereços daquela conta. Sem a `wg1` no ar, o `provisiond` sobe com as salas desligadas e as rotas delas respondem `404`.
+
+**Conexão direta.** O servidor só apresenta os PCs: a cada 2 s ele lê na `wg1` de onde ouve cada um (o mapeamento do NAT dele) e manda esse endereço, mais os IPs da rede local que o app informou, para os colegas de sala conectados pelo `/v2/events`. Os apps então abrem o caminho direto entre si; enquanto ele não sai, o tráfego vai pela `wg1`. Quem desliga a conexão direta no app não tem os endereços mostrados nem recebe os dos outros.
+
 ### Tempos e limites
 
 | O quê | Valor |
 |---|---|
+| Duração de uma conexão de sala | 180 s, renovada pelo app a cada 60 s |
+| Salas por conta (como dona) | 10 |
+| Pessoas por sala | 8 por padrão, de 2 a 253 |
+| Leitura dos endpoints na `wg1` | a cada 2 s |
+| Feed de atividade (`room_events`) | apagado depois de 90 dias |
+| Validade de um pedido de login (link e código) | 10 min, uma vez só |
 | Duração de um acesso | 180 s, renovado pelo cliente a cada 60 s |
 | Limpeza de acessos vencidos | a cada 30 s (um cliente morto sai em ~3,5 min) |
 | Restart | ao parar (`SIGTERM`), o `provisiond` grava os acessos em `leases.json`; o seguinte readota os que não venceram e cujo peer continua na `wg0` com o mesmo endereço, e ninguém reconecta. O tráfego dos segundos em que nenhum dos dois roda não entra no consumo |

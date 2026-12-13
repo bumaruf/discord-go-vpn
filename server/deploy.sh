@@ -1,17 +1,24 @@
 #!/bin/sh
 #
-# Deploys one commit's provisiond image with docker-compose.host.yml, which sits next to this
-# script, and rolls back to the previous image when the new one doesn't answer /health.
+# Deploys one commit of the server: its provisiond image, the docker-compose.host.yml, Caddyfile,
+# database setup and deploy.sh that image carries, and the settings CI sends on stdin as KEY=value
+# lines. When the setup fails or provisiond doesn't answer /health, all of it goes back to what it
+# was.
 # It is the forced command of the CI's SSH key (server/README.md, Deploy contínuo), so the
-# commit SHA is its only input and nothing runs before it is validated.
+# commit SHA and the settings are its only inputs, and nothing runs before they are validated.
 #
-#   sudo ./deploy.sh <commit sha>
+#   sudo ./deploy.sh <commit sha> [< settings]
 set -eu
 
 IMAGE=ghcr.io/bumaruf/discord-go-vpn/provisiond
 HEALTH_URL=https://localhost:51821/health
 HEALTH_TRIES=30
 KEEP_IMAGES=3
+# Where server/Dockerfile puts the files installed next to this script.
+IMAGE_FILES=/usr/local/share/govpn/server
+INSTALLED="docker-compose.host.yml Caddyfile db-setup.cjs"
+# The .env keys CI owns: each one it sends replaces its line, and every other line stays.
+SETTINGS="BETA_EMAILS ADMIN_EMAILS APP_URL MAIL_FROM RESEND_API_KEY ROOMS ROOMS_ENDPOINT LEGACY_CUTOFF"
 
 sha=${1:-}
 case $sha in
@@ -23,23 +30,50 @@ if [ ${#sha} -ne 40 ]; then
 fi
 
 cd "$(dirname "$0")"
+work=$(mktemp -d)
+# A deploy that replaced this script hands its folder to the new one to delete.
+trap 'rm -r "$work" ${DEPLOY_LEFTOVER:+"$DEPLOY_LEFTOVER"}' EXIT
+
+# A terminal means a deploy by hand, which sends none.
+received=$work/received
+if [ -t 0 ]; then : > "$received"; else cat > "$received"; fi
+
+# Single quotes keep Compose from expanding the value.
+settings=$work/settings
+: > "$settings"
+while IFS= read -r line || [ -n "$line" ]; do
+    key=${line%%=*}
+    value=${line#*=}
+    case " $SETTINGS " in
+        *" $key "*) ;;
+        *) echo "unknown setting: ${key%%[!A-Z_]*}" >&2; exit 2 ;;
+    esac
+    case $line in
+        *=*) ;;
+        *) echo "$key has no value" >&2; exit 2 ;;
+    esac
+    case $value in
+        *"'"* | *[[:cntrl:]]*) echo "$key has a quote or a control character" >&2; exit 2 ;;
+    esac
+    printf "%s='%s'\n" "$key" "$value" >> "$settings"
+done < "$received"
 
 compose() {
     docker compose -f docker-compose.host.yml "$@"
 }
 
-# .env holds secrets: these read and write only its PROVISIOND_TAG line.
-current_tag() {
-    sed -n 's/^PROVISIOND_TAG=//p' .env | tail -n 1
+# .env holds secrets: this rewrites only the KEY= line, in place, keeping the file's owner and mode.
+set_line() {
+    KEY=$1 LINE=$2 awk '
+        index($0, ENVIRON["KEY"] "=") == 1 { if (!done) print ENVIRON["LINE"]; done = 1; next }
+        { print }
+        END { if (!done) print ENVIRON["LINE"] }
+    ' .env > "$work/env"
+    cat "$work/env" > .env
 }
 
-set_tag() {
-    if grep -q '^PROVISIOND_TAG=' .env; then
-        sed -i "s/^PROVISIOND_TAG=.*/PROVISIOND_TAG=$1/" .env
-    else
-        [ -z "$(tail -c 1 .env)" ] || echo >> .env
-        echo "PROVISIOND_TAG=$1" >> .env
-    fi
+current_tag() {
+    sed -n 's/^PROVISIOND_TAG=//p' .env | tail -n 1
 }
 
 # The first tries only cover the startup, which waits for wg0 and Mongo.
@@ -60,14 +94,63 @@ prune() {
     done
 }
 
-previous=$(current_tag)
-
 echo "==> pulling $IMAGE:$sha"
 docker pull -q "$IMAGE:$sha"
-set_tag "$sha"
-compose up -d provisiond
 
-if healthy; then
+# Images built before the server files went into them carry none: the ones here stay.
+mkdir "$work/image"
+container=$(docker create "$IMAGE:$sha")
+docker cp "$container:$IMAGE_FILES/." "$work/image" > /dev/null 2>&1 || true
+docker rm -v "$container" > /dev/null
+
+# A new inode, because the running shell still reads the old one.
+if [ -f "$work/image/deploy.sh" ] && [ -z "${DEPLOY_LEFTOVER:-}" ] && ! cmp -s "$work/image/deploy.sh" deploy.sh; then
+    echo "==> updating deploy.sh"
+    install -m 755 "$work/image/deploy.sh" deploy.sh.new
+    mv deploy.sh.new deploy.sh
+    trap - EXIT
+    DEPLOY_LEFTOVER=$work exec sh ./deploy.sh "$sha" < "$received"
+fi
+
+# Bind mounts follow the inode, so files are rewritten in place rather than replaced.
+mkdir "$work/previous"
+cp .env "$work/previous/.env"
+caddy_changed=
+for file in $INSTALLED; do
+    [ -f "$work/image/$file" ] && ! cmp -s "$work/image/$file" "$file" || continue
+    echo "==> updating $file"
+    [ -f "$file" ] && cp "$file" "$work/previous/$file"
+    cat "$work/image/$file" > "$file"
+    [ "$file" != Caddyfile ] || caddy_changed=1
+done
+
+restore() {
+    cat "$work/previous/.env" > .env
+    for file in $INSTALLED; do
+        [ ! -f "$work/previous/$file" ] || cat "$work/previous/$file" > "$file"
+    done
+}
+
+# Recreates only the services whose definition changed; a new Caddyfile needs a reload.
+start() {
+    compose up -d
+    [ -z "$caddy_changed" ] || compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
+}
+
+previous=$(current_tag)
+while IFS= read -r line; do
+    set_line "${line%%=*}" "$line"
+done < "$settings"
+set_line PROVISIOND_TAG "PROVISIOND_TAG=$sha"
+
+# Idempotent, so it runs on every deploy, before any service changes.
+if [ -f db-setup.cjs ] && ! compose run --rm db-setup; then
+    echo "deploy failed: the database setup failed; nothing was restarted" >&2
+    restore
+    exit 1
+fi
+
+if start && healthy; then
     echo "==> $sha deployed"
     prune
     exit 0
@@ -79,9 +162,8 @@ if [ -z "$previous" ]; then
     exit 1
 fi
 echo "==> rolling back to $previous" >&2
-set_tag "$previous"
-compose up -d provisiond
-if ! healthy; then
+restore
+if ! start || ! healthy; then
     echo "the rollback to $previous is not healthy either; check: docker compose logs provisiond" >&2
 fi
 exit 1

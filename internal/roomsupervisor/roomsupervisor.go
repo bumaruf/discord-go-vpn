@@ -1,0 +1,403 @@
+// Package roomsupervisor keeps the room interface connected, as supervisor
+// does for Discord's tunnel: it opens a room connection on the server, mirrors
+// its rooms onto the interface, renews it, follows room changes the server
+// announces, and reconnects with backoff when the connection drops.
+package roomsupervisor
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/netip"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
+	"github.com/bumaruf/discord-go-vpn/internal/rooms"
+	"github.com/bumaruf/discord-go-vpn/internal/wg"
+)
+
+type State int
+
+const (
+	StateConnecting State = iota
+	StateConnected
+	// StateRetrying: the connection dropped or never came up; another attempt follows.
+	StateRetrying
+	// StateSignedOut: the session is no longer valid; only a new login helps.
+	StateSignedOut
+	StateStopped
+)
+
+type Status struct {
+	State State
+	// Addresses are this device's addresses in its rooms, while connected.
+	Addresses []netip.Prefix
+	// Direct lists the accounts whose device is reached without the relay.
+	Direct    []string
+	Since     time.Time
+	Attempt   int
+	LastError error
+}
+
+// API is what the supervisor needs from apiclient.Client.
+type API interface {
+	Connect(ctx context.Context, req apiclient.ConnectRequest) (apiclient.Connection, error)
+	Renew(ctx context.Context, req apiclient.RenewRequest) (apiclient.Renewal, error)
+	CloseConnection(ctx context.Context, id string) error
+	Events(ctx context.Context, fn func(name string, data []byte)) error
+	Rooms(ctx context.Context) ([]apiclient.Room, error)
+}
+
+// Interface is what the supervisor needs from rooms.Device.
+type Interface interface {
+	Apply(rooms.Config) error
+	SetDirectory(rooms.Directory)
+	Handshakes() map[string]time.Time
+	ListenPort() int
+	Closed() <-chan struct{}
+	Close()
+}
+
+type Options struct {
+	API API
+	// Open creates the interface; nil means rooms.Open.
+	Open func() (Interface, error)
+	// Label is the device's name on the server.
+	Label string
+	// LANEndpoints nil means rooms.LANEndpoints.
+	LANEndpoints func(port int) []string
+}
+
+// ErrSignedOut ends Run when the server no longer accepts the session.
+var ErrSignedOut = errors.New("sua sessão expirou; entre de novo")
+
+const (
+	backoffStart = 3 * time.Second
+	backoffMax   = 30 * time.Second
+	// minRenewInterval keeps a short TTL from renewing in a tight loop.
+	minRenewInterval = 20 * time.Second
+	eventsRetry      = 5 * time.Second
+	// pathEvery is how often handshakes are read to promote or demote direct paths.
+	pathEvery      = 2 * time.Second
+	closeTimeout   = 5 * time.Second
+	requestTimeout = 20 * time.Second
+)
+
+type Supervisor struct {
+	opts    Options
+	updates chan Status
+
+	mu     sync.Mutex
+	status Status
+	// refresh asks for a renewal now, as when the server announces a room change.
+	refresh    chan struct{}
+	now        func() time.Time
+	after      func(time.Duration) <-chan time.Time
+	pathTicker func() (<-chan time.Time, func())
+}
+
+func New(opts Options) *Supervisor {
+	if opts.LANEndpoints == nil {
+		opts.LANEndpoints = rooms.LANEndpoints
+	}
+	if opts.Open == nil {
+		opts.Open = func() (Interface, error) { return rooms.Open() }
+	}
+	return &Supervisor{
+		opts:    opts,
+		updates: make(chan Status, 8),
+		refresh: make(chan struct{}, 1),
+		now:     time.Now,
+		after:   time.After,
+		pathTicker: func() (<-chan time.Time, func()) {
+			t := time.NewTicker(pathEvery)
+			return t.C, t.Stop
+		},
+	}
+}
+
+// Updates carries each new Status; frames a slow reader misses are dropped.
+func (s *Supervisor) Updates() <-chan Status { return s.updates }
+
+func (s *Supervisor) Status() Status {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.status
+}
+
+// Refresh renews now, picking up rooms joined or left elsewhere. It never blocks.
+func (s *Supervisor) Refresh() {
+	select {
+	case s.refresh <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Supervisor) publish(update func(*Status)) {
+	s.mu.Lock()
+	update(&s.status)
+	st := s.status
+	s.mu.Unlock()
+	select {
+	case s.updates <- st:
+	default:
+	}
+}
+
+// Run keeps the room connection up until ctx ends, then closes it. It returns
+// ErrSignedOut when the session stops being accepted, and nil when ctx ends.
+func (s *Supervisor) Run(ctx context.Context) error {
+	defer close(s.updates)
+	backoff := backoffStart
+	for attempt := 1; ; attempt++ {
+		s.publish(func(st *Status) {
+			st.State, st.Attempt, st.Addresses, st.Direct = StateConnecting, attempt, nil, nil
+		})
+		up, err := s.session(ctx)
+		switch {
+		case ctx.Err() != nil:
+			s.publish(func(st *Status) { st.State, st.Addresses, st.Direct, st.Since = StateStopped, nil, nil, s.now() })
+			return nil
+		case errors.Is(err, ErrSignedOut):
+			s.publish(func(st *Status) {
+				st.State, st.Addresses, st.Direct, st.LastError, st.Since = StateSignedOut, nil, nil, err, s.now()
+			})
+			return err
+		}
+		if up {
+			attempt, backoff = 0, backoffStart
+		}
+		s.publish(func(st *Status) {
+			st.State, st.Addresses, st.Direct, st.LastError, st.Since = StateRetrying, nil, nil, err, s.now()
+		})
+		select {
+		case <-ctx.Done():
+			s.publish(func(st *Status) { st.State = StateStopped })
+			return nil
+		case <-s.refresh:
+		case <-s.after(backoff):
+		}
+		backoff = min(backoff*2, backoffMax)
+	}
+}
+
+// session runs one room connection until it drops, saying whether it came up.
+func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
+	priv, pub, err := wg.NewKeyPair()
+	if err != nil {
+		return false, err
+	}
+	// Opened first: the connection announces the device's port to other members.
+	iface, err := s.opts.Open()
+	if err != nil {
+		return false, err
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, requestTimeout)
+	conn, err := s.opts.API.Connect(reqCtx, apiclient.ConnectRequest{
+		PubKey: pub, Label: s.opts.Label, P2P: true, LANEndpoints: s.opts.LANEndpoints(iface.ListenPort()),
+	})
+	cancel()
+	if err != nil {
+		iface.Close()
+		return false, classify(err)
+	}
+	// The interface goes before the connection, as the Discord tunnel does with its lease.
+	defer func() {
+		iface.Close()
+		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), closeTimeout)
+		defer cancel()
+		_ = s.opts.API.CloseConnection(closeCtx, conn.ID)
+	}()
+
+	relay := rooms.Peer{PublicKey: conn.ServerPubKey, Endpoint: conn.Endpoint}
+	paths := rooms.NewPaths()
+	accounts := map[string]string{} // public key → account id
+	var addresses []netip.Prefix
+	apply := func() error {
+		relay.AllowedIPs = rooms.Routes(addresses)
+		peers := append([]rooms.Peer{relay}, paths.Peers()...)
+		if err := iface.Apply(rooms.Config{PrivateKey: priv, Addresses: addresses, Peers: peers}); err != nil {
+			return err
+		}
+		var direct []string
+		for _, key := range paths.Direct() {
+			direct = append(direct, accounts[key])
+		}
+		s.publish(func(st *Status) {
+			if st.State != StateConnected {
+				st.Since = s.now()
+			}
+			st.State, st.Addresses, st.Direct, st.LastError = StateConnected, addresses, direct, nil
+		})
+		return nil
+	}
+	setNetworks := func(n apiclient.Networks) error {
+		next, err := rooms.Addresses(n.Addresses, n.Routes)
+		if err != nil {
+			return err
+		}
+		addresses = next
+		if err := apply(); err != nil {
+			return err
+		}
+		// Names and broadcasts lag a renewal behind when this fails; addresses don't.
+		reqCtx, cancel := context.WithTimeout(ctx, requestTimeout)
+		defer cancel()
+		if list, err := s.opts.API.Rooms(reqCtx); err == nil {
+			iface.SetDirectory(directory(list, addresses))
+		}
+		return nil
+	}
+	if err := setNetworks(conn.Networks); err != nil {
+		return false, err
+	}
+
+	sessionCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	peerLists := make(chan []apiclient.Peer, 1)
+	go s.followEvents(sessionCtx, peerLists)
+
+	ticks, stopTicks := s.pathTicker()
+	defer stopTicks()
+
+	ttl := time.Duration(conn.TTLSeconds) * time.Second
+	interval := max(ttl/3, minRenewInterval)
+	renewAt := s.after(interval)
+	lastRenewed := s.now()
+	for {
+		select {
+		case <-ctx.Done():
+			return true, ctx.Err()
+		case <-iface.Closed():
+			return true, errors.New("a interface das salas caiu")
+		case list := <-peerLists:
+			clear(accounts)
+			for _, p := range list {
+				accounts[p.PubKey] = p.AccountID
+			}
+			paths.SetMembers(members(list), s.now())
+			if err := apply(); err != nil {
+				return true, err
+			}
+			continue
+		case <-ticks:
+			if paths.Update(iface.Handshakes(), s.now()) {
+				if err := apply(); err != nil {
+					return true, err
+				}
+			}
+			continue
+		case <-s.refresh:
+		case <-renewAt:
+		}
+
+		reqCtx, cancel := context.WithTimeout(ctx, requestTimeout)
+		renewal, err := s.opts.API.Renew(reqCtx, apiclient.RenewRequest{ID: conn.ID, Direct: paths.Direct()})
+		cancel()
+		renewAt = s.after(interval)
+		switch {
+		case err == nil:
+			lastRenewed = s.now()
+			if renewal.TTLSeconds > 0 {
+				ttl = time.Duration(renewal.TTLSeconds) * time.Second
+				interval = max(ttl/3, minRenewInterval)
+			}
+			if err := setNetworks(renewal.Networks); err != nil {
+				return true, err
+			}
+		case apiclient.IsGone(err), apiclient.IsSignedOut(err):
+			return true, classify(err)
+		case ttl > 0 && s.now().Sub(lastRenewed) >= ttl:
+			// The server has dropped the connection by now; start over.
+			return true, err
+		default:
+			s.publish(func(st *Status) { st.LastError = err })
+		}
+	}
+}
+
+// followEvents asks for a renewal whenever the server says the rooms changed,
+// and hands over each new member list, keeping only the latest.
+func (s *Supervisor) followEvents(ctx context.Context, peerLists chan []apiclient.Peer) {
+	for ctx.Err() == nil {
+		_ = s.opts.API.Events(ctx, func(name string, data []byte) {
+			switch name {
+			case apiclient.EventRooms:
+				s.Refresh()
+			case apiclient.EventPeers:
+				var body struct {
+					Peers []apiclient.Peer `json:"peers"`
+				}
+				if json.Unmarshal(data, &body) != nil {
+					return
+				}
+				select {
+				case <-peerLists:
+				default:
+				}
+				peerLists <- body.Peers
+			}
+		})
+		select {
+		case <-ctx.Done():
+		case <-s.after(eventsRetry):
+		}
+	}
+}
+
+// members turns the server's peers into direct-path candidates: LAN addresses
+// first, which work behind the same router, then the public one.
+func members(peers []apiclient.Peer) []rooms.Member {
+	out := make([]rooms.Member, 0, len(peers))
+	for _, p := range peers {
+		m := rooms.Member{PublicKey: p.PubKey, Endpoints: append(slices.Clone(p.LANEndpoints), p.Endpoint)}
+		if p.Endpoint == "" {
+			// Without a public address the member has no direct path turned on.
+			m.Endpoints = nil
+		}
+		for _, a := range p.Addresses {
+			if addr, err := netip.ParseAddr(a); err == nil {
+				m.Addresses = append(m.Addresses, addr)
+			}
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+// directory lists the members of the rooms this device is connected to.
+func directory(list []apiclient.Room, addresses []netip.Prefix) rooms.Directory {
+	var d rooms.Directory
+	for _, room := range list {
+		network, err := netip.ParsePrefix(room.Subnet)
+		if err != nil {
+			continue
+		}
+		var self netip.Addr
+		for _, a := range addresses {
+			if a.Masked() == network.Masked() {
+				self = a.Addr()
+			}
+		}
+		if !self.IsValid() {
+			continue
+		}
+		r := rooms.DirectoryRoom{Network: network, Self: self}
+		for _, m := range room.Members {
+			if a, err := netip.ParseAddr(m.Address); err == nil {
+				r.Members = append(r.Members, rooms.DirectoryMember{Nickname: m.Nickname, Address: a})
+			}
+		}
+		d.Rooms = append(d.Rooms, r)
+	}
+	return d
+}
+
+func classify(err error) error {
+	if apiclient.IsSignedOut(err) {
+		return ErrSignedOut
+	}
+	return err
+}

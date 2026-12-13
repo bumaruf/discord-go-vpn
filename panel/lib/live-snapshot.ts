@@ -5,6 +5,8 @@ export interface LivePeer {
   id: string
   /** Empty for the legacy global token, which has no invite or device. */
   invite_id?: string
+  /** Set instead of `invite_id` on a lease a v2 account holds. */
+  account_id?: string
   device_id?: string
   label: string
   os_user?: string

@@ -1,0 +1,51 @@
+name: Test build
+
+# Clients for the beta: they install beside the released ones and never update
+# themselves (server/README.md, Liberando a v2 aos poucos). A push to the test-build
+# branch builds them; TEST_SERVER and TEST_PAGES, as repository variables or inputs,
+# point them at another server. The manual run exists only once this file is on the
+# default branch.
+on:
+  push:
+    branches: [test-build]
+  workflow_dispatch:
+    inputs:
+      server:
+        description: another server's API host; empty uses the official one
+        required: false
+      pages:
+        description: that server's panel URL, for room links
+        required: false
+
+jobs:
+  build:
+    name: Test clients
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      SERVER: ${{ inputs.server || vars.TEST_SERVER }}
+      PAGES: ${{ inputs.pages || vars.TEST_PAGES }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: sudo apt-get update -q && sudo apt-get install -yq libgtk-4-dev libwebkitgtk-6.0-dev
+      - run: make dist SERVER="$SERVER" PAGES="$PAGES"
+      - run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" ANDROID_TEST_BUILD=1 make android SERVER="$SERVER" PAGES="$PAGES"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: govpn-test
+          path: |
+            dist/govpn
+            dist/govpn.exe
+            dist/govpn-app
+            dist/govpn-app.exe
+            dist/govpn.apk

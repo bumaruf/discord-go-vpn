@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"log"
 	"net/http"
 	"regexp"
@@ -39,6 +40,11 @@ type inviteJSON struct {
 	CreatedAt   string `json:"created_at"`
 	MaxLeases   *int   `json:"max_leases"`
 	DeviceCount int    `json:"device_count"`
+	// Code is set on signup links; legacy invites only have their token's prefix.
+	Code        string  `json:"code,omitempty"`
+	MaxSignups  *int    `json:"max_signups"`
+	SignupCount int     `json:"signup_count"`
+	ExpiresAt   *string `json:"expires_at"`
 }
 
 type invitesResponse struct {
@@ -48,6 +54,7 @@ type invitesResponse struct {
 type deviceJSON struct {
 	ID          string `json:"id"`
 	InviteID    string `json:"invite_id,omitempty"`
+	AccountID   string `json:"account_id,omitempty"`
 	Name        string `json:"name"`
 	OSUser      string `json:"os_user,omitempty"`
 	LastIP      string `json:"last_ip,omitempty"`
@@ -60,6 +67,8 @@ type deviceJSON struct {
 type devicesResponse struct {
 	Devices      []deviceJSON      `json:"devices"`
 	InviteLabels map[string]string `json:"invite_labels"`
+	// AccountLabels holds the nicknames of the accounts, by id.
+	AccountLabels map[string]string `json:"account_labels"`
 }
 
 type dayUsageJSON struct {
@@ -159,6 +168,13 @@ func (s *server) handleListInvites(w http.ResponseWriter, r *http.Request) {
 			CreatedAt:   formatTime(inv.CreatedAt),
 			MaxLeases:   inv.MaxLeases,
 			DeviceCount: inv.DeviceCount,
+			Code:        inv.Code,
+			MaxSignups:  inv.MaxSignups,
+			SignupCount: inv.SignupCount,
+		}
+		if inv.ExpiresAt != nil {
+			t := formatTime(*inv.ExpiresAt)
+			resp.Invites[i].ExpiresAt = &t
 		}
 	}
 	respond(w, resp)
@@ -180,11 +196,18 @@ func (s *server) handleListDevices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp := devicesResponse{Devices: make([]deviceJSON, len(devices)), InviteLabels: labels}
+	nicknames, err := s.accountNicknames(r.Context())
+	if err != nil {
+		databaseFailed(w, "listing account nicknames", err)
+		return
+	}
+
+	resp := devicesResponse{Devices: make([]deviceJSON, len(devices)), InviteLabels: labels, AccountLabels: nicknames}
 	for i, d := range devices {
 		resp.Devices[i] = deviceJSON{
 			ID:          d.ID,
 			InviteID:    d.InviteID,
+			AccountID:   d.AccountID,
 			Name:        d.Name,
 			OSUser:      d.OSUser,
 			LastIP:      d.LastIP,
@@ -339,6 +362,22 @@ func (s *server) handleAudit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// accountNicknames is empty on a server without accounts.
+func (s *server) accountNicknames(ctx context.Context) (map[string]string, error) {
+	out := map[string]string{}
+	if s.admin == nil {
+		return out, nil
+	}
+	accounts, err := s.admin.ListAccounts(ctx, accountsLimit)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range accounts {
+		out[a.ID] = a.Nickname
+	}
+	return out, nil
 }
 
 func formatTime(t time.Time) string {

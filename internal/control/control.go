@@ -1,6 +1,7 @@
-// Package control is how the Linux service talks to its clients, the tray and
-// the screen: one JSON object per line over a Unix socket. Both ends are this
-// same binary, so the shapes change together and need no fixture.
+// Package control is how the service talks to its clients, the tray, the
+// screen and the room commands: one JSON object per line over a Unix socket on
+// Linux and a named pipe on Windows. Both ends are this same binary, so the
+// shapes change together and need no fixture.
 package control
 
 import (
@@ -12,12 +13,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
+	"github.com/bumaruf/discord-go-vpn/internal/profile"
+	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
 )
-
-// SocketPath is where the service listens; systemd creates its directory.
-const SocketPath = "/run/discord-go-vpn/control.sock"
 
 // Ops a client can ask for.
 const (
@@ -26,6 +27,11 @@ const (
 	OpReconnect  = "reconnect"
 	// OpToken answers an Ask, or replaces the token of a running tunnel.
 	OpToken = "token"
+	// OpRoomsUp brings the room interface up with Rooms' session, replacing a
+	// running one; the service keeps it up after the client leaves.
+	OpRoomsUp      = "rooms_up"
+	OpRoomsDown    = "rooms_down"
+	OpRoomsRefresh = "rooms_refresh"
 )
 
 type Request struct {
@@ -34,6 +40,40 @@ type Request struct {
 	// Env is the desktop session Discord opens in, sent with OpConnect: under
 	// systemd the service has none of its own.
 	Env map[string]string `json:"env,omitempty"`
+	// Rooms comes with OpRoomsUp, and Account with OpConnect: the client holds
+	// the account session, and the service only borrows it, to run the room
+	// interface or to lease Discord's tunnel.
+	Rooms   *AccountSession `json:"rooms,omitempty"`
+	Account *AccountSession `json:"account,omitempty"`
+}
+
+type AccountSession struct {
+	Server  string `json:"server"`
+	Session string `json:"session"`
+	Label   string `json:"label"`
+}
+
+// Provisioning leases Discord's tunnel with the session; nil leases nothing.
+func (a *AccountSession) Provisioning() profile.Provisioning {
+	if a == nil {
+		return profile.Provisioning{}
+	}
+	return profile.Provisioning{Server: a.Server, Session: a.Session, Label: a.Label}
+}
+
+// LocalAccount is the account signed in on this computer, or nil.
+func LocalAccount() *AccountSession {
+	sess, ok := apiclient.LoadSession()
+	if !ok {
+		return nil
+	}
+	return &AccountSession{Server: sess.Server, Session: sess.Token, Label: apiclient.DeviceName()}
+}
+
+// ConnectRequest asks for Discord's tunnel with this process's desktop session
+// and, when someone is signed in here, their account.
+func ConnectRequest() Request {
+	return Request{Op: OpConnect, Env: SessionEnv(), Account: LocalAccount()}
 }
 
 // Event is one of its fields at a time.
@@ -45,6 +85,7 @@ type Event struct {
 	Session *Session            `json:"session,omitempty"`
 	Status  *Status             `json:"status,omitempty"`
 	Reading *supervisor.Reading `json:"reading,omitempty"`
+	Rooms   *RoomsStatus        `json:"rooms,omitempty"`
 }
 
 // Phases of the service.
@@ -119,6 +160,28 @@ func (s Status) Supervisor() supervisor.Status {
 	}
 }
 
+// RoomsStatus is roomsupervisor.Status with the error as the text a person reads.
+type RoomsStatus struct {
+	State     roomsupervisor.State `json:"state"`
+	Addresses []string             `json:"addresses,omitempty"`
+	// Direct lists the accounts reached without the relay.
+	Direct    []string  `json:"direct,omitempty"`
+	Since     time.Time `json:"since"`
+	Attempt   int       `json:"attempt"`
+	LastError string    `json:"last_error,omitempty"`
+}
+
+func RoomsStatusFrom(s roomsupervisor.Status) RoomsStatus {
+	out := RoomsStatus{State: s.State, Direct: s.Direct, Since: s.Since, Attempt: s.Attempt}
+	for _, a := range s.Addresses {
+		out.Addresses = append(out.Addresses, a.String())
+	}
+	if s.LastError != nil {
+		out.LastError = errtext.Translate(s.LastError)
+	}
+	return out
+}
+
 // Conn is one end of the socket, safe to Send on from several goroutines.
 type Conn struct {
 	conn net.Conn
@@ -129,18 +192,6 @@ type Conn struct {
 
 func NewConn(c net.Conn) *Conn {
 	return &Conn{conn: c, enc: json.NewEncoder(c), dec: json.NewDecoder(bufio.NewReader(c))}
-}
-
-// Dial reaches the service. It fails when the service isn't installed or
-// running, which callers take as "run on your own".
-func Dial() (*Conn, error) { return DialPath(SocketPath) }
-
-func DialPath(path string) (*Conn, error) {
-	c, err := net.DialTimeout("unix", path, 2*time.Second)
-	if err != nil {
-		return nil, err
-	}
-	return NewConn(c), nil
 }
 
 // Send writes v as one line.

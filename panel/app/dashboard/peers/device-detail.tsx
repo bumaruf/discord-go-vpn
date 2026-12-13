@@ -13,13 +13,7 @@ import { deviceTone, type ListedDevice } from './listed-devices'
 import { OriginIp } from './origin-ip'
 
 /** The side panel's content, opened over the list. */
-export function DeviceDetail({
-  device,
-  inviteLabel,
-}: {
-  device: ListedDevice
-  inviteLabel: string
-}) {
+export function DeviceDetail({ device, ownerLabel }: { device: ListedDevice; ownerLabel: string }) {
   const peer = device.peer
   const rx = peer && formatVolume(peer.rx_bytes)
   const tx = peer && formatVolume(peer.tx_bytes)
@@ -51,7 +45,10 @@ export function DeviceDetail({
           </CardHeader>
           <CardContent>
             <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
-              <DetailItem label="Entrou pelo convite" value={inviteLabel} />
+              <DetailItem
+                label={device.accountId ? 'Conta' : 'Entrou pelo convite'}
+                value={ownerLabel}
+              />
               <DetailItem
                 label="Origem"
                 value={<OriginIp ip={device.originIp} masked={device.origin} />}

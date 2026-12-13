@@ -1,0 +1,67 @@
+import { useEffect, useState } from 'react'
+import { api, on, type Link } from './api'
+import { Shell, type Section } from './components/Shell'
+import { Home } from './screens/Home'
+import { Login } from './screens/Login'
+import { NewRoom } from './screens/NewRoom'
+import { RoomView } from './screens/RoomView'
+import { Rooms } from './screens/Rooms'
+import { Settings } from './screens/Settings'
+import { useAppState, useRooms } from './store'
+
+export type Screen =
+  | { name: 'home' }
+  | { name: 'rooms' }
+  | { name: 'room'; id: string }
+  | { name: 'new'; mode: 'create' | 'join'; code?: string }
+  | { name: 'settings' }
+
+export function App() {
+  const state = useAppState()
+  const loggedIn = state?.logged_in ?? false
+  const { rooms, error, reload } = useRooms(loggedIn)
+  const [screen, setScreen] = useState<Screen>({ name: 'home' })
+  const [invite, setInvite] = useState<Link | null>(null)
+
+  useEffect(() => {
+    const open = (link: Link) => {
+      api.takeLink()
+      if (link.kind === 'signup') setInvite(link)
+      else setScreen({ name: 'new', mode: 'join', code: link.code })
+    }
+    api.takeLink().then((link) => link && open(link))
+    return on<Link>('link', open)
+  }, [])
+
+  // A room link opened before signing in is still there after.
+  useEffect(() => {
+    if (loggedIn) setInvite(null)
+    else setScreen((s) => (s.name === 'new' ? s : { name: 'home' }))
+  }, [loggedIn])
+
+  if (!state) return null
+
+  if (!loggedIn) return <Login state={state} invite={invite} onDropInvite={() => setInvite(null)} />
+
+  const section: Section =
+    screen.name === 'settings' ? 'settings' : screen.name === 'home' ? 'home' : 'rooms'
+
+  return (
+    <Shell state={state} section={section} go={setScreen}>
+      {screen.name === 'home' && <Home state={state} rooms={rooms} go={setScreen} />}
+      {screen.name === 'rooms' && <Rooms state={state} rooms={rooms} error={error} go={setScreen} />}
+      {screen.name === 'room' && (
+        <RoomView
+          key={screen.id}
+          state={state}
+          room={rooms?.find((r) => r.id === screen.id) ?? null}
+          loaded={rooms !== null}
+          reload={reload}
+          go={setScreen}
+        />
+      )}
+      {screen.name === 'new' && <NewRoom key={screen.mode + (screen.code ?? '')} initial={screen} go={setScreen} />}
+      {screen.name === 'settings' && <Settings state={state} />}
+    </Shell>
+  )
+}

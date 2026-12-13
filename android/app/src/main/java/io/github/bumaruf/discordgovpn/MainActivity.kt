@@ -118,7 +118,9 @@ class MainActivity : ComponentActivity(), ScreenActions {
         Tunnel.reportConnectError(null)
     }
 
-    override fun hasProfile(): Boolean = Profiles.hasAny(this)
+    override fun hasProfile(): Boolean = Profiles.hasAny(this) || Account.info.value != null
+
+    override fun deviceLabel(): String = Profiles.deviceLabel(this)
 
     companion object {
         const val EXTRA_CONNECT = "connect"

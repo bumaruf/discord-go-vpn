@@ -27,6 +27,7 @@ const (
 type peerMeasurement struct {
 	LeaseID   string    `json:"id"`
 	InviteID  string    `json:"invite_id,omitempty"`
+	AccountID string    `json:"account_id,omitempty"`
 	DeviceID  string    `json:"device_id,omitempty"`
 	Label     string    `json:"label"`
 	OSUser    string    `json:"os_user,omitempty"`
@@ -196,20 +197,21 @@ func (c *Collector) measure(elapsed float64) {
 		totalUp += upBps
 
 		m := peerMeasurement{
-			LeaseID:  id,
-			InviteID: l.InviteID,
-			DeviceID: l.DeviceID,
-			Label:    l.Label,
-			OSUser:   l.OSUser,
-			PubKey:   l.PubKey,
-			IP:       l.IP,
-			Origin:   maskOrigin(p.Endpoint),
-			OriginIP: endpointHost(p.Endpoint),
-			DownBps:  downBps,
-			UpBps:    upBps,
-			RxBytes:  a.sessionRx,
-			TxBytes:  a.sessionTx,
-			Online:   isOnline,
+			LeaseID:   id,
+			InviteID:  l.InviteID,
+			AccountID: l.AccountID,
+			DeviceID:  l.DeviceID,
+			Label:     l.Label,
+			OSUser:    l.OSUser,
+			PubKey:    l.PubKey,
+			IP:        l.IP,
+			Origin:    maskOrigin(p.Endpoint),
+			OriginIP:  endpointHost(p.Endpoint),
+			DownBps:   downBps,
+			UpBps:     upBps,
+			RxBytes:   a.sessionRx,
+			TxBytes:   a.sessionTx,
+			Online:    isOnline,
 		}
 		if !p.Handshake.IsZero() {
 			m.Handshake = p.Handshake
@@ -295,6 +297,7 @@ func (c *Collector) saveSessions(now time.Time, measurements []peerMeasurement) 
 		c.writer.SaveSession(store.Session{
 			LeaseID:       m.LeaseID,
 			InviteID:      m.InviteID,
+			AccountID:     m.AccountID,
 			DeviceID:      m.DeviceID,
 			Label:         m.Label,
 			PublicKey:     m.PubKey,
