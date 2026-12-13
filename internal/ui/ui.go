@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/platform/clipboard"
 	"github.com/bumaruf/discord-go-vpn/internal/startup"
@@ -448,8 +449,8 @@ func (m Model) typeKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // readClipboard is replaced in tests.
 var readClipboard = clipboard.Text
 
-// pasteClipboard pastes on a shortcut that reached us as a key: the classic Windows console,
-// where a double-clicked .exe opens, doesn't paste into a raw-mode program itself.
+// pasteClipboard pastes on a shortcut that reached us as a key, which a console that pastes by
+// itself never hands over.
 func pasteClipboard() tea.Msg {
 	if text := readClipboard(); text != "" {
 		return tea.PasteMsg{Content: text}
@@ -457,10 +458,9 @@ func pasteClipboard() tea.Msg {
 	return nil
 }
 
-// typeText drops spaces: a pasted token sometimes brings one, and none belongs
-// inside a token.
+// typeText keeps only what can be part of a token, so the field shows what will be sent.
 func (m *Model) typeText(text string) {
-	runes := []rune(strings.Join(strings.Fields(text), ""))
+	runes := []rune(connectiontoken.Clean(text))
 	room := maxTokenField - len(m.tokenField)
 	m.tokenField = append(m.tokenField, runes[:min(len(runes), room)]...)
 }
