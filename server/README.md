@@ -257,30 +257,57 @@ outros peers e o serviço de metadata da nuvem (`169.254.169.254`).
 Vale para o servidor no modo acima (`docker-compose.host.yml`). Todo push na
 `main` que muda o que entra na imagem do `provisiond` (`cmd/provisiond`,
 `internal/provisiond`, `go.mod`, `go.sum` e os arquivos que o `Dockerfile`
-copia de `server/`) dispara, depois de `make test` e `make lint` passarem, o
-workflow [`deploy-server.yml`](../.github/workflows/deploy-server.yml):
+copia de `server/`, entre eles o `docker-compose.host.yml`, o `Caddyfile` e o
+próprio `deploy.sh`) ou os índices do banco (`panel/lib/indexes.ts`) dispara,
+depois de `make test` e `make lint` passarem, o workflow
+[`deploy-server.yml`](../.github/workflows/deploy-server.yml):
 
 1. constrói a imagem e publica em `ghcr.io/bumaruf/discord-go-vpn/provisiond:<sha>`;
-2. entra por SSH na VPS com uma chave que só executa o [`deploy.sh`](deploy.sh);
-3. o `deploy.sh` baixa a imagem, grava o commit em `PROVISIOND_TAG` no `.env`,
-   recria o `provisiond` e espera o `GET /health` responder `200` por até ~1 min;
-   se não responder, volta para a tag anterior e o workflow falha.
+2. roda o `npm run setup` do painel contra o banco, que cria o que faltar de
+   coleções e índices (o Atlas precisa aceitar conexões dos runners do GitHub);
+3. entra por SSH na VPS com uma chave que só executa o [`deploy.sh`](deploy.sh),
+   mandando pela entrada as [configurações do `.env`](#configurações-pelo-github);
+4. o `deploy.sh` baixa a imagem; se o `deploy.sh` dela for diferente, instala e
+   roda o novo; grava as configurações e o commit (`PROVISIOND_TAG`) no `.env`,
+   instala o `docker-compose.host.yml` e o `Caddyfile` da imagem, sobe os
+   serviços (só os que mudaram são recriados), recarrega o Caddy se o
+   `Caddyfile` mudou e espera o `GET /health` responder `200` por até ~1 min; se
+   não responder, volta `.env`, `Caddyfile` e compose ao que eram e o workflow
+   falha.
 
 Recriar o `provisiond` não derruba ninguém: os acessos atravessam o restart
-(veja [Tempos e limites](#tempos-e-limites)). Mudanças no
-`docker-compose.host.yml`, no `Caddyfile` ou no próprio `deploy.sh` não passam
-pela imagem: copie para a VPS à mão.
+(veja [Tempos e limites](#tempos-e-limites)). Como o `deploy.sh` se atualiza
+pela imagem, quem faz merge na `main` controla o que ele roda como root na VPS.
+
+### Configurações pelo GitHub
+
+No environment `vps`, estes valores vão para o `.env` a cada deploy. Cada um
+substitui a sua linha; um que não estiver cadastrado esvazia a sua. As outras
+linhas do `.env`, como `MONGODB_URI` e os segredos do painel, ficam como estão.
+
+| No GitHub | Tipo | Valor |
+|---|---|---|
+| `BETA_EMAILS`, `ADMIN_EMAILS`, `APP_URL`, `MAIL_FROM`, `ROOMS`, `ROOMS_ENDPOINT`, `LEGACY_CUTOFF` | variable | os da [tabela de variáveis](#variáveis) |
+| `RESEND_API_KEY` | secret | a chave da API do Resend |
+| `MONGODB_URI` | secret | só para o `npm run setup`; o `provisiond` lê a do `.env` |
+| `MONGODB_DB` | variable | idem, se não for `vpn` |
+
+Para mudar só uma configuração, sem commit novo: *Actions → Deploy server →
+Run workflow* na `main`.
 
 **Rollback:** em *Actions → Deploy server → Run workflow*, informe o SHA de um
 commit anterior; a imagem é reconstruída se não existir.
 
 ### Preparação (uma vez)
 
-Na VPS, na pasta do `docker-compose.host.yml` (aqui `~/dgb/server`):
+Na VPS, na pasta do `docker-compose.host.yml` (aqui `~/dgb/server`). Um
+`deploy.sh` anterior às configurações pelo GitHub não se atualiza sozinho:
+reinstale-o com as duas primeiras linhas abaixo, uma vez.
 
 ```sh
 # o script, com dono root: quem o edita ganha root pelo sudo abaixo
-sudo install -o root -g root -m 755 deploy.sh ~/dgb/server/deploy.sh
+curl -fsSL -o /tmp/deploy.sh https://raw.githubusercontent.com/bumaruf/discord-go-vpn/main/server/deploy.sh
+sudo install -o root -g root -m 755 /tmp/deploy.sh ~/dgb/server/deploy.sh
 
 # fixe a versão que já roda, para o primeiro deploy ter para onde voltar
 sudo docker tag dgb-provisiond:latest ghcr.io/bumaruf/discord-go-vpn/provisiond:<sha atual>
@@ -295,7 +322,7 @@ sudo chmod 440 /etc/sudoers.d/deploy
 Gere a chave fora da VPS (`ssh-keygen -t ed25519 -N "" -f deploy_key`) e
 autorize a pública no usuário `deploy` com comando forçado: qualquer coisa que
 a chave peça vira só o argumento do `deploy.sh`, que recusa o que não for um
-SHA.
+SHA, e a entrada só aceita as configurações da tabela acima.
 
 ```text
 # /home/deploy/.ssh/authorized_keys
@@ -330,25 +357,13 @@ Os clientes da v1 só mudam quando sai uma release: **não marque tag** enquanto
 a v2 estiver em teste. Quem testa usa os builds de teste (abaixo), que nunca se
 atualizam sozinhos.
 
-**1. Antes do merge da v2 na `main`**, que publica o servidor e o painel:
-
-```sh
-# no .env do servidor de produção
-BETA_EMAILS=voce@exemplo.com
-ADMIN_EMAILS=voce@exemplo.com
-APP_URL=https://vpn.seudominio.com   # o painel, que tem as páginas de login, convite e sala
-# sem RESEND_API_KEY, o link de login aparece em:
-#   sudo docker compose -f docker-compose.host.yml logs provisiond
-```
-
-Rode o `npm run setup` do painel contra o banco de produção, que cria os
-índices das coleções novas sem mexer nas antigas. Depois do merge, copie para a
-VPS o `Caddyfile` e o `docker-compose.host.yml` novos (o Caddy passa a servir
-`/v2/*`) e recarregue o Caddy:
-
-```sh
-sudo docker compose -f docker-compose.host.yml exec caddy caddy reload --config /etc/caddy/Caddyfile
-```
+**1. Antes do merge da v2 na `main`**, que publica o servidor e o painel,
+cadastre as [configurações no GitHub](#configurações-pelo-github): pelo menos
+`BETA_EMAILS`, `ADMIN_EMAILS`, `APP_URL` (o painel, que tem as páginas de
+login, convite e sala), `MAIL_FROM`, `RESEND_API_KEY` e `MONGODB_URI`, e
+reinstale o `deploy.sh` na VPS ([Preparação](#preparação-uma-vez)). O deploy
+cria os índices novos, instala o `Caddyfile` que serve `/v2/*` e recarrega o
+Caddy.
 
 O painel novo continua aceitando a senha da v1 enquanto `ADMIN_USERNAME`
 estiver definida, então o seu acesso a ele não muda.

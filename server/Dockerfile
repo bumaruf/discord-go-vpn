@@ -22,5 +22,8 @@ COPY --from=build /out/provisiond /usr/local/bin/provisiond
 COPY server/wg-up.sh server/provisiond-up.sh server/rooms-firewall.sh /usr/local/bin/
 RUN chmod +x /usr/local/bin/wg-up.sh /usr/local/bin/provisiond-up.sh /usr/local/bin/rooms-firewall.sh
 
+# server/deploy.sh installs these on the VPS from the image it deploys.
+COPY server/deploy.sh server/docker-compose.host.yml server/Caddyfile /usr/local/share/govpn/server/
+
 # Server keys, tokens and certificate (server/README.md, Arquivos no volume).
 VOLUME /etc/wireguard

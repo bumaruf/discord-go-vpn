@@ -157,14 +157,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      # The paths server/Dockerfile builds from. A diff that fails (a before commit that is gone)
-      # counts as a change.
+      # What server/Dockerfile builds from and the indexes deploy-server.yml creates. A diff that
+      # fails (a before commit that is gone) counts as a change.
       - id: diff
         env:
           BEFORE: ${{ github.event.before }}
         run: |
           if git diff --quiet "$BEFORE" HEAD -- go.mod go.sum cmd/provisiond internal/provisiond \
-            server/Dockerfile server/wg-up.sh server/provisiond-up.sh; then
+            server/Dockerfile server/wg-up.sh server/provisiond-up.sh server/rooms-firewall.sh \
+            server/deploy.sh server/docker-compose.host.yml server/Caddyfile \
+            panel/scripts/setup.ts panel/lib/indexes.ts panel/lib/mongo-names.ts; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
