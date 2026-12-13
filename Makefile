@@ -9,8 +9,8 @@
 #   make lint      golangci-lint on Linux and Windows
 #   make android   Android APK (needs the Android SDK and NDK)
 #
-# SERVER=host and PAGES=url build clients for another server, such as a test one
-# (server/README.md, Ambiente de teste); test-build.yml builds them in CI.
+# SERVER=host and PAGES=url build clients for another server than the official one;
+# test-build.yml builds the beta clients in CI.
 
 BIN     := govpn
 PKG     := ./cmd/govpn

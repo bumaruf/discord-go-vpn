@@ -21,7 +21,7 @@ uma banda só seus.
 - [Painel (perfil `panel`)](#painel-perfil-panel)
 - [Migrando um servidor que já está no ar](#migrando-um-servidor-que-já-está-no-ar)
 - [Deploy contínuo](#deploy-contínuo)
-- [Ambiente de teste](#ambiente-de-teste)
+- [Liberando a v2 aos poucos](#liberando-a-v2-aos-poucos)
 - [Referência](#referência)
 - [Por que é assim](#por-que-é-assim)
 
@@ -313,105 +313,76 @@ No GitHub:
   deixe a imagem **pública** e rode o workflow de novo: a VPS baixa sem login, e
   a imagem não contém segredos (eles ficam no `.env` e em `/etc/wireguard`).
 
-## Ambiente de teste
+## Liberando a v2 aos poucos
 
-Para testar uma versão nova na mesma VPS sem mexer em quem usa a VPN, suba uma
-segunda pilha ao lado da de produção, com banco, painel e clientes próprios.
-Ela roda o [`docker-compose.yml`](docker-compose.yml) completo, com o WireGuard
-dentro do próprio container: a `wg0` e a `wg1` do teste ficam no namespace de
-rede dele e não esbarram na `wg0` da VPS. O que muda são as portas, os volumes
-e o nome do projeto do Compose, todos no `.env.test`, e o
-[`test-stack.sh`](test-stack.sh) roda o Compose sempre com eles.
+A v2 entra no servidor de produção sem mudar nada para quem usa a v1. Os tokens
+`dgv1_`, a rota `/lease` e a `wg0` seguem iguais (com o `LEGACY_CUTOFF`
+vazio). As novidades ficam atrás de duas chaves no `.env`:
 
-| | Produção | Teste |
-|---|---|---|
-| Túnel do Discord | 51820/udp | 51830/udp |
-| `provisiond` | 51821/tcp | 51831/tcp |
-| Salas | 51822/udp | 51832/udp |
-| Sub-rede do túnel | `10.9.0.0/24` | `10.9.1.0/24` |
-| Banco | `vpn` | `vpn_teste` |
-| Domínio da API | o atual | um subdomínio novo, como `vpn-api-teste.seudominio.com` |
+- **`BETA_EMAILS`**: com ela definida, só esses e-mails (e os do
+  `ADMIN_EMAILS`) entram ou criam conta. Para qualquer outro, a v2 responde que
+  está em teste fechado.
+- **`ROOMS`**: no `docker-compose.host.yml` ela vem desligada (`0`). O
+  `provisiond` sobe só com a `wg0`, e as salas ficam fora do ar até você
+  criar a `wg1` no host e ligar a chave.
 
-**1. Servidor.** Num diretório separado do de produção:
+Os clientes da v1 só mudam quando sai uma release: **não marque tag** enquanto
+a v2 estiver em teste. Quem testa usa os builds de teste (abaixo), que nunca se
+atualizam sozinhos.
+
+**1. Antes do merge da v2 na `main`**, que publica o servidor e o painel:
 
 ```sh
-git clone -b v2 https://github.com/bumaruf/discord-go-vpn.git ~/govpn-teste
-cd ~/govpn-teste/server
-cp .env.test.example .env.test   # preencha o IP, o MONGODB_URI e o resto
-sudo ./test-stack.sh up -d --build
-sudo ./test-stack.sh logs provisiond   # sem RESEND_API_KEY, o link de login aparece aqui
+# no .env do servidor de produção
+BETA_EMAILS=voce@exemplo.com
+ADMIN_EMAILS=voce@exemplo.com
+APP_URL=https://vpn.seudominio.com   # o painel, que tem as páginas de login, convite e sala
+# sem RESEND_API_KEY, o link de login aparece em:
+#   sudo docker compose -f docker-compose.host.yml logs provisiond
 ```
 
-Libere 51830/udp, 51831/tcp e 51832/udp na Security List e no iptables, como
-no [passo 4](#4-libere-as-portas). Rode o `npm run setup` do painel com
-`MONGODB_DB=vpn_teste`, para criar os índices do banco de teste.
-
-**2. Domínio.** Aponte o subdomínio de teste para o IP da VPS. O Caddy de
-produção, que já ocupa as portas 80 e 443, passa a servir também esse domínio:
-acrescente ao `Caddyfile` dele (o do diretório de produção) e recarregue, o que
-não derruba conexão nenhuma:
-
-```
-vpn-api-teste.seudominio.com {
-	handle /v2/* {
-		reverse_proxy https://localhost:51831 {
-			transport http {
-				tls
-				tls_insecure_skip_verify
-			}
-			flush_interval -1
-		}
-	}
-	handle /admin/* {
-		reverse_proxy https://localhost:51831 {
-			transport http {
-				tls
-				tls_insecure_skip_verify
-			}
-			flush_interval -1
-		}
-	}
-}
-```
+Rode o `npm run setup` do painel contra o banco de produção, que cria os
+índices das coleções novas sem mexer nas antigas. Depois do merge, copie para a
+VPS o `Caddyfile` e o `docker-compose.host.yml` novos (o Caddy passa a servir
+`/v2/*`) e recarregue o Caddy:
 
 ```sh
 sudo docker compose -f docker-compose.host.yml exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
-**3. Painel.** O Workers Preview do pull request da versão (`pr-<n>`, com a URL
-comentada no PR) é o painel de teste. Os Previews têm secrets próprias,
-divididas entre todos eles: aponte-as para o teste com
-`npx wrangler preview base-config secret put NOME` (`PROVISIOND_URL` com o
-domínio de teste, `PROVISIOND_LEASE_URL` com a porta 51831,
-`PROVISIOND_FINGERPRINT`, `VPN_PANEL_SECRET`, `VPN_LIVE_SECRET` e
-`NEXTAUTH_URL`). A `VPN_PANEL_SECRET` do teste sai de
-`sudo ./test-stack.sh exec provisiond cat /etc/wireguard/panel-actions.token`.
-Veja [`../panel/README.md`](../panel/README.md#montando-do-zero).
+O painel novo continua aceitando a senha da v1 enquanto `ADMIN_USERNAME`
+estiver definida, então o seu acesso a ele não muda.
 
-**4. Clientes.** Em *Settings → Secrets and variables → Variables*, defina
-`TEST_SERVER` (o domínio de teste) e `TEST_PAGES` (a URL do painel de teste) e
-mande a versão para o branch `test-build` (`git push origin v2:test-build`). O
-workflow [`test-build.yml`](../.github/workflows/test-build.yml) gera o
-artefato `govpn-test`: os binários de Linux e Windows, o app e o APK, todos
-apontando para o servidor de teste e sem nunca se atualizar sozinhos. O APK se
-instala ao lado do app de verdade, como **Go VPN (teste)**.
+**2. Clientes de teste.** `git push origin main:test-build` roda o
+[`test-build.yml`](../.github/workflows/test-build.yml), que gera o artefato
+`govpn-test`: os binários de Linux e Windows, o app e o APK, com a versão `dev`,
+que nunca se atualiza. O APK se instala ao lado do app de verdade, como
+**Go VPN (teste)**. Num PC que usa a v1, não rode o `install.sh` nem o
+`govpn service install` da v2, que substituem o cliente instalado; teste o
+serviço e o app numa VM ou em outro PC. Os dois clientes usam a mesma
+interface no PC, então pare o túnel da v1 antes de subir o da v2.
 
-Cuidados para não atrapalhar o uso normal:
+**3. Salas.** Elas precisam da `wg1` no host. Copie o
+[`rooms-firewall.sh`](rooms-firewall.sh) para `/usr/local/bin/`, gere as
+chaves com `wg genkey | tee rooms-private.key | wg pubkey > rooms-public.key`
+em `/etc/wireguard` (com `umask 077`) e crie o `/etc/wireguard/wg1.conf`:
 
-- **Rode a pilha de teste só pelo `test-stack.sh`.** Um `docker compose` direto
-  no diretório usa o projeto de produção.
-- **Não marque tag** de versão durante o teste: os clientes de produção se
-  atualizam para a release mais nova.
-- **No PC do dia a dia, não rode o `install.sh` nem o `govpn service install`**
-  da versão em teste: eles substituem o cliente instalado. Teste o serviço e o
-  app numa VM ou em outro PC.
-- Os dois clientes usam a mesma interface de rede no PC, então **não rode os
-  dois túneis do Discord juntos**: pare o de produção antes
-  (`sudo systemctl stop discord-go-vpn` no Linux) e suba de novo no fim.
-- No Android só uma VPN fica ligada por vez: ligar o app de teste desliga o de
-  verdade até você ligá-lo de novo.
-- Para desmontar: `sudo ./test-stack.sh down -v` apaga a pilha e os volumes
-  dela, e o bloco do domínio de teste sai do `Caddyfile`.
+```ini
+[Interface]
+Address = 10.20.0.1/16
+ListenPort = 51822
+PrivateKey = <o conteúdo de rooms-private.key>
+PostUp = /usr/local/bin/rooms-firewall.sh up %i
+PostDown = /usr/local/bin/rooms-firewall.sh down %i
+```
+
+Suba com `sudo systemctl enable --now wg-quick@wg1`, libere a 51822/udp
+([passo 4](#4-libere-as-portas)), ponha `ROOMS=1` no `.env` e recrie o
+`provisiond` (`sudo docker compose -f docker-compose.host.yml up -d`). As regras
+do `rooms-firewall.sh` só pegam o tráfego da `wg1`; a `wg0` não muda.
+
+**4. Abrindo para todos:** apague `BETA_EMAILS`, recrie o `provisiond` e marque
+a tag `v2.0.0`.
 
 ## Referência
 
@@ -423,8 +394,7 @@ Só o `MONGODB_URI` é obrigatório; o [`.env.example`](.env.example) é um mode
 |---|---|---|
 | `ENDPOINT` | descoberto sozinho | endereço que os clientes discam, **`host:porta`**: definido, a porta não é acrescentada |
 | `ROOMS_ENDPOINT` | o host do `ENDPOINT` com a porta 51822 | endereço das salas que os clientes discam, **`host:porta`** |
-| `WG_PORT`, `API_PORT`, `ROOMS_PORT`, `HTTP_PORT`, `HTTPS_PORT` | 51820, 51821, 51822, 80, 443 | só no `docker-compose.yml`: as portas publicadas no host, para a [pilha de teste](#ambiente-de-teste) |
-| `VOLUME_PREFIX` | `dgb` | só no `docker-compose.yml`: o prefixo dos volumes |
+| `ROOMS` | `1`; `0` no `docker-compose.host.yml` | `0` sobe o `provisiond` sem esperar a `wg1`, com as salas desligadas |
 | `PANEL` | `1` | `0` impede a geração automática da secret das ações do painel* |
 | `MONGODB_URI`, `MONGODB_DB` | obrigatório, `vpn` | convites, dispositivos e métricas; sem o banco, o `provisiond` não sobe |
 | `VPN_PANEL_SECRET` | gerada | ações do painel |
@@ -434,6 +404,7 @@ Só o `MONGODB_URI` é obrigatório; o [`.env.example`](.env.example) é um mode
 | `PANEL_DOMAIN` | — | domínio do Caddy, que serve `/admin/*` ao painel e `/v2/*` ao app |
 | `APP_URL` | — | endereço das páginas públicas (convite, sala, botão Autorizar do e-mail), ex.: `https://vpn.seudominio.com` |
 | `ADMIN_EMAILS` | — | e-mails, separados por vírgula, que criam conta sem convite e sempre têm papel de admin |
+| `BETA_EMAILS` | — | e-mails, separados por vírgula: definida, só eles (e os do `ADMIN_EMAILS`) entram ou criam conta na v2 |
 | `RESEND_API_KEY` | — | envia os e-mails de login pelo [Resend](https://resend.com); sem ela, o link só aparece no log (serve para testes) |
 | `LEGACY_CUTOFF` | — | data (`AAAA-MM-DD`, meia-noite UTC) em que os tokens `dgv1_` da v1 deixam de valer; vazia, continuam valendo |
 | `MAIL_FROM` | — | remetente dos e-mails, ex.: `Go VPN <login@seudominio.com>`; obrigatório com `RESEND_API_KEY` |

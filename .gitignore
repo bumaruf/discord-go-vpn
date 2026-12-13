@@ -20,7 +20,3 @@
 /govpn-app
 /cmd/govpn-app/frontend/node_modules/
 /cmd/govpn-app/frontend/dist/
-
-# Server secrets (server/.env.example, server/.env.test.example).
-/server/.env
-/server/.env.test

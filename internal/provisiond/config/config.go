@@ -32,6 +32,8 @@ type Config struct {
 	AppURL string
 	// AdminEmails may sign up without invite and always hold the admin role.
 	AdminEmails []string
+	// BetaEmails, when set, close the v2 to everyone else (account.Options.BetaEmails).
+	BetaEmails []string
 	// LegacyCutoff is when dgv1_ connection tokens stop working, as a date or an RFC 3339 time;
 	// empty keeps them working.
 	LegacyCutoff string
@@ -50,6 +52,7 @@ func Load() Config {
 		MailFrom:      os.Getenv("MAIL_FROM"),
 		AppURL:        os.Getenv("APP_URL"),
 		AdminEmails:   splitList(os.Getenv("ADMIN_EMAILS")),
+		BetaEmails:    splitList(os.Getenv("BETA_EMAILS")),
 		LegacyCutoff:  os.Getenv("LEGACY_CUTOFF"),
 	}
 }
