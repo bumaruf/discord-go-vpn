@@ -49,6 +49,8 @@ const STORED_NAMES = {
     deleteInvite: 'delete_invite',
     setInviteMaxLeases: 'set_invite_max_leases',
     disconnect: 'disconnect',
+    blockDevice: 'block_device',
+    unblockDevice: 'unblock_device',
   },
 } as const
 

@@ -35,13 +35,9 @@ type deviceKey struct {
 // registerDevice records an access of d's device and returns its id, or empty for an invite id
 // no invite can have.
 func registerDevice(ctx context.Context, d Device, update updateDevice) (string, error) {
-	invite, err := bson.ObjectIDFromHex(d.InviteID)
-	if err != nil {
+	key, ok := keyOf(d)
+	if !ok {
 		return "", nil
-	}
-	key := deviceKey{invite: invite, name: cmp.Or(d.Label, unnamedDevice)}
-	if d.OSUser != "" {
-		key.osUser = d.OSUser
 	}
 
 	id, err := findOrInsertDevice(ctx, d, key, update)
@@ -53,6 +49,39 @@ func registerDevice(ctx context.Context, d Device, update updateDevice) (string,
 		}
 	}
 	return id, err
+}
+
+// keyOf reports false for an invite id no invite can have.
+func keyOf(d Device) (deviceKey, bool) {
+	invite, err := bson.ObjectIDFromHex(d.InviteID)
+	if err != nil {
+		return deviceKey{}, false
+	}
+	key := deviceKey{invite: invite, name: cmp.Or(d.Label, unnamedDevice)}
+	if d.OSUser != "" {
+		key.osUser = d.OSUser
+	}
+	return key, true
+}
+
+// findDevice reports whether a device matches filter and whether that device is blocked.
+type findDevice func(ctx context.Context, filter bson.M) (found, blocked bool, err error)
+
+// deviceBlocked looks the device up by the same keys, in the same order, as findOrInsertDevice,
+// so the answer is about the device the lease would be recorded on. A device no key finds is
+// new, and not blocked.
+func deviceBlocked(ctx context.Context, d Device, find findDevice) (bool, error) {
+	key, ok := keyOf(d)
+	if !ok {
+		return false, nil
+	}
+	for _, candidate := range append([]deviceKey{key}, key.olderKeys()...) {
+		found, blocked, err := find(ctx, candidate.filter())
+		if err != nil || found {
+			return blocked, err
+		}
+	}
+	return false, nil
 }
 
 // findOrInsertDevice records the access on the device key matches, or else on one still

@@ -135,7 +135,7 @@ function CreateStep({
           className="sm:w-40"
         />
         <p className="text-sm text-muted-foreground">
-          Quantas máquinas podem usar o token ao mesmo tempo. Vazio: sem limite.
+          Quantos dispositivos podem usar o token ao mesmo tempo. Vazio: sem limite.
         </p>
       </div>
 

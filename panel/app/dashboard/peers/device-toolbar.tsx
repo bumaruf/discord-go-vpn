@@ -21,9 +21,10 @@ import {
 } from './device-filters'
 
 const STATUS_LABELS: Record<StatusFilter, string> = {
-  all: 'Todas',
-  online: 'No ar',
-  offline: 'Fora do ar',
+  all: 'Todos',
+  online: 'Conectados',
+  offline: 'Desconectados',
+  inactive: 'Inativos',
 }
 
 export interface InviteOption {
@@ -44,7 +45,7 @@ export function DeviceToolbar({
   invites: InviteOption[]
   shown: number
   total: number
-  /** How many machines haven't connected for `INACTIVE_AFTER_DAYS`, shown or not. */
+  /** How many devices haven't connected for `INACTIVE_AFTER_DAYS`, listed or not. */
   inactive: number
   onChange: (filters: DeviceFilters) => void
 }) {
@@ -65,8 +66,8 @@ export function DeviceToolbar({
             type="search"
             value={filters.query}
             onChange={(event) => update({ query: event.target.value })}
-            placeholder="Buscar máquina, usuário, IP ou convite…"
-            aria-label="Buscar máquinas"
+            placeholder="Buscar dispositivo, usuário, IP ou convite…"
+            aria-label="Buscar dispositivos"
             className="pl-8"
           />
         </div>
@@ -117,13 +118,6 @@ export function DeviceToolbar({
             >
               Agrupar por convite
             </DropdownMenuCheckboxItem>
-            <DropdownMenuCheckboxItem
-              checked={filters.inactive}
-              onCheckedChange={(inactive) => update({ inactive })}
-            >
-              Mostrar inativas
-              <span className="ml-auto text-muted-foreground tabular-nums">{inactive}</span>
-            </DropdownMenuCheckboxItem>
           </DropdownMenuContent>
         </DropdownMenu>
 
@@ -146,31 +140,28 @@ export function DeviceToolbar({
           {filters.group ? (
             <FilterChip label="Agrupado por convite" onRemove={() => update({ group: false })} />
           ) : null}
-          {filters.inactive ? (
-            <FilterChip label="Com inativas" onRemove={() => update({ inactive: false })} />
-          ) : null}
           <Button
             variant="link"
             size="sm"
             className="h-auto px-1 text-muted-foreground"
-            onClick={() => update({ invites: [], group: false, inactive: false })}
+            onClick={() => update({ invites: [], group: false })}
           >
             Limpar filtros
           </Button>
         </div>
       ) : null}
 
-      {!filters.inactive && inactive > 0 ? (
+      {filters.status !== 'inactive' && inactive > 0 ? (
         <p className="text-sm text-muted-foreground">
-          {inactive} {inactive === 1 ? 'máquina oculta' : 'máquinas ocultas'} por não conectar há
-          mais de {INACTIVE_AFTER_DAYS} dias.{' '}
+          {inactive} {inactive === 1 ? 'dispositivo inativo' : 'dispositivos inativos'}, sem
+          conectar há mais de {INACTIVE_AFTER_DAYS} dias, fora desta lista.{' '}
           <Button
             variant="link"
             size="sm"
             className="h-auto p-0"
-            onClick={() => update({ inactive: true })}
+            onClick={() => update({ status: 'inactive' })}
           >
-            Mostrar
+            Ver inativos
           </Button>
         </p>
       ) : null}

@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import usageFixture from '../../testdata/contracts/panel-usage.json'
 import { readProvisiond } from './provisiond'
 import { findDeviceUsage, findServerUsage, type UsageResponse } from './usage'
-import { USAGE_DAYS } from './usage-days'
 
 vi.mock('./provisiond', () => ({ readProvisiond: vi.fn() }))
 
@@ -27,31 +26,71 @@ afterEach(() => {
 })
 
 describe('findDeviceUsage', () => {
-  it('asks for the device over the last USAGE_DAYS UTC days', async () => {
+  it('asks for the device over the last 30 UTC days', async () => {
     answering([])
 
-    await findDeviceUsage('dev 1')
+    await findDeviceUsage('dev 1', '30d')
 
     expect(readProvisiond).toHaveBeenCalledWith(`/admin/usage?from=${FIRST_DAY}&device=dev+1`)
   })
 
-  it('always returns USAGE_DAYS days, filling days without traffic with zeros', async () => {
+  it('returns every day of the period, filling days without traffic with zeros', async () => {
     answering([{ day: TODAY, rx_bytes: 300, tx_bytes: 30 }])
 
-    const usage = await findDeviceUsage('dev1')
+    const usage = await findDeviceUsage('dev1', '30d')
 
-    expect(usage?.days).toHaveLength(USAGE_DAYS)
+    expect(usage?.days).toHaveLength(30)
     expect(usage?.days[0]).toEqual({ day: FIRST_DAY, rxBytes: 0, txBytes: 0 })
     expect(usage?.days.at(-1)).toEqual({ day: TODAY, rxBytes: 300, txBytes: 30 })
     expect(usage?.totalRx).toBe(300)
     expect(usage?.totalTx).toBe(30)
   })
 
+  it.each([
+    ['today', TODAY, 1],
+    ['7d', '2026-08-28', 7],
+  ] as const)('over %s asks from %s and returns %i days', async (period, from, length) => {
+    answering([])
+
+    const usage = await findDeviceUsage('dev1', period)
+
+    expect(readProvisiond).toHaveBeenCalledWith(`/admin/usage?from=${from}&device=dev1`)
+    expect(usage?.days).toHaveLength(length)
+    expect(usage?.days.at(-1)?.day).toBe(TODAY)
+  })
+
+  it('over all starts at the first day with usage', async () => {
+    answering([
+      { day: '2026-08-30', rx_bytes: 100, tx_bytes: 10 },
+      { day: TODAY, rx_bytes: 300, tx_bytes: 30 },
+    ])
+
+    const usage = await findDeviceUsage('dev1', 'all')
+
+    expect(readProvisiond).toHaveBeenCalledWith('/admin/usage?from=2000-01-01&device=dev1')
+    expect(usage?.days.map((d) => d.day)).toEqual([
+      '2026-08-30',
+      '2026-08-31',
+      '2026-09-01',
+      '2026-09-02',
+      TODAY,
+    ])
+    expect(usage?.totalRx).toBe(400)
+  })
+
+  it('over all without usage returns today alone', async () => {
+    answering([])
+
+    const usage = await findDeviceUsage('dev1', 'all')
+
+    expect(usage?.days).toEqual([{ day: TODAY, rxBytes: 0, txBytes: 0 }])
+  })
+
   it('reads the wire shape provisiond sends', async () => {
     vi.setSystemTime(new Date('2026-09-12T12:00:00Z'))
     vi.mocked(readProvisiond).mockResolvedValue(usageFixture)
 
-    const usage = await findDeviceUsage('dev1')
+    const usage = await findDeviceUsage('dev1', '30d')
 
     expect(usage?.days.slice(-2)).toEqual([
       { day: '2026-09-11', rxBytes: 1048576, txBytes: 524288 },
@@ -61,19 +100,19 @@ describe('findDeviceUsage', () => {
 
   it('returns null when provisiond fails', async () => {
     vi.mocked(readProvisiond).mockRejectedValue(new Error('down'))
-    expect(await findDeviceUsage('dev1')).toBeNull()
+    expect(await findDeviceUsage('dev1', '30d')).toBeNull()
   })
 })
 
 describe('findServerUsage', () => {
-  it('reads the month and the history in one request from the earlier first day', async () => {
+  it('reads the month and the period in one request from the earlier first day', async () => {
     answering([
       { day: '2026-08-31', rx_bytes: 5000, tx_bytes: 500 },
       { day: '2026-09-01', rx_bytes: 7000, tx_bytes: 700 },
       { day: TODAY, rx_bytes: 3000, tx_bytes: 300 },
     ])
 
-    const { month, history } = await findServerUsage()
+    const { month, selected } = await findServerUsage('30d')
 
     expect(readProvisiond).toHaveBeenCalledTimes(1)
     expect(readProvisiond).toHaveBeenCalledWith(`/admin/usage?from=${FIRST_DAY}`)
@@ -83,19 +122,19 @@ describe('findServerUsage', () => {
       { day: TODAY, rxBytes: 3000, txBytes: 300 },
     ])
     expect(month?.totalRx).toBe(10000)
-    expect(history?.days).toHaveLength(USAGE_DAYS)
-    expect(history?.totalRx).toBe(15000)
+    expect(selected?.days).toHaveLength(30)
+    expect(selected?.totalRx).toBe(15000)
   })
 
-  it('starts at the 1st when the month is longer than the history', async () => {
+  it('starts at the 1st when the month is longer than the period', async () => {
     vi.setSystemTime(new Date('2026-08-31T23:59:00Z'))
     answering([])
 
-    const { month, history } = await findServerUsage()
+    const { month, selected } = await findServerUsage('30d')
 
     expect(readProvisiond).toHaveBeenCalledWith('/admin/usage?from=2026-08-01')
     expect(month?.days).toHaveLength(31)
-    expect(history?.days).toHaveLength(USAGE_DAYS)
+    expect(selected?.days).toHaveLength(30)
   })
 
   it.each([
@@ -105,15 +144,28 @@ describe('findServerUsage', () => {
     vi.setSystemTime(new Date(now))
     answering([])
 
-    const { month } = await findServerUsage()
+    const { month } = await findServerUsage('30d')
 
     expect(month?.days).toHaveLength(length)
     expect(month?.days[0].day).toBe(`${lastDay.slice(0, 7)}-01`)
     expect(month?.days.at(-1)?.day).toBe(lastDay)
   })
 
+  it('keeps the month whole when the period is shorter', async () => {
+    answering([
+      { day: '2026-09-01', rx_bytes: 7000, tx_bytes: 700 },
+      { day: TODAY, rx_bytes: 3000, tx_bytes: 300 },
+    ])
+
+    const { month, selected } = await findServerUsage('today')
+
+    expect(readProvisiond).toHaveBeenCalledWith('/admin/usage?from=2026-09-01')
+    expect(month?.totalRx).toBe(10000)
+    expect(selected?.days).toEqual([{ day: TODAY, rxBytes: 3000, txBytes: 300 }])
+  })
+
   it('returns null for both when provisiond fails', async () => {
     vi.mocked(readProvisiond).mockRejectedValue(new Error('down'))
-    expect(await findServerUsage()).toEqual({ month: null, history: null })
+    expect(await findServerUsage('30d')).toEqual({ month: null, selected: null })
   })
 })

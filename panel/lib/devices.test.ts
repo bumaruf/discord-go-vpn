@@ -6,7 +6,7 @@ import { readProvisiond } from './provisiond'
 vi.mock('./provisiond', () => ({ readProvisiond: vi.fn() }))
 
 describe('listDevices', () => {
-  it('maps every machine and keeps the invite labels', async () => {
+  it('maps every device and keeps the invite labels', async () => {
     vi.mocked(readProvisiond).mockResolvedValue(devicesFixture)
 
     expect(await listDevices()).toEqual({
@@ -20,6 +20,7 @@ describe('listDevices', () => {
           firstSeenAt: '2026-09-01T10:00:00Z',
           lastSeenAt: '2026-09-12T11:59:00Z',
           accessCount: 42,
+          blockedAt: '2026-09-12T12:00:00Z',
         },
         {
           id: '66a1b2c3d4e5f6a7b8c9d0e2',

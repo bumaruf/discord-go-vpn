@@ -8,7 +8,8 @@
       "last_ip": "203.0.113.7",
       "first_seen_at": "2026-09-01T10:00:00Z",
       "last_seen_at": "2026-09-12T11:59:00Z",
-      "access_count": 42
+      "access_count": 42,
+      "blocked_at": "2026-09-12T12:00:00Z"
     },
     {
       "id": "66a1b2c3d4e5f6a7b8c9d0e2",

@@ -6,7 +6,7 @@ import { ChartContainer, ChartTooltip } from '@/components/ui/chart'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from '@/components/ui/empty'
 import { TrafficPair } from '@/components/ui/traffic-pair'
 import type { UsageSummary } from '@/lib/usage'
-import { USAGE_DAYS } from '@/lib/usage-days'
+import { usagePeriodPhrase, type UsagePeriod } from '@/lib/usage-period'
 import { formatVolume, type Measured } from '@/lib/format'
 import { TRAFFIC_SERIES, TrafficLegend, TrafficTooltip } from './traffic-series'
 
@@ -108,17 +108,21 @@ export function UsageTotals({ summary }: { summary: UsageSummary }) {
 export function UsageMetrics({ summary }: { summary: UsageSummary }) {
   const total = summary.totalRx + summary.totalTx
   const daysWithTraffic = summary.days.filter((d) => d.rxBytes + d.txBytes > 0).length
+  const days = summary.days.length
 
   return (
     <dl className="grid gap-4 sm:grid-cols-3">
-      <Metric label={`Total em ${summary.days.length} dias`} measured={formatVolume(total)} />
+      <Metric
+        label={`Total em ${days} ${days === 1 ? 'dia' : 'dias'}`}
+        measured={formatVolume(total)}
+      />
       <Metric
         label="Média por dia com uso"
         measured={formatVolume(daysWithTraffic === 0 ? 0 : total / daysWithTraffic)}
       />
       <Metric
         label="Dias com uso"
-        measured={{ value: String(daysWithTraffic), unit: `de ${summary.days.length}` }}
+        measured={{ value: String(daysWithTraffic), unit: `de ${days}` }}
       />
     </dl>
   )
@@ -151,6 +155,6 @@ export function ChartNotice({ message }: { message: string }) {
   )
 }
 
-export function NoUsageNotice() {
-  return <ChartNotice message={`Nenhum consumo registrado nos últimos ${USAGE_DAYS} dias.`} />
+export function NoUsageNotice({ period }: { period: UsagePeriod }) {
+  return <ChartNotice message={`Nenhum consumo registrado ${usagePeriodPhrase(period)}.`} />
 }

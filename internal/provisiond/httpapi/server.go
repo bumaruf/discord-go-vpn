@@ -26,6 +26,7 @@ const (
 	noFreeAddressMessage = "o servidor está sem vagas no momento; tente de novo em alguns minutos"
 	// inviteLookupFailedMessage answers a 503 instead of a refusal, so the client retries.
 	inviteLookupFailedMessage = "não consegui verificar o convite agora; tente de novo em instantes"
+	deviceBlockedMessage      = "este dispositivo foi bloqueado pelo administrador"
 )
 
 type server struct {
@@ -102,6 +103,8 @@ func (s *server) routes() http.Handler {
 	requirePanelSecret := requireSecret(s.config.PanelSecret, "as ações do painel não estão habilitadas neste servidor")
 	handleGroup(mux, requirePanelSecret, map[string]http.Handler{
 		"POST /admin/leases/{id}/disconnect":  panelSecret(http.HandlerFunc(s.handleDisconnect)),
+		"POST /admin/devices/{id}/block":      panelSecret(http.HandlerFunc(s.handleBlockDevice)),
+		"POST /admin/devices/{id}/unblock":    panelSecret(http.HandlerFunc(s.handleUnblockDevice)),
 		"POST /admin/invites/{id}/revoke":     panelSecret(http.HandlerFunc(s.handleRevoke)),
 		"POST /admin/invites/{id}/reactivate": panelSecret(http.HandlerFunc(s.handleReactivate)),
 		"GET /admin/invites":                  panelSecret(http.HandlerFunc(s.handleListInvites)),
@@ -164,6 +167,12 @@ func (s *server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 
 	// The request's address, since the peer's endpoint only shows up after its first handshake.
 	device.Origin = hostOf(r.RemoteAddr)
+
+	if s.deviceBlocked(r.Context(), device) {
+		// Not 401 or 403, which make the client discard its saved token.
+		http.Error(w, deviceBlockedMessage, http.StatusLocked)
+		return
+	}
 
 	ip, err := s.registry.Reserve(p.PubKey, invite.ID, invite.MaxLeases)
 	if err != nil {
