@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
+	"github.com/bumaruf/discord-go-vpn/internal/platform/clipboard"
 	"github.com/bumaruf/discord-go-vpn/internal/startup"
 	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
 )
@@ -436,10 +437,24 @@ func (m Model) typeKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	case "ctrl+u":
 		m.tokenField = nil
+	case "ctrl+v", "shift+insert":
+		return m, pasteClipboard
 	default:
 		m.typeText(msg.Text)
 	}
 	return m, nil
+}
+
+// readClipboard is replaced in tests.
+var readClipboard = clipboard.Text
+
+// pasteClipboard pastes on a shortcut that reached us as a key: the classic Windows console,
+// where a double-clicked .exe opens, doesn't paste into a raw-mode program itself.
+func pasteClipboard() tea.Msg {
+	if text := readClipboard(); text != "" {
+		return tea.PasteMsg{Content: text}
+	}
+	return nil
 }
 
 // typeText drops spaces: a pasted token sometimes brings one, and none belongs
