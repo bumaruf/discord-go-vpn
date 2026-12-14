@@ -8,6 +8,6 @@ import (
 )
 
 func runSystem([]string) int {
-	fmt.Fprintln(os.Stderr, "system: only on Linux")
+	fmt.Fprintln(os.Stderr, "o comando system só existe no Linux")
 	return 2
 }

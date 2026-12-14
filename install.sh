@@ -84,7 +84,8 @@ installs_itself() { grep -q 'shade system install' "$1"; }
 remove_legacy() {
 	[ -f "$LEGACY_UNIT" ] || [ -d "$LEGACY_PREFIX" ] || return 0
 	systemctl disable --now discord-go-vpn.service 2>/dev/null || true
-	pkill -x -f "$LEGACY_PREFIX/discord-go-vpn tray" 2>/dev/null || true
+	pkill -f "$LEGACY_PREFIX/discord-go-vpn tray" 2>/dev/null || true
+	pkill -f "$LEGACY_LINK tray" 2>/dev/null || true
 	rm -f "$LEGACY_UNIT" "$LEGACY_APP_ENTRY" "$LEGACY_AUTOSTART" "$LEGACY_ICON" "$LEGACY_PREFIX/discord-go-vpn"
 	rmdir "$LEGACY_PREFIX" 2>/dev/null || true
 	systemctl daemon-reload

@@ -16,7 +16,6 @@ ExecStart=%s service -user %s
 Environment=XDG_CONFIG_HOME=%s
 StateDirectory=%s
 StateDirectoryMode=0700
-# The old names' folders too, so clients from before the rename find the socket.
 RuntimeDirectory=%s
 RuntimeDirectoryMode=0755
 Restart=on-failure
@@ -31,13 +30,9 @@ WantedBy=multi-user.target
 `, l.Bin, owner, l.State, l.Name, runtimeDirs(l))
 }
 
-func runtimeDirs(l Layout) string {
-	dirs := l.Name
-	for _, n := range legacyNames[:1] {
-		dirs += " " + n
-	}
-	return dirs
-}
+// runtimeDirs adds the previous name's folder, whose socket clients from
+// before the rename dial.
+func runtimeDirs(l Layout) string { return l.Name + " " + legacyNames[0] }
 
 // appEntry opens the app from the menu; the app turns its own start at login
 // on, per user, so each can turn it off.

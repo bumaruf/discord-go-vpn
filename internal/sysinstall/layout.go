@@ -56,6 +56,9 @@ func Legacies() []Layout {
 	return ls
 }
 
+// All is the current install and the old ones.
+func All() []Layout { return append([]Layout{Current()}, Legacies()...) }
+
 func (l Layout) UnitName() string { return l.Name + ".service" }
 
 var execUser = regexp.MustCompile(`(?m)^ExecStart=.* -user (\S+)`)

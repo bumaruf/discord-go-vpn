@@ -14,6 +14,7 @@ type fakeSystemd struct {
 	calls   []string
 	failOn  string
 	running map[string]bool
+	onStart func(unit string)
 }
 
 func (f *fakeSystemd) do(verb, unit string) error {
@@ -28,6 +29,9 @@ func (f *fakeSystemd) do(verb, unit string) error {
 	switch verb {
 	case "start", "restart":
 		f.running[unit] = true
+		if f.onStart != nil {
+			f.onStart(unit)
+		}
 	case "stop":
 		f.running[unit] = false
 	}
@@ -42,11 +46,26 @@ func (f *fakeSystemd) Restart(unit string) error { return f.do("restart", unit) 
 func (f *fakeSystemd) Stop(unit string) error    { return f.do("stop", unit) }
 
 type world struct {
-	t       *testing.T
-	root    string
-	systemd *fakeSystemd
-	in      *Installer
-	answers bool
+	t          *testing.T
+	root       string
+	systemd    *fakeSystemd
+	in         *Installer
+	answers    bool
+	handoffErr error
+}
+
+// migrate runs Migrate as the old service does, with the handoff that
+// systemd-run would start run in place.
+func (w *world) migrate(exe string) error {
+	return w.in.Migrate(w.path(exe), func(from Layout) error {
+		w.handoffErr = w.in.Handoff(from)
+		return nil
+	})
+}
+
+func (w *world) pending(exe string) bool {
+	_, ok := w.in.pending(w.path(exe))
+	return ok
 }
 
 func newWorld(t *testing.T) *world {
@@ -171,15 +190,18 @@ func (w *world) checkGovpnRetired() {
 func TestPendingFindsTheInstallTheServiceRunsFrom(t *testing.T) {
 	w := newWorld(t)
 	w.govpnInstall(true)
-	from, ok := w.in.Pending(w.path("/opt/govpn/govpn"))
-	if !ok || from.Name != "govpn" {
-		t.Fatalf("Pending = %+v, %v", from, ok)
+	if from, ok := w.in.pending(w.path("/opt/govpn/govpn")); !ok || from.Name != "govpn" {
+		t.Fatalf("pending = %+v, %v", from, ok)
 	}
-	if _, ok := w.in.Pending(w.path("/opt/shade/shade")); ok {
+	if w.pending("/opt/shade/shade") {
 		t.Error("the current install is pending")
 	}
-	if _, ok := w.in.Pending("/home/bia/govpn"); ok {
+	if w.pending("/home/bia/govpn") {
 		t.Error("a binary outside an install is pending")
+	}
+	w.in.Version = "dev"
+	if w.pending("/opt/govpn/govpn") {
+		t.Error("a dev build moves the install")
 	}
 }
 
@@ -188,12 +210,8 @@ func TestMigrationMovesAGovpnInstall(t *testing.T) {
 		t.Run(map[bool]string{true: "app", false: "tray"}[withApp], func(t *testing.T) {
 			w := newWorld(t)
 			w.govpnInstall(withApp)
-			from, _ := w.in.Pending(w.path("/opt/govpn/govpn"))
-			if err := w.in.Prepare(from, w.path("/opt/govpn/govpn")); err != nil {
-				t.Fatal(err)
-			}
-			if err := w.in.Handoff(from); err != nil {
-				t.Fatal(err)
+			if err := w.migrate("/opt/govpn/govpn"); err != nil || w.handoffErr != nil {
+				t.Fatal(err, w.handoffErr)
 			}
 			w.checkShadeInstalled(withApp)
 			w.checkGovpnRetired()
@@ -204,53 +222,159 @@ func TestMigrationMovesAGovpnInstall(t *testing.T) {
 			if !slices.Equal(w.systemd.calls, want) {
 				t.Errorf("systemd calls = %v", w.systemd.calls)
 			}
-			if _, ok := w.in.Pending(w.path("/opt/govpn/govpn")); ok {
+			if w.pending("/opt/govpn/govpn") {
 				t.Error("still pending after the move")
 			}
 		})
 	}
 }
 
-func TestFailedMigrationKeepsTheOldService(t *testing.T) {
+func (w *world) checkGovpnKept() {
+	w.t.Helper()
+	for _, gone := range []string{"/etc/systemd/system/shade.service", "/opt/shade", "/var/lib/shade", "/usr/local/bin/shade", "/usr/share/applications/shade.desktop"} {
+		if w.exists(gone) {
+			w.t.Errorf("%s left behind", gone)
+		}
+	}
+	if w.read("/var/lib/govpn/shade/token") != "dgv1_saved" || w.read("/etc/systemd/system/govpn.service") == "" || w.read("/opt/govpn/govpn") != "new binary" {
+		w.t.Error("old install damaged")
+	}
+	if !w.linksTo("/usr/local/bin/govpn", "/opt/govpn/govpn") {
+		w.t.Error("govpn command moved")
+	}
+	if w.pending("/opt/govpn/govpn") {
+		w.t.Error("retried in the same version")
+	}
+	w.in.Version = "v2.1.1"
+	if !w.pending("/opt/govpn/govpn") {
+		w.t.Error("not retried in the next version")
+	}
+}
+
+func TestFailedHandoffKeepsTheOldService(t *testing.T) {
 	cases := map[string]func(w *world){
-		"enable fails":          func(w *world) { w.systemd.failOn = "enable shade.service" },
-		"start fails":           func(w *world) { w.systemd.failOn = "start shade.service" },
-		"service never answers": func(w *world) { w.answers = false },
+		"stopping the old one fails": func(w *world) { w.systemd.failOn = "stop govpn.service" },
+		"enable fails":               func(w *world) { w.systemd.failOn = "enable shade.service" },
+		"start fails":                func(w *world) { w.systemd.failOn = "start shade.service" },
+		"service never answers":      func(w *world) { w.answers = false },
 	}
 	for name, breakIt := range cases {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
 			w.govpnInstall(true)
+			w.systemd.running = map[string]bool{"govpn.service": true}
 			breakIt(w)
-			from, _ := w.in.Pending(w.path("/opt/govpn/govpn"))
-			if err := w.in.Prepare(from, w.path("/opt/govpn/govpn")); err != nil {
-				t.Fatal(err)
+			// The old service's start moves the install again unless the version is marked first.
+			w.systemd.onStart = func(unit string) {
+				if unit == "govpn.service" && w.pending("/opt/govpn/govpn") {
+					t.Error("the old service started before the version was marked")
+				}
 			}
-			if err := w.in.Handoff(from); err == nil {
-				t.Fatal("Handoff succeeded")
+			if err := w.migrate("/opt/govpn/govpn"); err != nil || w.handoffErr == nil {
+				t.Fatalf("migrate = %v, handoff = %v", err, w.handoffErr)
 			}
 			if !w.systemd.running["govpn.service"] || w.systemd.running["shade.service"] {
 				t.Errorf("running = %v", w.systemd.running)
 			}
-			for _, gone := range []string{"/etc/systemd/system/shade.service", "/opt/shade", "/var/lib/shade", "/usr/local/bin/shade", "/usr/share/applications/shade.desktop"} {
+			w.checkGovpnKept()
+		})
+	}
+}
+
+func TestMigrationThatCantStartKeepsTheOldInstall(t *testing.T) {
+	cases := map[string]func(w *world) func(Layout) error{
+		"handoff can't start": func(w *world) func(Layout) error {
+			return func(Layout) error { return errors.New("systemd-run failed") }
+		},
+		"unit without owner": func(w *world) func(Layout) error {
+			w.write("/etc/systemd/system/govpn.service", "[Service]\nExecStart=/opt/govpn/govpn service\n", 0o644)
+			return func(Layout) error { return nil }
+		},
+	}
+	for name, setup := range cases {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.govpnInstall(true)
+			if err := w.in.Migrate(w.path("/opt/govpn/govpn"), setup(w)); err == nil {
+				t.Fatal("Migrate succeeded")
+			}
+			if len(w.systemd.calls) != 0 {
+				t.Errorf("systemd calls = %v", w.systemd.calls)
+			}
+			for _, gone := range []string{"/etc/systemd/system/shade.service", "/opt/shade", "/var/lib/shade"} {
 				if w.exists(gone) {
 					t.Errorf("%s left behind", gone)
 				}
 			}
-			if w.read("/var/lib/govpn/shade/token") != "dgv1_saved" || w.read("/etc/systemd/system/govpn.service") == "" {
-				t.Error("old install damaged")
-			}
-			if !w.linksTo("/usr/local/bin/govpn", "/opt/govpn/govpn") {
-				t.Error("govpn command moved")
-			}
-			if _, ok := w.in.Pending(w.path("/opt/govpn/govpn")); ok {
+			if w.pending("/opt/govpn/govpn") {
 				t.Error("retried in the same version")
 			}
-			w.in.Version = "v2.1.1"
-			if _, ok := w.in.Pending(w.path("/opt/govpn/govpn")); !ok {
-				t.Error("not retried in the next version")
-			}
 		})
+	}
+}
+
+func TestHandoffCarriesStateWrittenAfterTheCopy(t *testing.T) {
+	w := newWorld(t)
+	w.govpnInstall(true)
+	err := w.in.Migrate(w.path("/opt/govpn/govpn"), func(from Layout) error {
+		w.write("/var/lib/govpn/shade/session.json", "{\"fresh\":true}", 0o600)
+		w.handoffErr = w.in.Handoff(from)
+		return nil
+	})
+	if err != nil || w.handoffErr != nil {
+		t.Fatal(err, w.handoffErr)
+	}
+	if w.read("/var/lib/shade/shade/session.json") != "{\"fresh\":true}" {
+		t.Error("late state lost")
+	}
+	if w.exists("/var/lib/shade/" + copiedMarker) {
+		t.Error("copy mark left")
+	}
+}
+
+func TestHandoffRetiresEveryOldInstall(t *testing.T) {
+	w := newWorld(t)
+	w.govpnInstall(true)
+	w.write("/etc/systemd/system/discord-go-vpn.service", "ExecStart=/opt/discord-go-vpn/discord-go-vpn service -user bia\n", 0o644)
+	if err := w.migrate("/opt/govpn/govpn"); err != nil || w.handoffErr != nil {
+		t.Fatal(err, w.handoffErr)
+	}
+	if w.exists("/etc/systemd/system/discord-go-vpn.service") || !slices.Contains(w.systemd.calls, "stop discord-go-vpn.service") {
+		t.Errorf("discord-go-vpn kept; calls = %v", w.systemd.calls)
+	}
+}
+
+func TestInstallOverAGovpnInstallThatFailsKeepsIt(t *testing.T) {
+	w := newWorld(t)
+	w.govpnInstall(true)
+	w.systemd.running = map[string]bool{"govpn.service": true}
+	w.answers = false
+	w.write("/tmp/dl/shade", "new binary", 0o755)
+	if err := w.in.Install(Options{Owner: "bia", Binary: w.path("/tmp/dl/shade")}); err == nil {
+		t.Fatal("Install succeeded")
+	}
+	if !w.systemd.running["govpn.service"] {
+		t.Errorf("running = %v", w.systemd.running)
+	}
+	w.checkGovpnKept()
+}
+
+func TestTokenFromAHomeMustBeAPlainToken(t *testing.T) {
+	w := newWorld(t)
+	w.write("/etc/shadow", "root:x:...", 0o600)
+	if err := os.MkdirAll(w.path("/home/bia/.config/govpn"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(w.path("/etc/shadow"), w.path("/home/bia/.config/govpn/token")); err != nil {
+		t.Fatal(err)
+	}
+	w.write("/home/bia/.config/shade/token", "not a token", 0o600)
+	w.write("/tmp/dl/shade", "new binary", 0o755)
+	if err := w.in.Install(Options{Owner: "bia", Binary: w.path("/tmp/dl/shade"), Homes: []string{"/home/bia"}}); err != nil {
+		t.Fatal(err)
+	}
+	if w.exists("/var/lib/shade/shade/token") {
+		t.Errorf("copied %q", w.read("/var/lib/shade/shade/token"))
 	}
 }
 
@@ -258,11 +382,8 @@ func TestInstallAfterAFailedMigrationDropsTheMark(t *testing.T) {
 	w := newWorld(t)
 	w.govpnInstall(true)
 	w.answers = false
-	from, _ := w.in.Pending(w.path("/opt/govpn/govpn"))
-	if err := w.in.Prepare(from, w.path("/opt/govpn/govpn")); err != nil {
-		t.Fatal(err)
-	}
-	_ = w.in.Handoff(from)
+	_ = w.migrate("/opt/govpn/govpn")
+	w.answers = true
 	w.write("/tmp/dl/shade", "new binary", 0o755)
 	if err := w.in.Install(Options{Owner: "bia", Binary: w.path("/tmp/dl/shade")}); err != nil {
 		t.Fatal(err)
@@ -277,15 +398,8 @@ func TestMigrationFromDiscordGoVPN(t *testing.T) {
 	w.write("/opt/discord-go-vpn/discord-go-vpn", "new binary", 0o755)
 	w.write("/etc/systemd/system/discord-go-vpn.service", "ExecStart=/opt/discord-go-vpn/discord-go-vpn service -user bia\n", 0o644)
 	w.write("/var/lib/discord-go-vpn/discord-go-vpn/token", "dgv1_saved", 0o600)
-	from, ok := w.in.Pending(w.path("/opt/discord-go-vpn/discord-go-vpn"))
-	if !ok {
-		t.Fatal("not pending")
-	}
-	if err := w.in.Prepare(from, w.path("/opt/discord-go-vpn/discord-go-vpn")); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.in.Handoff(from); err != nil {
-		t.Fatal(err)
+	if err := w.migrate("/opt/discord-go-vpn/discord-go-vpn"); err != nil || w.handoffErr != nil {
+		t.Fatal(err, w.handoffErr)
 	}
 	// The service's appdir moves the folder inside on its first read.
 	if w.read("/var/lib/shade/discord-go-vpn/token") != "dgv1_saved" {

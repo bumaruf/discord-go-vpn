@@ -3,13 +3,13 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/control"
@@ -18,6 +18,8 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
 
+// install.sh tells a release that installs itself by this text: keep
+// "shade system install" in it.
 const systemUsage = `Uso: shade system install -user NOME [-binary CAMINHO] [-app CAMINHO]
        shade system uninstall [-purge]`
 
@@ -104,47 +106,44 @@ func systemInstall(in *sysinstall.Installer, args []string) error {
 // (migrateInstall), since it stops that service.
 func systemHandoff(in *sysinstall.Installer, args []string) error {
 	fs := flag.NewFlagSet("handoff", flag.ExitOnError)
-	from := fs.String("from", "", "")
+	from := fs.String("from", "", "the old install's name, as in sysinstall.Legacies")
 	_ = fs.Parse(args)
 	for _, old := range sysinstall.Legacies() {
 		if old.Name == *from {
 			return in.Handoff(old)
 		}
 	}
-	return fmt.Errorf("unknown install %q", *from)
+	return fmt.Errorf("instalação desconhecida: %q", *from)
 }
 
-// migrateInstall moves an install made under an old name to the current one,
-// once per release: it writes the new install beside the old and starts the
-// handoff, which stops this service. Failing leaves this service as it was.
+// migrateInstall moves an install made under an old name to the current one
+// (sysinstall.Installer.Migrate), at a start that no update relaunched: then
+// the service is idle, not serving the connection the update came with.
 func migrateInstall() {
-	if !update.Enabled() {
+	if !update.Enabled() || update.Relaunched() {
 		return
 	}
 	exe, err := os.Executable()
 	if err != nil {
 		return
 	}
-	in := installer()
-	from, ok := in.Pending(exe)
-	if !ok {
-		return
-	}
-	if err := in.Prepare(from, exe); err != nil {
+	err = installer().Migrate(exe, func(from sysinstall.Layout) error {
+		out, err := exec.Command("systemd-run", "--unit=shade-handoff", "--collect", "--quiet",
+			sysinstall.Current().Bin, "system", "handoff", "-from", from.Name).CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("systemd-run: %v: %s", err, out)
+		}
+		return nil
+	})
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "service: moving the install to", sysinstall.Current().Prefix, "failed:", err)
-		return
-	}
-	cmd := exec.Command("systemd-run", "--unit=shade-handoff", "--collect", "--quiet",
-		sysinstall.Current().Bin, "system", "handoff", "-from", from.Name)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		fmt.Fprintf(os.Stderr, "service: starting the handoff failed: %v: %s\n", err, out)
 	}
 }
 
 // stopSessionClients closes the tray and the app of every install, which run
 // in the desktop session, outside the service's unit.
 func stopSessionClients() {
-	for _, l := range append([]sysinstall.Layout{sysinstall.Current()}, sysinstall.Legacies()...) {
+	for _, l := range sysinstall.All() {
 		for _, pattern := range []string{l.Bin + " tray", l.Link + " tray", "^" + l.App} {
 			_ = exec.Command("pkill", "-f", pattern).Run()
 		}
@@ -154,8 +153,15 @@ func stopSessionClients() {
 func installer() *sysinstall.Installer {
 	return &sysinstall.Installer{
 		Root: "/", Systemd: systemctl{}, Answers: serviceAnswers,
-		Wait: 20 * time.Second, Version: update.Version, Icon: menuIcon(),
+		Wait: 20 * time.Second, Version: update.Version, Icon: menuIcon(), Refresh: refreshDesktop,
 	}
+}
+
+// refreshDesktop rebuilds the caches menus read, so the entries' link schemes
+// and icon take effect.
+func refreshDesktop() {
+	_ = exec.Command("update-desktop-database", "-q", filepath.Dir(sysinstall.Current().AppEntry)).Run()
+	_ = exec.Command("gtk-update-icon-cache", "-q", "/usr/share/icons/hicolor").Run()
 }
 
 // serviceAnswers reports whether the current install's service says hello.
@@ -173,7 +179,7 @@ type systemctl struct{}
 
 func (systemctl) run(args ...string) error {
 	if out, err := exec.Command("systemctl", args...).CombinedOutput(); err != nil {
-		return errors.New("systemctl " + fmt.Sprint(args) + ": " + string(out))
+		return fmt.Errorf("systemctl %s falhou: %s", strings.Join(args, " "), strings.TrimSpace(string(out)))
 	}
 	return nil
 }
