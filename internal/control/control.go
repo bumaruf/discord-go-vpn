@@ -32,6 +32,10 @@ const (
 	OpRoomsUp      = "rooms_up"
 	OpRoomsDown    = "rooms_down"
 	OpRoomsRefresh = "rooms_refresh"
+	// OpPairSet puts a file transfer's pair on the room interface until OpPairRemove,
+	// or until the client that set it leaves.
+	OpPairSet    = "pair_set"
+	OpPairRemove = "pair_remove"
 )
 
 type Request struct {
@@ -45,6 +49,9 @@ type Request struct {
 	// interface or to lease Discord's tunnel.
 	Rooms   *AccountSession `json:"rooms,omitempty"`
 	Account *AccountSession `json:"account,omitempty"`
+	// Pair comes with OpPairSet; PairID names the one OpPairRemove takes away.
+	Pair   *roomsupervisor.Pair `json:"pair,omitempty"`
+	PairID string               `json:"pair_id,omitempty"`
 }
 
 type AccountSession struct {
@@ -165,14 +172,16 @@ type RoomsStatus struct {
 	State     roomsupervisor.State `json:"state"`
 	Addresses []string             `json:"addresses,omitempty"`
 	// Direct lists the accounts reached without the relay.
-	Direct    []string  `json:"direct,omitempty"`
-	Since     time.Time `json:"since"`
-	Attempt   int       `json:"attempt"`
-	LastError string    `json:"last_error,omitempty"`
+	Direct []string `json:"direct,omitempty"`
+	// DirectPairs lists the transfers whose pair is reached directly.
+	DirectPairs []string  `json:"direct_pairs,omitempty"`
+	Since       time.Time `json:"since"`
+	Attempt     int       `json:"attempt"`
+	LastError   string    `json:"last_error,omitempty"`
 }
 
 func RoomsStatusFrom(s roomsupervisor.Status) RoomsStatus {
-	out := RoomsStatus{State: s.State, Direct: s.Direct, Since: s.Since, Attempt: s.Attempt}
+	out := RoomsStatus{State: s.State, Direct: s.Direct, DirectPairs: s.DirectPairs, Since: s.Since, Attempt: s.Attempt}
 	for _, a := range s.Addresses {
 		out.Addresses = append(out.Addresses, a.String())
 	}

@@ -32,6 +32,9 @@ func (s *Service) roomsUp(req *control.AccountSession) {
 	run := &roomsRun{cancel: cancel, done: make(chan struct{}), sup: sup}
 	s.mu.Lock()
 	s.rooms = run
+	for _, p := range s.pairs {
+		sup.SetPair(p.Pair)
+	}
 	s.mu.Unlock()
 
 	go func() {
@@ -68,5 +71,55 @@ func (s *Service) roomsRefresh() {
 	s.mu.Unlock()
 	if run != nil {
 		run.sup.Refresh()
+	}
+}
+
+// ownedPair is a transfer's pair and the client it lasts for.
+type ownedPair struct {
+	roomsupervisor.Pair
+	owner *client
+}
+
+// setPair puts the pair on the room interface, now if it is up or when it comes up. A pair
+// stays its client's: another client can't replace it.
+func (s *Service) setPair(cl *client, p *roomsupervisor.Pair) {
+	if p == nil || !p.Valid() {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if old, ok := s.pairs[p.ID]; ok && old.owner != cl {
+		return
+	}
+	if s.rooms != nil && !s.rooms.sup.SetPair(*p) {
+		return
+	}
+	s.pairs[p.ID] = ownedPair{Pair: *p, owner: cl}
+}
+
+func (s *Service) removePair(cl *client, id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p, ok := s.pairs[id]; ok && p.owner == cl {
+		s.forgetPair(id)
+	}
+}
+
+// dropPairsOf removes the pairs a client set: a transfer ends with the app or command running it.
+func (s *Service) dropPairsOf(cl *client) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, p := range s.pairs {
+		if p.owner == cl {
+			s.forgetPair(id)
+		}
+	}
+}
+
+// forgetPair takes the pair off the interface. Callers hold mu.
+func (s *Service) forgetPair(id string) {
+	delete(s.pairs, id)
+	if s.rooms != nil {
+		s.rooms.sup.RemovePair(id)
 	}
 }

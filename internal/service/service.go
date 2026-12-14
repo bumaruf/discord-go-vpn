@@ -74,6 +74,8 @@ type Service struct {
 
 	rooms       *roomsRun
 	roomsStatus *control.RoomsStatus
+	// pairs are the transfers' pairs, by transfer id, with the client that set them.
+	pairs map[string]ownedPair
 
 	// What a client connecting midway needs to catch up.
 	steps   [2]*control.Step
@@ -97,7 +99,7 @@ func Run(ctx context.Context, opts Options) (*update.Installed, error) {
 
 	s := &Service{
 		opts: opts, gate: gate, ctx: ctx, quit: make(chan struct{}),
-		clients: map[*client]struct{}{}, phase: control.PhaseIdle,
+		clients: map[*client]struct{}{}, phase: control.PhaseIdle, pairs: map[string]ownedPair{},
 	}
 	go func() {
 		select {
@@ -158,13 +160,14 @@ func (s *Service) serve(conn *control.Conn) {
 		if err := conn.Receive(&req); err != nil {
 			break
 		}
-		s.handle(req)
+		s.handle(cl, req)
 	}
 
 	s.mu.Lock()
 	delete(s.clients, cl)
 	close(cl.out)
 	s.mu.Unlock()
+	s.dropPairsOf(cl)
 }
 
 // replay is what has happened in the current phase. Callers hold mu.
@@ -206,7 +209,7 @@ func (s *Service) broadcast(ev control.Event) {
 	}
 }
 
-func (s *Service) handle(req control.Request) {
+func (s *Service) handle(cl *client, req control.Request) {
 	switch req.Op {
 	case control.OpConnect:
 		s.connect(req.Env, req.Account)
@@ -227,6 +230,10 @@ func (s *Service) handle(req control.Request) {
 		s.roomsDown()
 	case control.OpRoomsRefresh:
 		s.roomsRefresh()
+	case control.OpPairSet:
+		s.setPair(cl, req.Pair)
+	case control.OpPairRemove:
+		s.removePair(cl, req.PairID)
 	}
 }
 

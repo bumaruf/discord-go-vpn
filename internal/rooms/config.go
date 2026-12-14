@@ -58,11 +58,19 @@ func Addresses(addresses, routes []string) ([]netip.Prefix, error) {
 	return out, nil
 }
 
-// Routes returns the rooms' networks behind addresses, which the relay carries.
+// PairRange holds file transfers' pair addresses, which no room uses: a pair is reached
+// only through its direct peer, so nothing of a transfer can go through the relay.
+var PairRange = netip.MustParsePrefix("10.20.0.0/24")
+
+// Routes returns the rooms' networks behind addresses, which the relay carries. A pair
+// address never gets one, even when the server hands one out by mistake: a transfer must
+// fail rather than cross the relay.
 func Routes(addresses []netip.Prefix) []netip.Prefix {
-	out := make([]netip.Prefix, len(addresses))
-	for i, a := range addresses {
-		out[i] = a.Masked()
+	out := make([]netip.Prefix, 0, len(addresses))
+	for _, a := range addresses {
+		if !PairRange.Contains(a.Addr()) {
+			out = append(out, a.Masked())
+		}
 	}
 	return out
 }
