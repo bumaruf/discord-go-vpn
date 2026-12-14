@@ -22,7 +22,7 @@ namespace de rede no Linux e do filtro do WireSock no Windows.
 ```mermaid
 flowchart LR
     subgraph CEL["📱 Celular"]
-        APP["App discord-go-vpn<br/>tela + VpnService"]
+        APP["App Shade<br/>tela + VpnService"]
         GO["Código Go (mobile/)<br/>supervisor, acesso, wireguard-go"]
         DC["Discord"]
     end

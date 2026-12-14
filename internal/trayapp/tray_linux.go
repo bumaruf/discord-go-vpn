@@ -46,7 +46,7 @@ type tray struct {
 	mu    sync.Mutex
 	conn  *control.Conn
 	phase string
-	// quitting stops the redial loop once the person chose Sair.
+	// quitting stops the redial loop once the person chose to close Shade.
 	quitting bool
 }
 

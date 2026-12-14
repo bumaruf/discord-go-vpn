@@ -382,8 +382,7 @@ coisas (uma release de antes do Shade ainda é instalada pelo script, em
 
 Sem token salvo, o serviço pede um e a bandeja abre o painel para colar. Um
 token salvo por um `sudo ./govpn` ou `sudo ./shade` anterior é aproveitado.
-Com o serviço
-instalado, `-c` e `-token` ainda rodam um túnel avulso, como antes.
+Com o serviço instalado, `-c` e `-token` ainda rodam um túnel avulso, como antes.
 
 O ícone aparece em barras que seguem o StatusNotifierItem (Waybar, KDE, a
 extensão AppIndicator do GNOME). Para remover: `sudo sh install.sh --uninstall`

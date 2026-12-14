@@ -29,7 +29,7 @@ uma banda só seus.
 
 ```mermaid
 flowchart TB
-    CLI["discord-go-vpn<br/>(clientes)"]
+    CLI["shade<br/>(clientes)"]
     ADM["Painel na Cloudflare<br/>e navegador do admin"]
     DB[("MongoDB Atlas")]
 
