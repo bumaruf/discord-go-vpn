@@ -78,7 +78,7 @@ func run(m *testing.M) (int, error) {
 	if os.Geteuid() != 0 {
 		return 1, fmt.Errorf("e2e needs root: it creates network namespaces and WireGuard interfaces")
 	}
-	for _, tool := range []string{"ip", "wg", "curl", "pkill"} {
+	for _, tool := range []string{"ip", "wg", "curl", "pkill", "sudo"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			return 1, fmt.Errorf("e2e needs %s on PATH", tool)
 		}
@@ -364,6 +364,11 @@ func serverPeers(t *testing.T) []string {
 		t.Fatalf("wg show peers: %v", err)
 	}
 	return strings.Fields(string(out))
+}
+
+func isLeaseAddress(addr string) bool {
+	a, err := netip.ParseAddr(addr)
+	return err == nil && a != netip.MustParseAddr(serverAddr) && serverSubnet.Contains(a)
 }
 
 func netnsExists(name string) bool {

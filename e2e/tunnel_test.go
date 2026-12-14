@@ -4,7 +4,6 @@ package e2e
 
 import (
 	"net/http"
-	"net/netip"
 	"strings"
 	"testing"
 )
@@ -15,14 +14,8 @@ func TestDiscordReachesTheServerOnlyThroughTheTunnel(t *testing.T) {
 
 	c.waitOutput(t, "token aceito pelo servidor")
 	c.waitOutput(t, "conectado")
-	inside := c.waitDiscordRuns(t, 1)[0]
-	if inside.ns != clientNetns {
-		t.Fatalf("Discord opened in namespace %q, want %q", inside.ns, clientNetns)
-	}
-	lease, err := netip.ParseAddr(inside.source)
-	if err != nil || lease == netip.MustParseAddr(serverAddr) || !serverSubnet.Contains(lease) {
-		t.Fatalf("the gateway saw Discord come from %q, want a lease address in %s", inside.source, serverSubnet)
-	}
+	inside := c.discord.waitRuns(t, 1)[0]
+	assertTunneled(t, inside)
 	if peers := serverPeers(t); len(peers) != 1 {
 		t.Fatalf("server peers while connected = %q, want the client's lease", peers)
 	}
@@ -41,10 +34,7 @@ func TestDiscordReachesTheServerOnlyThroughTheTunnel(t *testing.T) {
 	if inside.alive() {
 		t.Fatal("the Discord inside the tunnel is still running after exit")
 	}
-	outside := c.waitDiscordRuns(t, 2)[1]
-	if outside.ns != "" || outside.source != serverAddr {
-		t.Fatalf("Discord reopened on exit in namespace %q, seen from %q; want the host's network", outside.ns, outside.source)
-	}
+	assertOutside(t, c.discord.waitRuns(t, 2)[1])
 }
 
 func TestRevokedInviteIsRefusedAndNothingIsLeftBehind(t *testing.T) {
@@ -65,7 +55,7 @@ func TestRevokedInviteIsRefusedAndNothingIsLeftBehind(t *testing.T) {
 	if netnsExists(clientNetns) {
 		t.Fatalf("namespace %s left behind", clientNetns)
 	}
-	if runs := c.discordRuns(t); len(runs) != 0 {
+	if runs := c.discord.runs(t); len(runs) != 0 {
 		t.Fatalf("Discord was opened %+v, want untouched", runs)
 	}
 }
