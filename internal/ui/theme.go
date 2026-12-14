@@ -9,7 +9,7 @@ import (
 // theme holds the screen's colours for the terminal's background, which the
 // program asks for at start; dark until the answer arrives.
 type theme struct {
-	brand, brandDim color.Color // for the mascot and accents
+	brand, brandDim color.Color // Discord's blurple, for the mascot and accents
 	accent          color.Color // a second brand colour, for sparkles and the bar's end
 	ok, warn, err   color.Color
 	dim, border     color.Color

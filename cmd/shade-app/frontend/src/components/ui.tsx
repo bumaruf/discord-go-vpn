@@ -4,7 +4,7 @@ export function cn(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(' ')
 }
 
-/** The Eclipse mark (brand/shade): a ring with its right half shaded. */
+/** The Eclipse mark, as build/brand/shade-mark.svg draws it. */
 function Eclipse() {
   return (
     <svg viewBox="2 2 20 20">

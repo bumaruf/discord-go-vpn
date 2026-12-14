@@ -9,7 +9,7 @@ import (
 
 // EclipsePNG draws the Shade mark (a ring with its right half filled) in c on a
 // transparent square of size pixels, for the tray. The geometry is the 24-unit
-// viewBox of shade-mark.svg, cropped to its 20-unit drawing.
+// viewBox of build/brand/shade-mark.svg, cropped to its 20-unit drawing.
 func EclipsePNG(c color.Color, size int) []byte {
 	const samples = 4
 	r, g, b, _ := color.NRGBAModel.Convert(c).RGBA()
