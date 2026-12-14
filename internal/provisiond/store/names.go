@@ -37,6 +37,7 @@ const (
 	fieldFirstIP       = "firstIp"
 	fieldLastIP        = "lastIp"
 	fieldLastSeenAt    = "lastSeenAt"
+	fieldBlockedAt     = "blockedAt"
 	fieldCreatedAt     = "createdAt"
 	fieldAccessCount   = "accessCount"
 	fieldTimestamp     = "ts"
@@ -117,6 +118,8 @@ var AuditActions = []string{
 	"set_account_role",
 	"delete_room",
 	"save_settings",
+	"block_device",
+	"unblock_device",
 }
 
 // InviteRecord is the part of an invite document the authenticator reads. Its bson tags

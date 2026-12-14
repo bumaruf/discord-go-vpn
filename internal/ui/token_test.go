@@ -115,3 +115,46 @@ func TestBootTokenGoesToStartup(t *testing.T) {
 		t.Error("the field must leave while startup validates the token")
 	}
 }
+
+func TestTokenFieldPastesTheClipboardOnAShortcutTheConsoleDidNotHandle(t *testing.T) {
+	previous := readClipboard
+	t.Cleanup(func() { readClipboard = previous })
+	readClipboard = func() string { return "dgv1_colado\r\n" }
+
+	var got string
+	m := askingModel(supervisor.TokenRefused, func(typed string) error {
+		got = typed
+		return nil
+	})
+	for _, key := range []tea.KeyPressMsg{
+		{Code: 'v', Mod: tea.ModCtrl},
+		{Code: tea.KeyInsert, Mod: tea.ModShift},
+	} {
+		next, cmd := m.Update(key)
+		if cmd == nil {
+			t.Fatalf("%s did not read the clipboard", key)
+		}
+		next, _ = next.(Model).Update(cmd())
+		m = next.(Model)
+	}
+
+	pressKey(m, "enter")
+	if got != "dgv1_coladodgv1_colado" {
+		t.Errorf("token handed over = %q, want the clipboard pasted twice", got)
+	}
+}
+
+// The Windows console's paste carries a NUL for each Shift it presses, invisible on screen.
+func TestTokenFieldDropsTheNULsOfAWindowsPaste(t *testing.T) {
+	var got string
+	m := askingModel(supervisor.TokenRefused, func(typed string) error {
+		got = typed
+		return nil
+	})
+
+	next, _ := m.Update(tea.PasteMsg{Content: "dgv1\x00_\x00eyJ\x00Z"})
+	pressKey(next.(Model), "enter")
+	if got != "dgv1_eyJZ" {
+		t.Errorf("token handed over = %q, want it without the NULs", got)
+	}
+}
