@@ -1,0 +1,13 @@
+{
+  "transfers": [
+    {
+      "id": "Qm9hIHRhcmRlIQ",
+      "code": "4821",
+      "state": "open",
+      "role": "sender",
+      "files": 1,
+      "bytes": 524288,
+      "expires_at": "2026-12-14T02:10:00Z"
+    }
+  ]
+}

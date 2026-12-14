@@ -22,4 +22,9 @@ func TestWireShapesMatchFixtures(t *testing.T) {
 	contracttest.AssertRoundTrip[peerList](t, "room-peers.json")
 	contracttest.AssertRoundTrip[activity](t, "room-activity.json")
 	contracttest.AssertRoundTrip[SignupLink](t, "signup-link-info.json")
+	contracttest.AssertRoundTrip[createTransfer](t, "transfer-create.json")
+	contracttest.AssertRoundTrip[claimTransfer](t, "transfer-claim.json")
+	contracttest.AssertRoundTrip[closeTransfer](t, "transfer-close.json")
+	contracttest.AssertRoundTrip[Transfer](t, "transfer.json")
+	contracttest.AssertRoundTrip[transferList](t, "transfers.json")
 }
