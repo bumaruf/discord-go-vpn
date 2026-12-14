@@ -50,8 +50,8 @@ function Create({ go, focus }: { go: (s: Screen) => void; focus: boolean }) {
       const link = state.pages ? `${state.pages}/s/${encodeURIComponent(room.code)}` : ''
       await api.copyText(
         link
-          ? `Entra na minha sala "${room.name}" no Go VPN: ${link}`
-          : `Entra na minha sala "${room.name}" no Go VPN com o código ${showCode(room.code)}`,
+          ? `Entra na minha sala "${room.name}" no Shade: ${link}`
+          : `Entra na minha sala "${room.name}" no Shade com o código ${showCode(room.code)}`,
       )
       go({ name: 'room', id: room.id })
     } catch (err) {

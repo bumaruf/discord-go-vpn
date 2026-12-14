@@ -90,7 +90,7 @@ como a tela do desktop.
 **Notificação:** enquanto o túnel roda, uma notificação fixa mostra o estado e
 traz os botões **Tentar agora** e **Desconectar**.
 
-**Bloco rápido:** o bloco **Discord VPN**, que você adiciona nas configurações
+**Bloco rápido:** o bloco **Shade**, que você adiciona nas configurações
 rápidas, liga e desliga o túnel sem abrir o app. Quando o Android exige a tela
 (permissão de VPN, token faltando), o bloco abre o app.
 

@@ -10,7 +10,7 @@ export function Centered({ children, footer }: { children: ReactNode; footer?: R
       <div className="relative flex w-full max-w-[400px] flex-col items-center gap-7 animate-gv-rise">
         <div className="flex items-center gap-2.5 font-semibold">
           <BrandMark />
-          Go VPN
+          Shade
         </div>
         {children}
       </div>

@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.bumaruf.discordgovpn.R
 
-/** The panel's BrandMark: the shield on a light rounded square. */
+/** The panel's BrandMark: the Eclipse on a light rounded square. */
 @Composable
 fun BrandMark(size: Dp = 28.dp) {
     Box(
@@ -50,7 +50,7 @@ fun BrandMark(size: Dp = 28.dp) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            painterResource(R.drawable.ic_shield),
+            painterResource(R.drawable.ic_eclipse),
             contentDescription = null,
             tint = Tokens.background,
             modifier = Modifier.size(size * 4 / 7),

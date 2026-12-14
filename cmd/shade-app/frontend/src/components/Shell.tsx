@@ -31,7 +31,7 @@ export function Shell({
         <div className="flex h-14 items-center gap-3 px-7">
           <button type="button" onClick={() => go({ name: 'home' })} className="flex items-center gap-2.5 font-semibold">
             <BrandMark />
-            Go VPN
+            Shade
           </button>
           <div className="flex-1" />
           <Avatar name={state.account.nickname} />

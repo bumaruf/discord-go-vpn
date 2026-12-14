@@ -69,9 +69,9 @@ func Run() error {
 }
 
 func (t *tray) ready() {
-	systray.SetIcon(ui.MascotPNG(idleColor, iconSize))
-	systray.SetTitle("Go VPN")
-	systray.SetTooltip("Go VPN")
+	systray.SetIcon(ui.EclipsePNG(idleColor, iconSize))
+	systray.SetTitle("Shade")
+	systray.SetTooltip("Shade")
 
 	t.status = systray.AddMenuItem("procurando o serviço…", "")
 	t.status.Disable()
@@ -81,7 +81,7 @@ func (t *tray) ready() {
 	t.retry = systray.AddMenuItem("Tentar agora", "reconecta sem esperar")
 	t.retry.Hide()
 	systray.AddSeparator()
-	t.quit = systray.AddMenuItem("Sair", "desconecta e fecha a bandeja")
+	t.quit = systray.AddMenuItem("Fechar o Shade", "desconecta e fecha a bandeja")
 
 	go t.clicks()
 	go t.follow()
@@ -228,8 +228,8 @@ func (t *tray) setStatus(st supervisor.Status) {
 
 func (t *tray) show(label string, c color.Color) {
 	t.status.SetTitle(label)
-	systray.SetTooltip("Go VPN — " + label)
-	systray.SetIcon(ui.MascotPNG(c, iconSize))
+	systray.SetTooltip("Shade — " + label)
+	systray.SetIcon(ui.EclipsePNG(c, iconSize))
 }
 
 // relaunchedEnv names the version a relaunch went for: when the binary on disk

@@ -1,8 +1,17 @@
-import { ShieldCheck } from 'lucide-react'
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
 
 export function cn(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(' ')
+}
+
+/** The Eclipse mark (brand/shade): a ring with its right half shaded. */
+function Eclipse() {
+  return (
+    <svg viewBox="2 2 20 20">
+      <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M12 4a8 8 0 0 1 0 16a4.5 8 0 0 0 0-16z" fill="currentColor" />
+    </svg>
+  )
 }
 
 export function BrandMark({ className }: { className?: string }) {
@@ -14,7 +23,7 @@ export function BrandMark({ className }: { className?: string }) {
         className,
       )}
     >
-      <ShieldCheck />
+      <Eclipse />
     </span>
   )
 }

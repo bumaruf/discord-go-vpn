@@ -65,7 +65,7 @@ func main() {
 	sh := &shell{}
 
 	app := application.New(application.Options{
-		Name:        "Go VPN",
+		Name:        "Shade",
 		Description: "Discord no túnel e salas para jogar em rede",
 		Services: []application.Service{
 			application.NewService(&service{core}),
@@ -93,7 +93,7 @@ func main() {
 
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             "main",
-		Title:            "Go VPN",
+		Title:            "Shade",
 		Width:            1120,
 		Height:           760,
 		MinWidth:         880,
@@ -110,8 +110,8 @@ func main() {
 	})
 
 	tray := app.SystemTray.New()
-	tray.SetIcon(ui.MascotPNG(idleColor, trayIconSize))
-	tray.SetTooltip("Go VPN")
+	tray.SetIcon(ui.EclipsePNG(idleColor, trayIconSize))
+	tray.SetTooltip("Shade")
 	tray.SetMenu(trayMenu(app, core, sh))
 	tray.OnClick(sh.show)
 	go followTray(app, tray)
@@ -149,12 +149,12 @@ func selfUpdate() {
 
 func trayMenu(app *application.App, core *desktop.App, sh *shell) *application.Menu {
 	menu := application.NewMenu()
-	menu.Add("Abrir o Go VPN").OnClick(func(*application.Context) { sh.show() })
+	menu.Add("Abrir o Shade").OnClick(func(*application.Context) { sh.show() })
 	menu.AddSeparator()
 	menu.Add("Ligar o túnel do Discord").OnClick(func(*application.Context) { _ = core.DiscordConnect() })
 	menu.Add("Desligar o túnel do Discord").OnClick(func(*application.Context) { _ = core.DiscordDisconnect() })
 	menu.AddSeparator()
-	menu.Add("Sair").OnClick(func(*application.Context) { app.Quit() })
+	menu.Add("Fechar o Shade").OnClick(func(*application.Context) { app.Quit() })
 	return menu
 }
 
@@ -173,11 +173,11 @@ func followTray(app *application.App, tray *application.SystemTray) {
 		case st.Discord.Phase != "idle":
 			c = busyColor
 		}
-		label := "Go VPN · Discord " + st.Discord.Label
+		label := "Shade · Discord " + st.Discord.Label
 		if label != last {
 			last = label
 			tray.SetTooltip(label)
-			tray.SetIcon(ui.MascotPNG(c, trayIconSize))
+			tray.SetIcon(ui.EclipsePNG(c, trayIconSize))
 		}
 	})
 }

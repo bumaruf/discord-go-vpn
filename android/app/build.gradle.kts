@@ -25,7 +25,7 @@ android {
         versionCode = 1
         versionName = "1.0.0"
         if (testBuild) applicationIdSuffix = ".test"
-        manifestPlaceholders["appLabel"] = if (testBuild) "Go VPN (teste)" else "@string/app_name"
+        manifestPlaceholders["appLabel"] = if (testBuild) "Shade (teste)" else "@string/app_name"
     }
 
     signingConfigs {
