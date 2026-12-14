@@ -20,7 +20,7 @@ func StateLabel(s supervisor.State) string {
 	case supervisor.StateFallback:
 		return "sem túnel"
 	}
-	return "parado"
+	return "desligado"
 }
 
 // TokenAskReason says why a new connection token is asked for.

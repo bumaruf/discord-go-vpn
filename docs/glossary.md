@@ -6,11 +6,12 @@ O texto que o usuário final lê continua em pt-BR (TUI, CLI, painel). O glossá
 
 | pt-BR | English | O que é neste projeto |
 |---|---|---|
-| convite | invite | Todo acesso ao servidor: um código gerado no painel que viaja dentro do token de conexão. O servidor guarda só o hash SHA-256; o admin pode revogar e reativar. Tem um tipo (`kind`): individual ou global. |
-| convite individual | individual invite | Convite de uma pessoa. Tipo `individual`, o padrão de um convite sem tipo gravado. |
-| convite global, token global | global invite | Convite compartilhado por várias pessoas. Tipo `global`. A diferença para o individual é só de organização. |
+| token v1, convite | invite | O acesso da v1: um código gerado no painel que viaja dentro do token de conexão. O servidor guarda só o hash SHA-256; o admin pode revogar e reativar. Tem um tipo (`kind`): individual ou de grupo. Desde a v2, uma conta também dá acesso. O painel diz "token v1"; o código e o banco seguem com `invite`. |
+| individual | individual invite | Token v1 ou link de convite de uma pessoa. Tipo `individual`, o padrão de um convite sem tipo gravado. |
+| grupo | global invite | Token v1 ou link de convite compartilhado por várias pessoas. Tipo `global`; o painel diz "Grupo". A diferença para o individual é só de organização. |
+| link de convite | signup link | O link `/i/<código>` que o admin cria no painel para alguém criar uma conta. Individual ou de grupo, revogável; excluir o link não afeta as contas já criadas por ele. |
 | token de conexão | connection token | O que quem usa recebe e cola no cliente: `dgv1_` + base64url de `{server, fingerprint, invite}`. Leva o endereço do `provisiond`, a impressão digital do certificado e o convite. |
-| dispositivo | device | Uma máquina e quem a usa: o nome do computador que o cliente envia mais o usuário do sistema, sem diferenciar maiúsculas. Fica dentro do último convite pelo qual a máquina entrou. |
+| dispositivo | device | Uma máquina e quem a usa (o painel diz "dispositivo", nunca "PC"): o nome do computador que o cliente envia mais o usuário do sistema, sem diferenciar maiúsculas. Fica dentro do último token v1 ou conta pela qual a máquina entrou. |
 | usuário do sistema | os user | A conta do sistema operacional que roda o Discord: `SUDO_USER` no Linux, o usuário da sessão da área de trabalho no Windows. |
 | aluguel, acesso | lease | Peer WireGuard temporário que o `provisiond` concede a uma execução do cliente. Tem prazo de validade e é renovado enquanto o cliente roda. |
 | sessão | session | Registro, no banco, de um lease em uso: tráfego, origem, último handshake. |
@@ -26,7 +27,7 @@ O texto que o usuário final lê continua em pt-BR (TUI, CLI, painel). O glossá
 | coletor | collector | Laço do `provisiond` que lê `wg show dump` a cada segundo e alimenta o SSE e o banco. |
 | painel | panel | A aplicação Next.js de administração. Na URL é `/dashboard`. |
 | tíquete | ticket | Passe assinado e de vida curta que o painel emite para o navegador abrir o SSE do `provisiond`. |
-| papel | role | Nível de acesso de quem está logado no painel (hoje só `admin`). |
+| papel | role | Nível de acesso de uma conta: `user` ou `admin` (no painel, "administrador"). Só o `admin` entra no painel. |
 | auditoria | audit log | Registro das ações do admin. |
 | revogar, reativar | revoke, reactivate | Invalidar um convite e desfazer isso. |
 | desconectar | disconnect | Derrubar um lease ativo. O cliente pede outro em seguida; para manter fora, bloquear. |
@@ -40,19 +41,19 @@ O texto que o usuário final lê continua em pt-BR (TUI, CLI, painel). O glossá
 | período | period | O intervalo de consumo escolhido no painel: hoje, 7 dias, 30 dias ou desde o início. Vai na URL como `?period=`. |
 | túnel | tunnel | O túnel WireGuard por onde passa o Discord, levantado pelo transporte do cliente. |
 | perfil | profile | Configuração WireGuard que o cliente usa: um `.conf` na pasta ou a que vem de um lease. |
-| app | desktop app | O programa de janela (`govpn-app`) da v2: túnel do Discord, salas e conta, falando com o serviço. Fica na bandeja ao fechar. |
-| bandeja | tray | Ícone do cliente na área de notificação: no Windows junto do programa, no Linux um processo da sessão (`govpn tray`) que controla o serviço. |
+| app | desktop app | O programa de janela (`shade-app`): túnel do Discord, salas e conta, falando com o serviço. Fica na bandeja ao fechar. |
+| bandeja | tray | Ícone do cliente na área de notificação: no Windows junto do programa, no Linux um processo da sessão (`shade tray`) que controla o serviço. |
 | serviço | service | O processo com privilégio que segura o túnel do Discord e a rede das salas e atende a bandeja, o painel e o app: no Linux, root sob o systemd, pelo socket de controle; no Windows, o serviço `shade` como SYSTEM, pelo pipe `\\.\pipe\shade`. |
 | atualização automática | update | O cliente de Linux e Windows trocando o próprio executável pela versão mais nova das Releases do GitHub, ao abrir e antes de conectar. Pacote `internal/update`. |
 | manifesto de atualização | update manifest | O `update.json` de cada release: versão e SHA-256 de cada binário, assinado com ed25519 no `update.json.sig`. |
 | bloco rápido | tile | Botão do app Android nas configurações rápidas, que liga e desliga o túnel. |
 | entrada de menu | desktop entry | O `.desktop` que abre o Discord no Linux. O cliente usa o que o usuário tem em `~/.local/share/applications` para abrir o Discord no túnel do mesmo jeito que o menu abriria. |
-| conta | account | Quem usa o Go VPN a partir da v2: um e-mail com apelido, papel (`user` ou `admin`) e estado (ativa ou suspensa). Nasce de um link de convite, ou sem convite para um e-mail listado em `ADMIN_EMAILS`. |
+| conta | account | Quem usa o Shade a partir da v2: um e-mail com apelido, papel (`user` ou `admin`) e estado (ativa ou suspensa). Nasce de um link de convite, ou sem convite para um e-mail listado em `ADMIN_EMAILS`. |
 | apelido | nickname | Como a conta aparece para os outros nas salas e no painel. |
 | pedido de login | login request | Uma entrada por e-mail em andamento: o código de 4 dígitos, o link do e-mail e o segredo que o app usa para consultar. Vale 10 minutos e uma vez só. |
 | código de confirmação | login code | Os 4 dígitos mostrados no app e no e-mail, para a pessoa conferir que o pedido é dela. |
 | sessão de conta | account session | O token `gvs_` que o app e o painel guardam depois do login; o servidor guarda só o hash. Diferente de *sessão*, que é o uso de um lease. |
-| código do convite | invite code | A parte final do link de cadastro (`/i/<código>`). Fica guardado no banco, para o painel copiar o link a qualquer hora. |
+| código do convite | invite code | A parte final do link de convite (`/i/<código>`). Fica guardado no banco, para o painel copiar o link a qualquer hora. |
 | sala | room | Rede privada de um grupo, como uma LAN: a sala *n* é a `/24` `10.20.n.0/24` na `wg1`, e os membros só alcançam quem está na mesma sala. |
 | membro | member | Uma conta dentro de uma sala, com um endereço fixo nela (`host` de 1 a 253). |
 | dono | owner | O membro que criou a sala, ou para quem ela foi passada: expulsa, troca o código, muda o limite e apaga. |

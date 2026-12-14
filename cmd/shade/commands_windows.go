@@ -36,10 +36,12 @@ const (
 func runService(args []string) int {
 	if len(args) > 0 {
 		switch args[0] {
+		// Elevated, these run in a console of their own, which would close before the result
+		// could be read.
 		case "install":
-			return installService()
+			return holdWindow(installService())
 		case "uninstall":
-			return uninstallService()
+			return holdWindow(uninstallService())
 		case "start":
 			return startService()
 		}
@@ -113,6 +115,11 @@ func (handler) Execute(_ []string, requests <-chan svc.ChangeRequest, status cha
 			}
 		}
 	}
+}
+
+func holdWindow(code int) int {
+	console.HoldWindow()
+	return code
 }
 
 // startService is the desktop app's "Reiniciar serviço": a release before the Shade rename
@@ -227,7 +234,7 @@ func servicePlan(exe string) (*servicemove.Mover, servicemove.Plan, func(), erro
 	}
 	plan := servicemove.Plan{
 		From:    legacyServiceName,
-		FromDir: filepath.Join(programFiles, "Go VPN"),
+		FromDir: filepath.Join(programFiles, "Go VPN"), // old folder, docs/legacy.md
 		To: servicemove.Service{
 			Name:        serviceName,
 			Exe:         filepath.Join(programFiles, "Shade", "shade.exe"),

@@ -52,7 +52,18 @@ func Elevate() bool {
 		return false
 	}
 	// SW_NORMAL: the elevated copy's window carries on the work.
-	return RunElevated(exe, strings.Join(os.Args[1:], " "), windows.SW_NORMAL) == nil
+	return RunElevated(exe, elevationArgs(os.Args[1:]), windows.SW_NORMAL) == nil
+}
+
+// elevationArgs quotes each argument, so a path with spaces reaches the elevated copy whole.
+// ComposeCommandLine would quote the first one by the program name's rules, which ShellExecute's
+// parameters don't follow.
+func elevationArgs(args []string) string {
+	quoted := make([]string, len(args))
+	for i, a := range args {
+		quoted[i] = windows.EscapeArg(a)
+	}
+	return strings.Join(quoted, " ")
 }
 
 // RunElevated starts exe with args as administrator, after the UAC prompt, without waiting.

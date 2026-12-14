@@ -3,11 +3,12 @@
 #   make dist      Linux and Windows (amd64 and arm64), with SHA256SUMS; VERSION=v1.2.3 for a release
 #   make wintun    download wintun.dll (pinned) for the Windows build to embed; dist runs it
 #   make sign      update.json and its signature for dist/ (needs VERSION and UPDATE_SIGNING_KEY)
-#   make icon      regenerate build/icon.ico from the panel favicon (panel/app/icon.svg)
+#   make icon      regenerate build/icon.ico from build/brand/shade-icon.svg
 #   make syso      regenerate the Windows resources (manifest, version info, icon)
 #   make test      gofmt, go vet (Linux, Windows, Android), the gobind check and the test suites
 #   make e2e       the real client against a real provisiond (root, ip, iptables, wg, curl and a MongoDB)
 #   make lint      golangci-lint on Linux and Windows
+#   make check-names refuse "Go VPN" outside docs/legacy.md and tests (in lint)
 #   make android   Android APK (needs the Android SDK and NDK)
 #
 # SERVER=host and PAGES=url build clients for another server than the official one;
@@ -32,7 +33,7 @@ ifneq ($(PAGES),)
 LDFLAGS += -X github.com/bumaruf/discord-go-vpn/internal/apiclient.DefaultPages=$(PAGES)
 endif
 
-.PHONY: all app app-web dist wintun sign icon syso lint test e2e clean provisiond android
+.PHONY: all app app-web dist wintun sign icon syso lint check-names test e2e clean provisiond android
 
 all:
 	@echo "· $(BIN) (this system)"
@@ -94,9 +95,9 @@ sign:
 	  linux/amd64/app=$(APP) windows/amd64/app=$(APP).exe windows/arm64/app=$(APP)-arm64.exe
 	@echo "· $(DIST)/update.json, $(DIST)/update.json.sig"
 
-# Needs ImageMagick; build/icon.ico is committed. The panel's favicon is the only source of the
-# icon, rendered once at 1024px and scaled down to each size.
-ICON_SVG := panel/app/icon.svg
+# Needs ImageMagick; build/icon.ico is committed. The source is the
+# brand icon in build/brand, rendered once at 1024px and scaled down to each size.
+ICON_SVG := build/brand/shade-icon.svg
 
 icon:
 	@convert -background none -density 2304 $(ICON_SVG) -resize 1024x1024 -write mpr:icon +delete \
@@ -129,9 +130,17 @@ syso:
 GOLANGCI_LINT := github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.2
 
 # go run builds the tool for $GOOS, so the Windows target reaches only the linter, through -exec.
-lint:
+lint: check-names
 	GOOS= GOARCH= go run $(GOLANGCI_LINT) run --build-tags e2e ./...
 	GOOS= GOARCH= go run -exec 'env GOOS=windows GOARCH=amd64' $(GOLANGCI_LINT) run ./...
+
+# The old product name may only appear in docs/legacy.md, in tests, and on a
+# line of code whose comment points at docs/legacy.md. A git grep error fails.
+check-names:
+	@out=$$(git grep -n -I "Go VPN" -- . ':!docs/legacy.md' ':!*_test.go' ':!e2e/' ':!Makefile'); \
+	rc=$$?; [ $$rc -le 1 ] || exit $$rc; \
+	out=$$(printf '%s\n' "$$out" | grep -v '// old .*docs/legacy\.md$$'); \
+	[ -z "$$out" ] || { printf '%s\n' "$$out"; echo '"Go VPN" outside docs/legacy.md and tests: use "Shade"'; exit 1; }
 
 provisiond:
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o $(DIST)/provisiond ./cmd/provisiond
@@ -168,6 +177,7 @@ test:
 	sh install_test.sh
 	sh server/rooms-firewall_test.sh
 	sh server/deploy_test.sh
+	sh server/deploy-preview_test.sh
 
 # Rewrites the machine's network: run it only on a throwaway machine or CI. E2E_MONGODB_URI
 # defaults to mongodb://127.0.0.1:27017; each run uses and drops a database of its own.

@@ -64,6 +64,8 @@ services:
 
     environment:
       PANEL_DOMAIN: ${PANEL_DOMAIN:-set-PANEL_DOMAIN-in-env}
+      # A *.localhost name gets Caddy's local certificate and asks Let's Encrypt for nothing.
+      PREVIEW_DOMAIN: ${PREVIEW_DOMAIN:-preview.localhost}
 
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro

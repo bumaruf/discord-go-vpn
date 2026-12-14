@@ -34,7 +34,7 @@ const KIND_OPTIONS: { kind: InviteKind; title: string; description: string; icon
     },
     {
       kind: INVITE_KIND.global,
-      title: 'Global',
+      title: 'Grupo',
       description: 'Um token para um grupo. Revogar derruba todo mundo que usa.',
       icon: Users,
     },
@@ -102,9 +102,9 @@ function CreateStep({
       }
     >
       <DialogHeader>
-        <DialogTitle>Novo convite</DialogTitle>
+        <DialogTitle>Novo token v1</DialogTitle>
         <DialogDescription>
-          O convite gera um token de conexão. Quem tiver o token entra no túnel enquanto o convite
+          Um token de conexão para o app antigo. Quem tiver o token entra no túnel enquanto ele
           estiver ativo.
         </DialogDescription>
       </DialogHeader>
@@ -200,7 +200,7 @@ function TokenStep({ token, label, onDone }: { token: string; label: string; onD
       <DialogHeader>
         <DialogTitle>Token de {label || 'sem nome'}</DialogTitle>
         <DialogDescription>
-          Copie e envie agora: este token não aparece de novo. Se ele se perder, exclua o convite e
+          Copie e envie agora: este token não aparece de novo. Se ele se perder, exclua o token e
           gere outro.
         </DialogDescription>
       </DialogHeader>

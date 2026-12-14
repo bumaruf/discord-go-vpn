@@ -243,9 +243,11 @@ O workflow [`deploy-panel.yml`](../.github/workflows/deploy-panel.yml) publica:
 5. **Secrets do Worker**, as variáveis da tabela acima sem as `NEXT_PUBLIC_*` e
    sem `MONGODB_*`, que o Worker não usa: `npx wrangler secret bulk arquivo.json`
    (ou `secret put NOME`, num terminal interativo: pelo `!` do Claude Code o
-   wrangler lê o valor vazio e grava o secret em branco) para produção, e
-   `npx wrangler preview base-config secret put NOME` para os Previews, que
-   não herdam os de produção. `NEXTAUTH_URL` é a URL pública do painel.
+   wrangler lê o valor vazio e grava o secret em branco) para produção.
+   `NEXTAUTH_URL` é a URL pública do painel. Os Previews não herdam os de
+   produção: recebem os seus do
+   [ambiente de preview](../server/README.md#ambiente-de-preview), que os
+   aponta para um `provisiond` só deles.
 6. **Domínio próprio:** com a zona ativa na conta, o hostname em `routes` no
    `wrangler.jsonc` (`custom_domain: true`) e em `NEXTAUTH_URL`. Se o hostname
    já tem um registro (como o CNAME da Vercel tinha), o deploy falha com
@@ -314,7 +316,6 @@ lib/
   connection-token.ts     monta o token de conexão `dgv1_…` que o cliente decodifica
   usage.ts                repositório do histórico de consumo (diário e do mês)
   merge-devices.ts        junta os dispositivos repetidos de uma máquina, com o consumo
-  usage-days.ts           `USAGE_DAYS`, a janela do gráfico diário, importável do navegador
   live-snapshot.ts        formato do stream
   live-stream.ts          lê os eventos do stream
   indexes.ts              coleções e índices, usados pelo `npm run setup`

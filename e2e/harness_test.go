@@ -207,7 +207,7 @@ func startServer() (func(), error) {
 		"VPN_PANEL_SECRET="+panelSecret,
 		"RESEND_API_KEY=re_e2e",
 		"RESEND_API_URL="+env.resend.url,
-		"MAIL_FROM=Go VPN <login@e2e.test>",
+		"MAIL_FROM=Shade <login@e2e.test>",
 		"APP_URL="+appURL,
 	)
 	env.server.Stdout, env.server.Stderr = env.serverLog, env.serverLog

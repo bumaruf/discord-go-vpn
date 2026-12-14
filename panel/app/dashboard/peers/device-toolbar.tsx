@@ -19,6 +19,7 @@ import {
   type DeviceFilters,
   type StatusFilter,
 } from './device-filters'
+import { ownerChip } from './owner-groups'
 
 const STATUS_LABELS: Record<StatusFilter, string> = {
   all: 'Todos',
@@ -66,7 +67,7 @@ export function DeviceToolbar({
             type="search"
             value={filters.query}
             onChange={(event) => update({ query: event.target.value })}
-            placeholder="Buscar dispositivo, usuário, IP ou convite…"
+            placeholder="Buscar dispositivo, usuário, IP, conta ou token…"
             aria-label="Buscar dispositivos"
             className="pl-8"
           />
@@ -98,7 +99,7 @@ export function DeviceToolbar({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-60">
-            <DropdownMenuLabel>Convite</DropdownMenuLabel>
+            <DropdownMenuLabel>Conta ou token v1</DropdownMenuLabel>
             {invites.map((invite) => (
               <DropdownMenuCheckboxItem
                 key={invite.id}
@@ -116,7 +117,7 @@ export function DeviceToolbar({
               checked={filters.group}
               onCheckedChange={(group) => update({ group })}
             >
-              Agrupar por convite
+              Agrupar por conta ou token
             </DropdownMenuCheckboxItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -133,12 +134,15 @@ export function DeviceToolbar({
           {selectedInvites.map((invite) => (
             <FilterChip
               key={invite.id}
-              label={`Convite: ${invite.label}`}
+              label={ownerChip(invite.id, invite.label)}
               onRemove={() => toggleInvite(invite.id, false)}
             />
           ))}
           {filters.group ? (
-            <FilterChip label="Agrupado por convite" onRemove={() => update({ group: false })} />
+            <FilterChip
+              label="Agrupado por conta ou token"
+              onRemove={() => update({ group: false })}
+            />
           ) : null}
           <Button
             variant="link"

@@ -104,7 +104,7 @@ export function SignupLinkList({ links }: { links: SignupLinkRow[] }) {
     <>
       <PageHeader
         title={ROUTES.invites.title}
-        description="Links de cadastro: quem abre cria a conta com o próprio e-mail. Depois, entra por e-mail em qualquer PC."
+        description="Links de convite: quem abre cria a conta com o próprio e-mail. Depois, entra por e-mail em qualquer dispositivo."
         actions={links.length > 0 ? <NewSignupLinkDialog /> : null}
       />
 
@@ -310,7 +310,7 @@ function NewSignupLinkDialog() {
       <DialogTrigger asChild>
         <Button size="lg">
           <Plus aria-hidden />
-          Novo convite
+          Novo link de convite
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
@@ -345,9 +345,9 @@ function NewSignupLinkDialog() {
             }
           >
             <DialogHeader>
-              <DialogTitle>Novo convite</DialogTitle>
+              <DialogTitle>Novo link de convite</DialogTitle>
               <DialogDescription>
-                Um link de cadastro. Quem abrir baixa o app e cria a conta com o próprio e-mail.
+                Um link de convite. Quem abrir baixa o app e cria a conta com o próprio e-mail.
               </DialogDescription>
             </DialogHeader>
 

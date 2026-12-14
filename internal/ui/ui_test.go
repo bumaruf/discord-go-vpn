@@ -112,6 +112,12 @@ func TestScreens(t *testing.T) {
 		})
 	}
 
+	if screen := screenOf(cases[0].model); !strings.Contains(screen, "Shade") {
+		t.Errorf("the header lacks the Shade name:\n%s", screen)
+	}
+	if v := cases[0].model.View(); !strings.HasPrefix(v.WindowTitle, "Shade · ") {
+		t.Errorf("window title = %q, want it to start with \"Shade · \"", v.WindowTitle)
+	}
 	if strings.Contains(screenOf(cases[0].model), "tentar agora") {
 		t.Error("the footer offers to retry while the tunnel is up")
 	}
@@ -202,6 +208,14 @@ func TestViewShowsTransportReportsAndTrayFailure(t *testing.T) {
 		}
 	}
 	assertFits(t, screen, m.width)
+}
+
+func TestViewKeepsTheSessionNotice(t *testing.T) {
+	m := dashboard(healthy())
+	m.sess.Notice = "o serviço está usando um perfil .conf: o token não foi usado"
+	if screen := screenOf(m); !strings.Contains(words(screen), m.sess.Notice) {
+		t.Errorf("screen lacks the session notice:\n%s", screen)
+	}
 }
 
 func TestViewShowsEveryLineOfAMultiLineError(t *testing.T) {

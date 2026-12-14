@@ -22,12 +22,12 @@ export async function createInvite(formData: FormData): Promise<ActionResult<{ t
 
   const label = String(formData.get('rotulo') ?? '').trim() || 'sem nome'
   if (label.length > 60) {
-    return { ok: false, error: 'O nome do convite passou de 60 caracteres.' }
+    return { ok: false, error: 'O nome do token passou de 60 caracteres.' }
   }
 
   const kind = formData.get('kind')
   if (!isInviteKind(kind)) {
-    return { ok: false, error: 'Escolha se o convite é individual ou global.' }
+    return { ok: false, error: 'Escolha se o token é individual ou de grupo.' }
   }
 
   const maxLeases = parseMaxLeases(formData.get('maxLeases'))
@@ -65,10 +65,10 @@ export async function createInvite(formData: FormData): Promise<ActionResult<{ t
 
     // The list is refreshed only when the dialog closes: refreshing here moves the button that
     // opens it out of the empty state, which unmounts the dialog and takes the token with it.
-    return { ok: true, message: 'Convite criado', token }
+    return { ok: true, message: 'Token v1 criado', token }
   } catch (error) {
     console.error('failed to create invite', error)
-    return { ok: false, error: 'Não consegui criar o convite.' }
+    return { ok: false, error: 'Não consegui criar o token.' }
   }
 }
 
@@ -94,7 +94,7 @@ export async function revokeInvite(inviteId: string): Promise<ActionResult> {
   revalidatePath('/dashboard/invites')
   revalidatePath('/dashboard/peers')
 
-  return { ok: true, message: `Convite revogado — ${droppedAccesses(result.affected)}` }
+  return { ok: true, message: `Revogado — ${droppedAccesses(result.affected)}` }
 }
 
 export async function reactivateInvite(inviteId: string): Promise<ActionResult> {
@@ -113,7 +113,7 @@ export async function reactivateInvite(inviteId: string): Promise<ActionResult> 
   if (!result.ok) return { ok: false, error: result.error }
 
   revalidatePath('/dashboard/invites')
-  return { ok: true, message: 'Convite reativado' }
+  return { ok: true, message: 'Reativado' }
 }
 
 /**
@@ -143,7 +143,7 @@ export async function deleteInvite(inviteId: string): Promise<ActionResult> {
     console.error('failed to delete invite', error)
     return {
       ok: false,
-      error: 'O convite foi revogado, mas não consegui excluí-lo. Tente de novo.',
+      error: 'Revoguei, mas não consegui excluir. Tente de novo.',
     }
   }
 
@@ -158,8 +158,8 @@ export async function deleteInvite(inviteId: string): Promise<ActionResult> {
   revalidatePath('/dashboard/invites')
   revalidatePath('/dashboard/peers')
 
-  if (!deleted) return { ok: false, error: 'Esse convite já tinha sido excluído.' }
-  return { ok: true, message: `Convite excluído — ${droppedAccesses(revoked.affected)}` }
+  if (!deleted) return { ok: false, error: 'Já tinha sido excluído.' }
+  return { ok: true, message: `Excluído — ${droppedAccesses(revoked.affected)}` }
 }
 
 /**
@@ -178,7 +178,7 @@ export async function setInviteMaxLeases(inviteId: string, raw: string): Promise
     updated = await setInviteMaxLeasesRecord(inviteId, maxLeases)
   } catch (error) {
     console.error('failed to set the invite lease cap', error)
-    return { ok: false, error: 'Não consegui alterar o limite do convite.' }
+    return { ok: false, error: 'Não consegui alterar o limite do token.' }
   }
 
   await recordAudit({
@@ -189,7 +189,7 @@ export async function setInviteMaxLeases(inviteId: string, raw: string): Promise
     detail: updated ? maxLeasesDetail(maxLeases) : 'invite not found',
   })
 
-  if (!updated) return { ok: false, error: 'Esse convite não existe mais.' }
+  if (!updated) return { ok: false, error: 'Esse token não existe mais.' }
 
   revalidatePath('/dashboard/invites')
   return {

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Checks the variables and profiles of both Compose files with "docker compose config",
+# Checks the variables and profiles of the Compose files with "docker compose config",
 # which needs neither a daemon nor a build. Skips when docker compose or jq is missing.
 #
 #   sh server/compose_test.sh
@@ -65,6 +65,23 @@ check "docker-compose.host.yml without PROVISIOND_TAG runs latest" "$(image)" "g
 services() {
     compose docker-compose.yml -- "$@" config --services | LC_ALL=C sort | tr '\n' ' '
 }
+expect docker-compose.host.yml caddy PREVIEW_DOMAIN preview.localhost
+expect docker-compose.host.yml caddy PREVIEW_DOMAIN api-preview.example PREVIEW_DOMAIN=api-preview.example
+
+preview() {
+    compose docker-compose.preview.yml PROVISIOND_TAG=abc ENDPOINT=1.2.3.4:51830 ROOMS_ENDPOINT=1.2.3.4:51832 MONGODB_URI=m MONGODB_DB=vpn_preview \
+        VPN_PANEL_SECRET=p VPN_LIVE_SECRET=l -- --profile setup config --format json
+}
+check "docker-compose.preview.yml publishes only its own ports" \
+    "$(preview | jq -r '[.services[].ports // [] | .[].published] | join(" ")')" "51830 51831 51832"
+check "docker-compose.preview.yml keeps its own volume" "$(preview | jq -r '.volumes["wg-data"].name')" govpn-preview-wg-data
+check "docker-compose.preview.yml stays off the host network" \
+    "$(preview | jq -r '[.services[].network_mode // "" | select(. == "host")] | length')" 0
+check "docker-compose.preview.yml asks for nothing beyond NET_ADMIN" \
+    "$(preview | jq -r '[.services[].cap_add // [] | .[]] | unique | join(" ")')" NET_ADMIN
+check "docker-compose.preview.yml needs its secrets" \
+    "$(compose docker-compose.preview.yml PROVISIOND_TAG=abc -- config > /dev/null 2>&1 && echo runs || echo refuses)" refuses
+
 check "docker-compose.yml without a profile leaves caddy out" "$(services)" "provisiond wireguard "
 check "docker-compose.yml with profile panel runs caddy" "$(services --profile panel)" "caddy provisiond wireguard "
 

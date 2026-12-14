@@ -32,6 +32,7 @@ export type State = {
   logged_in: boolean
   account: Account
   server: string
+  server_host?: string
   default_server: string
   network: Network
   discord: Discord
@@ -85,7 +86,7 @@ export type RoomEvent = {
 export type LoginForm = { server: string; email: string; invite_code: string; nickname: string }
 export type LoginStarted = { email: string; code: string; expires_at: string }
 export type LoginResult = { error?: string }
-export type Link = { kind: 'signup' | 'room'; code: string; server?: string }
+export type Link = { kind: 'signup' | 'room'; code: string; server?: string; server_host?: string }
 export type Settings = { auto_discord: boolean; autostart_set: boolean }
 
 const core = (method: string, ...args: unknown[]) => Call.ByName(`main.service.${method}`, ...args)
@@ -109,6 +110,8 @@ export const api = {
   deleteRoom: (id: string): Promise<void> => core('DeleteRoom', id),
   activity: async (): Promise<RoomEvent[]> => (await core('Activity')) ?? [],
   takeLink: (): Promise<Link | null> => core('TakeLink'),
+  /** A pasted room link (or the invitation text around it) opens like a clicked one. */
+  openLink: (text: string): Promise<boolean> => core('OpenLink', text),
   networkUp: (): Promise<void> => core('NetworkUp'),
   networkDown: (): Promise<void> => core('NetworkDown'),
   discordConnect: (): Promise<void> => core('DiscordConnect'),

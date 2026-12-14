@@ -21,7 +21,7 @@ export function NetworkBanner({ state }: { state: State }) {
   const text = {
     no_service: stopped
       ? 'O serviço do Shade está parado neste PC. Reinicie para terminar a atualização.'
-      : 'O serviço do Go VPN não está rodando neste PC. Reinstale o app para as salas funcionarem.',
+      : 'O serviço do Shade não está rodando neste PC. Reinstale o app para as salas funcionarem.',
     off: 'A rede das salas está desligada neste PC.',
     connecting: 'Conectando a rede das salas…',
     retrying: `A rede das salas caiu${n.error ? ` (${n.error})` : ''}; tentando de novo.`,

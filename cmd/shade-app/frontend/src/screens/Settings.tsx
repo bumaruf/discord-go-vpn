@@ -45,16 +45,16 @@ export function Settings({ state }: { state: State }) {
         >
           <Button variant="danger" onClick={() => api.logout()}>
             <LogOut />
-            Sair
+            Sair da conta
           </Button>
         </Row>
       </Group>
 
       <Group title="Discord">
-        <Row label="Ligar o túnel ao abrir o Go VPN" hint="O Discord reinicia dentro do túnel">
+        <Row label="Ligar o túnel ao abrir o Shade" hint="O Discord reinicia dentro do túnel">
           {prefs && (
             <Toggle
-              label="Ligar o túnel ao abrir o Go VPN"
+              label="Ligar o túnel ao abrir o Shade"
               checked={prefs.auto_discord}
               onChange={(on) => save({ ...prefs, auto_discord: on })}
             />
@@ -80,7 +80,7 @@ export function Settings({ state }: { state: State }) {
           )}
         </Row>
         <Row label="Servidor" hint="Vem do convite">
-          <span className="font-mono text-[13px] text-muted-foreground">{state.server.replace(/^https:\/\//, '')}</span>
+          <span className="font-mono text-[13px] text-muted-foreground">{state.server_host}</span>
         </Row>
         <Row label="Versão" hint="Atualização automática assinada">
           <span className="font-mono text-[13px] text-muted-foreground">{state.version}</span>

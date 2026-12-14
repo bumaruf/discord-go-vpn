@@ -190,22 +190,66 @@ func TestSignedOutByTheServiceForgetsTheSession(t *testing.T) {
 }
 
 func TestParseLink(t *testing.T) {
+	def, _ := apiclient.BaseURL("")
+	defHost := apiclient.Host(def)
 	cases := map[string]Link{
-		"shade://room/K7Q2ZP":                         {Kind: LinkRoom, Code: "K7Q2ZP"},
+		"shade://room/K7Q2ZP":                         {Kind: LinkRoom, Code: "K7Q2ZP", Server: def, ServerHost: defHost},
 		"shade://invite/abc":                          {Kind: LinkSignup, Code: "abc"},
-		"govpn://room/K7Q2ZP":                         {Kind: LinkRoom, Code: "K7Q2ZP"},
-		"govpn://invite/abc?server=vpn.example.com":   {Kind: LinkSignup, Code: "abc", Server: "vpn.example.com"},
-		"https://vpn.bumaruf.dev/s/K7Q2ZP":            {Kind: LinkRoom, Code: "K7Q2ZP"},
-		"https://vpn.bumaruf.dev/i/abc?server=a.b:44": {Kind: LinkSignup, Code: "abc", Server: "a.b:44"},
+		"govpn://room/K7Q2ZP":                         {Kind: LinkRoom, Code: "K7Q2ZP", Server: def, ServerHost: defHost},
+		"govpn://invite/abc?server=vpn.example.com":   {Kind: LinkSignup, Code: "abc", Server: "https://vpn.example.com", ServerHost: "vpn.example.com"},
+		"https://vpn.bumaruf.dev/s/K7Q2ZP":            {Kind: LinkRoom, Code: "K7Q2ZP", Server: def, ServerHost: defHost},
+		"https://vpn.bumaruf.dev/i/abc?server=a.b:44": {Kind: LinkSignup, Code: "abc", Server: "https://a.b:44", ServerHost: "a.b:44"},
+		"shade://room/K7Q2ZP?server=VPN.Example.com":  {Kind: LinkRoom, Code: "K7Q2ZP", Server: "https://vpn.example.com", ServerHost: "vpn.example.com"},
 	}
 	for raw, want := range cases {
 		if got, ok := ParseLink(raw); !ok || got != want {
-			t.Errorf("ParseLink(%q) = %+v, %v", raw, got, ok)
+			t.Errorf("ParseLink(%q) = %+v, %v, want %+v", raw, got, ok, want)
 		}
 	}
-	for _, raw := range []string{"shade://x/abc", "shade://room/", "govpn://x/abc", "govpn://room/", "ftp://i/abc", "https://a.b/i/abc/extra"} {
+	for _, raw := range []string{"shade://room/abc?server=ftp://x", "shade://x/abc", "shade://room/", "govpn://x/abc", "govpn://room/", "ftp://i/abc", "https://a.b/i/abc/extra"} {
 		if _, ok := ParseLink(raw); ok {
 			t.Errorf("ParseLink(%q) accepted", raw)
+		}
+	}
+}
+
+// The window tells a room link from another server by comparing Link.Server with State.Server.
+func TestARoomLinkAndTheStateSpellTheServerAlike(t *testing.T) {
+	app := New(&recorder{})
+	app.loggedIn = true
+	app.session.Server = "https://VPN-API.bumaruf.dev:443"
+	for raw, same := range map[string]bool{
+		"shade://room/K7Q4MX": true,
+		"shade://room/K7Q4MX?server=" + apiclient.DefaultServer:       true,
+		"shade://room/K7Q4MX?server=https://vpn-api.example.com":      false,
+		"https://vpn.example.com/s/K7Q4MX?server=vpn-api.example.com": false,
+	} {
+		link, _ := ParseLink(raw)
+		if got := link.Server == app.State().Server; got != same {
+			t.Errorf("%q: link server %q, state %q; same = %v, want %v", raw, link.Server, app.State().Server, got, same)
+		}
+	}
+	if host := app.State().ServerHost; host != "vpn-api.bumaruf.dev" {
+		t.Errorf("state host = %q", host)
+	}
+}
+
+func TestFindLinkInPastedText(t *testing.T) {
+	room, _ := ParseLink("shade://room/K7Q4MX")
+	cases := map[string]Link{
+		"  https://vpn.bumaruf.dev/s/K7Q4MX ":                                        room,
+		`Entra na minha sala "Sexta" no Shade: https://vpn.bumaruf.dev/s/K7Q4MX`:     room,
+		`Entra na minha sala "https://x/s/AAAAAA": https://vpn.bumaruf.dev/s/K7Q4MX`: room,
+		"HTTPS://VPN.BUMARUF.DEV/s/K7Q4MX":                                           room,
+	}
+	for text, want := range cases {
+		if got, ok := FindLink(text); !ok || got != want {
+			t.Errorf("FindLink(%q) = %+v, %v; want %+v", text, got, ok, want)
+		}
+	}
+	for _, text := range []string{"K7Q-4MX", `sala "a/s/b"`, "https://a.b/s/%ZZ"} {
+		if got, ok := FindLink(text); ok {
+			t.Errorf("FindLink(%q) = %+v, want none", text, got)
 		}
 	}
 }
@@ -255,6 +299,9 @@ func TestALinkWaitsForTheWindow(t *testing.T) {
 	}
 	if l := app.TakeLink(); l != nil {
 		t.Fatalf("second TakeLink = %+v", l)
+	}
+	if !app.OpenLink(`Entra na minha sala "Sexta": https://vpn.bumaruf.dev/s/K7Q4MX`) {
+		t.Fatal("pasted share text refused")
 	}
 }
 

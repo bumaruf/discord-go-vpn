@@ -59,7 +59,20 @@ func BaseURL(server string) (string, error) {
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
 		return "", fmt.Errorf("endereço de servidor inválido: %q", server)
 	}
-	return strings.TrimRight(u.Scheme+"://"+u.Host+u.Path, "/"), nil
+	// One spelling per server, so two of them compare as strings.
+	host := strings.ToLower(u.Host)
+	if u.Scheme == "https" {
+		host = strings.TrimSuffix(host, ":443")
+	}
+	return strings.TrimRight(u.Scheme+"://"+host+u.Path, "/"), nil
+}
+
+// Host is what a person reads for a server BaseURL returned.
+func Host(base string) string {
+	if u, err := url.Parse(base); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return base
 }
 
 // Error is a non-2xx answer; Message is the server's text, already in Portuguese.

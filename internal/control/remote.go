@@ -27,26 +27,43 @@ type Remote struct {
 	conn    *Conn
 	updates chan supervisor.Status
 
-	mu      sync.Mutex
-	status  supervisor.Status
-	reading supervisor.Reading
-	leasing bool
+	mu       sync.Mutex
+	status   supervisor.Status
+	reading  supervisor.Reading
+	leasing  bool
+	tokenErr error
 }
 
 // ErrStopped is a start the service gave up on, or a tunnel taken down from
 // another client.
 var ErrStopped = errors.New("o serviço encerrou o túnel")
 
+var errNoHello = errors.New("o serviço não se apresentou")
+
 // Attach starts the tunnel if the service is idle and follows its startup,
 // replaying the steps to r, until the session is up. A Session with Restart
 // set means the service is relaunching into a newer release.
 func Attach(conn *Conn, r startup.Reporter) (*Remote, *Session, error) {
+	return AttachWithToken(conn, r, "")
+}
+
+// ErrConfInUse is a token brought to a service whose tunnel runs a .conf, which has no token to
+// replace.
+var ErrConfInUse = errors.New("o serviço está usando um perfil .conf: o token não foi usado")
+
+// AttachWithToken is Attach handing the service a connection token (shade -token): an idle
+// service starts with it, one asking for a token gets it as the answer, and a running tunnel
+// switches to it once its session is up, or TokenErr says why it couldn't.
+func AttachWithToken(conn *Conn, r startup.Reporter, token string) (*Remote, *Session, error) {
 	var hello Event
 	if err := conn.Receive(&hello); err != nil || hello.Hello == nil {
-		return nil, nil, errors.New("o serviço não se apresentou")
+		return nil, nil, errNoHello
 	}
+	pending := token
 	if hello.Hello.Phase == PhaseIdle {
-		if err := conn.Send(ConnectRequest()); err != nil {
+		req := ConnectRequest()
+		req.Token, pending = token, ""
+		if err := conn.Send(req); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -62,6 +79,11 @@ func Attach(conn *Conn, r startup.Reporter) (*Remote, *Session, error) {
 			r.Step(startup.Step(ev.Step.Step), startup.State(ev.Step.State), ev.Step.Detail, ev.Step.Fraction)
 		case ev.Tell != "":
 			r.Tell(ev.Tell)
+		case ev.Ask && pending != "":
+			if err := conn.Send(Request{Op: OpToken, Token: pending}); err != nil {
+				return nil, nil, err
+			}
+			pending = ""
 		case ev.Ask:
 			// Asked off the read loop, which keeps taking events meanwhile.
 			go func() {
@@ -77,6 +99,9 @@ func Attach(conn *Conn, r startup.Reporter) (*Remote, *Session, error) {
 				return nil, ev.Session, nil
 			}
 			rm.leasing = ev.Session.Leasing
+			if pending != "" {
+				rm.tokenErr = rm.switchTo(pending)
+			}
 			go rm.follow()
 			return rm, ev.Session, nil
 		}
@@ -128,6 +153,9 @@ func (rm *Remote) Reading() supervisor.Reading {
 
 func (rm *Remote) Reconnect() { _ = rm.conn.Send(Request{Op: OpReconnect}) }
 
+// TokenErr is why the token AttachWithToken brought went unused.
+func (rm *Remote) TokenErr() error { return rm.tokenErr }
+
 // Leasing says a token is in use, which only then can be replaced.
 func (rm *Remote) Leasing() bool { return rm.leasing }
 
@@ -138,6 +166,13 @@ func (rm *Remote) UseToken(typed string) error {
 		return err
 	}
 	return rm.conn.Send(Request{Op: OpToken, Token: typed})
+}
+
+func (rm *Remote) switchTo(token string) error {
+	if !rm.leasing {
+		return ErrConfInUse
+	}
+	return rm.UseToken(token)
 }
 
 func (rm *Remote) Close() error { return rm.conn.Close() }

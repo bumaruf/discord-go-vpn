@@ -1,0 +1,104 @@
+name: Deploy preview server
+
+# The preview server beside production on the same VPS, and the panel Previews' settings that
+# point at it (server/README.md, Ambiente de preview). Called by CI for a pull request that changes
+# provisiond's image; run by hand to deploy another commit or to set up the Previews.
+on:
+  workflow_call:
+    inputs:
+      sha:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Commit to deploy (full SHA); empty deploys the head of the selected branch
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Image
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/server-image.yml
+    with:
+      sha: ${{ inputs.sha }}
+
+  deploy:
+    name: Deploy to the VPS
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Open to every branch, unlike "vps": its key only runs "deploy.sh preview <sha>".
+    environment: vps-preview
+    concurrency:
+      group: deploy-server-preview
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: panel
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.image.outputs.sha }}
+      - name: Run server/deploy.sh preview on the VPS
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          SHA: ${{ needs.image.outputs.sha }}
+          # The preview/.env settings deploy-preview.sh accepts.
+          PANEL_ORIGIN: ${{ vars.PREVIEW_PANEL_ORIGIN }}
+          ADMIN_EMAILS: ${{ vars.PREVIEW_ADMIN_EMAILS }}
+          BETA_EMAILS: ${{ vars.PREVIEW_BETA_EMAILS }}
+          MONGODB_URI: ${{ secrets.PREVIEW_MONGODB_URI }}
+          OUT: ${{ runner.temp }}/deploy.log
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          for key in PANEL_ORIGIN ADMIN_EMAILS BETA_EMAILS MONGODB_URI; do
+            printf '%s=%s\n' "$key" "$(printenv "$key")"
+          done > "$RUNNER_TEMP/settings"
+          # The output carries the preview's secrets, so it is shown only once they are masked.
+          status=0
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes "deploy@$HOST" "$SHA" \
+            < "$RUNNER_TEMP/settings" > "$OUT" 2>&1 || status=$?
+          sed -n 's/^panel: [A-Z_]*SECRET=//p' "$OUT" | while IFS= read -r secret; do
+            echo "::add-mask::$secret"
+          done
+          grep -v '^panel: ' "$OUT" || true
+          exit "$status"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: panel/package-lock.json
+      - run: npm ci
+      # Previews deployed from now on get these; one already up needs a new push to its pull request.
+      - name: Point the panel Previews at the preview server
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ADMIN_USERNAME: ${{ vars.PREVIEW_ADMIN_USERNAME || 'admin' }}
+          ADMIN_PASSWORD: ${{ secrets.PREVIEW_ADMIN_PASSWORD }}
+          OUT: ${{ runner.temp }}/deploy.log
+          SECRETS: ${{ runner.temp }}/preview-secrets.json
+        run: |
+          if [ -z "$ADMIN_PASSWORD" ]; then
+            echo "::error::PREVIEW_ADMIN_PASSWORD is not set in the vps-preview environment"
+            exit 1
+          fi
+          {
+            sed -n 's/^panel: //p' "$OUT"
+            echo "AUTH_TRUST_HOST=true"
+            echo "ADMIN_USERNAME=$ADMIN_USERNAME"
+            echo "ADMIN_PASSWORD=$ADMIN_PASSWORD"
+          } | jq -Rn '[inputs | capture("^(?<key>[A-Z_]+)=(?<value>.*)$")] | from_entries' > "$SECRETS"
+          npx wrangler preview base-config secret bulk "$SECRETS"
+          rm "$SECRETS"

@@ -5,7 +5,17 @@ import { Centered } from '../components/Centered'
 import { Button, Card, ErrorText, Field, Input } from '../components/ui'
 
 /** Email login, or signup when an invite link opened the app. */
-export function Login({ state, invite, onDropInvite }: { state: State; invite: Link | null; onDropInvite: () => void }) {
+export function Login({
+  state,
+  invite,
+  roomServer,
+  onDropInvite,
+}: {
+  state: State
+  invite: Link | null
+  roomServer: string
+  onDropInvite: () => void
+}) {
   const [email, setEmail] = useState('')
   const [nickname, setNickname] = useState('')
   const [server, setServer] = useState(invite?.server || state.server || '')
@@ -14,6 +24,10 @@ export function Login({ state, invite, onDropInvite }: { state: State; invite: L
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [started, setStarted] = useState<LoginStarted | null>(null)
+
+  useEffect(() => {
+    if (roomServer) setServer(roomServer)
+  }, [roomServer])
 
   useEffect(() => {
     if (invite?.server) setServer(invite.server)

@@ -1,6 +1,6 @@
 # App Android
 
-O cliente do Go VPN para Android. Ele põe **só o Discord** dentro do
+O cliente do Shade para Android. Ele põe **só o Discord** dentro do
 túnel WireGuard; o resto do celular continua na rede normal.
 
 ## Sumário
@@ -22,7 +22,7 @@ namespace de rede no Linux e do filtro do WireSock no Windows.
 ```mermaid
 flowchart LR
     subgraph CEL["📱 Celular"]
-        APP["App discord-go-vpn<br/>tela + VpnService"]
+        APP["App Shade<br/>tela + VpnService"]
         GO["Código Go (mobile/)<br/>supervisor, acesso, wireguard-go"]
         DC["Discord"]
     end
@@ -90,7 +90,7 @@ como a tela do desktop.
 **Notificação:** enquanto o túnel roda, uma notificação fixa mostra o estado e
 traz os botões **Tentar agora** e **Desconectar**.
 
-**Bloco rápido:** o bloco **Discord VPN**, que você adiciona nas configurações
+**Bloco rápido:** o bloco **Shade**, que você adiciona nas configurações
 rápidas, liga e desliga o túnel sem abrir o app. Quando o Android exige a tela
 (permissão de VPN, token faltando), o bloco abre o app.
 

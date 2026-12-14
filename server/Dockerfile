@@ -38,7 +38,8 @@ COPY server/wg-up.sh server/provisiond-up.sh server/rooms-firewall.sh /usr/local
 RUN chmod +x /usr/local/bin/wg-up.sh /usr/local/bin/provisiond-up.sh /usr/local/bin/rooms-firewall.sh
 
 # server/deploy.sh installs these on the VPS from the image it deploys.
-COPY server/deploy.sh server/docker-compose.host.yml server/Caddyfile /usr/local/share/govpn/server/
+COPY server/deploy.sh server/deploy-preview.sh server/docker-compose.host.yml \
+    server/docker-compose.preview.yml server/Caddyfile /usr/local/share/govpn/server/
 COPY --from=db-setup /out/db-setup.cjs /usr/local/share/govpn/server/
 
 # Server keys, tokens and certificate (server/README.md, Arquivos no volume).

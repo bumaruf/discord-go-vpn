@@ -4,6 +4,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 )
 
 // Schemes are the app's link schemes: shade://invite/<code> signs up and
@@ -30,9 +32,12 @@ const (
 )
 
 type Link struct {
-	Kind   string `json:"kind"`
-	Code   string `json:"code"`
-	Server string `json:"server,omitempty"`
+	Kind string `json:"kind"`
+	Code string `json:"code"`
+	// Server is set for every room link, the default one included, so the window compares it
+	// with State.Server as strings.
+	Server     string `json:"server,omitempty"`
+	ServerHost string `json:"server_host,omitempty"`
 }
 
 // ParseLink reads a link in one of Schemes, or the page it came from (/i/<code> for an
@@ -54,7 +59,8 @@ func ParseLink(raw string) (Link, bool) {
 	if len(parts) != 2 || parts[1] == "" {
 		return Link{}, false
 	}
-	link := Link{Code: parts[1], Server: u.Query().Get("server")}
+	link := Link{Code: parts[1]}
+	server := u.Query().Get("server")
 	switch parts[0] {
 	case "invite", "i":
 		link.Kind = LinkSignup
@@ -63,14 +69,32 @@ func ParseLink(raw string) (Link, bool) {
 	default:
 		return Link{}, false
 	}
+	if server != "" || link.Kind == LinkRoom {
+		if link.Server, err = apiclient.BaseURL(server); err != nil {
+			return Link{}, false
+		}
+		link.ServerHost = apiclient.Host(link.Server)
+	}
 	return link, true
+}
+
+// FindLink reads a link pasted alone or inside text, such as the invitation the app copies
+// with a room's link at its end; the last link in the text wins.
+func FindLink(text string) (Link, bool) {
+	fields := strings.Fields(text)
+	for i := len(fields) - 1; i >= 0; i-- {
+		if link, ok := ParseLink(strings.Trim(fields[i], `"'<>.,;:()`)); ok {
+			return link, true
+		}
+	}
+	return Link{}, false
 }
 
 // OpenLink shows a link the system handed the app, such as one clicked in a
 // browser. It is kept until TakeLink, since one that opened the app arrives
 // before the window listens.
 func (a *App) OpenLink(raw string) bool {
-	link, ok := ParseLink(raw)
+	link, ok := FindLink(raw)
 	if ok {
 		a.mu.Lock()
 		a.link = &link
