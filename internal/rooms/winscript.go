@@ -9,9 +9,9 @@ import (
 // .sala NRPT rule, so only this program's rules are removed.
 const windowsRuleName = "Shade salas"
 
-// legacyWindowsRuleNames are its names before the rename (docs/legacy.md),
-// removed along with it so none outlives the old interface.
-var legacyWindowsRuleNames = []string{"Go VPN salas"}
+// legacyWindowsRuleNames are removed along with it, so none outlives the old
+// interface.
+var legacyWindowsRuleNames = []string{"Go VPN salas"} // old name, docs/legacy.md
 
 func windowsRuleNames() []string { return append([]string{windowsRuleName}, legacyWindowsRuleNames...) }
 

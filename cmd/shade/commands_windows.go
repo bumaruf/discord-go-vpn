@@ -227,7 +227,7 @@ func servicePlan(exe string) (*servicemove.Mover, servicemove.Plan, func(), erro
 	}
 	plan := servicemove.Plan{
 		From:    legacyServiceName,
-		FromDir: filepath.Join(programFiles, "Go VPN"),
+		FromDir: filepath.Join(programFiles, "Go VPN"), // old folder, docs/legacy.md
 		To: servicemove.Service{
 			Name:        serviceName,
 			Exe:         filepath.Join(programFiles, "Shade", "shade.exe"),

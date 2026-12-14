@@ -8,6 +8,7 @@
 #   make test      gofmt, go vet (Linux, Windows, Android), the gobind check and the test suites
 #   make e2e       the real client against a real provisiond (root, ip, wg, curl and a MongoDB)
 #   make lint      golangci-lint on Linux and Windows
+#   make check-names refuse "Go VPN" outside docs/legacy.md and tests (in lint)
 #   make android   Android APK (needs the Android SDK and NDK)
 #
 # SERVER=host and PAGES=url build clients for another server than the official one;
@@ -32,7 +33,7 @@ ifneq ($(PAGES),)
 LDFLAGS += -X github.com/bumaruf/discord-go-vpn/internal/apiclient.DefaultPages=$(PAGES)
 endif
 
-.PHONY: all app app-web dist wintun sign icon syso lint test e2e clean provisiond android
+.PHONY: all app app-web dist wintun sign icon syso lint check-names test e2e clean provisiond android
 
 all:
 	@echo "· $(BIN) (this system)"
@@ -129,9 +130,17 @@ syso:
 GOLANGCI_LINT := github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.2
 
 # go run builds the tool for $GOOS, so the Windows target reaches only the linter, through -exec.
-lint:
+lint: check-names
 	GOOS= GOARCH= go run $(GOLANGCI_LINT) run --build-tags e2e ./...
 	GOOS= GOARCH= go run -exec 'env GOOS=windows GOARCH=amd64' $(GOLANGCI_LINT) run ./...
+
+# The old product name may only appear in docs/legacy.md, in tests, and on a
+# line of code whose comment points at docs/legacy.md. A git grep error fails.
+check-names:
+	@out=$$(git grep -n -I "Go VPN" -- . ':!docs/legacy.md' ':!*_test.go' ':!e2e/' ':!Makefile'); \
+	rc=$$?; [ $$rc -le 1 ] || exit $$rc; \
+	out=$$(printf '%s\n' "$$out" | grep -v '// old .*docs/legacy\.md$$'); \
+	[ -z "$$out" ] || { printf '%s\n' "$$out"; echo '"Go VPN" outside docs/legacy.md and tests: use "Shade"'; exit 1; }
 
 provisiond:
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o $(DIST)/provisiond ./cmd/provisiond
