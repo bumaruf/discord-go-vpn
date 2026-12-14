@@ -75,14 +75,15 @@ if [ ! -t 0 ]; then
     done
 fi
 
+# Never production's: the pull request's code runs with it, so it must reach vpn_preview alone.
 if [ -z "$(value "$env_file" MONGODB_URI)" ]; then
-    uri=$(value .env MONGODB_URI)
-    if [ -z "$uri" ]; then
-        echo "no MONGODB_URI for the preview, nor one in .env to reuse" >&2
-        exit 1
-    fi
-    echo "==> reusing production's MONGODB_URI, with its own database"
-    set_line MONGODB_URI "MONGODB_URI='$uri'"
+    echo "no MONGODB_URI for the preview: set PREVIEW_MONGODB_URI, an Atlas user for vpn_preview only" >&2
+    exit 1
+fi
+domain=$(value .env PREVIEW_DOMAIN)
+if [ -z "$domain" ]; then
+    echo "no PREVIEW_DOMAIN in .env: the panel could not reach the preview" >&2
+    exit 1
 fi
 [ -n "$(value "$env_file" MONGODB_DB)" ] || set_line MONGODB_DB "MONGODB_DB=vpn_preview"
 
@@ -101,12 +102,13 @@ if [ -z "$(value "$env_file" ENDPOINT)" ]; then
     set_line ENDPOINT "ENDPOINT='$host:51830'"
     set_line ROOMS_ENDPOINT "ROOMS_ENDPOINT='$host:51832'"
 fi
-set_line PROVISIOND_TAG "PROVISIOND_TAG=$sha"
-
 compose() {
     docker compose -p govpn-preview --project-directory preview --env-file "$env_file" \
         -f docker-compose.preview.yml "$@"
 }
+
+previous=$(value "$env_file" PROVISIOND_TAG)
+set_line PROVISIOND_TAG "PROVISIOND_TAG=$sha"
 
 echo "==> pulling $IMAGE:$sha"
 docker pull -q "$IMAGE:$sha"
@@ -134,12 +136,15 @@ until curl -fsSk --max-time 5 "$HEALTH_URL" > /dev/null 2>&1; do
 done
 echo "==> $sha deployed to the preview"
 
+# Production's prune leaves the preview's images alone, so the previous one goes here, unless
+# production runs it.
+if [ -n "$previous" ] && [ "$previous" != "$sha" ] && [ "$previous" != "$(value .env PROVISIOND_TAG)" ]; then
+    docker rmi "$IMAGE:$previous" > /dev/null 2>&1 || true
+fi
+
 fingerprint=$(openssl s_client -connect localhost:51831 < /dev/null 2> /dev/null |
     openssl x509 -outform DER | openssl dgst -sha256 -binary | base64)
 endpoint=$(value "$env_file" ENDPOINT)
-domain=$(value .env PREVIEW_DOMAIN)
-[ -n "$domain" ] || echo "warning: no PREVIEW_DOMAIN in .env, so the panel can't reach the preview" >&2
-
 echo "panel: PROVISIOND_URL=https://$domain"
 echo "panel: PROVISIOND_LEASE_URL=https://${endpoint%:*}:51831"
 echo "panel: PROVISIOND_FINGERPRINT=$fingerprint"

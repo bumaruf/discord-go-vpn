@@ -181,4 +181,17 @@ env -i PATH="$tmp/bin:$PATH" sh "$tmp/server/deploy.sh" preview "$good" < /dev/n
 check "deploy-preview.sh gets the sha" "$(cat "$tmp/log")" "preview: $good"
 check "preview runs no production docker command" "$(cat "$tmp/docker" 2>/dev/null)" ""
 
+cat > "$tmp/bin/docker" <<STUB
+#!/bin/sh
+echo "\$*" >> "$tmp/docker"
+case "\$*" in
+    images*) printf '%s\n' p5 p4 p3 p2 p1 ;;
+esac
+STUB
+mkdir -p "$tmp/server/preview"
+echo PROVISIOND_TAG=p4 > "$tmp/server/preview/.env"
+run "PROVISIOND_TAG=$previous\n" "$good"
+check "prune leaves the preview's image" "$(grep '^rmi' "$tmp/docker" | tr '\n' ' ')" \
+    "rmi ghcr.io/bumaruf/discord-go-vpn/provisiond:p1 "
+
 exit "$failed"

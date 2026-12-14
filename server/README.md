@@ -453,10 +453,10 @@ gera no `preview/.env` os segredos do painel (`VPN_PANEL_SECRET`,
 4. **Environment `vps-preview`**, aberto a todas as branches:
    - secrets `DEPLOY_SSH_KEY` (a chave privada `preview_deploy_key`),
      `DEPLOY_HOST` e `DEPLOY_KNOWN_HOSTS` (os mesmos do `vps`),
-     `PREVIEW_ADMIN_PASSWORD` (a senha do login dos Previews) e, opcional,
+     `PREVIEW_ADMIN_PASSWORD` (a senha do login dos Previews) e
      `PREVIEW_MONGODB_URI`: um usuário do Atlas só com acesso ao
-     `vpn_preview`. Sem ele, o preview usa o `MONGODB_URI` da produção, com o
-     banco `vpn_preview`;
+     `vpn_preview`. Nunca o da produção, porque o código do pull request roda
+     com ele;
    - variables `PREVIEW_PANEL_ORIGIN`
      (`https://*-discord-go-vpn-panel.<subdomínio>.workers.dev`, para o CORS
      do ao vivo), `PREVIEW_ADMIN_USERNAME` (padrão `admin`) e, opcionais,

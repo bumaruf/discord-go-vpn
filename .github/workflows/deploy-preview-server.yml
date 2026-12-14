@@ -90,11 +90,15 @@ jobs:
           OUT: ${{ runner.temp }}/deploy.log
           SECRETS: ${{ runner.temp }}/preview-secrets.json
         run: |
+          if [ -z "$ADMIN_PASSWORD" ]; then
+            echo "::error::PREVIEW_ADMIN_PASSWORD is not set in the vps-preview environment"
+            exit 1
+          fi
           {
             sed -n 's/^panel: //p' "$OUT"
             echo "AUTH_TRUST_HOST=true"
             echo "ADMIN_USERNAME=$ADMIN_USERNAME"
-            [ -z "$ADMIN_PASSWORD" ] || echo "ADMIN_PASSWORD=$ADMIN_PASSWORD"
+            echo "ADMIN_PASSWORD=$ADMIN_PASSWORD"
           } | jq -Rn '[inputs | capture("^(?<key>[A-Z_]+)=(?<value>.*)$")] | from_entries' > "$SECRETS"
           npx wrangler preview base-config secret bulk "$SECRETS"
           rm "$SECRETS"

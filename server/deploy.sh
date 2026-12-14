@@ -93,9 +93,12 @@ healthy() {
     return 1
 }
 
-# Keeps the newest KEEP_IMAGES tags, so the previous image is still local for a rollback.
+# Keeps the newest KEEP_IMAGES tags, so the previous image is still local for a rollback. The
+# preview's image, from the same repository, is deploy-preview.sh's to remove.
 prune() {
-    docker images "$IMAGE" --format '{{.Tag}}' | tail -n +$((KEEP_IMAGES + 1)) | while read -r tag; do
+    preview=$(sed -n 's/^PROVISIOND_TAG=//p' preview/.env 2>/dev/null | tail -n 1)
+    docker images "$IMAGE" --format '{{.Tag}}' | grep -vxF "${preview:-none}" |
+        tail -n +$((KEEP_IMAGES + 1)) | while read -r tag; do
         docker rmi "$IMAGE:$tag" > /dev/null 2>&1 || true
     done
 }

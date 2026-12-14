@@ -64,7 +64,7 @@ preview_env() {
     sed -n "s/^$1=//p" "$tmp/server/preview/.env"
 }
 
-printf "MONGODB_URI='mongodb+srv://prod'\nPREVIEW_DOMAIN='api-preview.example.com'\nMONGODB_DB=vpn\n" > "$tmp/server/.env"
+printf "MONGODB_URI='mongodb+srv://prod'\nPREVIEW_DOMAIN='api-preview.example.com'\nMONGODB_DB=vpn\nPROVISIOND_TAG=3333333333333333333333333333333333333333\n" > "$tmp/server/.env"
 
 for arg in "" abc "$sha; reboot" "${sha}1"; do
     run "$arg"
@@ -72,9 +72,13 @@ for arg in "" abc "$sha; reboot" "${sha}1"; do
     check "runs no docker command for '$arg'" "$(cat "$tmp/docker" 2>/dev/null)" ""
 done
 
-run "$sha" 'PANEL_ORIGIN=https://*-panel.example.workers.dev\nMONGODB_URI=\n'
+run "$sha" 'MONGODB_URI=\n'
+check "fails without a preview MONGODB_URI, never taking production's" "$status" 1
+check "runs no docker command without a MONGODB_URI" "$(cat "$tmp/docker" 2>/dev/null)" ""
+
+run "$sha" 'PANEL_ORIGIN=https://*-panel.example.workers.dev\nMONGODB_URI=mongodb+srv://preview\n'
 check "a healthy deploy succeeds" "$status" 0
-check "an empty MONGODB_URI reuses production's" "$(preview_env MONGODB_URI)" "'mongodb+srv://prod'"
+check "the preview's MONGODB_URI is written" "$(preview_env MONGODB_URI)" "'mongodb+srv://preview'"
 check "the preview gets its own database" "$(preview_env MONGODB_DB)" vpn_preview
 check "the endpoint uses the preview port" "$(preview_env ENDPOINT)" "'203.0.113.7:51830'"
 check "the rooms use the preview port" "$(preview_env ROOMS_ENDPOINT)" "'203.0.113.7:51832'"
@@ -88,9 +92,15 @@ check "the panel gets the fingerprint" "$(grep '^panel: PROVISIOND_FINGERPRINT='
 secret=$(grep '^panel: VPN_LIVE_SECRET=' "$tmp/log")
 check "the panel gets a generated secret" "${#secret}" $((23 + 44))
 
-run "$sha" 'MONGODB_URI=mongodb+srv://preview-user\n'
+other=2222222222222222222222222222222222222222
+run "$other" 'MONGODB_URI=\n'
 check "a later deploy keeps the secrets" "$(grep '^panel: VPN_LIVE_SECRET=' "$tmp/log")" "$secret"
-check "a MONGODB_URI setting replaces the reused one" "$(preview_env MONGODB_URI)" "'mongodb+srv://preview-user'"
+check "an empty MONGODB_URI keeps the one there" "$(preview_env MONGODB_URI)" "'mongodb+srv://preview'"
+check "the previous preview image is removed" "$(grep -c "^rmi ghcr.io/bumaruf/discord-go-vpn/provisiond:$sha\$" "$tmp/docker")" 1
+
+printf "PROVISIOND_TAG=$other\nPREVIEW_DOMAIN='api-preview.example.com'\n" > "$tmp/server/.env"
+run "$sha"
+check "production's image is never removed" "$(grep -c '^rmi' "$tmp/docker")" 0
 
 for bad in 'MONGODB_DB=vpn' 'PROVISIOND_TAG=x' "PANEL_ORIGIN=it's"; do
     run "$sha" "$bad\n"
@@ -103,10 +113,9 @@ run "$sha"
 rm "$tmp/unhealthy"
 check "an unhealthy preview fails" "$status" 1
 
-rm "$tmp/server/.env"
-rm -r "$tmp/server/preview"
-touch "$tmp/server/.env"
+: > "$tmp/server/.env"
 run "$sha"
-check "fails without any MONGODB_URI" "$status" 1
+check "fails without PREVIEW_DOMAIN" "$status" 1
+check "runs no docker command without PREVIEW_DOMAIN" "$(cat "$tmp/docker" 2>/dev/null)" ""
 
 exit "$failed"
