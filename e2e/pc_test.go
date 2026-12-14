@@ -62,8 +62,11 @@ func startPC(t *testing.T, n int) *pc {
 		runCmd(t, "iptables", "-I", "FORWARD", "1", dir, veth, "-j", "ACCEPT")
 	}
 
+	// The pc gets no system bus: its resolvectl would reach the host's resolved and set the DNS
+	// of the host's link with shade0's ifindex from the pc's namespace (the runner's eth0).
 	home := t.TempDir()
-	p.service = exec.Command("ip", "netns", "exec", p.netns,
+	p.service = exec.Command("ip", "netns", "exec", p.netns, "sh", "-c",
+		`{ [ ! -d /run/dbus ] || mount --bind "$0" /run/dbus; } && exec "$@"`, t.TempDir(),
 		filepath.Join(env.bin, "shade"), "service", "-user", "root", "-discord", newDiscordStub(t, home).path)
 	p.service.Env = append(withoutSudo(os.Environ()),
 		"HOME="+home,
