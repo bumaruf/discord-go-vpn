@@ -160,6 +160,10 @@ func (i *Installed) Relaunch() (int, error) {
 	return code, nil
 }
 
+// Relaunched reports whether Relaunch started this process, until Install
+// runs in it.
+func Relaunched() bool { return os.Getenv(relaunchedEnv) != "" }
+
 // Enabled reports whether this build looks for updates at all.
 func Enabled() bool {
 	return updater{version: Version, publicKey: publicKey}.enabled()
