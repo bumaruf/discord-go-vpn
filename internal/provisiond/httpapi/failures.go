@@ -1,6 +1,10 @@
 package httpapi
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"net/http"
 	"sync"
 	"time"
 )
@@ -22,9 +26,18 @@ type windowLimiter struct {
 	counts      map[string]int
 }
 
-// failureLimiter counts, per address, the tokens refused, so guessing invites costs at most
+// failureLimiter counts, per address, the secrets refused, so guessing one costs at most
 // maxFailures database lookups a minute per address.
 type failureLimiter = windowLimiter
+
+// guessLimits keeps one failureLimiter per kind of secret, so typos in one never lock the same
+// address out of another: wrong room codes leave the Discord tunnel's renewals alone.
+type guessLimits struct {
+	invites  failureLimiter // connection tokens
+	sessions failureLimiter // account sessions
+	links    failureLimiter // login links
+	codes    failureLimiter // room and signup codes
+}
 
 func (l *windowLimiter) blocked(key string, now time.Time) bool {
 	l.mu.Lock()
@@ -72,4 +85,30 @@ func (l *windowLimiter) rollWindow(now time.Time) {
 		l.counts = make(map[string]int)
 		l.windowStart = now
 	}
+}
+
+// The panel calls the public login routes from its Worker, so they arrive from Cloudflare's
+// address; it names the visitor in these headers, signed with VPN_PANEL_SECRET.
+const (
+	visitorAddrHeader      = "X-Visitor-Addr"
+	visitorSignatureHeader = "X-Visitor-Signature"
+)
+
+// visitorSignature must match visitorSignature in panel/lib/visitor.ts: unpadded base64url of
+// HMAC-SHA256(secret, addr).
+func visitorSignature(secret, addr string) string {
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(addr))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+// visitorAddr is the address the limits count: the panel's visitor when the panel signed it,
+// otherwise whoever made the request.
+func (s *server) visitorAddr(r *http.Request) string {
+	addr, signature := r.Header.Get(visitorAddrHeader), r.Header.Get(visitorSignatureHeader)
+	if s.config.PanelSecret == "" || addr == "" ||
+		!hmac.Equal([]byte(signature), []byte(visitorSignature(s.config.PanelSecret, addr))) {
+		return clientAddr(r)
+	}
+	return addr
 }

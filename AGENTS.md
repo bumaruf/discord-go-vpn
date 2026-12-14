@@ -87,5 +87,6 @@ These break only in production, silently: change one side, change the other, and
 - **Invite hash**: `panel/lib/token.ts` (SHA-256) ↔ `internal/provisiond/auth/auth.go`.
 - **Connection token**: `panel/lib/connection-token.ts` (from `PROVISIOND_LEASE_URL` and `PROVISIOND_FINGERPRINT`) ↔ `internal/connectiontoken/token.go`.
 - **SSE ticket**: `panel/lib/ticket.ts` ↔ `ValidateTicketAt` in `internal/provisiond/auth/ticket.go` (`{uid, role, exp}`, unpadded base64url JSON + HMAC-SHA256 with `VPN_LIVE_SECRET`).
+- **Visitor address**: `panel/lib/visitor.ts` ↔ `visitorSignature` in `internal/provisiond/httpapi/failures.go` (unpadded base64url HMAC-SHA256 of the address with `VPN_PANEL_SECRET`), pinned by `testdata/contracts/visitor-signature.json`.
 - `VPN_PANEL_SECRET` and `VPN_LIVE_SECRET` hold the same value in the panel's Worker secrets and on the server.
 - **Wire shapes** (lease request and response, admin action response, the panel data routes, SSE snapshot, ticket, connection token) are fixtures in `testdata/contracts/`, checked against the Go types by `internal/contracttest` and against the TypeScript types by `panel/lib/contracts.test.ts` (enforced by `npm run typecheck`). A wire change updates the fixture, and both sides follow.

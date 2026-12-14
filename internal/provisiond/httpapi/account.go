@@ -113,7 +113,7 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := s.now()
-	if !s.loginsByAddress.take(clientAddr(r), now) || !s.loginsByEmail.take(email, now) {
+	if !s.loginsByAddress.take(s.visitorAddr(r), now) || !s.loginsByEmail.take(email, now) {
 		http.Error(w, "muitos pedidos de entrada; espere alguns minutos", http.StatusTooManyRequests)
 		return
 	}
@@ -183,7 +183,7 @@ func (s *server) handleLink(w http.ResponseWriter, r *http.Request) {
 	}
 	info, err := s.accounts.Link(r.Context(), p.Token)
 	if errors.Is(err, account.ErrRequestGone) {
-		s.failures.fail(clientAddr(r), s.now())
+		s.guesses.links.fail(s.visitorAddr(r), s.now())
 	}
 	if s.requestFailed(w, err) {
 		return
@@ -204,7 +204,7 @@ func (s *server) handleConfirm(w http.ResponseWriter, r *http.Request) {
 	}
 	err := s.accounts.Confirm(r.Context(), p.Token)
 	if errors.Is(err, account.ErrRequestGone) {
-		s.failures.fail(clientAddr(r), s.now())
+		s.guesses.links.fail(s.visitorAddr(r), s.now())
 	}
 	if s.requestFailed(w, err) {
 		return
@@ -214,7 +214,7 @@ func (s *server) handleConfirm(w http.ResponseWriter, r *http.Request) {
 
 // allowLinkAttempt answers 429 to an address that sent too many unknown link tokens.
 func (s *server) allowLinkAttempt(w http.ResponseWriter, r *http.Request) bool {
-	if s.failures.blocked(clientAddr(r), s.now()) {
+	if s.guesses.links.blocked(s.visitorAddr(r), s.now()) {
 		http.Error(w, "tentativas demais com um link inválido; tente de novo em um minuto", http.StatusTooManyRequests)
 		return false
 	}
@@ -254,8 +254,8 @@ func (s *server) handleMe(w http.ResponseWriter, r *http.Request) {
 // in the request's context.
 func (s *server) requireSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		addr := clientAddr(r)
-		if s.failures.blocked(addr, s.now()) {
+		addr := s.visitorAddr(r)
+		if s.guesses.sessions.blocked(addr, s.now()) {
 			http.Error(w, "tentativas demais com uma sessão inválida; tente de novo em um minuto", http.StatusTooManyRequests)
 			return
 		}
@@ -271,7 +271,7 @@ func (s *server) requireSession(next http.Handler) http.Handler {
 			return
 		}
 		if !ok {
-			s.failures.fail(addr, s.now())
+			s.guesses.sessions.fail(addr, s.now())
 			http.Error(w, "sessão expirada; entre de novo", http.StatusUnauthorized)
 			return
 		}
