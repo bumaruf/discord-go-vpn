@@ -4,8 +4,10 @@ package service
 
 import (
 	"context"
+	"net/netip"
 	"os/user"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -106,5 +108,93 @@ func TestServiceHoldsTheRoomInterface(t *testing.T) {
 	nextRooms(t, late, roomsupervisor.StateStopped)
 	if api.closed.Load() != 1 {
 		t.Fatalf("connection closed %d times, want 1", api.closed.Load())
+	}
+}
+
+// recordingIface keeps what the supervisor applied.
+type recordingIface struct {
+	roomsIface
+	mu      sync.Mutex
+	configs []rooms.Config
+}
+
+func (i *recordingIface) Apply(c rooms.Config) error {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	i.configs = append(i.configs, c)
+	return nil
+}
+
+func (i *recordingIface) hasPeer(key string) bool {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	if len(i.configs) == 0 {
+		return false
+	}
+	for _, p := range i.configs[len(i.configs)-1].Peers {
+		if p.PublicKey == key {
+			return true
+		}
+	}
+	return false
+}
+
+func TestPairsLastWhileTheClientThatSetThemStaysConnected(t *testing.T) {
+	t.Setenv("SUDO_USER", "")
+	t.Setenv("SUDO_UID", "")
+	me, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	socket := filepath.Join(t.TempDir(), "control.sock")
+	iface := &recordingIface{roomsIface: roomsIface{down: make(chan struct{})}}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		_, _ = Run(ctx, Options{
+			User: me.Username, Version: "v2.0.0", Socket: socket,
+			RoomsAPI:  func(string, string) roomsupervisor.API { return &roomsAPI{} },
+			OpenRooms: func() (roomsupervisor.Interface, error) { return iface, nil },
+		})
+	}()
+	conn := dialWhenUp(t, socket)
+	if err := conn.Send(control.Request{Op: control.OpRoomsUp, Rooms: &control.AccountSession{Server: "x", Session: "gvs_a", Label: "pc"}}); err != nil {
+		t.Fatal(err)
+	}
+	nextRooms(t, conn, roomsupervisor.StateConnected)
+
+	const key = "c3Yd8Ze0Ag2Bh4Ci6Dj8Ek0Fl2Gm4Hn6Io8Jp0Kq2L="
+	const other = "b2Xc7Yd9Zf1Ag3Bh5Cj7Dk9El1Fm3Gn5Ho7Ip9Jq1K="
+	pair := func(id, key, peer string) *roomsupervisor.Pair {
+		return &roomsupervisor.Pair{
+			ID: id, PublicKey: key, Endpoints: []string{"198.51.100.9:40000"},
+			Address: netip.MustParseAddr("10.20.0.2"), PeerAddress: netip.MustParseAddr(peer),
+		}
+	}
+	sender := dialWhenUp(t, socket)
+	// A pair pointing at a room address would take a room-mate's traffic away from the relay.
+	if err := sender.Send(control.Request{Op: control.OpPairSet, Pair: pair("t0", other, "10.20.7.3")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := sender.Send(control.Request{Op: control.OpPairSet, Pair: pair("t1", key, "10.20.0.3")}); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, func() bool { return iface.hasPeer(key) })
+	if iface.hasPeer(other) {
+		t.Error("a pair outside the pair range was applied")
+	}
+
+	_ = sender.Close()
+	waitUntil(t, func() bool { return !iface.hasPeer(key) })
+}
+
+func waitUntil(t *testing.T, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatal("condition never held")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

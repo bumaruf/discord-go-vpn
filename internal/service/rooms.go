@@ -32,6 +32,9 @@ func (s *Service) roomsUp(req *control.AccountSession) {
 	run := &roomsRun{cancel: cancel, done: make(chan struct{}), sup: sup}
 	s.mu.Lock()
 	s.rooms = run
+	for _, p := range s.pairs {
+		sup.SetPair(p.Pair)
+	}
 	s.mu.Unlock()
 
 	go func() {
@@ -68,5 +71,50 @@ func (s *Service) roomsRefresh() {
 	s.mu.Unlock()
 	if run != nil {
 		run.sup.Refresh()
+	}
+}
+
+// ownedPair is a transfer's pair and the client it lasts for.
+type ownedPair struct {
+	roomsupervisor.Pair
+	owner *client
+}
+
+// setPair puts the pair on the room interface, now if it is up or when it comes up.
+func (s *Service) setPair(cl *client, p *roomsupervisor.Pair) {
+	if p == nil || !p.Valid() {
+		return
+	}
+	s.mu.Lock()
+	s.pairs[p.ID] = ownedPair{Pair: *p, owner: cl}
+	run := s.rooms
+	s.mu.Unlock()
+	if run != nil {
+		run.sup.SetPair(*p)
+	}
+}
+
+func (s *Service) removePair(id string) {
+	s.mu.Lock()
+	delete(s.pairs, id)
+	run := s.rooms
+	s.mu.Unlock()
+	if run != nil {
+		run.sup.RemovePair(id)
+	}
+}
+
+// dropPairsOf removes the pairs a client set: a transfer ends with the app or command running it.
+func (s *Service) dropPairsOf(cl *client) {
+	s.mu.Lock()
+	var ids []string
+	for id, p := range s.pairs {
+		if p.owner == cl {
+			ids = append(ids, id)
+		}
+	}
+	s.mu.Unlock()
+	for _, id := range ids {
+		s.removePair(id)
 	}
 }
