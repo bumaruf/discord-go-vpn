@@ -60,7 +60,7 @@ func runService(args []string) int {
 // writeIcon writes the menu entry's icon, so the installer ships no image.
 func writeIcon(args []string) int {
 	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "usage: govpn icon PATH")
+		fmt.Fprintln(os.Stderr, "usage: shade icon PATH")
 		return 2
 	}
 	if err := os.WriteFile(args[0], menuIcon(), 0o644); err != nil {

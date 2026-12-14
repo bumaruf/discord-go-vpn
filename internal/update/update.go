@@ -71,7 +71,7 @@ func Install(ctx context.Context, progress Progress) (*Installed, error) {
 	return install(ctx, Platform(runtime.GOOS, runtime.GOARCH), progress)
 }
 
-// InstallApp is Install for the desktop app (cmd/govpn-app), a binary of its
+// InstallApp is Install for the desktop app (cmd/shade-app), a binary of its
 // own in the same release.
 func InstallApp(ctx context.Context, progress Progress) (*Installed, error) {
 	return install(ctx, AppPlatform(runtime.GOOS, runtime.GOARCH), progress)
@@ -97,6 +97,12 @@ func install(ctx context.Context, platform string, progress Progress) (*Installe
 	if err != nil {
 		return nil, err
 	}
+	return u.installOver(ctx, exe, progress)
+}
+
+// installOver writes the release's asset for u.platform over exe, under exe's own name
+// whatever the asset is called: an install under an old name updates in place (docs/legacy.md).
+func (u updater) installOver(ctx context.Context, exe string, progress Progress) (*Installed, error) {
 	removeLeftovers(exe)
 
 	m, asset, err := u.check(ctx)

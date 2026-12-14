@@ -1,6 +1,7 @@
 # Built binaries; release binaries are published separately, with SHA256SUMS.
 /discord-go-vpn
 /govpn
+/shade
 /provisiond
 *.exe
 /dist/
@@ -18,5 +19,6 @@
 
 # The desktop app's frontend: make app-web builds dist/, which the binary embeds.
 /govpn-app
-/cmd/govpn-app/frontend/node_modules/
-/cmd/govpn-app/frontend/dist/
+/shade-app
+/cmd/shade-app/frontend/node_modules/
+/cmd/shade-app/frontend/dist/

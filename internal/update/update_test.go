@@ -271,3 +271,36 @@ func TestInstallBringsEachAppBesideAlong(t *testing.T) {
 		})
 	}
 }
+
+func TestAnOldNameUpdatesInPlaceFromTheNewAsset(t *testing.T) {
+	pub, key := newKey(t)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "shade"), []byte("new"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, err := BuildManifest("v2.1.0", dir, map[string]string{testPlatform: "shade"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest, signature, err := Sign(m, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	url := serve(t, release{manifest, signature, map[string][]byte{"v2.1.0/shade": []byte("new")}})
+
+	installDir := t.TempDir()
+	exe := filepath.Join(installDir, "govpn")
+	if err := os.WriteFile(exe, []byte("old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	installed, err := testUpdater(url, "v1.1.3", pub).installOver(context.Background(), exe, nil)
+	if err != nil || installed == nil || installed.Version != "v2.1.0" {
+		t.Fatalf("installOver = %+v, %v", installed, err)
+	}
+	if got, _ := os.ReadFile(exe); string(got) != "new" {
+		t.Errorf("govpn = %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(installDir, "shade")); !os.IsNotExist(err) {
+		t.Errorf("wrote a shade beside govpn: %v", err)
+	}
+}
