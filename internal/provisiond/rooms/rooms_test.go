@@ -201,6 +201,38 @@ func TestConnectionsFollowMemberships(t *testing.T) {
 	}
 }
 
+func TestConnectRefusesAnotherAccountsKey(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	room, _ := f.svc.Create(ctx, otavio, "Sexta", 5)
+	if _, err := f.svc.Join(ctx, lucas, room.Code); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.conns.Connect(ctx, rooms.ConnectRequest{ID: "c1", AccountID: otavio.ID, PubKey: "key-otavio"}); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := f.wg.AllowedIPs("key-otavio")
+
+	// Room-mates see each other's public keys, so one could ask for the other's.
+	if _, err := f.conns.Connect(ctx, rooms.ConnectRequest{ID: "c2", AccountID: lucas.ID, PubKey: "key-otavio"}); !errors.Is(err, rooms.ErrKeyTaken) {
+		t.Fatalf("Connect with a room-mate's key = %v, want ErrKeyTaken", err)
+	}
+	if got, _ := f.wg.AllowedIPs("key-otavio"); !equal(got, before) {
+		t.Errorf("the owner's allowed IPs changed to %v, want %v", got, before)
+	}
+	if _, err := f.conns.Renew("c1", otavio.ID, nil); err != nil {
+		t.Errorf("the owner's connection was dropped: %v", err)
+	}
+	if conn, ok := f.conns.Get(lucas.ID); ok {
+		t.Errorf("the refused account got a connection: %+v", conn)
+	}
+
+	// The same account reconnecting with its own key is fine.
+	if _, err := f.conns.Connect(ctx, rooms.ConnectRequest{ID: "c3", AccountID: otavio.ID, PubKey: "key-otavio"}); err != nil {
+		t.Errorf("reconnecting with the account's own key = %v", err)
+	}
+}
+
 func TestConnectionsSurviveRestart(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)

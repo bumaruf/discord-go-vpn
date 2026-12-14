@@ -271,6 +271,10 @@ func (s *server) handleRoomConnect(w http.ResponseWriter, r *http.Request) {
 		ID: id, AccountID: s.roomAccount(r).ID, Label: cleanLabel(p.Label), PubKey: p.PubKey,
 		P2P: p.P2P, LANEndpoints: p.LANEndpoints,
 	})
+	if errors.Is(err, rooms.ErrKeyTaken) {
+		http.Error(w, "essa chave pública já está em uso por outra conta", http.StatusConflict)
+		return
+	}
 	if err != nil {
 		log.Printf("rooms: connecting %s: %v", wireguard.ShortKey(p.PubKey), err)
 		http.Error(w, "não consegui conectar às salas agora; tente de novo em instantes", http.StatusServiceUnavailable)
