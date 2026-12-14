@@ -7,6 +7,8 @@ import { Avatar, Button, Card, cn, Dot, ErrorText, Field, Input } from '../compo
 import { showCode } from '../format'
 
 const limits = [2, 5, 8, 16, 32]
+/** Creating with 0 leaves the limit to the server's default, set in the panel. */
+export const serverDefaultLimit = 0
 
 export function RoomView({
   state,
@@ -308,18 +310,17 @@ function Manage({
 export function Limits({
   value,
   min = 0,
-  serverDefault = false,
+  offerServerDefault = false,
   onChange,
 }: {
   value: number
   min?: number
-  /** Offers 0, the server's default. */
-  serverDefault?: boolean
+  offerServerDefault?: boolean
   onChange: (n: number) => void
 }) {
   return (
     <div className="flex gap-1 rounded-lg border border-input bg-card p-1">
-      {(serverDefault ? [0, ...limits] : limits).map((n) => (
+      {(offerServerDefault ? [serverDefaultLimit, ...limits] : limits).map((n) => (
         <button
           key={n}
           type="button"
@@ -330,7 +331,7 @@ export function Limits({
             value === n ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground',
           )}
         >
-          {n === 0 ? 'Padrão' : n}
+          {n === serverDefaultLimit ? 'Padrão' : n}
         </button>
       ))}
     </div>
