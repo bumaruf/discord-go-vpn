@@ -1,8 +1,8 @@
 // Package transfer moves files between two devices over one TCP connection, which the
 // caller opens over the devices' direct path. The sender listens; the receiver dials,
 // proves it holds the transfer's secret, then reads a manifest and each file followed by
-// its SHA-256. Every message is a big-endian uint32 length and JSON; file bytes and hashes
-// go raw between them.
+// its SHA-256, and answers once with how it went. Every message is a big-endian uint32
+// length and JSON; file bytes and hashes go raw between them.
 package transfer
 
 import (
@@ -16,6 +16,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"sync"
 	"time"
 )
 
@@ -33,23 +34,24 @@ const (
 )
 
 var (
-	ErrCorrupt  = errors.New("um arquivo chegou diferente do que saiu, e a transferência foi cancelada")
-	ErrStalled  = errors.New("a transferência ficou parada tempo demais e foi cancelada")
-	ErrPeerGone = errors.New("o outro lado cancelou ou saiu da transferência")
+	ErrCorrupt        = errors.New("um arquivo chegou diferente do que saiu, e a transferência foi cancelada")
+	ErrStalled        = errors.New("a transferência ficou parada tempo demais e foi cancelada")
+	ErrPeerGone       = errors.New("o outro lado cancelou ou saiu da transferência")
+	ErrReceiverFailed = errors.New("o outro lado não conseguiu salvar os arquivos")
 )
 
-// Options are the knobs both sides share.
 type Options struct {
 	// StallTimeout defaults to DefaultStallTimeout.
 	StallTimeout time.Duration
-	// Progress, when set, is called as bytes go out or come in.
-	Progress func(Progress)
+	Progress     func(Progress)
 }
 
-// Progress is how far a transfer went: Path is the file under way.
+// Progress is reported after each chunk: File counts from 1.
 type Progress struct {
-	Path        string
-	Done, Total int64
+	Path               string
+	File, Files        int
+	FileDone, FileSize int64
+	Done, Total        int64
 }
 
 // Item is a file of the manifest: its slash-separated path under the receiver's folder.
@@ -66,8 +68,15 @@ type manifest struct {
 	Items []Item `json:"items"`
 }
 
+// Problems a receiver answers with instead of OK.
+const (
+	problemCorrupt = "corrupt"
+	problemFailed  = "failed"
+)
+
 type finished struct {
-	OK bool `json:"ok"`
+	OK      bool   `json:"ok"`
+	Problem string `json:"problem,omitempty"`
 }
 
 func (o Options) stall() time.Duration {
@@ -77,18 +86,46 @@ func (o Options) stall() time.Duration {
 	return DefaultStallTimeout
 }
 
-func (o Options) report(p Progress) {
-	if o.Progress != nil {
-		o.Progress(p)
+// tracker turns bytes moved into Progress reports.
+type tracker struct {
+	opt   Options
+	items []Item
+	total int64
+	done  int64
+}
+
+func newTracker(items []Item, opt Options) *tracker {
+	t := &tracker{opt: opt, items: items}
+	for _, item := range items {
+		t.total += item.Size
+	}
+	return t
+}
+
+// file returns the callback for the i-th item's chunks.
+func (t *tracker) file(i int) func(int64) {
+	var fileDone int64
+	return func(n int64) {
+		fileDone += n
+		t.done += n
+		if t.opt.Progress != nil {
+			t.opt.Progress(Progress{
+				Path: t.items[i].Path, File: i + 1, Files: len(t.items),
+				FileDone: fileDone, FileSize: t.items[i].Size, Done: t.done, Total: t.total,
+			})
+		}
 	}
 }
 
-// Serve waits on ln for the receiver holding secret, sends it the offer and returns. Other
-// connections, without the secret, are closed and the wait goes on.
-func Serve(ctx context.Context, ln net.Listener, secret string, offer Offer, opt Options) error {
+// Serve waits on ln for the receiver holding secret, sends it the bundle and returns,
+// closing ln. Connections without the secret are closed, and the wait goes on.
+func Serve(ctx context.Context, ln net.Listener, secret string, bundle Bundle, opt Options) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	stop := context.AfterFunc(ctx, func() { ln.Close() })
 	defer stop()
-	receiver := make(chan net.Conn, 1)
+
+	receiver := make(chan net.Conn)
 	go func() {
 		for {
 			c, err := ln.Accept()
@@ -96,13 +133,17 @@ func Serve(ctx context.Context, ln net.Listener, secret string, offer Offer, opt
 				return
 			}
 			go func() {
+				// Ends the handshake when Serve returns.
+				stop := context.AfterFunc(ctx, func() { c.Close() })
 				if knowsSecret(c, secret, opt.stall()) {
 					select {
 					case receiver <- c:
+						stop()
 						return
-					default:
+					case <-ctx.Done():
 					}
 				}
+				stop()
 				c.Close()
 			}()
 		}
@@ -114,8 +155,9 @@ func Serve(ctx context.Context, ln net.Listener, secret string, offer Offer, opt
 	case conn = <-receiver:
 	}
 	ln.Close()
-	defer conn.Close()
-	return send(ctx, newStallConn(ctx, conn, opt.stall()), offer, opt)
+	c := newStallConn(ctx, conn, opt.stall())
+	defer c.Close()
+	return send(c, bundle, opt)
 }
 
 func knowsSecret(c net.Conn, secret string, timeout time.Duration) bool {
@@ -127,43 +169,59 @@ func knowsSecret(c net.Conn, secret string, timeout time.Duration) bool {
 	return subtle.ConstantTimeCompare([]byte(h.Secret), []byte(secret)) == 1
 }
 
-func send(ctx context.Context, conn *stallConn, offer Offer, opt Options) error {
-	if err := writeFrame(conn, manifest{Items: offer.items}); err != nil {
-		return conn.fail(err)
-	}
-	var done int64
-	total := offer.Bytes()
-	for i, item := range offer.items {
-		if err := sendFile(conn, offer.sources[i], item, func(n int64) {
-			done += n
-			opt.report(Progress{Path: item.Path, Done: done, Total: total})
-		}); err != nil {
-			return conn.fail(err)
+func send(conn *stallConn, bundle Bundle, opt Options) error {
+	// The receiver answers once: at the end, or as soon as a file fails, which then stops
+	// the files still going out.
+	answer := make(chan error, 1)
+	go func() {
+		var f finished
+		err := readFrame(conn, &f, maxFrame)
+		switch {
+		case err != nil:
+			err = conn.fail(err)
+		case f.Problem == problemCorrupt:
+			err = ErrCorrupt
+		case !f.OK:
+			err = ErrReceiverFailed
 		}
+		if err != nil {
+			conn.Close()
+		}
+		answer <- err
+	}()
+
+	items := bundle.items()
+	err := writeFrame(conn, manifest{Items: items})
+	progress := newTracker(items, opt)
+	for i, e := range bundle.entries {
+		if err != nil {
+			break
+		}
+		err = sendFile(conn, e, progress.file(i))
 	}
-	var f finished
-	if err := readFrame(conn, &f, maxFrame); err != nil {
+	if err != nil {
+		conn.Close()
+		if answered := <-answer; answered != nil && answered != ErrPeerGone {
+			return answered
+		}
 		return conn.fail(err)
 	}
-	if !f.OK {
-		return ErrCorrupt
-	}
-	return nil
+	return <-answer
 }
 
-func sendFile(conn io.Writer, source string, item Item, progress func(int64)) error {
-	f, err := os.Open(source)
+func sendFile(conn io.Writer, e entry, progress func(int64)) error {
+	f, err := os.Open(e.source)
 	if err != nil {
-		return fmt.Errorf("abrindo %s: %w", source, err)
+		return fmt.Errorf("abrindo %s: %w", e.source, err)
 	}
 	defer f.Close()
 	sum := sha256.New()
-	n, err := copyChunks(io.MultiWriter(conn, sum), f, item.Size, progress)
+	n, err := copyChunks(io.MultiWriter(conn, sum), f, e.Size, progress)
 	if err != nil {
 		return err
 	}
-	if n < item.Size {
-		return fmt.Errorf("%s mudou durante o envio", source)
+	if n < e.Size {
+		return fmt.Errorf("%s mudou durante o envio", e.source)
 	}
 	_, err = conn.Write(sum.Sum(nil))
 	return err
@@ -226,11 +284,12 @@ type stallConn struct {
 	net.Conn
 	ctx     context.Context
 	timeout time.Duration
+	stop    func() bool
+	once    sync.Once
 }
 
 func newStallConn(ctx context.Context, c net.Conn, timeout time.Duration) *stallConn {
-	context.AfterFunc(ctx, func() { c.Close() })
-	return &stallConn{Conn: c, ctx: ctx, timeout: timeout}
+	return &stallConn{Conn: c, ctx: ctx, timeout: timeout, stop: context.AfterFunc(ctx, func() { c.Close() })}
 }
 
 func (c *stallConn) Read(p []byte) (int, error) {
@@ -243,6 +302,15 @@ func (c *stallConn) Write(p []byte) (int, error) {
 	_ = c.SetWriteDeadline(time.Now().Add(c.timeout))
 	n, err := c.Conn.Write(p)
 	return n, c.wrap(err)
+}
+
+func (c *stallConn) Close() error {
+	var err error
+	c.once.Do(func() {
+		c.stop()
+		err = c.Conn.Close()
+	})
+	return err
 }
 
 // netErr marks an error of the connection itself, apart from a file's.

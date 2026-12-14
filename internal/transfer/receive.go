@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 )
@@ -19,8 +20,8 @@ const maxItems = 100_000
 // paths of what it saved there: one per file or folder the sender dragged. A file under way
 // when the transfer fails is deleted, along with the folders it created that stay empty.
 func Receive(ctx context.Context, conn net.Conn, secret, dir string, opt Options) ([]string, error) {
-	defer conn.Close()
 	c := newStallConn(ctx, conn, opt.stall())
+	defer c.Close()
 	if err := writeFrame(c, hello{Secret: secret}); err != nil {
 		return nil, c.fail(err)
 	}
@@ -31,11 +32,19 @@ func Receive(ctx context.Context, conn net.Conn, secret, dir string, opt Options
 	if err := checkManifest(m.Items); err != nil {
 		return nil, err
 	}
-	r := &receiver{dir: dir, tops: map[string]string{}}
+	r := &receiver{dir: dir, tops: map[string]string{}, taken: map[string]bool{}}
 	saved, err := r.receive(c, m.Items, opt)
 	if err != nil {
 		r.cleanUp()
-		return nil, c.fail(err)
+		err = c.fail(err)
+		if !errors.Is(err, ErrPeerGone) && !errors.Is(err, ErrStalled) {
+			problem := problemFailed
+			if errors.Is(err, ErrCorrupt) {
+				problem = problemCorrupt
+			}
+			_ = writeFrame(c, finished{Problem: problem})
+		}
+		return nil, err
 	}
 	if err := writeFrame(c, finished{OK: true}); err != nil {
 		return nil, c.fail(err)
@@ -45,8 +54,10 @@ func Receive(ctx context.Context, conn net.Conn, secret, dir string, opt Options
 
 type receiver struct {
 	dir string
-	// tops maps each top-level name in the manifest to the free name it gets in dir.
+	// tops maps each top-level name in the manifest, lowercased, to the free name it gets in
+	// dir; taken holds those names, lowercased, so two never land on the same one.
 	tops    map[string]string
+	taken   map[string]bool
 	part    string
 	created []string
 }
@@ -54,25 +65,21 @@ type receiver struct {
 func (r *receiver) receive(conn io.Reader, items []Item, opt Options) ([]string, error) {
 	var saved []string
 	for _, item := range items {
-		top, _, _ := strings.Cut(item.Path, "/")
-		if _, ok := r.tops[top]; !ok {
-			name, err := freeName(r.dir, top)
-			if err != nil {
-				return nil, err
-			}
-			r.tops[top] = name
-			saved = append(saved, filepath.Join(r.dir, name))
+		top, _, folder := strings.Cut(item.Path, "/")
+		key := strings.ToLower(top)
+		if _, ok := r.tops[key]; ok {
+			continue
 		}
+		name, err := r.freeName(top, folder)
+		if err != nil {
+			return nil, err
+		}
+		r.tops[key], r.taken[strings.ToLower(name)] = name, true
+		saved = append(saved, filepath.Join(r.dir, name))
 	}
-	var done, total int64
-	for _, item := range items {
-		total += item.Size
-	}
-	for _, item := range items {
-		if err := r.receiveFile(conn, item, func(n int64) {
-			done += n
-			opt.report(Progress{Path: item.Path, Done: done, Total: total})
-		}); err != nil {
+	progress := newTracker(items, opt)
+	for i, item := range items {
+		if err := r.receiveFile(conn, item, progress.file(i)); err != nil {
 			return nil, err
 		}
 	}
@@ -81,7 +88,7 @@ func (r *receiver) receive(conn io.Reader, items []Item, opt Options) ([]string,
 
 func (r *receiver) receiveFile(conn io.Reader, item Item, progress func(int64)) error {
 	top, rest, _ := strings.Cut(item.Path, "/")
-	final := filepath.Join(r.dir, r.tops[top], filepath.FromSlash(rest))
+	final := filepath.Join(r.dir, r.tops[strings.ToLower(top)], filepath.FromSlash(rest))
 	if err := r.mkdirAll(filepath.Dir(final)); err != nil {
 		return err
 	}
@@ -143,26 +150,45 @@ func (r *receiver) cleanUp() {
 	}
 }
 
-// freeName returns name, or "name (n).ext" with the lowest n free in dir.
-func freeName(dir, name string) (string, error) {
-	ext := filepath.Ext(name)
-	stem := strings.TrimSuffix(name, ext)
-	if stem == "" {
-		stem, ext = name, ""
+// freeName returns name, or "name (n).ext" with the lowest n that is free in dir, that
+// this transfer hasn't given out, and whose .part is free too. A folder's name keeps any
+// dot it has: "v1.2 (1)".
+func (r *receiver) freeName(name string, folder bool) (string, error) {
+	stem, ext := name, ""
+	if !folder {
+		ext = filepath.Ext(name)
+		stem = strings.TrimSuffix(name, ext)
+		if stem == "" {
+			stem, ext = name, ""
+		}
 	}
 	candidate := name
 	for n := 1; ; n++ {
-		if _, err := os.Lstat(filepath.Join(dir, candidate)); errors.Is(err, os.ErrNotExist) {
-			return candidate, nil
-		} else if err != nil {
-			return "", err
+		free, err := r.free(candidate)
+		if err != nil || free {
+			return candidate, err
 		}
 		candidate = fmt.Sprintf("%s (%d)%s", stem, n, ext)
 	}
 }
 
+func (r *receiver) free(name string) (bool, error) {
+	if r.taken[strings.ToLower(name)] {
+		return false, nil
+	}
+	for _, n := range []string{name, name + ".part"} {
+		if _, err := os.Lstat(filepath.Join(r.dir, n)); err == nil {
+			return false, nil
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
 // checkManifest refuses anything that could land outside the folder, that Windows can't
-// name, or that two items would fight over, before a single byte is written.
+// name, or that two items would fight over, comparing names as Windows does, before a
+// single byte is written.
 func checkManifest(items []Item) error {
 	if len(items) == 0 || len(items) > maxItems {
 		return errors.New("a lista de arquivos da transferência é inválida")
@@ -172,13 +198,14 @@ func checkManifest(items []Item) error {
 		if err := checkPath(item.Path); err != nil {
 			return err
 		}
-		if item.Size < 0 || files[item.Path] {
+		key := strings.ToLower(item.Path)
+		if item.Size < 0 || files[key] {
 			return fmt.Errorf("a lista de arquivos da transferência é inválida em %q", item.Path)
 		}
-		files[item.Path] = true
+		files[key] = true
 	}
-	for path := range files {
-		for dir := filepath.ToSlash(filepath.Dir(filepath.FromSlash(path))); dir != "."; dir = filepath.ToSlash(filepath.Dir(filepath.FromSlash(dir))) {
+	for p := range files {
+		for dir := path.Dir(p); dir != "."; dir = path.Dir(dir) {
 			if files[dir] {
 				return fmt.Errorf("%q é arquivo e pasta ao mesmo tempo na transferência", dir)
 			}
@@ -187,23 +214,23 @@ func checkManifest(items []Item) error {
 	return nil
 }
 
-var reservedNames = map[string]bool{"CON": true, "PRN": true, "AUX": true, "NUL": true}
+var reservedNames = map[string]bool{"CON": true, "PRN": true, "AUX": true, "NUL": true, "CONIN$": true, "CONOUT$": true}
 
 func init() {
-	for i := range 10 {
-		reservedNames[fmt.Sprintf("COM%d", i)] = true
-		reservedNames[fmt.Sprintf("LPT%d", i)] = true
+	for _, digit := range []string{"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "¹", "²", "³"} {
+		reservedNames["COM"+digit] = true
+		reservedNames["LPT"+digit] = true
 	}
 }
 
 // checkPath accepts a relative, slash-separated path whose every part Windows and Linux
 // can both create.
-func checkPath(path string) error {
-	invalid := fmt.Errorf("o nome %q não pode ser usado num arquivo recebido", path)
-	if path == "" || len(path) > 4096 {
+func checkPath(p string) error {
+	invalid := fmt.Errorf("o nome %q não pode ser usado num arquivo recebido", p)
+	if p == "" || len(p) > 4096 {
 		return invalid
 	}
-	for _, part := range strings.Split(path, "/") {
+	for _, part := range strings.Split(p, "/") {
 		if part == "" || part == "." || part == ".." || len(part) > 255 {
 			return invalid
 		}
