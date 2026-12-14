@@ -6,10 +6,8 @@ import (
 	"path/filepath"
 )
 
-// installBinary copies the running binary into its own folder under Program Files and returns
-// the copy's path. The service runs as SYSTEM from there: a folder the person can write to,
-// like Downloads, would let any of their programs swap the binary or wintun.dll and run as
-// SYSTEM.
+// installBinary copies the running binary into its own folder under Program Files, where the
+// SYSTEM service runs it from (README → Windows), and returns the copy's path.
 func installBinary(exe, programFiles string) (string, error) {
 	dst := filepath.Join(programFiles, "Go VPN", "govpn.exe")
 	if same, err := samePath(exe, dst); err != nil || same {
@@ -35,7 +33,18 @@ func installBinary(exe, programFiles string) (string, error) {
 	if err := tmp.Close(); err != nil {
 		return "", err
 	}
-	return dst, os.Rename(tmp.Name(), dst)
+	// A running binary can't be replaced but can be moved aside, as update does.
+	old := dst + ".old"
+	_ = os.Remove(old)
+	if err := os.Rename(dst, old); err != nil && !os.IsNotExist(err) {
+		return "", err
+	}
+	if err := os.Rename(tmp.Name(), dst); err != nil {
+		_ = os.Rename(old, dst)
+		return "", err
+	}
+	_ = os.Remove(old)
+	return dst, nil
 }
 
 func samePath(a, b string) (bool, error) {
