@@ -58,7 +58,9 @@ type Service struct {
 
 	mu      sync.Mutex
 	current Settings
-	readAt  time.Time     // of the last read or failed read; zero before the first ends
+	readAt  time.Time     // of the last read that answered, or Save; a failure after one also counts
+	tried   bool          // a first read ended, answered or not
+	saves   uint64        // so a read that started before a Save doesn't undo it
 	reading chan struct{} // open while one caller reads the database
 }
 
@@ -68,7 +70,7 @@ func New(store Store, now func() time.Time) *Service {
 
 // Current returns the settings, keeping the last ones read when the database doesn't answer.
 // Only one caller reads the database at a time; the others get the last settings at once,
-// except before the first read ends, which they wait for. A nil service holds the defaults.
+// except during the very first read, which they wait for. A nil service holds the defaults.
 func (s *Service) Current(ctx context.Context) Settings {
 	if s == nil {
 		return Defaults()
@@ -79,9 +81,9 @@ func (s *Service) Current(ctx context.Context) Settings {
 		return s.current
 	}
 	if reading := s.reading; reading != nil {
-		current, first := s.current, s.readAt.IsZero()
+		current, tried := s.current, s.tried
 		s.mu.Unlock()
-		if !first {
+		if tried {
 			return current
 		}
 		select {
@@ -92,30 +94,41 @@ func (s *Service) Current(ctx context.Context) Settings {
 		defer s.mu.Unlock()
 		return s.current
 	}
+	s.refresh(ctx)
+	defer s.mu.Unlock()
+	return s.current
+}
+
+// refresh reads the database without the lock, which it takes again before returning.
+func (s *Service) refresh(ctx context.Context) {
 	reading := make(chan struct{})
 	s.reading = reading
-	started := s.readAt
+	saves := s.saves
 	s.mu.Unlock()
 
-	saved, err := s.store.Settings(ctx)
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.reading = nil
-	close(reading)
-	if !s.readAt.Equal(started) {
-		return s.current // Save ran meanwhile, and its settings are newer
-	}
-	s.readAt = s.now()
-	if err != nil {
-		log.Printf("settings: reading (keeping the last ones): %v", err)
-		return s.current
-	}
-	s.current = Defaults()
-	if saved != nil && saved.Validate() == nil {
-		s.current = *saved
-	}
-	return s.current
+	var saved *Settings
+	err := errors.New("reading settings panicked")
+	defer func() {
+		s.mu.Lock()
+		s.reading, s.tried = nil, true
+		close(reading)
+		switch {
+		case s.saves != saves:
+		case err != nil:
+			log.Printf("settings: reading (keeping the last ones): %v", err)
+			if !s.readAt.IsZero() {
+				s.readAt = s.now()
+			}
+		default:
+			s.current = Defaults()
+			if saved != nil && saved.Validate() == nil {
+				s.current = *saved
+			}
+			s.readAt = s.now()
+		}
+	}()
+	// One client hanging up isn't the database failing: the store has its own timeout.
+	saved, err = s.store.Settings(context.WithoutCancel(ctx))
 }
 
 // RoomPolicy is the rooms' part of the settings.
@@ -136,6 +149,7 @@ func (s *Service) Save(ctx context.Context, next Settings) error {
 	}
 	s.mu.Lock()
 	s.current, s.readAt = next, s.now()
+	s.saves++
 	s.mu.Unlock()
 	return nil
 }
