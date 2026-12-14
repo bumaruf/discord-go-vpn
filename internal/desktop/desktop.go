@@ -142,7 +142,7 @@ func (a *App) State() State {
 	return State{
 		LoggedIn: a.loggedIn, Account: a.session.Account, Server: server, ServerHost: apiclient.Host(server),
 		DefaultServer: apiclient.DefaultServer, Network: a.network, Discord: a.discord,
-		Version: update.Version, Pages: apiclient.PagesFor(a.session.Server),
+		Version: update.Version, Pages: apiclient.PagesFor(server),
 		HostName: hostName(a.session.Account.Nickname), ServiceStopped: a.serviceStopped,
 	}
 }

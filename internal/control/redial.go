@@ -48,7 +48,7 @@ func redial(ctx context.Context, dial func() (*Conn, error)) (*Conn, error) {
 		}
 		select {
 		case <-ctx.Done():
-			return nil, errors.New("o serviço não voltou depois de se atualizar: rode o comando de novo")
+			return nil, errors.New("o serviço não voltou: rode o comando de novo")
 		case <-tick.C:
 		}
 	}

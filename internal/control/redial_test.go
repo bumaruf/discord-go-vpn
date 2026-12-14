@@ -125,8 +125,9 @@ func TestRelaunchesAreBounded(t *testing.T) {
 	for range maxRelaunches {
 		conns = append(conns, relaunching())
 	}
-	_, _, sess, err := AttachKeepingToken(context.Background(), conns[0], dialer(conns[1:]...), &recorder{}, validToken())
-	if err != nil || sess.Restart == "" {
-		t.Errorf("got %+v, %v; want the last relaunch handed to the caller", sess, err)
+	last := conns[len(conns)-1]
+	conn, _, sess, err := AttachKeepingToken(context.Background(), conns[0], dialer(conns[1:]...), &recorder{}, validToken())
+	if err != nil || sess.Restart == "" || conn != last {
+		t.Errorf("got %+v, %v, on the last service: %v; want the last relaunch handed to the caller", sess, err, conn == last)
 	}
 }
