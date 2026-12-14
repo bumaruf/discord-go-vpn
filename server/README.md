@@ -486,7 +486,7 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `POST` | `/v2/rooms/join` | `Bearer gvs_…` | entra pelo código `{code}` |
 | `GET`, `PATCH`, `DELETE` | `/v2/rooms/{id}` | `Bearer gvs_…` | lê (só membros), renomeia ou muda o limite, apaga (só o dono) |
 | `POST` | `/v2/rooms/{id}/leave`, `/kick`, `/transfer`, `/code` | `Bearer gvs_…` | sair; expulsar e passar a sala `{account_id}` e trocar o código (só o dono) |
-| `POST` | `/v2/rooms/connection` | `Bearer gvs_…` | põe o peer do dispositivo na `wg1` `{pubkey, label, p2p, lan_endpoints}` → endereços, rotas, chave e endpoint da `wg1`; derruba a conexão anterior da conta |
+| `POST` | `/v2/rooms/connection` | `Bearer gvs_…` | põe o peer do dispositivo na `wg1` `{pubkey, label, p2p, lan_endpoints}` → endereços, rotas, chave e endpoint da `wg1`; derruba a conexão anterior da conta; `409` para uma chave que outra conta ou a própria `wg1` usa |
 | `POST` | `/v2/rooms/connection/renew`, `/close` | `Bearer gvs_…` | `{id, direct}`; a renovação devolve os endereços atuais, então salas novas aparecem sem reconectar, e `direct` conta para o painel com quem o app fala direto |
 | `GET` | `/v2/rooms/peers` | `Bearer gvs_…` | quem das salas da conta está conectado, com endereços e, se os dois lados deixam, endpoints para a conexão direta |
 | `GET` | `/v2/activity?limit=` | `Bearer gvs_…` | o feed de atividade das salas da conta, mais novo primeiro (30 por padrão, até 100) |

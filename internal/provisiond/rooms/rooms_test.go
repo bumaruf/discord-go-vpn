@@ -3,8 +3,10 @@ package rooms_test
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -230,6 +232,32 @@ func TestConnectRefusesAnotherAccountsKey(t *testing.T) {
 	// The same account reconnecting with its own key is fine.
 	if _, err := f.conns.Connect(ctx, rooms.ConnectRequest{ID: "c3", AccountID: otavio.ID, PubKey: "key-otavio"}); err != nil {
 		t.Errorf("reconnecting with the account's own key = %v", err)
+	}
+}
+
+func TestRestoreSkipsAKeyAnotherAccountHolds(t *testing.T) {
+	f := newFixture(t)
+	// A snapshot written before keys were checked can hold one key twice.
+	saved := []rooms.Connection{
+		{ID: "c1", AccountID: otavio.ID, PubKey: "key-otavio", ExpiresAt: f.now.Add(time.Minute)},
+		{ID: "c2", AccountID: lucas.ID, PubKey: "key-otavio", ExpiresAt: f.now.Add(time.Minute)},
+	}
+	data, _ := json.Marshal(saved)
+	path := filepath.Join(t.TempDir(), "rooms.json")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.wg.Stats = map[string]wireguard.PeerStat{"key-otavio": {PubKey: "key-otavio"}}
+
+	restarted := rooms.NewConnections(f.wg, func() time.Time { return f.now })
+	if n, err := restarted.Restore(path); err != nil || n != 1 {
+		t.Fatalf("Restore = %d, %v, want 1", n, err)
+	}
+	if _, ok := restarted.Get(otavio.ID); !ok {
+		t.Error("the first holder of the key was not adopted")
+	}
+	if _, ok := restarted.Get(lucas.ID); ok {
+		t.Error("a second account with the same key was adopted")
 	}
 }
 

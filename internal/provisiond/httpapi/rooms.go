@@ -253,6 +253,8 @@ func (s *server) respondRoom(w http.ResponseWriter, r *http.Request, accountID s
 	respond(w, s.toRoomJSON(room))
 }
 
+const keyTakenMessage = "essa chave pública já está em uso; conecte de novo"
+
 func (s *server) handleRoomConnect(w http.ResponseWriter, r *http.Request) {
 	var p roomConnectRequest
 	if !decodeRequest(w, r, &p) {
@@ -260,6 +262,10 @@ func (s *server) handleRoomConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	if !validKey(p.PubKey) {
 		http.Error(w, "chave pública inválida", http.StatusBadRequest)
+		return
+	}
+	if p.PubKey == s.roomsPublicKey {
+		http.Error(w, keyTakenMessage, http.StatusConflict)
 		return
 	}
 	id, err := newID(s.random)
@@ -272,7 +278,7 @@ func (s *server) handleRoomConnect(w http.ResponseWriter, r *http.Request) {
 		P2P: p.P2P, LANEndpoints: p.LANEndpoints,
 	})
 	if errors.Is(err, rooms.ErrKeyTaken) {
-		http.Error(w, "essa chave pública já está em uso por outra conta", http.StatusConflict)
+		http.Error(w, keyTakenMessage, http.StatusConflict)
 		return
 	}
 	if err != nil {
