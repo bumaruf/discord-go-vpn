@@ -60,6 +60,8 @@ type overviewResponse struct {
 	Rooms           int `json:"rooms"`
 	RoomConnections int `json:"room_connections"`
 	DirectPaths     int `json:"direct_paths"`
+	// LegacyCutoff is null while v1 connection tokens have no end date.
+	LegacyCutoff *time.Time `json:"legacy_cutoff"`
 }
 
 type signupLinkInfo struct {
@@ -310,6 +312,9 @@ func (s *server) handleOverview(w http.ResponseWriter, r *http.Request) {
 		}
 		resp.Rooms = len(all)
 		resp.RoomConnections, resp.DirectPaths = s.roomConns.Stats()
+	}
+	if !s.legacyCutoff.IsZero() {
+		resp.LegacyCutoff = &s.legacyCutoff
 	}
 	respond(w, resp)
 }
