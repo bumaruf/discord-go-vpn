@@ -117,6 +117,7 @@ func run(m *testing.M) (int, error) {
 		return 1, err
 	}
 	removeLeftovers()
+	resolverBefore := hostResolver()
 	log.Print("e2e: starting the server side")
 	stopServer, err := startServer()
 	defer func() {
@@ -130,7 +131,57 @@ func run(m *testing.M) (int, error) {
 	if code != 0 {
 		log.Printf("provisiond log:\n%s", env.serverLog.String())
 	}
+	if err := restoreHostResolver(resolverBefore); err != nil {
+		return 1, err
+	}
 	return code, nil
+}
+
+// hostResolver is systemd-resolved's DNS servers and domains per link ("dns eth0" →
+// "168.63.129.16"), or nil without resolved, as in a container.
+func hostResolver() map[string]string {
+	state := map[string]string{}
+	for _, kind := range []string{"dns", "domain"} {
+		out, err := exec.Command("resolvectl", kind).Output()
+		if err != nil {
+			return nil
+		}
+		for _, line := range strings.Split(string(out), "\n") {
+			if m := resolverLink.FindStringSubmatch(line); m != nil {
+				state[kind+" "+m[1]] = strings.TrimSpace(m[2])
+			}
+		}
+	}
+	return state
+}
+
+var resolverLink = regexp.MustCompile(`^Link \d+ \((\S+)\):(.*)$`)
+
+// restoreHostResolver puts back every link setting a test changed and fails the run: a CI
+// runner left with another DNS can't reach GitHub to end the job, which then times out
+// without a log.
+func restoreHostResolver(before map[string]string) error {
+	if before == nil {
+		return nil
+	}
+	after := hostResolver()
+	var changed []string
+	for key, was := range before {
+		if after[key] == was {
+			continue
+		}
+		changed = append(changed, fmt.Sprintf("%s: %q, was %q", key, after[key], was))
+		kind, link, _ := strings.Cut(key, " ")
+		args := append([]string{kind, link}, strings.Fields(was)...)
+		if len(args) == 2 {
+			args = append(args, "")
+		}
+		_ = exec.Command("resolvectl", args...).Run()
+	}
+	if changed != nil {
+		return fmt.Errorf("e2e: a test changed the host's resolver (restored): %s", strings.Join(changed, "; "))
+	}
+	return nil
 }
 
 func build() error {
