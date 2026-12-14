@@ -247,9 +247,9 @@ de quem chamou o `sudo` (em `~/.config`). Um comando que o programa não conhece
 programa, com o endereço da pessoa em cada sala e o servidor como peer de todas
 elas. Com o serviço instalado no Linux, ele segura a interface depois que o
 comando termina; sem serviço, o comando fica aberto até o `Ctrl+C` e precisa de
-root (no Windows, pede administrador). Entrar ou sair de uma sala, aqui ou em outro PC, atualiza a
-interface sozinho: o servidor avisa pelo stream de eventos e o cliente renova a
-conexão na hora.
+root (no Windows, pede administrador). Entrar ou sair de uma sala, aqui ou em
+outro PC, atualiza a interface sozinho: o servidor avisa pelo stream de eventos
+e o cliente renova a conexão na hora.
 
 Para cada membro online, o cliente cria também um peer direto e tenta os
 endereços dele, 5 s cada: primeiro os da rede local, depois o IP:porta público
@@ -396,8 +396,8 @@ instalador de novo faz a mesma troca ([nomes antigos](docs/legacy.md)).
 ### Particularidades do Windows
 
 - **Duplo clique basta.** Sem o serviço instalado, o `.exe` pede elevação: a
-  janela abre, o UAC aparece e a cópia elevada segue numa janela nova. Aceite, e ele instala o WireSock se
-  faltar, sobe o túnel e abre o Discord.
+  janela abre, o UAC aparece e a cópia elevada segue numa janela nova. Aceite,
+  e ele instala o WireSock se faltar, sobe o túnel e abre o Discord.
 - **O serviço do Windows** tira o UAC do dia a dia: `shade service install`
   (uma vez, como administrador) copia o programa para
   `C:\Program Files\Shade\shade.exe` e registra de lá o serviço `shade`,

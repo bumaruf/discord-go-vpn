@@ -7,7 +7,7 @@ O texto que o usuário final lê continua em pt-BR (TUI, CLI, painel). O glossá
 | pt-BR | English | O que é neste projeto |
 |---|---|---|
 | token v1, convite | invite | O acesso da v1: um código gerado no painel que viaja dentro do token de conexão. O servidor guarda só o hash SHA-256; o admin pode revogar e reativar. Tem um tipo (`kind`): individual ou de grupo. Desde a v2, uma conta também dá acesso. O painel diz "token v1"; o código e o banco seguem com `invite`. |
-| individual | individual invite | Token v1 de uma pessoa. Tipo `individual`, o padrão de um convite sem tipo gravado. |
+| individual | individual invite | Token v1 ou link de convite de uma pessoa. Tipo `individual`, o padrão de um convite sem tipo gravado. |
 | grupo | global invite | Token v1 ou link de convite compartilhado por várias pessoas. Tipo `global`; o painel diz "Grupo". A diferença para o individual é só de organização. |
 | link de convite | signup link | O link `/i/<código>` que o admin cria no painel para alguém criar uma conta. Individual ou de grupo, revogável; excluir o link não afeta as contas já criadas por ele. |
 | token de conexão | connection token | O que quem usa recebe e cola no cliente: `dgv1_` + base64url de `{server, fingerprint, invite}`. Leva o endereço do `provisiond`, a impressão digital do certificado e o convite. |
