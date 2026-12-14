@@ -150,12 +150,12 @@ func (s *server) handleCreateRoom(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) handleJoinRoom(w http.ResponseWriter, r *http.Request) {
 	var p joinRoomRequest
-	if !decodeRequest(w, r, &p) || !s.allowCodeAttempt(w, r) {
+	if !decodeRequest(w, r, &p) || !s.allowCodeAttempt(w, r, &s.guesses.roomCodes) {
 		return
 	}
 	room, err := s.rooms.Join(r.Context(), s.roomAccount(r), p.Code)
 	if errors.Is(err, rooms.ErrNotFound) {
-		s.guesses.codes.fail(s.visitorAddr(r), s.now())
+		s.guesses.roomCodes.fail(s.visitorAddr(r), s.now())
 	}
 	if s.roomFailed(w, err) {
 		return
@@ -164,12 +164,12 @@ func (s *server) handleJoinRoom(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handlePreviewRoom(w http.ResponseWriter, r *http.Request) {
-	if !s.allowCodeAttempt(w, r) {
+	if !s.allowCodeAttempt(w, r, &s.guesses.roomCodes) {
 		return
 	}
 	p, err := s.rooms.Preview(r.Context(), r.PathValue("code"))
 	if errors.Is(err, rooms.ErrNotFound) {
-		s.guesses.codes.fail(s.visitorAddr(r), s.now())
+		s.guesses.roomCodes.fail(s.visitorAddr(r), s.now())
 	}
 	if s.roomFailed(w, err) {
 		return
@@ -390,9 +390,9 @@ func (s *server) roomFailed(w http.ResponseWriter, err error) bool {
 	return true
 }
 
-// allowCodeAttempt answers 429 to an address that sent too many unknown room or signup codes.
-func (s *server) allowCodeAttempt(w http.ResponseWriter, r *http.Request) bool {
-	if s.guesses.codes.blocked(s.visitorAddr(r), s.now()) {
+// allowCodeAttempt answers 429 to an address that sent too many unknown codes of one kind.
+func (s *server) allowCodeAttempt(w http.ResponseWriter, r *http.Request, codes *failureLimiter) bool {
+	if codes.blocked(s.visitorAddr(r), s.now()) {
 		http.Error(w, "tentativas demais com um código inválido; tente de novo em um minuto", http.StatusTooManyRequests)
 		return false
 	}

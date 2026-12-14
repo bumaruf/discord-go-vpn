@@ -17,18 +17,6 @@ interface LoginAttempts {
   expiresAt: number
 }
 
-/**
- * `cf-connecting-ip`, which Cloudflare overwrites on every request. A client can put anything at
- * the start of `x-forwarded-for` there, so that header is only read off Cloudflare, by `next dev`.
- */
-export function clientAddress(request: { headers: Pick<Headers, 'get'> }): string {
-  const cloudflare = request.headers.get('cf-connecting-ip')
-  if (cloudflare) return cloudflare
-
-  const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-  return forwarded || request.headers.get('x-real-ip') || 'unknown'
-}
-
 function namespace(): KVNamespace {
   return getCloudflareContext().env.LOGIN_ATTEMPTS
 }

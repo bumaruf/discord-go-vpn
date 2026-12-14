@@ -319,7 +319,7 @@ func (s *server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 // 503 when the database couldn't answer, or 429 to an address refused too often.
 func (s *server) identifyInvite(w http.ResponseWriter, r *http.Request, token, refusal string) (invite auth.Invite, ok bool) {
 	addr := hostOf(r.RemoteAddr)
-	if s.guesses.invites.blocked(addr, s.now()) {
+	if s.guesses.connectionTokens.blocked(addr, s.now()) {
 		http.Error(w, "tentativas demais com um token inválido; tente de novo em um minuto", http.StatusTooManyRequests)
 		return auth.Invite{}, false
 	}
@@ -337,7 +337,7 @@ func (s *server) identifyInvite(w http.ResponseWriter, r *http.Request, token, r
 		return auth.Invite{}, false
 	}
 	if !ok {
-		s.guesses.invites.fail(addr, s.now())
+		s.guesses.connectionTokens.fail(addr, s.now())
 		http.Error(w, refusal, http.StatusUnauthorized)
 	}
 	return invite, ok

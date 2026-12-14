@@ -1,5 +1,8 @@
 {
   "secret": "panel-secret-for-tests",
   "addr": "203.0.113.9",
-  "signature": "Q8TqDm2BrjMrilwJ_mXQGQf79PSv_u_knM7eI2Zk8xc"
+  "exp": 1789214700,
+  "addr_header": "X-Visitor-Addr",
+  "signature_header": "X-Visitor-Signature",
+  "signature": "1789214700.WZysWDjAr1RCF8g0-OecHH7Bachg9jcJlUUVaUpFMgs"
 }

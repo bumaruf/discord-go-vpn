@@ -298,9 +298,9 @@ func (s *server) handleOverview(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleSignupLink tells the invite page whether a code still takes signups, without saying
-// why one doesn't. Wrong codes count toward the same limit as wrong room codes.
+// why one doesn't.
 func (s *server) handleSignupLink(w http.ResponseWriter, r *http.Request) {
-	if !s.allowCodeAttempt(w, r) {
+	if !s.allowCodeAttempt(w, r, &s.guesses.signupCodes) {
 		return
 	}
 	inv, err := s.accounts.SignupLink(r.Context(), r.PathValue("code"))
@@ -310,7 +310,7 @@ func (s *server) handleSignupLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if inv == nil {
-		s.guesses.codes.fail(s.visitorAddr(r), s.now())
+		s.guesses.signupCodes.fail(s.visitorAddr(r), s.now())
 		http.Error(w, "esse convite não vale mais: peça um novo para quem te convidou", http.StatusNotFound)
 		return
 	}
