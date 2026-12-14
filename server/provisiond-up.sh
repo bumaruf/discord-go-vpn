@@ -54,7 +54,7 @@ echo "==> endpoint given to clients: ${ENDPOINT}"
 
 # depends_on waits for the container, not for the interfaces inside it. ROOMS=0 (the default of
 # docker-compose.host.yml, whose host may have no wg1) waits for wg0 alone, and provisiond then
-# runs with the rooms off.
+# runs with the rooms off even if wg1 is up.
 interfaces=wg0
 [ "${ROOMS:-1}" = 0 ] || interfaces="wg0 wg1"
 i=0
@@ -68,6 +68,10 @@ for iface in $interfaces; do
         sleep 1
     done
 done
+
+if [ "${ROOMS:-1}" = 0 ]; then
+    exec provisiond -interface wg0 -listen :51821 -endpoint "$ENDPOINT" -rooms-interface=
+fi
 
 # The rooms listen on the same host as the Discord tunnel, on their own port.
 ROOMS_ENDPOINT="${ROOMS_ENDPOINT:-${ENDPOINT%:*}:51822}"
