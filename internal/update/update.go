@@ -24,8 +24,9 @@ const publicKey = "UmfK2XPQGeVCI6k2aF9feMhN32NCnFQ4ogeQqtZ+xL4="
 
 const releasesURL = "https://github.com/bumaruf/discord-go-vpn/releases"
 
-// AppName is the desktop app's executable, without .exe.
-const AppName = "govpn-app"
+// appNames are the desktop app's executable, without .exe, current name first;
+// each one installed is updated.
+var appNames = []string{"shade-app", "govpn-app"}
 
 // relaunchedEnv marks the process Relaunch started, so a release whose binary still
 // reports the old version cannot loop.
@@ -130,12 +131,17 @@ func (u updater) installApp(ctx context.Context, m Manifest, exe string) {
 	if !ok {
 		return
 	}
-	app := filepath.Join(filepath.Dir(exe), AppName+filepath.Ext(exe))
+	for _, name := range appNames {
+		u.replaceApp(ctx, m.Version, asset, filepath.Join(filepath.Dir(exe), name+filepath.Ext(exe)))
+	}
+}
+
+func (u updater) replaceApp(ctx context.Context, version string, asset Asset, app string) {
 	if _, err := os.Stat(app); err != nil {
 		return
 	}
 	removeLeftovers(app)
-	downloaded, err := u.download(ctx, m.Version, asset, filepath.Dir(app), nil)
+	downloaded, err := u.download(ctx, version, asset, filepath.Dir(app), nil)
 	if err != nil {
 		return
 	}

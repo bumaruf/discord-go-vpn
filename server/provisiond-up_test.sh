@@ -104,6 +104,9 @@ exit 0
 chmod +x "$tmp/no-wg1/wg" "$tmp/no-wg1/sleep"
 run "$tmp/rooms-off" PATH="$tmp/no-wg1:$tmp/bin:$PATH" ROOMS=0 > /dev/null
 check "ROOMS=0 starts provisiond without wg1" "$([ -s "$tmp/args" ] && echo started || echo "exit $status")" started
+# A wg1 left on the host must not turn the rooms on.
+run "$tmp/rooms-off-with-wg1" ROOMS=0 > /dev/null
+check "ROOMS=0 turns the rooms off" "$(cat "$tmp/args")" "-interface wg0 -listen :51821 -endpoint 203.0.113.1:51820 -rooms-interface="
 run "$tmp/rooms-on" PATH="$tmp/no-wg1:$tmp/bin:$PATH" > /dev/null
 check "the rooms on wait for wg1" "$([ "$status" -ne 0 ] && grep -q "wg1 did not appear" "$tmp/log" && echo stopped || echo "exit $status")" stopped
 

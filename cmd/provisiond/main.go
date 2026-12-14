@@ -48,7 +48,7 @@ func main() {
 		maxActive = flag.Int("max", 50, "maximum simultaneous leases")
 		leases    = flag.String("leases", "/etc/wireguard/leases.json", "file that carries the leases across a restart")
 
-		roomsIface    = flag.String("rooms-interface", "wg1", "WireGuard interface of the rooms; rooms are off when it is missing")
+		roomsIface    = flag.String("rooms-interface", "wg1", "WireGuard interface of the rooms; rooms are off when it is empty or missing")
 		roomsEndpoint = flag.String("rooms-endpoint", "", "public address (ip:port) of the rooms interface")
 		roomsFile     = flag.String("rooms-connections", "/etc/wireguard/rooms.json", "file that carries the room connections across a restart")
 	)
@@ -180,9 +180,13 @@ func main() {
 	log.Print("provisiond stopped")
 }
 
-// openRooms wires the rooms on iface, or returns nils when the interface isn't up, so a server
+// openRooms wires the rooms on iface, or returns nils when it isn't set or isn't up, so a server
 // without wg1 keeps serving the Discord tunnel.
 func openRooms(db *store.Mongo, limits *settings.Service, events *rooms.Broker, iface, endpoint, file string) (*rooms.Service, *rooms.Connections, string) {
+	if iface == "" {
+		log.Print("rooms off: no -rooms-interface")
+		return nil, nil, ""
+	}
 	wg := wireguard.NewCLI(iface)
 	pub, err := wg.PublicKey()
 	if err != nil {

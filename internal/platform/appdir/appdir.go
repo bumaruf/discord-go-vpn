@@ -7,14 +7,14 @@ import (
 	"path/filepath"
 )
 
-const (
-	name = "govpn"
-	// legacyName is the folder before the rename (docs/legacy.md).
-	legacyName = "discord-go-vpn"
-)
+const name = "shade"
 
-// Path returns file's path in the folder, moving the folder from its old name
-// the first time.
+// legacyNames are the folder's names before each rename, newest first
+// (docs/legacy.md).
+var legacyNames = []string{"govpn", "discord-go-vpn"}
+
+// Path returns file's path in the folder, moving the folder from its newest
+// old name the first time.
 func Path(file string) (string, error) {
 	base, err := os.UserConfigDir()
 	if err != nil {
@@ -22,10 +22,16 @@ func Path(file string) (string, error) {
 	}
 	dir := filepath.Join(base, name)
 	if _, err := os.Stat(dir); os.IsNotExist(err) {
-		legacy := filepath.Join(base, legacyName)
-		if _, err := os.Stat(legacy); err == nil && os.Rename(legacy, dir) != nil {
-			// Unmovable, as when another user owns it: keep reading it where it is.
-			dir = legacy
+		for _, legacyName := range legacyNames {
+			legacy := filepath.Join(base, legacyName)
+			if _, err := os.Stat(legacy); err != nil {
+				continue
+			}
+			if os.Rename(legacy, dir) != nil {
+				// Unmovable, as when another user owns it: keep reading it where it is.
+				dir = legacy
+			}
+			break
 		}
 	}
 	return filepath.Join(dir, file), nil

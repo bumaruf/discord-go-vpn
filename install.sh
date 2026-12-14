@@ -160,10 +160,12 @@ ln -sf "$BIN" "$LEGACY_LINK"
 
 # The service keeps the token where its XDG_CONFIG_HOME points. One saved by the
 # old service or by a run with sudo (in root's or the user's home) comes along.
+# A binary from the Shade rename on has moved it to $STATE/shade (docs/legacy.md).
 install -d -m 0700 "$STATE" "$STATE/govpn"
-if [ ! -f "$STATE/govpn/token" ]; then
-	for old in "$LEGACY_STATE/discord-go-vpn/token" /root/.config/govpn/token /root/.config/discord-go-vpn/token \
-		"$home/.config/govpn/token" "$home/.config/discord-go-vpn/token"; do
+if [ ! -f "$STATE/govpn/token" ] && [ ! -f "$STATE/shade/token" ]; then
+	for old in "$LEGACY_STATE/discord-go-vpn/token" /root/.config/shade/token /root/.config/govpn/token \
+		/root/.config/discord-go-vpn/token "$home/.config/shade/token" "$home/.config/govpn/token" \
+		"$home/.config/discord-go-vpn/token"; do
 		if [ -f "$old" ]; then
 			install -m 0600 "$old" "$STATE/govpn/token"
 			say "token salvo reaproveitado de $old"
@@ -210,7 +212,7 @@ Exec=$APP %u
 Icon=govpn
 Categories=Network;
 Keywords=discord;vpn;wireguard;lan;salas;
-MimeType=x-scheme-handler/govpn;
+MimeType=x-scheme-handler/shade;x-scheme-handler/govpn;
 StartupWMClass=govpn
 EOF
 	rm -f "$AUTOSTART"
