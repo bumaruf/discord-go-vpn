@@ -238,7 +238,10 @@ shade logout
 ```
 
 A sessão fica em `session.json`, na pasta de configuração da pessoa. `-server`
-troca o servidor (o padrão é `vpn-api.bumaruf.dev`).
+troca o servidor (o padrão é `vpn-api.bumaruf.dev`). `rooms help`, `rooms down`
+e `rooms status` funcionam sem entrar na conta; `sudo ... rooms up` usa a sessão
+de quem chamou o `sudo` (em `~/.config`). Um comando que o programa não conhece
+é recusado com a lista de uso, em vez de ligar o túnel.
 
 `rooms up` cria a interface `shade0` com wireguard-go dentro do próprio
 programa, com o endereço da pessoa em cada sala e o servidor como peer de todas
