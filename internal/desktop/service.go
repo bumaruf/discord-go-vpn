@@ -92,6 +92,7 @@ func (a *App) followService(ctx context.Context) {
 		}
 		a.mu.Lock()
 		a.service = nil
+		a.connecting = false
 		a.network = Network{State: NetworkNoService}
 		a.discord = Discord{Phase: control.PhaseIdle, Label: statustext.StateLabel(supervisor.StateStopped)}
 		a.mu.Unlock()
@@ -110,10 +111,10 @@ func (a *App) listen(conn *control.Conn) {
 	a.network = Network{State: NetworkOff}
 	a.mu.Unlock()
 	var m meter
-	// The service replays the last room run's status first; the runs this connection sees
-	// start at Connecting. Only the first Hello brings the rooms up: later ones come with
-	// every Discord start and stop, and would undo rooms the person turned off.
-	roomsRun, greeted := false, false
+	// The service replays the last room status right after Hello, so the first one may be
+	// from a run that ended before a new login. Only the first Hello brings the rooms up:
+	// later ones come with every Discord start and stop, and would undo rooms turned off.
+	roomsSeen, greeted := false, false
 	for {
 		var ev control.Event
 		if conn.Receive(&ev) != nil {
@@ -122,7 +123,13 @@ func (a *App) listen(conn *control.Conn) {
 		switch {
 		case ev.Hello != nil:
 			a.mu.Lock()
-			a.discord = Discord{Phase: ev.Hello.Phase, Label: phaseLabel(ev.Hello.Phase)}
+			reason := ""
+			if ev.Hello.Phase == control.PhaseIdle {
+				// Idle follows a failed start: keep why it failed.
+				reason = a.discord.Error
+			}
+			a.discord = idleDiscord(reason)
+			a.discord.Phase, a.discord.Label = ev.Hello.Phase, phaseLabel(ev.Hello.Phase)
 			a.mu.Unlock()
 		case ev.Status != nil:
 			a.mu.Lock()
@@ -143,7 +150,7 @@ func (a *App) listen(conn *control.Conn) {
 			// Asked for a token, which only a terminal can type: the app's way in is the account.
 			_ = a.DiscordDisconnect()
 			a.mu.Lock()
-			a.discord = Discord{Phase: control.PhaseIdle, Label: phaseLabel(control.PhaseIdle), Error: errNeedsAccount.Error()}
+			a.discord = idleDiscord(errNeedsAccount.Error())
 			a.mu.Unlock()
 		case ev.Session != nil:
 			a.mu.Lock()
@@ -154,19 +161,17 @@ func (a *App) listen(conn *control.Conn) {
 					// The start failed because the app cancelled it at the token ask.
 					reason, a.needsAccount = errNeedsAccount.Error(), false
 				}
-				a.discord = Discord{Phase: control.PhaseIdle, Label: phaseLabel(control.PhaseIdle), Error: reason}
+				a.discord = idleDiscord(reason)
 			} else {
 				a.discord.Phase = control.PhaseRunning
 			}
 			a.mu.Unlock()
 		case ev.Rooms != nil:
-			if ev.Rooms.State == roomsupervisor.StateConnecting {
-				roomsRun = true
-			}
 			// A replayed SignedOut may predate the session saved since: bringRoomsUp asks afresh.
-			if roomsRun && ev.Rooms.State == roomsupervisor.StateSignedOut {
+			if roomsSeen && ev.Rooms.State == roomsupervisor.StateSignedOut {
 				a.signedOut()
 			}
+			roomsSeen = true
 			a.mu.Lock()
 			a.network = networkFrom(*ev.Rooms)
 			a.mu.Unlock()
@@ -205,6 +210,10 @@ func (a *App) autoDiscord(phase string) {
 	if want {
 		_ = a.DiscordConnect()
 	}
+}
+
+func idleDiscord(reason string) Discord {
+	return Discord{Phase: control.PhaseIdle, Label: phaseLabel(control.PhaseIdle), Error: reason}
 }
 
 func phaseLabel(phase string) string {
@@ -280,7 +289,13 @@ func (a *App) DiscordConnect() error {
 	a.mu.Lock()
 	a.connecting = true
 	a.mu.Unlock()
-	return a.send(control.ConnectRequest())
+	err := a.send(control.ConnectRequest())
+	if err != nil {
+		a.mu.Lock()
+		a.connecting = false
+		a.mu.Unlock()
+	}
+	return err
 }
 
 func (a *App) DiscordDisconnect() error { return a.send(control.Request{Op: control.OpDisconnect}) }

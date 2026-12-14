@@ -340,13 +340,32 @@ func TestTokenAskStopsTheAppsConnect(t *testing.T) {
 	if req := svc.next(t); req.Op != control.OpConnect {
 		t.Fatalf("request = %+v, want connect", req)
 	}
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseStarting}})
 	svc.send(t, control.Event{Ask: true})
 	if req := svc.next(t); req.Op != control.OpDisconnect {
 		t.Fatalf("request = %+v, want disconnect", req)
 	}
+	// What the service sends as the cancelled start ends.
 	svc.send(t, control.Event{Session: &control.Session{Error: "conexão cancelada"}})
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
 	eventually(t, func() bool {
 		d := app.State().Discord
 		return d.Phase == control.PhaseIdle && d.Error == errNeedsAccount.Error()
 	})
+}
+
+// An app that joins a room run already up acts on that run's SignedOut, which comes without
+// a new Connecting.
+func TestSignedOutOfARunInProgressForgetsTheSession(t *testing.T) {
+	app, _, svc := newApp(t, Settings{})
+	if err := apiclient.SaveSession(apiclient.Session{Server: "x", Token: "gvs_old"}); err != nil {
+		t.Fatal(err)
+	}
+	app.mu.Lock()
+	app.loggedIn = true
+	app.mu.Unlock()
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
+	svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateConnected}})
+	svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateSignedOut, LastError: "sessão expirada"}})
+	eventually(t, func() bool { return !app.State().LoggedIn })
 }
