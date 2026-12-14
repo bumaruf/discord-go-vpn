@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/rooms"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/settings"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/store"
 )
@@ -258,7 +259,12 @@ func (s *server) handleAdminRooms(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleAdminDeleteRoom(w http.ResponseWriter, r *http.Request) {
-	if s.roomFailed(w, s.rooms.ForceDelete(r.Context(), r.PathValue("id"))) {
+	err := s.rooms.ForceDelete(r.Context(), r.PathValue("id"))
+	if errors.Is(err, rooms.ErrNotFound) {
+		http.Error(w, "essa sala não existe mais", http.StatusNotFound)
+		return
+	}
+	if s.roomFailed(w, err) {
 		return
 	}
 	s.respondAction(w, actionResponse{OK: true, Message: "Sala apagada", Affected: 1})
@@ -309,10 +315,9 @@ func (s *server) handleOverview(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleSignupLink tells the invite page whether a code still takes signups, without saying
-// why one doesn't. Wrong codes count toward the same limit as wrong room codes.
+// why one doesn't.
 func (s *server) handleSignupLink(w http.ResponseWriter, r *http.Request) {
-	if s.failures.blocked(clientAddr(r), s.now()) {
-		http.Error(w, "tentativas demais com um código inválido; tente de novo em um minuto", http.StatusTooManyRequests)
+	if !s.allowCodeAttempt(w, r, &s.guesses.signupCodes) {
 		return
 	}
 	inv, err := s.accounts.SignupLink(r.Context(), r.PathValue("code"))
@@ -322,7 +327,7 @@ func (s *server) handleSignupLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if inv == nil {
-		s.failures.fail(clientAddr(r), s.now())
+		s.guesses.signupCodes.fail(s.visitorAddr(r), s.now())
 		http.Error(w, "esse convite não vale mais: peça um novo para quem te convidou", http.StatusNotFound)
 		return
 	}

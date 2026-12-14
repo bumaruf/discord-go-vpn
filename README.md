@@ -406,7 +406,10 @@ instalador de novo faz a mesma troca ([nomes antigos](docs/legacy.md)).
   Quem tem o serviço `govpn` não precisa fazer nada: a versão do Shade, ao
   subir, registra e sobe o serviço `shade` e só remove o `govpn` quando o
   novo responde; se algo falhar, o `govpn` segue rodando
-  ([nomes antigos](docs/legacy.md)).
+  ([nomes antigos](docs/legacy.md)). O serviço da `v1.1.3` fica parado
+  depois dessa atualização até o próximo boot; o app mostra "Reiniciar
+  serviço" (pede o UAC) para a troca acontecer na hora, e `govpn service
+  start` faz o mesmo pelo terminal.
 - **A rede das salas** usa o Wintun: o `.exe` oficial traz o `wintun.dll`
   embutido e o grava ao lado dele na primeira vez. A interface entra como rede
   Privada, com uma regra de firewall que libera só a faixa das salas.
@@ -681,7 +684,7 @@ install.sh             o instalador do Linux: baixa a release e a entrega ao pro
 | [`server/README.md`](server/README.md) | montar a VPS, subir o servidor, painel com Caddy, migração e referência de rotas e variáveis |
 | [`panel/README.md`](panel/README.md) | rodar e publicar o painel de administração |
 | [`android/README.md`](android/README.md) | instalar, usar e compilar o app Android |
-| [`docs/process.md`](docs/process.md) | a sequência de desenvolvimento: spec, tickets, TDD, ponta a ponta, revisão, preview e produção |
+| [`docs/process.md`](docs/process.md) | a sequência de desenvolvimento: spec, tickets, TDD, revisão antes do PR, ponta a ponta com a `main` atual, preview e produção |
 | [`docs/glossary.md`](docs/glossary.md) | o nome em inglês de cada termo do domínio |
 | [`docs/discord-linux-h265.md`](docs/discord-linux-h265.md) | stream com "Error: 2012" no Discord Linux: o H265 e o hook de decodificação NVIDIA |
 

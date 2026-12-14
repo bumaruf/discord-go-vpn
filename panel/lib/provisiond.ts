@@ -94,19 +94,17 @@ export async function actOnProvisiond<Extra extends object = Record<never, never
   }
 }
 
+/** provisiond explains its refusals in Portuguese; Go's own "404 page not found" means a route it lacks. */
 async function describeFailure(response: Response): Promise<string> {
-  switch (response.status) {
-    case 401:
-      return 'O servidor recusou a secret do painel.'
-    case 404:
-      return 'As ações não estão habilitadas no servidor.'
-    case 503:
-      return 'O servidor está sem banco e não consegue mexer em convites nem dispositivos.'
-    default: {
-      const text = (await response.text()).trim()
-      return text || `O servidor respondeu ${response.status}.`
-    }
+  if (response.status === 401) return 'O servidor recusou a secret do painel.'
+  const text = (await response.text()).trim()
+  if (response.status === 404 && (!text || text === '404 page not found')) {
+    return 'O servidor não conhece essa ação; ele pode estar numa versão anterior.'
   }
+  if (text) return text
+  return response.status === 503
+    ? 'O servidor não conseguiu falar com o banco agora.'
+    : `O servidor respondeu ${response.status}.`
 }
 
 /** Also drops the device's leases, and refuses its next ones until it is unblocked. */

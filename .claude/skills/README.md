@@ -11,7 +11,7 @@ the **Decisions** in `AGENTS.md`, and every change ends in a reviewed pull reque
 | 2. Spec | `to-spec` |
 | 3. Tickets | `to-tickets` |
 | 4. Build, test-first | `implement` (drives `tdd`) |
-| 5. End to end | `make e2e` |
-| 6. Review | `review` |
+| 5. Review, before the PR | `review` |
+| 6. End to end, with `main` merged in | `make e2e` |
 | 7–9. Merge, block on the preview, production | `deploy.yml`, by hand |
 | Bugs | `diagnose` |

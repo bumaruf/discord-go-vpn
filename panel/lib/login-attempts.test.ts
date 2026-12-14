@@ -2,7 +2,6 @@ import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   clearFailedLogins,
-  clientAddress,
   LOCKOUT_MINUTES,
   loginBlocked,
   MAX_FAILED_LOGINS,
@@ -31,17 +30,6 @@ afterEach(() => {
   kv.get.mockReset()
   kv.put.mockReset()
   kv.delete.mockReset()
-})
-
-describe('clientAddress', () => {
-  it.each([
-    [{ 'cf-connecting-ip': '203.0.113.7', 'x-forwarded-for': '198.51.100.1' }, '203.0.113.7'],
-    [{ 'x-forwarded-for': '203.0.113.5, 10.0.0.1' }, '203.0.113.5'],
-    [{ 'x-real-ip': '203.0.113.6' }, '203.0.113.6'],
-    [{}, 'unknown'],
-  ])('reads %j as %s', (headers, expected) => {
-    expect(clientAddress(new Request('https://panel.test', { headers }))).toBe(expected)
-  })
 })
 
 describe('loginBlocked', () => {
