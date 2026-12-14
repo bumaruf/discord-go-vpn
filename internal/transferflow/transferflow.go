@@ -1,11 +1,12 @@
 // Package transferflow runs one file transfer from either side: the server's rendezvous
 // (apiclient), the pair on the room interface (through the service) and the protocol
-// (internal/transfer). The CLI and the desktop app both drive it.
+// (internal/transfer).
 package transferflow
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"time"
@@ -20,7 +21,7 @@ import (
 const DirectTimeout = 30 * time.Second
 
 var (
-	ErrNoDirectPath = errors.New("não deu para conectar direto com o outro PC em 30 segundos: a rede de um dos dois não deixou a conexão direta, e os arquivos nunca passam pelo servidor. Tentem de novo, de preferência com os dois na mesma rede")
+	ErrNoDirectPath = fmt.Errorf("não deu para conectar direto com o outro PC em %.0f segundos: a rede de um dos dois não deixou a conexão direta, e os arquivos nunca passam pelo servidor. Tentem de novo, de preferência com os dois na mesma rede", DirectTimeout.Seconds())
 	ErrEnded        = errors.New("a transferência acabou antes de começar")
 	ErrExpired      = errors.New("o código expirou sem ninguém usar. Gere outro e tente de novo")
 	ErrVoided       = errors.New("o código foi anulado depois de tentativas erradas demais. Gere outro e tente de novo")

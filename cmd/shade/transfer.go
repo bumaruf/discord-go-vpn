@@ -135,7 +135,7 @@ func runReceive(args []string) int {
 func saveDir(home string) string { return filepath.Join(home, "Downloads", "Shade") }
 
 // withFlow runs fn with a flow on the saved account and on the service's room interface,
-// which must already be up: a transfer never turns it on by itself.
+// which must already be up.
 func withFlow(fn func(context.Context, *transferflow.Flow) error) int {
 	sess, ok := session()
 	if !ok {

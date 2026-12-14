@@ -117,8 +117,18 @@ func TestTransferMovesAFolderDirectly(t *testing.T) {
 	if grew := relayBytes(t) - before; grew > mb {
 		t.Errorf("wg1 carried %d bytes during a 12 MB transfer", grew)
 	}
-	if !strings.Contains(send.out.String(), "Pronto: 3 arquivos enviados para recebe.") {
-		t.Errorf("shade send did not say it was done")
+	for _, said := range []struct {
+		name string
+		c    *client
+		want string
+	}{
+		{"receive", receive, "envia quer te mandar 3 arquivos ("},
+		{"send", send, "recebe usou o código."},
+		{"send", send, "Pronto: 3 arquivos enviados para recebe."},
+	} {
+		if !strings.Contains(said.c.out.String(), said.want) {
+			t.Errorf("shade %s never said %q:\n%s", said.name, said.want, said.c.out.String())
+		}
 	}
 }
 
