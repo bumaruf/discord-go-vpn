@@ -319,6 +319,10 @@ func (s *server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	respond(w, map[string]bool{"ok": true})
 }
 
+func (s *server) legacyPassed() bool {
+	return !s.legacyCutoff.IsZero() && !s.now().Before(s.legacyCutoff)
+}
+
 // identifyInvite resolves token to its invite. When it can't, it answers 401 with refusal,
 // 503 when the database couldn't answer, or 429 to an address refused too often.
 func (s *server) identifyInvite(w http.ResponseWriter, r *http.Request, token, refusal string) (invite auth.Invite, ok bool) {
@@ -328,7 +332,7 @@ func (s *server) identifyInvite(w http.ResponseWriter, r *http.Request, token, r
 		return auth.Invite{}, false
 	}
 
-	if !s.legacyCutoff.IsZero() && !s.now().Before(s.legacyCutoff) {
+	if s.legacyPassed() {
 		// A 401 makes the client drop the token, which is what the cutoff wants.
 		http.Error(w, "os tokens de convite não valem mais; crie sua conta pelo link de convite e entre com seu e-mail", http.StatusUnauthorized)
 		return auth.Invite{}, false

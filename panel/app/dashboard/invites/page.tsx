@@ -2,10 +2,12 @@ import { CircleAlert } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { PageHeader } from '@/components/ui/page-header'
 import { listRecentInvites, type Invite } from '@/lib/invites'
+import { readOverview } from '@/lib/overview'
 import { requestOrigin } from '@/lib/request-origin'
 import { signupLinkUrl } from '@/lib/signup-links'
 import { ROUTES } from '../routes'
 import { InviteList } from './invite-list'
+import { legacySection } from './legacy-section'
 import type { InviteRow } from './invite-table-row'
 import { SignupLinkList, type SignupLinkRow, type SignupLinkState } from './signup-link-list'
 
@@ -14,7 +16,7 @@ export const dynamic = 'force-dynamic'
 const shortDate = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' })
 
 export default async function InvitesPage() {
-  const rows = await load()
+  const [rows, overview] = await Promise.all([load(), readOverview()])
 
   // The try/catch covers only the fetch: around the render it would swallow errors meant for the
   // error boundary.
@@ -34,10 +36,15 @@ export default async function InvitesPage() {
     )
   }
 
+  const legacy = legacySection({
+    count: rows.legacy.length,
+    cutoff: overview?.legacy_cutoff ?? null,
+    now: new Date(),
+  })
   return (
     <>
       <SignupLinkList links={rows.links} />
-      <InviteList invites={rows.legacy} />
+      {legacy ? <InviteList invites={rows.legacy} section={legacy} /> : null}
     </>
   )
 }

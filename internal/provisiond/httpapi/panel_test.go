@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -232,6 +233,15 @@ func TestUsage(t *testing.T) {
 
 func TestCreateInvite(t *testing.T) {
 	valid := createInviteRequest{Label: "Família", Kind: store.InviteGlobal, TokenHash: validHash, Prefix: "vpn_ab12", CreatedBy: "admin"}
+
+	t.Run("is refused once v1 tokens stopped working", func(t *testing.T) {
+		ts, data := newPanelTestServer(t)
+		ts.legacyCutoff = ts.now()
+		rec := ts.serve(panelRequest(t, http.MethodPost, "/admin/invites", valid))
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "link de cadastro") || len(data.inserted) != 0 {
+			t.Errorf("create after the cutoff = %d %q, %d inserted; want 409 pointing to signup links", rec.Code, rec.Body.String(), len(data.inserted))
+		}
+	})
 
 	t.Run("stores the invite as of now", func(t *testing.T) {
 		ts, data := newPanelTestServer(t)

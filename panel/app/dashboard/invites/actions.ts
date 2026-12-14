@@ -45,7 +45,7 @@ export async function createInvite(formData: FormData): Promise<ActionResult<{ t
   }
 
   try {
-    await insertInvite({
+    const inserted = await insertInvite({
       label,
       kind,
       tokenHash: invite.hash,
@@ -53,6 +53,7 @@ export async function createInvite(formData: FormData): Promise<ActionResult<{ t
       createdBy: admin.user.id,
       maxLeases,
     })
+    if (!inserted.ok) return inserted
 
     await recordAudit({
       actorId: admin.user.id,
