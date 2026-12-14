@@ -157,7 +157,7 @@ func leaveRoom(ctx context.Context, api *apiclient.Client, which string) int {
 // refreshRooms tells a running interface about a room change made here at
 // once, rather than when the server's event arrives.
 func refreshRooms() {
-	if conn, err := control.Dial(); err == nil {
+	if conn, err := dialService(); err == nil {
 		_ = conn.Send(control.Request{Op: control.OpRoomsRefresh})
 		_ = conn.Close()
 	}
@@ -167,7 +167,7 @@ func refreshRooms() {
 // no service, it holds the interface itself until interrupted.
 func roomsUp(ctx context.Context, sess apiclient.Session) int {
 	req := control.AccountSession{Server: sess.Server, Session: sess.Token, Label: apiclient.DeviceName()}
-	conn, err := control.Dial()
+	conn, err := dialService()
 	if err != nil {
 		return roomsForeground(ctx, req)
 	}
@@ -228,7 +228,7 @@ func roomsUp(ctx context.Context, sess apiclient.Session) int {
 }
 
 func roomsDown() int {
-	conn, err := control.Dial()
+	conn, err := dialService()
 	if err != nil {
 		fmt.Println("A rede das salas não está ligada pelo serviço.")
 		return 0
@@ -277,7 +277,7 @@ func printConnected(addresses []string) {
 
 // roomsStatus reads the state the service replays to every new client.
 func roomsStatus() int {
-	conn, err := control.Dial()
+	conn, err := dialService()
 	if err != nil {
 		fmt.Println("A rede das salas está desligada.")
 		return 0

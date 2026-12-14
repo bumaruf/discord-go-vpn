@@ -369,3 +369,55 @@ func TestSignedOutOfARunInProgressForgetsTheSession(t *testing.T) {
 	svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateSignedOut, LastError: "sessão expirada"}})
 	eventually(t, func() bool { return !app.State().LoggedIn })
 }
+
+// The tunnel leased with the account, which logging out revokes: leaving it up would only
+// retry with a dead session.
+func TestLogoutStopsTheDiscordTunnel(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer srv.Close()
+	app, _, svc := newApp(t, Settings{})
+	app.mu.Lock()
+	app.loggedIn, app.session = true, apiclient.Session{Server: srv.URL, Token: "gvs_ok"}
+	app.mu.Unlock()
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseRunning}})
+	if req := svc.next(t); req.Op != control.OpRoomsUp {
+		t.Fatalf("first request = %+v, want rooms up", req)
+	}
+	eventually(t, func() bool { return app.State().Discord.Phase == control.PhaseRunning })
+
+	if err := app.Logout(); err != nil {
+		t.Fatal(err)
+	}
+	ops := map[string]bool{}
+	for range 2 {
+		ops[svc.next(t).Op] = true
+	}
+	if !ops[control.OpRoomsDown] || !ops[control.OpDisconnect] {
+		t.Errorf("logout sent %v, want rooms down and disconnect", ops)
+	}
+}
+
+func TestLogoutLeavesAnIdleServiceAlone(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer srv.Close()
+	app, _, svc := newApp(t, Settings{})
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
+	eventually(t, func() bool { return app.State().Discord.Phase == control.PhaseIdle })
+	app.mu.Lock()
+	app.loggedIn, app.session = true, apiclient.Session{Server: srv.URL, Token: "gvs_ok"}
+	app.mu.Unlock()
+
+	if err := app.Logout(); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		select {
+		case req := <-svc.requests:
+			if req.Op == control.OpDisconnect {
+				t.Fatal("logout sent a disconnect with no tunnel up")
+			}
+		case <-time.After(2 * replayWait):
+			return
+		}
+	}
+}
