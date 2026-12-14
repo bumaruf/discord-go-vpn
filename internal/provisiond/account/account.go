@@ -432,14 +432,7 @@ func (s *Service) Poll(ctx context.Context, requestID, pollSecret string) (PollR
 		return PollResult{}, ErrRequestGone
 	}
 
-	ok, err := s.store.SetRequestState(ctx, r.ID, RequestApproved, RequestConsumed, "")
-	if err != nil {
-		return PollResult{}, err
-	}
-	if !ok {
-		return PollResult{}, ErrRequestGone
-	}
-
+	// Checked before consuming the request, so every later poll still says why.
 	a, err := s.store.FindAccount(ctx, r.AccountID)
 	if err != nil {
 		return PollResult{}, err
@@ -449,6 +442,14 @@ func (s *Service) Poll(ctx context.Context, requestID, pollSecret string) (PollR
 	}
 	if a.Status == StatusSuspended {
 		return PollResult{}, ErrSuspended
+	}
+
+	ok, err := s.store.SetRequestState(ctx, r.ID, RequestApproved, RequestConsumed, "")
+	if err != nil {
+		return PollResult{}, err
+	}
+	if !ok {
+		return PollResult{}, ErrRequestGone
 	}
 
 	secret, err := s.secret(secretBytes)

@@ -123,11 +123,10 @@ func access(opts Options, r Reporter) (Result, error) {
 
 	if opts.TokenFlag == "" && opts.Account.Configured() {
 		res, err := accountAccess(opts.Account, r)
-		// Tokens keep working until the legacy cutoff, so a refused session still gets in
-		// with the token saved here, an access of its own that the panel revokes apart.
-		if !errors.Is(err, profile.ErrSignedOut) || connectiontoken.Saved() == "" {
+		if !errors.Is(err, profile.ErrSignedOut) {
 			return res, err
 		}
+		return savedTokenAccess(err, r)
 	}
 
 	r.Step(StepAccess, Running, "procurando o token de conexão…", NoFraction)
@@ -160,6 +159,32 @@ func accountAccess(prov profile.Provisioning, r Reporter) (Result, error) {
 	}
 	r.Step(StepAccess, Done, "conta aceita pelo servidor", NoFraction)
 	return Result{Provision: prov, Source: source, Origin: profile.LeaseOrigin}, nil
+}
+
+// savedTokenAccess leases with the token saved here once the session was refused: tokens
+// keep working until the legacy cutoff, an access of their own that the panel revokes apart.
+// It never asks for one, since an account signs in again; without a working token the
+// session's refusal stands.
+func savedTokenAccess(refused error, r Reporter) (Result, error) {
+	token, err := connectiontoken.Parse(connectiontoken.Saved())
+	if err != nil {
+		return Result{}, refused
+	}
+	r.Step(StepAccess, Running, "conta recusada; tentando o token salvo…", NoFraction)
+	res := Result{Provision: token.Provisioning(), Origin: profile.LeaseOrigin}
+	switch result, lease := connectiontoken.Validate(token.Provisioning()); result {
+	case connectiontoken.Refused:
+		connectiontoken.Forget()
+		r.Step(StepAccess, Failed, refused.Error(), NoFraction)
+		return Result{}, refused
+	case connectiontoken.Unavailable:
+		r.Step(StepAccess, Failed, "o servidor não respondeu; sigo tentando ao conectar", NoFraction)
+		return res, nil
+	default:
+		res.Source = lease
+		r.Step(StepAccess, Done, "token aceito pelo servidor", NoFraction)
+		return res, nil
+	}
 }
 
 // checking turns Ensure's announcement of a validation into a step update.

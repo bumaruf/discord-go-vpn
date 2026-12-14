@@ -290,8 +290,11 @@ func TestPollRefusesAnAccountSuspendedAfterTheLink(t *testing.T) {
 	}
 	f.store.Accounts[a.ID].Status = account.StatusSuspended
 
-	if res, err := f.svc.Poll(ctx, started.RequestID, started.PollSecret); !errors.Is(err, account.ErrSuspended) || res.Token != "" {
-		t.Errorf("Poll = %+v, %v; want ErrSuspended and no session", res, err)
+	// The client polls again after any answer but a 410, so the second poll must say it too.
+	for i := range 2 {
+		if res, err := f.svc.Poll(ctx, started.RequestID, started.PollSecret); !errors.Is(err, account.ErrSuspended) || res.Token != "" {
+			t.Errorf("Poll %d = %+v, %v; want ErrSuspended and no session", i+1, res, err)
+		}
 	}
 }
 

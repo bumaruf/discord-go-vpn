@@ -63,3 +63,21 @@ func TestARefusedSessionWithoutATokenSaysWhy(t *testing.T) {
 		t.Error("asked for a connection token: an account signs in again")
 	}
 }
+
+func TestARefusedSessionAndARefusedTokenNeverAskForAnother(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	p := saveToken(t)
+	p.LeaseStatus = http.StatusUnauthorized
+	r := &reporter{}
+
+	_, err := access(Options{Account: accountServer(t, "esta conta está suspensa")}, r)
+	if !errors.Is(err, profile.ErrSignedOut) || err.Error() != "esta conta está suspensa" {
+		t.Errorf("err = %v, want the session's reason", err)
+	}
+	if r.asked != 0 {
+		t.Error("asked for a connection token: an account signs in again")
+	}
+	if connectiontoken.Saved() != "" {
+		t.Error("the refused token is still saved")
+	}
+}

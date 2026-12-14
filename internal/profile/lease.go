@@ -320,10 +320,16 @@ func SessionRefusal(err error) error {
 	switch {
 	case !IsRefusal(err) || !errors.As(err, &status):
 		return nil
-	case status.reason == "":
+	}
+	return SignedOut(status.reason)
+}
+
+// SignedOut is ErrSignedOut reading as the server's reason, or as itself without one.
+func SignedOut(reason string) error {
+	if reason == "" {
 		return ErrSignedOut
 	}
-	return signedOut(status.reason)
+	return signedOut(reason)
 }
 
 type signedOut string
