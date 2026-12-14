@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -71,7 +72,14 @@ var env struct {
 	publicCA    string // the CA file behind publicAPI's certificate, for SSL_CERT_FILE
 }
 
+// harnessDeadline fails a run that hangs outside the tests, where go test's -timeout doesn't
+// reach, with every goroutine's stack, before CI cancels the job and its log with it.
+const harnessDeadline = 15 * time.Minute
+
 func TestMain(m *testing.M) {
+	debug.SetTraceback("all")
+	watchdog := time.AfterFunc(harnessDeadline, func() { panic("e2e: the harness hung") })
+	defer watchdog.Stop()
 	code, err := run(m)
 	if err != nil {
 		log.Print(err)
@@ -86,7 +94,7 @@ func run(m *testing.M) (int, error) {
 	if os.Geteuid() != 0 {
 		return 1, fmt.Errorf("e2e needs root: it creates network namespaces and WireGuard interfaces")
 	}
-	for _, tool := range []string{"ip", "wg", "curl", "pkill", "sudo"} {
+	for _, tool := range []string{"ip", "iptables", "wg", "curl", "pkill", "sudo"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			return 1, fmt.Errorf("e2e needs %s on PATH", tool)
 		}
@@ -109,8 +117,12 @@ func run(m *testing.M) (int, error) {
 		return 1, err
 	}
 	removeLeftovers()
+	log.Print("e2e: starting the server side")
 	stopServer, err := startServer()
-	defer stopServer()
+	defer func() {
+		log.Print("e2e: stopping the server side")
+		stopServer()
+	}()
 	if err != nil {
 		return 1, err
 	}
