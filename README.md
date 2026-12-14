@@ -396,14 +396,17 @@ instalador de novo faz a mesma troca ([nomes antigos](docs/legacy.md)).
   faltar, sobe o túnel e abre o Discord.
 - **O serviço do Windows** tira o UAC do dia a dia: `govpn service install`
   (uma vez, como administrador) copia o programa para
-  `C:\Program Files\Go VPN\govpn.exe` e registra de lá o serviço `govpn`,
+  `C:\Program Files\Shade\shade.exe` e registra de lá o serviço `shade`,
   que roda como SYSTEM: numa pasta sua, qualquer programa seu poderia trocar
-  o `.exe` e rodar como SYSTEM. Quem instalou o serviço antes dessa mudança
-  roda o `govpn service install` de novo. O serviço segura o túnel do
-  Discord e a rede das salas e abre o Discord na sua sessão. Com ele de pé, o `govpn` e o `govpn rooms up` não pedem elevação e
-  falam com ele pelo pipe `\\.\pipe\govpn`, que só aceita quem está logado no
-  computador. `govpn service uninstall` remove o serviço; a pasta no
-  Program Files fica.
+  o `.exe` e rodar como SYSTEM. O serviço segura o túnel do Discord e a rede
+  das salas e abre o Discord na sua sessão. Com ele de pé, o `govpn` e o
+  `govpn rooms up` não pedem elevação e falam com ele pelo pipe
+  `\\.\pipe\shade`, que só aceita quem está logado no computador.
+  `govpn service uninstall` remove o serviço; a pasta no Program Files fica.
+  Quem tem o serviço `govpn` não precisa fazer nada: a versão do Shade, ao
+  subir, registra e sobe o serviço `shade` e só remove o `govpn` quando o
+  novo responde; se algo falhar, o `govpn` segue rodando
+  ([nomes antigos](docs/legacy.md)).
 - **A rede das salas** usa o Wintun: o `.exe` oficial traz o `wintun.dll`
   embutido e o grava ao lado dele na primeira vez. A interface entra como rede
   Privada, com uma regra de firewall que libera só a faixa das salas.

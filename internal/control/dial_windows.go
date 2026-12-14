@@ -10,9 +10,9 @@ import (
 
 // Dial reaches the service. It fails when the service isn't installed or
 // running, which callers take as "run on your own".
-func Dial() (*Conn, error) { return dialFirst(PipeNames(), dialPipe) }
+func Dial() (*Conn, error) { return dialFirst(PipeNames(), DialPipe) }
 
-func dialPipe(name string) (*Conn, error) {
+func DialPipe(name string) (*Conn, error) {
 	timeout := 2 * time.Second
 	c, err := winio.DialPipe(name, &timeout)
 	if err != nil {

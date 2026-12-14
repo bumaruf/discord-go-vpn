@@ -8,22 +8,31 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"time"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 
+	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/platform/console"
 	"github.com/bumaruf/discord-go-vpn/internal/routing"
 	"github.com/bumaruf/discord-go-vpn/internal/service"
+	"github.com/bumaruf/discord-go-vpn/internal/servicemove"
 	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
 
-const serviceName = "govpn"
+// The service's name, and the one before the Shade rename (docs/legacy.md).
+const (
+	serviceName       = "shade"
+	legacyServiceName = "govpn"
+)
 
-// runService is what the Service Control Manager runs ("govpn service"); from
+var serviceNames = []string{serviceName, legacyServiceName}
+
+// runService is what the Service Control Manager runs ("shade service"); from
 // a console it serves in the foreground, for debugging. "install" and
 // "uninstall" register it.
 func runService(args []string) int {
@@ -43,9 +52,11 @@ func runService(args []string) int {
 	}
 	// Services installed by earlier versions lack the flag, and would stay stopped after updating.
 	if m, err := mgr.Connect(); err == nil {
-		if s, err := m.OpenService(serviceName); err == nil {
-			restartAfterUpdates(s)
-			_ = s.Close()
+		for _, name := range serviceNames {
+			if s, err := m.OpenService(name); err == nil {
+				restartAfterUpdates(s)
+				_ = s.Close()
+			}
 		}
 		_ = m.Disconnect()
 	}
@@ -75,10 +86,14 @@ type handler struct{}
 
 func (handler) Execute(_ []string, requests <-chan svc.ChangeRequest, status chan<- svc.Status) (bool, uint32) {
 	status <- svc.Status{State: svc.StartPending}
+	status <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
+	// Before serving, which opens the current pipe the new service needs.
+	if moveService() {
+		return false, 0
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan int, 1)
 	go func() { done <- serve(ctx) }()
-	status <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
 
 	for {
 		select {
@@ -106,47 +121,103 @@ func installService() int {
 	if err != nil {
 		return failWith(err)
 	}
+	mover, plan, done, err := servicePlan(exe)
+	if err != nil {
+		return failWith(err)
+	}
+	defer done()
+	if err := mover.Install(plan); err != nil {
+		return failWith(err)
+	}
+	fmt.Printf("Serviço do Shade instalado em %s e iniciado.\n", plan.To.Exe)
+	return 0
+}
+
+// moveService swaps the service under the old name, which this process runs
+// as when it isn't the current install's binary, for the current one; true
+// means this service was deleted and stops now.
+func moveService() bool {
+	exe, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	mover, plan, done, err := servicePlan(exe)
+	if err != nil {
+		return false
+	}
+	defer done()
+	if same, _ := servicemove.SamePath(exe, plan.To.Exe); same {
+		mover.RemoveLeftovers(plan)
+		return false
+	}
+	moved, err := mover.Move(plan)
+	if err != nil {
+		log.Printf("service: moving to the %s service failed: %v", serviceName, err)
+	}
+	return moved
+}
+
+func servicePlan(exe string) (*servicemove.Mover, servicemove.Plan, func(), error) {
 	m, err := mgr.Connect()
 	if err != nil {
-		return failWith(err)
+		return nil, servicemove.Plan{}, nil, err
 	}
-	defer func() { _ = m.Disconnect() }()
-
 	programFiles, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
 	if err != nil {
-		return failWith(err)
+		_ = m.Disconnect()
+		return nil, servicemove.Plan{}, nil, err
 	}
-	// Copied before the old service goes, so a failed copy leaves it in place.
-	installed, err := installBinary(exe, programFiles)
+	mover := &servicemove.Mover{
+		SCM: scm{m}, Answers: func() bool { return serviceAnswers(m) }, Wait: 20 * time.Second, Version: update.Version,
+	}
+	plan := servicemove.Plan{
+		From:    legacyServiceName,
+		FromDir: filepath.Join(programFiles, "Go VPN"),
+		To: servicemove.Service{
+			Name:        serviceName,
+			Exe:         filepath.Join(programFiles, "Shade", "shade.exe"),
+			DisplayName: "Shade",
+			Description: "Segura o túnel do Discord e a rede das salas do Shade.",
+		},
+		Source: exe,
+		Marker: filepath.Join(filepath.Dir(exe), "shade-migration-failed"),
+	}
+	return mover, plan, func() { _ = m.Disconnect() }, nil
+}
+
+// serviceAnswers reports whether the shade service itself answers on its
+// pipe: any user may create a pipe under a free name, so the pipe's server
+// must be the service's process.
+func serviceAnswers(m *mgr.Mgr) bool {
+	conn, err := control.DialPipe(control.PipeName)
 	if err != nil {
-		return failWith(err)
+		return false
 	}
-	if s, err := m.OpenService(serviceName); err == nil {
-		_ = s.Close()
-		if code := uninstallService(); code != 0 {
-			return code
-		}
+	defer conn.Close()
+	pipe, ok := conn.Raw().(interface{ Fd() uintptr })
+	if !ok {
+		return false
 	}
-	s, err := m.CreateService(serviceName, installed, mgr.Config{
-		DisplayName: "Go VPN",
-		Description: "Segura o túnel do Discord e a rede das salas do Go VPN.",
-		StartType:   mgr.StartAutomatic,
-	}, "service")
+	var pid uint32
+	if windows.GetNamedPipeServerProcessId(windows.Handle(pipe.Fd()), &pid) != nil || pid != servicePID(m) {
+		return false
+	}
+	_ = conn.Raw().SetReadDeadline(time.Now().Add(2 * time.Second))
+	var ev control.Event
+	return conn.Receive(&ev) == nil && ev.Hello != nil
+}
+
+func servicePID(m *mgr.Mgr) uint32 {
+	s, err := m.OpenService(serviceName)
 	if err != nil {
-		return failWith(err)
+		return 0
 	}
 	defer s.Close()
-	_ = s.SetRecoveryActions([]mgr.RecoveryAction{
-		{Type: mgr.ServiceRestart, Delay: 2 * time.Second},
-		{Type: mgr.ServiceRestart, Delay: 10 * time.Second},
-		{Type: mgr.ServiceRestart, Delay: 30 * time.Second},
-	}, uint32((24 * time.Hour).Seconds()))
-	restartAfterUpdates(s)
-	if err := s.Start(); err != nil {
-		return failWith(err)
+	st, err := s.Query()
+	if err != nil {
+		return 0
 	}
-	fmt.Printf("Serviço do Go VPN instalado em %s e iniciado.\n", installed)
-	return 0
+	return st.ProcessId
 }
 
 func uninstallService() int {
@@ -156,25 +227,92 @@ func uninstallService() int {
 		return failWith(err)
 	}
 	defer func() { _ = m.Disconnect() }()
-	s, err := m.OpenService(serviceName)
-	if err != nil {
-		fmt.Println("O serviço do Go VPN não está instalado.")
-		return 0
-	}
-	defer s.Close()
-	if st, err := s.Control(svc.Stop); err == nil {
-		for deadline := time.Now().Add(20 * time.Second); st.State != svc.Stopped && time.Now().Before(deadline); {
-			time.Sleep(300 * time.Millisecond)
-			if st, err = s.Query(); err != nil {
-				break
-			}
+	c := scm{m}
+	found := false
+	for _, name := range serviceNames {
+		if !c.Exists(name) {
+			continue
+		}
+		found = true
+		_ = c.Stop(name)
+		if err := c.Delete(name); err != nil {
+			return failWith(err)
 		}
 	}
-	if err := s.Delete(); err != nil {
-		return failWith(err)
+	if !found {
+		fmt.Println("O serviço do Shade não está instalado.")
+		return 0
 	}
-	fmt.Println("Serviço do Go VPN removido.")
+	fmt.Println("Serviço do Shade removido.")
 	return 0
+}
+
+// scm is servicemove.SCM over the Service Control Manager.
+type scm struct{ m *mgr.Mgr }
+
+func (c scm) Exists(name string) bool {
+	s, err := c.m.OpenService(name)
+	if err != nil {
+		return false
+	}
+	_ = s.Close()
+	return true
+}
+
+func (c scm) Create(sv servicemove.Service) error {
+	s, err := c.m.CreateService(sv.Name, sv.Exe, mgr.Config{
+		DisplayName: sv.DisplayName, Description: sv.Description, StartType: mgr.StartAutomatic,
+	}, "service")
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	_ = s.SetRecoveryActions([]mgr.RecoveryAction{
+		{Type: mgr.ServiceRestart, Delay: 2 * time.Second},
+		{Type: mgr.ServiceRestart, Delay: 10 * time.Second},
+		{Type: mgr.ServiceRestart, Delay: 30 * time.Second},
+	}, uint32((24 * time.Hour).Seconds()))
+	restartAfterUpdates(s)
+	return nil
+}
+
+func (c scm) with(name string, do func(*mgr.Service) error) error {
+	s, err := c.m.OpenService(name)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	return do(s)
+}
+
+func (c scm) Start(name string) error {
+	return c.with(name, func(s *mgr.Service) error { return s.Start() })
+}
+
+func (c scm) Delete(name string) error {
+	return c.with(name, func(s *mgr.Service) error { return s.Delete() })
+}
+
+func (c scm) Stop(name string) error {
+	return c.with(name, func(s *mgr.Service) error {
+		st, err := s.Control(svc.Stop)
+		if err != nil {
+			if q, qerr := s.Query(); qerr == nil && q.State == svc.Stopped {
+				return nil
+			}
+			return err
+		}
+		for deadline := time.Now().Add(20 * time.Second); st.State != svc.Stopped; {
+			if time.Now().After(deadline) {
+				return fmt.Errorf("o serviço %s não parou", name)
+			}
+			time.Sleep(300 * time.Millisecond)
+			if st, err = s.Query(); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // restartAfterUpdates lets the recovery actions start the new binary: an update exits with a
