@@ -300,7 +300,7 @@ func (m Model) trafficBody() []string {
 	return []string{
 		m.row("↓ download", boldPaint(m.theme.download, formatRate(now.down))),
 		m.row("↑ upload", boldPaint(m.theme.upload, formatRate(now.up))),
-		m.row("total", paint(m.theme.download, "↓ "+formatVolume(t.RxBytes))+"  "+paint(m.theme.upload, "↑ "+formatVolume(t.TxBytes))),
+		m.row("total", paint(m.theme.download, "↓ "+FormatVolume(t.RxBytes))+"  "+paint(m.theme.upload, "↑ "+FormatVolume(t.TxBytes))),
 		m.row("pico "+windowName(seconds), paint(m.theme.download, "↓ "+formatRate(peak))),
 	}
 }

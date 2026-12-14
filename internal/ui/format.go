@@ -57,7 +57,8 @@ func formatRate(bytesPerSec float64) string {
 	return scale(bytesPerSec*8/1000, 1000, rateUnits, rateDecimals)
 }
 
-func formatVolume(bytes uint64) string {
+// FormatVolume says a size in bytes as a person reads it, such as "3,4 MB".
+func FormatVolume(bytes uint64) string {
 	return scale(float64(bytes), 1024, volumeUnits, volumeDecimals)
 }
 

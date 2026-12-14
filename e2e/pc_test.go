@@ -1,0 +1,225 @@
+//go:build e2e
+
+package e2e
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/bumaruf/discord-go-vpn/internal/control"
+)
+
+// A pc is another person's computer: a network namespace behind a veth, routed by the root
+// namespace (their internet) to the server's public address and to the other pcs, running its
+// own service. Pc n's side of the veth is 10.30.n.2, the root's 10.30.n.1.
+const (
+	maxPCs   = 2
+	roomsAPI = serverPublic + ":8443"
+)
+
+func pcNetns(n int) string { return fmt.Sprintf("e2epc%d", n) }
+func pcVeth(n int) string  { return fmt.Sprintf("e2ev%d", n) }
+func pcAddr(n int) string  { return fmt.Sprintf("10.30.%d.2", n) }
+
+type pc struct {
+	n       int
+	netns   string
+	runtime string // the service's RuntimeDirectory, one per pc
+	service *exec.Cmd
+	out     *syncBuffer
+	exited  chan struct{}
+}
+
+func startPC(t *testing.T, n int) *pc {
+	t.Helper()
+	p := &pc{n: n, netns: pcNetns(n), runtime: t.TempDir(), out: &syncBuffer{}, exited: make(chan struct{})}
+	veth, inside := pcVeth(n), pcVeth(n)+"p"
+	gateway := fmt.Sprintf("10.30.%d.1", n)
+
+	t.Cleanup(func() { removePC(n) })
+	for _, argv := range [][]string{
+		{"ip", "netns", "add", p.netns},
+		{"ip", "link", "add", veth, "type", "veth", "peer", "name", inside},
+		{"ip", "link", "set", inside, "netns", p.netns},
+		{"ip", "addr", "add", gateway + "/24", "dev", veth},
+		{"ip", "link", "set", veth, "up"},
+		{"ip", "-n", p.netns, "addr", "add", pcAddr(n) + "/24", "dev", inside},
+		{"ip", "-n", p.netns, "link", "set", inside, "up"},
+		{"ip", "-n", p.netns, "link", "set", "lo", "up"},
+		{"ip", "-n", p.netns, "route", "add", "default", "via", gateway},
+	} {
+		runCmd(t, argv[0], argv[1:]...)
+	}
+	// Docker leaves FORWARD's policy at DROP.
+	for _, dir := range []string{"-i", "-o"} {
+		runCmd(t, "iptables", "-I", "FORWARD", "1", dir, veth, "-j", "ACCEPT")
+	}
+
+	// The pc gets no system bus: its resolvectl would reach the host's resolved and set the DNS
+	// of the host's link with shade0's ifindex from the pc's namespace (the runner's eth0).
+	home := t.TempDir()
+	p.service = exec.Command("ip", "netns", "exec", p.netns, "sh", "-c",
+		`{ [ ! -d /run/dbus ] || mount --bind "$0" /run/dbus; } && exec "$@"`, t.TempDir(),
+		filepath.Join(env.bin, "shade"), "service", "-user", "root", "-discord", newDiscordStub(t, home).path)
+	p.service.Env = append(withoutSudo(os.Environ()),
+		"HOME="+home,
+		"XDG_CONFIG_HOME="+filepath.Join(home, "config"),
+		"RUNTIME_DIRECTORY="+p.runtime,
+		"SSL_CERT_FILE="+env.publicCA,
+	)
+	p.service.Stdout, p.service.Stderr = p.out, p.out
+	if err := p.service.Start(); err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = p.service.Wait(); close(p.exited) }()
+	t.Cleanup(func() {
+		_ = p.service.Process.Signal(syscall.SIGTERM)
+		select {
+		case <-p.exited:
+		case <-time.After(waitTimeout):
+			_ = p.service.Process.Kill()
+			<-p.exited
+		}
+		if t.Failed() {
+			t.Logf("pc %d service output:\n%s", n, p.out.String())
+		}
+	})
+	if err := waitFor(func() bool { _, err := os.Stat(p.socket()); return err == nil }); err != nil {
+		t.Fatalf("pc %d's service never opened %s", n, p.socket())
+	}
+	return p
+}
+
+// removePC undoes startPC, also after a run that was killed.
+func removePC(n int) {
+	if pids, err := exec.Command("ip", "netns", "pids", pcNetns(n)).Output(); err == nil {
+		for _, pid := range strings.Fields(string(pids)) {
+			_ = exec.Command("kill", "-9", pid).Run()
+		}
+	}
+	_ = exec.Command("ip", "netns", "del", pcNetns(n)).Run()
+	_ = exec.Command("ip", "link", "del", pcVeth(n)).Run()
+	for _, rule := range [][]string{
+		{"-i", pcVeth(n), "-j", "ACCEPT"},
+		{"-o", pcVeth(n), "-j", "ACCEPT"},
+		blockDirectRule(n),
+	} {
+		// A killed run may have left a rule more than once.
+		for exec.Command("iptables", append([]string{"-D", "FORWARD"}, rule...)...).Run() == nil {
+			continue
+		}
+	}
+}
+
+// blockDirect drops the UDP between pc a and the other pcs, as a strict NAT does, so the
+// rooms (and transfers) can only meet through the server; it lasts until the test ends.
+func blockDirect(t *testing.T, a *pc) {
+	t.Helper()
+	runCmd(t, "iptables", append([]string{"-I", "FORWARD", "1"}, blockDirectRule(a.n)...)...)
+	t.Cleanup(func() {
+		_ = exec.Command("iptables", append([]string{"-D", "FORWARD"}, blockDirectRule(a.n)...)...).Run()
+	})
+}
+
+// blockDirectRule leaves alone the UDP to and from the server, which the root namespace
+// receives itself and so never forwards.
+func blockDirectRule(n int) []string {
+	return []string{"-i", pcVeth(n), "-p", "udp", "-d", "10.30.0.0/16", "-j", "DROP"}
+}
+
+func (p *pc) socket() string { return filepath.Join(p.runtime, "control.sock") }
+
+// dial connects to the pc's service as its app does.
+func (p *pc) dial(t *testing.T) *controlClient {
+	t.Helper()
+	conn, err := control.DialPath(p.socket())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := attach(t, conn)
+	c.waitEvent(t, "its hello", func(e control.Event) bool { return e.Hello != nil })
+	return c
+}
+
+// roomsUp lends the pc's service the account session, as the app does.
+func (p *pc) roomsUp(t *testing.T, session string) *controlClient {
+	t.Helper()
+	app := p.dial(t)
+	app.send(t, control.Request{Op: control.OpRoomsUp, Rooms: &control.AccountSession{
+		Server: "https://" + roomsAPI, Session: session, Label: "e2e-pc" + strconv.Itoa(p.n),
+	}})
+	return app
+}
+
+// start runs a command inside the pc.
+func (p *pc) start(t *testing.T, name string, args ...string) (*exec.Cmd, *syncBuffer) {
+	t.Helper()
+	out := &syncBuffer{}
+	cmd := exec.Command("ip", append([]string{"netns", "exec", p.netns, name}, args...)...)
+	cmd.Stdout, cmd.Stderr = out, out
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	return cmd, out
+}
+
+// reach checks that from reaches to's addr over TCP.
+func reach(t *testing.T, from, to *pc, addr string) {
+	t.Helper()
+	target := addr + ":7000"
+	_, listening := to.start(t, filepath.Join(env.bin, "probe"), "listen", target)
+	if err := waitFor(func() bool { return strings.Contains(listening.String(), "listening") }); err != nil {
+		t.Fatalf("probe never listened on %s in pc %d: %s", target, to.n, listening.String())
+	}
+	out, err := exec.Command("ip", "netns", "exec", from.netns, filepath.Join(env.bin, "probe"), "dial", target).CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "pong" {
+		t.Fatalf("pc %d did not reach %s: %v\n%s", from.n, target, err, out)
+	}
+}
+
+// shade runs a shade command in the pc as account's person, talking to the pc's service: the
+// socket's fixed path is bound to the pc's own in the mount namespace ip netns exec makes.
+func (p *pc) shade(t *testing.T, account *client, args ...string) *client {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(control.SocketPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	via := []string{"ip", "netns", "exec", p.netns, "sh", "-c",
+		`mount --bind "$0" ` + filepath.Dir(control.SocketPath) + ` && exec "$@"`, p.runtime}
+	return startShadeVia(t, account.home, via, args...)
+}
+
+// slowDown caps what reaches the pc, so a transfer lasts long enough to cut it midway.
+func (p *pc) slowDown(t *testing.T, rate string) {
+	t.Helper()
+	runCmd(t, "tc", "qdisc", "add", "dev", pcVeth(p.n), "root", "tbf", "rate", rate, "burst", "64kb", "latency", "1s")
+}
+
+// relayBytes is everything wg1 carried so far, both ways, for every peer.
+func relayBytes(t *testing.T) int64 {
+	t.Helper()
+	out, err := exec.Command("wg", "show", serverRoomsIface, "transfer").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var total int64
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		fields := strings.Fields(line)
+		for _, f := range fields[1:] {
+			n, err := strconv.ParseInt(f, 10, 64)
+			if err != nil {
+				t.Fatalf("wg show transfer: %q", line)
+			}
+			total += n
+		}
+	}
+	return total
+}

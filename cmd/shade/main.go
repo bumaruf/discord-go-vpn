@@ -36,6 +36,10 @@ func main() {
 			os.Exit(runLogout(os.Args[2:]))
 		case "rooms":
 			os.Exit(runRooms(os.Args[2:]))
+		case "send":
+			os.Exit(runSend(os.Args[2:]))
+		case "receive":
+			os.Exit(runReceive(os.Args[2:]))
 		}
 	}
 
@@ -121,7 +125,7 @@ func serviceHolds(configPath string) bool {
 func printUsage(fs *flag.FlagSet) {
 	fmt.Fprintf(fs.Output(), "Uso de %s:\n", fs.Name())
 	fs.PrintDefaults()
-	fmt.Fprint(fs.Output(), "\nComandos da conta e das salas:\n  login    entra na sua conta (ou cria, com -invite)\n  logout   sai da conta\n  rooms    lista, cria e entra em salas; rooms up liga a rede delas\n")
+	fmt.Fprint(fs.Output(), "\nComandos da conta e das salas:\n  login    entra na sua conta (ou cria, com -invite)\n  logout   sai da conta\n  rooms    lista, cria e entra em salas; rooms up liga a rede delas\n  send     manda arquivos direto para outro PC, com um código de 4 dígitos\n  receive  recebe os arquivos pelo código\n")
 }
 
 func exitWith(code int) {

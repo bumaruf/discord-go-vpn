@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/control"
+	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
 )
 
@@ -125,6 +126,24 @@ func (c *controlClient) waitEvent(t *testing.T, what string, match func(control.
 			t.Fatalf("the service never sent %s", what)
 		}
 	}
+}
+
+// waitDirect returns the first rooms status that reaches n members directly.
+func (c *controlClient) waitDirect(t *testing.T, n int) control.RoomsStatus {
+	t.Helper()
+	e := c.waitEvent(t, "members reached directly", func(e control.Event) bool {
+		return e.Rooms != nil && len(e.Rooms.Direct) == n
+	})
+	return *e.Rooms
+}
+
+// waitConnected returns the first rooms status with the room network up in rooms rooms.
+func (c *controlClient) waitConnected(t *testing.T, rooms int) control.RoomsStatus {
+	t.Helper()
+	e := c.waitEvent(t, "the room network up", func(e control.Event) bool {
+		return e.Rooms != nil && e.Rooms.State == roomsupervisor.StateConnected && len(e.Rooms.Addresses) == rooms
+	})
+	return *e.Rooms
 }
 
 func connected(e control.Event) bool {
