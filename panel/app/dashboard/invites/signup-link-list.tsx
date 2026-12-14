@@ -15,6 +15,16 @@ import {
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -59,6 +69,7 @@ import { cn } from '@/lib/utils'
 import { ROUTES } from '../routes'
 import { deleteInvite, reactivateInvite, revokeInvite } from './actions'
 import { createSignupLink } from './signup-actions'
+import { signupLinkDeletionText } from './signup-link-deletion-text'
 
 export type SignupLinkState = 'active' | 'revoked' | 'expired' | 'full'
 
@@ -82,6 +93,8 @@ const STATE_LABEL: Record<SignupLinkState, string> = {
 
 export function SignupLinkList({ links }: { links: SignupLinkRow[] }) {
   const [pending, startTransition] = useTransition()
+  const [deleting, setDeleting] = useState<SignupLinkRow | null>(null)
+  const deletion = deleting ? signupLinkDeletionText(deleting) : null
 
   function run(action: () => Promise<ActionResult>) {
     startTransition(async () => toastResult(await action()))
@@ -196,10 +209,10 @@ export function SignupLinkList({ links }: { links: SignupLinkRow[] }) {
                           )}
                           <DropdownMenuItem
                             variant="destructive"
-                            onSelect={() => run(() => deleteInvite(link.id))}
+                            onSelect={() => setDeleting(link)}
                           >
                             <Trash2 />
-                            Excluir
+                            Excluir link
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -211,6 +224,30 @@ export function SignupLinkList({ links }: { links: SignupLinkRow[] }) {
           </Table>
         </Card>
       )}
+      <AlertDialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{deletion?.title}</AlertDialogTitle>
+            <AlertDialogDescription>{deletion?.description}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (deleting) run(() => deleteInvite(deleting.id))
+              }}
+            >
+              Excluir link
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <p className="text-sm text-muted-foreground">
         Revogar um link impede novos cadastros; quem já criou a conta continua entrando. Para tirar
         o acesso de alguém, suspenda a conta em {ROUTES.accounts.title}.

@@ -38,6 +38,7 @@ function decode(token: string): unknown {
 }
 
 beforeEach(() => {
+  insertInvite.mockResolvedValue({ ok: true, message: 'Convite criado' })
   requireAdmin.mockResolvedValue({ ok: true, user: { id: 'admin', role: 'admin', name: 'Admin' } })
   revokeInviteOnServer.mockResolvedValue({ ok: true, message: 'ok', affected: 2 })
   reactivateInviteOnServer.mockResolvedValue({ ok: true, message: 'ok', affected: 0 })
@@ -116,6 +117,16 @@ describe('createInvite', () => {
       expect(recordAudit).not.toHaveBeenCalled()
     },
   )
+
+  it("shows the server's refusal and records nothing", async () => {
+    insertInvite.mockResolvedValue({ ok: false, error: 'mande um link de cadastro' })
+
+    expect(await createInvite(inviteForm())).toEqual({
+      ok: false,
+      error: 'mande um link de cadastro',
+    })
+    expect(recordAudit).not.toHaveBeenCalled()
+  })
 
   it('answers "Sem permissão." to a caller who is not the admin', async () => {
     requireAdmin.mockResolvedValue({ ok: false, status: 401 })

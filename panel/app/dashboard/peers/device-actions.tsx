@@ -15,8 +15,8 @@ import {
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { toastResult } from '@/lib/toast-result'
-import { ROUTES } from '../routes'
 import { blockDevice, unblockDevice } from './actions'
+import { deviceActionTexts } from './device-action-texts'
 import { deviceName } from './device-name'
 import type { ListedDevice } from './listed-devices'
 
@@ -25,8 +25,8 @@ export function DeviceActions({ device }: { device: ListedDevice }) {
   const [confirming, setConfirming] = useState(false)
   const { deviceId } = device
 
-  // A device the database never registered, and without an invite, has nothing to act on.
-  if (!deviceId && !device.inviteId) return null
+  const texts = deviceActionTexts(device)
+  if (!deviceId && !texts.cutOff) return null
 
   const run = (change: typeof blockDevice) =>
     startTransition(async () => toastResult(await change(deviceId!)))
@@ -47,23 +47,17 @@ export function DeviceActions({ device }: { device: ListedDevice }) {
             </Button>
           </ActionRow>
         ) : deviceId ? (
-          <ActionRow
-            title="Bloquear dispositivo"
-            description="Derruba a conexão e recusa as próximas até você desbloquear. O convite e os outros dispositivos dele continuam funcionando."
-          >
+          <ActionRow title="Bloquear dispositivo" description={texts.block}>
             <Button variant="outline" disabled={pending} onClick={() => setConfirming(true)}>
               {pending ? 'Bloqueando…' : 'Bloquear'}
             </Button>
           </ActionRow>
         ) : null}
 
-        {device.inviteId ? (
-          <ActionRow
-            title="Revogar o convite"
-            description="Tira o acesso de vez, de todos os dispositivos que entraram pelo mesmo convite. A revogação é feita na página de convites."
-          >
+        {texts.cutOff ? (
+          <ActionRow title={texts.cutOff.title} description={texts.cutOff.description}>
             <Button variant="destructive" asChild>
-              <Link href={ROUTES.invites.href}>Abrir convites</Link>
+              <Link href={texts.cutOff.href}>{texts.cutOff.label}</Link>
             </Button>
           </ActionRow>
         ) : null}
@@ -75,7 +69,7 @@ export function DeviceActions({ device }: { device: ListedDevice }) {
             <AlertDialogTitle>Bloquear {deviceName(device)}?</AlertDialogTitle>
             <AlertDialogDescription>
               {device.peer
-                ? 'A conexão dele cai na hora e as próximas são recusadas'
+                ? `${texts.drops} e as próximas são recusadas`
                 : 'As próximas conexões dele são recusadas'}{' '}
               até você desbloquear. O histórico de consumo continua no painel.
             </AlertDialogDescription>

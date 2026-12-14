@@ -179,9 +179,18 @@ func TestAdminRoomsSettingsOverview(t *testing.T) {
 	if len(list.Rooms) != 1 || list.Rooms[0].Members[0].Nickname != "bia" {
 		t.Errorf("admin rooms = %+v", list)
 	}
-	overview := decodeBody[overviewResponse](t, as.serve(panelRequest(t, http.MethodGet, "/admin/overview", nil)))
-	if overview.Accounts != 1 || overview.Rooms != 1 {
-		t.Errorf("overview = %+v", overview)
+	rec := as.serve(panelRequest(t, http.MethodGet, "/admin/overview", nil))
+	if !strings.Contains(rec.Body.String(), `"legacy_cutoff":null`) {
+		t.Errorf("overview = %s, want legacy_cutoff null without a cutoff", rec.Body.String())
+	}
+	overview := decodeBody[overviewResponse](t, rec)
+	if overview.Accounts != 1 || overview.Rooms != 1 || overview.LegacyCutoff != nil {
+		t.Errorf("overview = %+v, want no v1 cutoff", overview)
+	}
+	as.legacyCutoff = time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)
+	overview = decodeBody[overviewResponse](t, as.serve(panelRequest(t, http.MethodGet, "/admin/overview", nil)))
+	if overview.LegacyCutoff == nil || !overview.LegacyCutoff.Equal(as.legacyCutoff) {
+		t.Errorf("overview cutoff = %v, want %v", overview.LegacyCutoff, as.legacyCutoff)
 	}
 	if rec := as.serve(panelRequest(t, http.MethodDelete, "/admin/rooms/"+room.ID, nil)); rec.Code != http.StatusOK {
 		t.Errorf("delete room = %d", rec.Code)
