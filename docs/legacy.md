@@ -6,7 +6,16 @@ nesse dia.
 
 ## Programa: `govpn` → `shade` (Shade)
 
-A troca começa pela spec #47. Cada PR dela traz aqui as linhas do que renomeou.
+A troca vem da spec #47. O nome "Go VPN" saiu de todo texto que a pessoa lê;
+ele só continua no código onde abaixo diz (a pasta antiga do Program Files e as
+regras de firewall e NRPT), e a checagem `make check-names` (parte do `make lint`)
+recusa um "Go VPN" novo fora desses pontos.
+
+Não mudam de nome: o repositório, o módulo Go, a imagem no ghcr, o Worker, as
+coleções do Mongo, o `applicationId` do Android, o prefixo `dgv1_`, os domínios
+e os nomes internos que ninguém lê (variáveis `VPN_*`, arquivos de trava, a
+classe da janela e da bandeja, o namespace e o túnel do Discord, o arquivo
+temporário `govpn.conf` e o `ProgramName` do registro do app no Windows).
 
 | Antigo | Novo | Onde o antigo continua valendo |
 |---|---|---|
