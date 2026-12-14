@@ -4,6 +4,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/bumaruf/discord-go-vpn/internal/platform/console"
 )
 
 // Stopped says the service is registered but not running, read with the rights any user has.
@@ -34,6 +36,16 @@ func Executable() (string, error) {
 		return "", err
 	}
 	return ExeOf(windows.UTF16PtrToString(cfg.BinaryPathName)), nil
+}
+
+// StartElevated runs the registered service's own binary as administrator to start it, as
+// a person can't; it returns once that process is launched.
+func StartElevated() error {
+	exe, err := Executable()
+	if err != nil {
+		return err
+	}
+	return console.RunElevated(exe, "service start", windows.SW_HIDE)
 }
 
 // openRegistered opens the current service, or the old one: during a move both may be

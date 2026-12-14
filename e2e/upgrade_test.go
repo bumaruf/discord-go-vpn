@@ -123,7 +123,8 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 }
 
 // boot stops unit and starts what the machine starts at boot, as a reboot would without
-// taking the runner down: an enabled unit comes back through multi-user.target.
+// taking the runner down: an enabled unit comes back through multi-user.target. Other
+// stopped units the target wants start too, which on a CI runner is only noise.
 func boot(t *testing.T, unit string) {
 	t.Helper()
 	if out, _ := exec.Command("systemctl", "is-enabled", unit).Output(); strings.TrimSpace(string(out)) != "enabled" {

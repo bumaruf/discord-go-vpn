@@ -19,7 +19,6 @@ import (
 	"golang.org/x/sys/windows/svc/mgr"
 
 	"github.com/bumaruf/discord-go-vpn/internal/control"
-	"github.com/bumaruf/discord-go-vpn/internal/platform/console"
 	"github.com/bumaruf/discord-go-vpn/internal/servicemove"
 )
 
@@ -101,9 +100,9 @@ func TestMoveFromGovpnToShade(t *testing.T) {
 		if err != nil || !strings.EqualFold(exe, oldExe) {
 			t.Fatalf("the app would run %q (%v), want %s", exe, err, oldExe)
 		}
-		// The app's "Reiniciar serviço" call; the job is an administrator, so no UAC prompt shows.
-		if err := console.RunElevated(exe, "service start", windows.SW_HIDE); err != nil {
-			t.Fatalf("RunElevated(%s service start): %v", exe, err)
+		// What the app's "Reiniciar serviço" runs; the job is an administrator, so no UAC prompt shows.
+		if err := servicemove.StartElevated(); err != nil {
+			t.Fatalf("StartElevated: %v", err)
 		}
 
 		waitFor(t, "shade serving and govpn gone", func() bool {
@@ -115,8 +114,8 @@ func TestMoveFromGovpnToShade(t *testing.T) {
 			t.Errorf("shade runs %s", got)
 		}
 
-		// A shortcut to the downloaded govpn.exe keeps working: it is the same program and reaches
-		// the shade service, which it leaves running.
+		// The downloaded govpn.exe, a shortcut's target, still reaches the shade service and
+		// leaves it running.
 		running := pid(m, "shade")
 		if out, err := exec.Command(oldExe, "service", "start").CombinedOutput(); err != nil {
 			t.Fatalf("govpn.exe service start after the move: %v\n%s", err, out)
