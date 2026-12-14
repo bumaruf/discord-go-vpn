@@ -85,7 +85,7 @@ type registration interface {
 }
 
 var (
-	errNoService    = errors.New("o serviço do Go VPN não está rodando; reinstale o app")
+	errNoService    = errors.New("o serviço do Shade não está rodando; reinstale o app")
 	errNotStopped   = errors.New("o serviço não está parado")
 	errNeedsAccount = errors.New("entre na sua conta para ligar o túnel do Discord")
 )

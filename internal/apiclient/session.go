@@ -29,6 +29,19 @@ func LoadSession() (Session, bool) {
 	if err != nil {
 		return Session{}, false
 	}
+	return loadSession(path)
+}
+
+// LoadSessionIn reads the session saved under another user's config folder.
+func LoadSessionIn(configDir string) (Session, bool) {
+	path := appdir.Find(configDir, "session.json")
+	if path == "" {
+		return Session{}, false
+	}
+	return loadSession(path)
+}
+
+func loadSession(path string) (Session, bool) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return Session{}, false

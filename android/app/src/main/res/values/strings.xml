@@ -2,8 +2,8 @@
 <!-- Text people read is in Brazilian Portuguese; the state labels, errors and the token
      messages come from the Go side, shared with the desktop client. -->
 <resources>
-    <string name="app_name">Go VPN</string>
-    <string name="tile_label">Discord VPN</string>
+    <string name="app_name">Shade</string>
+    <string name="tile_label">Shade</string>
 
     <string name="token_title">Conectar ao servidor</string>
     <string name="token_intro">Cole o token de conexão que você recebeu. Ele fica salvo neste celular.</string>

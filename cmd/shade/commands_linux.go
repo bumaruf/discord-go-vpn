@@ -4,9 +4,9 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"flag"
 	"fmt"
-	"image/color"
 	"os"
 	"os/signal"
 	"syscall"
@@ -15,7 +15,6 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/routing"
 	"github.com/bumaruf/discord-go-vpn/internal/service"
 	"github.com/bumaruf/discord-go-vpn/internal/trayapp"
-	"github.com/bumaruf/discord-go-vpn/internal/ui"
 	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
 
@@ -70,10 +69,10 @@ func writeIcon(args []string) int {
 	return 0
 }
 
-func menuIcon() []byte {
-	blurple := color.NRGBA{0x58, 0x65, 0xF2, 0xFF}
-	return ui.MascotPNG(blurple, 256)
-}
+//go:embed icon.png
+var menuIconPNG []byte
+
+func menuIcon() []byte { return menuIconPNG }
 
 func runTray() int {
 	if err := trayapp.Run(); err != nil {

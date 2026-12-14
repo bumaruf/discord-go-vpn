@@ -47,7 +47,7 @@
         <service
             android:name=".TunnelTile"
             android:exported="true"
-            android:icon="@drawable/ic_shield"
+            android:icon="@drawable/ic_eclipse"
             android:label="@string/tile_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>

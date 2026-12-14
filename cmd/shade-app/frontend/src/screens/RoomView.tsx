@@ -66,8 +66,8 @@ export function RoomView({
   }
 
   const invite = link
-    ? `Entra na minha sala "${room.name}" no Go VPN: ${link}`
-    : `Entra na minha sala "${room.name}" no Go VPN com o código ${showCode(room.code)}`
+    ? `Entra na minha sala "${room.name}" no Shade: ${link}`
+    : `Entra na minha sala "${room.name}" no Shade com o código ${showCode(room.code)}`
 
   // Owners delete the room; leaving is for everyone else, or an owner alone in it.
   const canLeave = !owner || room.members.length === 1

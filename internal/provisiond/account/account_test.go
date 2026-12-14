@@ -67,6 +67,9 @@ func TestSignupThroughInvite(t *testing.T) {
 	if m.To != "bia@exemplo.com" || !strings.Contains(m.Subject, started.Code) {
 		t.Errorf("email to %q with subject %q, want the normalized address and the code", m.To, m.Subject)
 	}
+	if !strings.Contains(m.Text, "Criar sua conta no Shade") || !strings.Contains(m.HTML, ">Shade</td>") {
+		t.Errorf("the signup email does not carry the Shade name:\n%s", m.Text)
+	}
 
 	if res, err := f.svc.Poll(ctx, started.RequestID, started.PollSecret); err != nil || res.Token != "" {
 		t.Fatalf("Poll before confirming = %+v, %v; want pending", res, err)

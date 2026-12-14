@@ -29,7 +29,7 @@ func startTray(sup *supervisor.Supervisor) (func(), error) {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 
-		t, err := tray.New("Go VPN")
+		t, err := tray.New("Shade")
 		ready <- started{t, err}
 		if err == nil {
 			t.Loop()
@@ -57,7 +57,7 @@ func startTray(sup *supervisor.Supervisor) (func(), error) {
 				return
 			case <-tick.C:
 				st := sup.Status()
-				tooltip := fmt.Sprintf("Go VPN — %s", statustext.StateLabel(st.State))
+				tooltip := fmt.Sprintf("Shade — %s", statustext.StateLabel(st.State))
 				if tooltip != previous {
 					t.SetTooltip(tooltip)
 					previous = tooltip

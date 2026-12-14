@@ -36,3 +36,14 @@ func Path(file string) (string, error) {
 	}
 	return filepath.Join(dir, file), nil
 }
+
+// Find returns file's path in the folder under base, another user's config folder, by its
+// current name or else its newest old one, without moving it; "" when neither exists.
+func Find(base, file string) string {
+	for _, n := range append([]string{name}, legacyNames...) {
+		if _, err := os.Stat(filepath.Join(base, n)); err == nil {
+			return filepath.Join(base, n, file)
+		}
+	}
+	return ""
+}
