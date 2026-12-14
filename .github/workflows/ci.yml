@@ -78,6 +78,14 @@ jobs:
       # Root for the namespaces and interfaces, keeping the runner's Go and its caches. The runner
       # boots systemd, so the upgrade from a govpn install runs too.
       - run: sudo env "PATH=$PATH" "HOME=$HOME" E2E_UPGRADE=1 make e2e
+        # Below the job's limit: a step that times out fails and keeps its log, a cancelled job doesn't.
+        timeout-minutes: 18
+      - name: What was left running
+        if: failure()
+        run: |
+          ps -eo pid,ppid,stat,etime,wchan:32,args --forest | grep -v '\[' || true
+          sudo ip netns list; ip -br link
+          sudo dmesg | tail -50
 
   # Required by the main ruleset, where a skipped job counts as passed, so it runs unless
   # panel-changed succeeded and saw no change. A push to main always runs it: deploy.yml wants
