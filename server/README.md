@@ -495,7 +495,12 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `POST` | `/v2/rooms/connection/renew`, `/close` | `Bearer gvs_…` | `{id, direct}`; a renovação devolve os endereços atuais, então salas novas aparecem sem reconectar, e `direct` conta para o painel com quem o app fala direto |
 | `GET` | `/v2/rooms/peers` | `Bearer gvs_…` | quem das salas da conta está conectado, com endereços e, se os dois lados deixam, endpoints para a conexão direta |
 | `GET` | `/v2/activity?limit=` | `Bearer gvs_…` | o feed de atividade das salas da conta, mais novo primeiro (30 por padrão, até 100) |
-| `GET` | `/v2/events` | `Bearer gvs_…` | SSE: `peers` (a lista acima, a cada mudança e no início) e `rooms` (busque as salas de novo); fecha a cada 30 min com `end` |
+| `GET` | `/v2/events` | `Bearer gvs_…` | SSE: `peers` (a lista acima, a cada mudança e no início), `rooms` (busque as salas de novo) e `transfers` (busque as transferências de novo); fecha a cada 30 min com `end` |
+| `POST` | `/v2/transfers` | `Bearer gvs_…` | `{files, bytes}`: abre um envio e devolve o código de 4 dígitos; pede a conexão de sala com a conexão direta ligada (`409` sem ela, `429` com 3 envios abertos) |
+| `POST` | `/v2/transfers/claim` | `Bearer gvs_…` | `{code}`: quem recebe gasta o código e vê quem envia, quantos arquivos e o tamanho (`404` código errado ou vencido, `429` depois de 5 erros na hora) |
+| `GET` | `/v2/transfers`, `/v2/transfers/{id}` | `Bearer gvs_…` | as transferências da conta, abertas e terminadas há pouco; ler uma aceita a mantém viva |
+| `POST` | `/v2/transfers/{id}/accept` | `Bearer gvs_…` | quem pediu o código aceita; os dois lados passam a ver o par (`pairing`): chave e endpoints do outro, endereços de par e o segredo |
+| `POST` | `/v2/transfers/{id}/close` | `Bearer gvs_…` | `{outcome}`: `done`, `cancelled` (também recusar) ou `failed`, de qualquer lado |
 | `POST` | `/v2/lease` | `Bearer gvs_…` | o `/lease` de uma conta: `{pubkey, label, os_user}`; até 5 túneis do Discord ao mesmo tempo por conta |
 | `POST` | `/v2/renew`, `/v2/release` | `Bearer gvs_…` | `{id}`; como `/renew` e `/release`, só para os acessos da própria conta |
 
@@ -511,6 +516,8 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 
 **Conexão direta.** O servidor só apresenta os PCs: a cada 2 s ele lê na `wg1` de onde ouve cada um (o mapeamento do NAT dele) e manda esse endereço, mais os IPs da rede local que o app informou, para os colegas de sala conectados pelo `/v2/events`. Os apps então abrem o caminho direto entre si; enquanto ele não sai, o tráfego vai pela `wg1`. Quem desliga a conexão direta no app não tem os endereços mostrados nem recebe os dos outros.
 
+**Transferência de arquivos.** O servidor só faz o encontro, em memória: o código de 4 dígitos, quem envia e quem recebe, e o par. Nenhum arquivo passa por ele. Cada lado recebe um endereço de par em `10.20.0.0/24`, que nenhuma sala usa (o `10.20.0.1` é da própria `wg1` e fica de fora), e liga um peer direto ao outro PC só com esse endereço. Nenhum caminho pela `wg1` chega lá: o peer do relay no app só leva as `/24` das salas, os allowed IPs de cada peer na `wg1` não têm `10.20.0.0/24`, e o `rooms-firewall.sh` não encaminha essa faixa. Sem conexão direta, a transferência falha.
+
 ### Tempos e limites
 
 | O quê | Valor |
@@ -518,6 +525,10 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 | Duração de uma conexão de sala | 180 s, renovada pelo app a cada 60 s |
 | Salas por conta (como dona) | 10 |
 | Pessoas por sala | 8 por padrão, de 2 a 253 |
+| Código de transferência | 4 dígitos, 10 min, uso único |
+| Envios abertos por conta | 3 |
+| Códigos errados | 5 por conta por hora; um código aberto é anulado depois de 20 erros de quaisquer contas |
+| Transferência aceita sem ninguém ler | expira em 3 min (os apps leem a cada minuto enquanto ela corre) |
 | Leitura dos endpoints na `wg1` | a cada 2 s |
 | Feed de atividade (`room_events`) | apagado depois de 90 dias |
 | Validade de um pedido de login (link e código) | 10 min, uma vez só |
