@@ -29,6 +29,7 @@ check "the chain ends in a drop" "$(grep -- '-A ROOMS' "$tmp/calls" | tail -1)" 
 check "nothing leaves the rooms interface" "$(grep -c -- '-I FORWARD 1 -i wg1 ! -o wg1 -j DROP' "$tmp/calls")" "1"
 check "rooms traffic goes through the chain" "$(grep -c -- '-I FORWARD 1 -i wg1 -o wg1 -j ROOMS' "$tmp/calls")" "1"
 check "transfers' pair addresses are never forwarded" "$(grep -c -- '10.20.0.0/24' "$tmp/calls")" "0"
+check "nothing but one room's /24 is accepted" "$(grep -c -- '-j ACCEPT' "$tmp/calls")" "254"
 
 : > "$tmp/calls"
 PATH="$tmp/bin:$PATH" sh "$here/rooms-firewall.sh" down wg1

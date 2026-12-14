@@ -516,7 +516,7 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 
 **Conexão direta.** O servidor só apresenta os PCs: a cada 2 s ele lê na `wg1` de onde ouve cada um (o mapeamento do NAT dele) e manda esse endereço, mais os IPs da rede local que o app informou, para os colegas de sala conectados pelo `/v2/events`. Os apps então abrem o caminho direto entre si; enquanto ele não sai, o tráfego vai pela `wg1`. Quem desliga a conexão direta no app não tem os endereços mostrados nem recebe os dos outros.
 
-**Transferência de arquivos.** O servidor só faz o encontro, em memória: o código de 4 dígitos, quem envia e quem recebe, e o par. Nenhum arquivo passa por ele. Cada lado recebe um endereço de par em `10.20.0.0/24`, que nenhuma sala usa, e liga um peer direto ao outro PC só com esse endereço. Nenhum caminho pela `wg1` chega lá: o peer do relay no app só leva as `/24` das salas, os allowed IPs de cada peer na `wg1` não têm `10.20.0.0/24`, e o `rooms-firewall.sh` não encaminha essa faixa. Sem conexão direta, a transferência falha.
+**Transferência de arquivos.** O servidor só faz o encontro, em memória: o código de 4 dígitos, quem envia e quem recebe, e o par. Nenhum arquivo passa por ele. Cada lado recebe um endereço de par em `10.20.0.0/24`, que nenhuma sala usa (o `10.20.0.1` é da própria `wg1` e fica de fora), e liga um peer direto ao outro PC só com esse endereço. Nenhum caminho pela `wg1` chega lá: o peer do relay no app só leva as `/24` das salas, os allowed IPs de cada peer na `wg1` não têm `10.20.0.0/24`, e o `rooms-firewall.sh` não encaminha essa faixa. Sem conexão direta, a transferência falha.
 
 ### Tempos e limites
 
@@ -528,7 +528,7 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 | Código de transferência | 4 dígitos, 10 min, uso único |
 | Envios abertos por conta | 3 |
 | Códigos errados | 5 por conta por hora; um código aberto é anulado depois de 20 erros de quaisquer contas |
-| Transferência aceita sem ninguém ler | expira em 3 min |
+| Transferência aceita sem ninguém ler | expira em 3 min (os apps leem a cada minuto enquanto ela corre) |
 | Leitura dos endpoints na `wg1` | a cada 2 s |
 | Feed de atividade (`room_events`) | apagado depois de 90 dias |
 | Validade de um pedido de login (link e código) | 10 min, uma vez só |

@@ -1,7 +1,6 @@
 // Package transfers is the meeting point of a file transfer between two accounts: a sender's
 // offer, the 4-digit code the receiver types, and the pairing each side needs to reach the
-// other directly. It lives in memory, like the leases, and never carries a file: both sides
-// get pair addresses outside every room, which the relay has no route for.
+// other directly. It lives in memory, like the leases, and never carries a file.
 package transfers
 
 import (
@@ -28,6 +27,7 @@ const (
 	// keepEnded is how long an ended transfer can still be read, so both apps see how it ended.
 	keepEnded = 10 * time.Minute
 
+	// MaxOpenOffers is how many offers one account keeps open at once.
 	MaxOpenOffers = 3
 	// wrongPerAccount wrong codes per account within wrongWindow; then claims are refused.
 	wrongPerAccount = 5
@@ -37,8 +37,12 @@ const (
 	wrongPerCode = 20
 )
 
-// PairRange holds the pair addresses: no room uses 10.20.0.0/24, a /24 like every room.
+// PairRange holds the pair addresses. No room uses it, so the relay has no route to them;
+// wg1 itself holds its first host, which pairAddresses skips.
 var PairRange = netip.MustParsePrefix("10.20.0.0/24")
+
+// firstPairHost and lastPairHost bound the pair addresses' last byte.
+const firstPairHost, lastPairHost = 2, 254
 
 // State is where a transfer is, stored as is and translated by the app.
 type State string
@@ -67,7 +71,7 @@ var (
 	ErrOwnCode        = errors.New("the code of one's own offer")
 	ErrNotFound       = errors.New("transfer not found")
 	ErrEnded          = errors.New("transfer not in a state that allows this")
-	ErrInvalidOffer   = errors.New("an offer needs at least one file")
+	ErrInvalidOffer   = errors.New("an offer needs at least one file and no negative size")
 	ErrInvalidOutcome = errors.New("unknown outcome")
 	ErrNoPairAddress  = errors.New("no free pair address")
 )
@@ -166,13 +170,11 @@ func (s *Service) Create(sender Party, files int, bytes int64) (View, error) {
 	if files < 1 || bytes < 0 {
 		return View{}, ErrInvalidOffer
 	}
-	if !s.direct(sender.AccountID) {
+	if _, ok := s.connection(sender.AccountID); !ok {
 		return View{}, ErrNoConnection
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	now := s.now()
-	s.sweep(now)
+	now, unlock := s.lock()
+	defer unlock()
 	open := 0
 	for _, t := range s.byID {
 		if t.Sender.AccountID == sender.AccountID && !t.State.ended() {
@@ -198,107 +200,87 @@ func (s *Service) Create(sender Party, files int, bytes int64) (View, error) {
 	return s.view(t, sender.AccountID), nil
 }
 
-// Claim binds an open offer to the receiver and spends its code. A code that matches no
-// open offer counts against the account and against every open offer.
+// Claim binds an open offer to the receiver and spends its code, so nobody else can see or
+// take it. A code that matches no open offer counts against the account and against every
+// open offer.
 func (s *Service) Claim(receiver Party, code string) (View, error) {
-	s.mu.Lock()
-	now := s.now()
-	s.sweep(now)
+	now, unlock := s.lock()
+	var changed []string
+	defer func() { unlock(changed...) }()
 	if s.blocked(receiver.AccountID, now) {
-		s.mu.Unlock()
 		return View{}, ErrTooManyTries
 	}
 	t, ok := s.byCode[code]
 	if !ok {
-		voided := s.countWrong(receiver.AccountID, now)
-		s.mu.Unlock()
-		s.notify(voided...)
+		changed = s.countWrong(receiver.AccountID, now)
 		return View{}, ErrCodeNotFound
 	}
 	if t.Sender.AccountID == receiver.AccountID {
-		s.mu.Unlock()
 		return View{}, ErrOwnCode
 	}
 	delete(s.byCode, code)
 	t.Code, t.State, t.Receiver, t.seen = "", StateClaimed, receiver, now
-	v := s.view(t, receiver.AccountID)
-	s.mu.Unlock()
-	s.notify(t.Sender.AccountID)
-	return v, nil
+	changed = []string{t.Sender.AccountID}
+	return s.view(t, receiver.AccountID), nil
 }
 
 // Accept gives both sides their pairing. Only the receiver who claimed the offer accepts it,
 // and both need their room connection with direct connections on.
 func (s *Service) Accept(accountID, id string) (View, error) {
-	s.mu.Lock()
-	now := s.now()
-	s.sweep(now)
+	now, unlock := s.lock()
+	var changed []string
+	defer func() { unlock(changed...) }()
 	t, ok := s.byID[id]
 	if !ok || t.Receiver.AccountID != accountID {
-		s.mu.Unlock()
 		return View{}, ErrNotFound
 	}
 	if t.State != StateClaimed {
-		s.mu.Unlock()
 		return View{}, ErrEnded
 	}
 	receiverConn, ok := s.connection(accountID)
 	if !ok {
-		s.mu.Unlock()
 		return View{}, ErrNoConnection
 	}
 	senderConn, ok := s.connection(t.Sender.AccountID)
 	if !ok {
-		s.mu.Unlock()
 		return View{}, ErrPeerGone
 	}
 	addrs, err := s.freePair(t.Sender.AccountID, accountID)
 	if err != nil {
-		s.mu.Unlock()
 		return View{}, err
 	}
 	secret, err := s.token(32)
 	if err != nil {
-		s.mu.Unlock()
 		return View{}, err
 	}
 	t.State, t.Secret, t.seen = StateAccepted, secret, now
 	t.SenderAddr, t.ReceiverAddr = addrs[0], addrs[1]
 	t.SenderKey, t.ReceiverKey = senderConn.PubKey, receiverConn.PubKey
-	v := s.view(t, accountID)
-	s.mu.Unlock()
-	s.notify(t.Sender.AccountID)
-	return v, nil
+	changed = []string{t.Sender.AccountID}
+	return s.view(t, accountID), nil
 }
 
-// Get returns the transfer as the account sees it; reading an accepted transfer keeps it.
+// Get returns the transfer as the account sees it. The apps read an accepted transfer at
+// least every minute while it runs, which keeps it from expiring after IdleTTL.
 func (s *Service) Get(accountID, id string) (View, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	now := s.now()
-	s.sweep(now)
+	now, unlock := s.lock()
+	defer unlock()
 	t, ok := s.byID[id]
 	if !ok || !t.party(accountID) {
 		return View{}, ErrNotFound
 	}
-	if !t.State.ended() {
-		t.seen = now
-	}
+	t.touch(now)
 	return s.view(t, accountID), nil
 }
 
 // List returns the account's transfers, open and recently ended, oldest first.
 func (s *Service) List(accountID string) []View {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	now := s.now()
-	s.sweep(now)
+	now, unlock := s.lock()
+	defer unlock()
 	var out []View
 	for _, t := range s.byID {
 		if t.party(accountID) {
-			if !t.State.ended() {
-				t.seen = now
-			}
+			t.touch(now)
 			out = append(out, s.view(t, accountID))
 		}
 	}
@@ -311,21 +293,18 @@ func (s *Service) Close(accountID, id string, outcome State) (View, error) {
 	if outcome != StateDone && outcome != StateCancelled && outcome != StateFailed {
 		return View{}, ErrInvalidOutcome
 	}
-	s.mu.Lock()
-	now := s.now()
-	s.sweep(now)
+	now, unlock := s.lock()
+	var changed []string
+	defer func() { unlock(changed...) }()
 	t, ok := s.byID[id]
 	if !ok || !t.party(accountID) {
-		s.mu.Unlock()
 		return View{}, ErrNotFound
 	}
 	if !t.State.ended() {
 		s.end(t, outcome, now)
+		changed = t.parties()
 	}
-	v := s.view(t, accountID)
-	s.mu.Unlock()
-	s.notify(t.parties()...)
-	return v, nil
+	return s.view(t, accountID), nil
 }
 
 // Run expires offers and idle transfers in the background, so their apps hear of it.
@@ -337,11 +316,21 @@ func (s *Service) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-			s.mu.Lock()
-			changed := s.sweep(s.now())
-			s.mu.Unlock()
-			s.notify(changed...)
+			_, unlock := s.lock()
+			unlock()
 		}
+	}
+}
+
+// lock takes s.mu and ends what expired; unlock releases it and tells the accounts whose
+// transfers changed, those ended by the sweep included.
+func (s *Service) lock() (now time.Time, unlock func(changed ...string)) {
+	s.mu.Lock()
+	now = s.now()
+	swept := s.sweep(now)
+	return now, func(changed ...string) {
+		s.mu.Unlock()
+		s.notify(append(swept, changed...)...)
 	}
 }
 
@@ -431,7 +420,7 @@ func (s *Service) freePair(a, b string) ([2]netip.Addr, error) {
 	var out [2]netip.Addr
 	n := 0
 	base := PairRange.Addr().As4()
-	for host := 1; host <= 254 && n < 2; host++ {
+	for host := firstPairHost; host <= lastPairHost && n < 2; host++ {
 		addr := netip.AddrFrom4([4]byte{base[0], base[1], base[2], byte(host)})
 		if !used[addr] {
 			out[n] = addr
@@ -442,11 +431,6 @@ func (s *Service) freePair(a, b string) ([2]netip.Addr, error) {
 		return out, ErrNoPairAddress
 	}
 	return out, nil
-}
-
-func (s *Service) direct(accountID string) bool {
-	_, ok := s.connection(accountID)
-	return ok
 }
 
 func (s *Service) connection(accountID string) (rooms.Connection, bool) {
@@ -493,6 +477,13 @@ func (s *Service) token(n int) (string, error) {
 		return "", err
 	}
 	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+// touch keeps an accepted transfer from expiring.
+func (t *Transfer) touch(now time.Time) {
+	if !t.State.ended() {
+		t.seen = now
+	}
 }
 
 func (t *Transfer) party(accountID string) bool {

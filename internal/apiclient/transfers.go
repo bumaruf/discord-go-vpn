@@ -5,7 +5,7 @@ import (
 	"net/url"
 )
 
-// Transfer states, as the server stores them.
+// Transfer states, as the server names them.
 const (
 	TransferOpen      = "open"
 	TransferClaimed   = "claimed"
@@ -25,10 +25,9 @@ type Pairing struct {
 	PubKey       string   `json:"pubkey"`
 	Endpoint     string   `json:"endpoint,omitempty"`
 	LANEndpoints []string `json:"lan_endpoints,omitempty"`
-	// Address is this device's pair address; PeerAddress the other side's.
-	Address     string `json:"address"`
-	PeerAddress string `json:"peer_address"`
-	Secret      string `json:"secret"`
+	Address      string   `json:"address"`
+	PeerAddress  string   `json:"peer_address"`
+	Secret       string   `json:"secret"`
 }
 
 // Transfer is a file transfer as this account sees it.

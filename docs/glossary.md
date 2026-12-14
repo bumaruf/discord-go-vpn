@@ -64,7 +64,7 @@ O texto que o usuário final lê continua em pt-BR (TUI, CLI, painel). O glossá
 | suspender (conta) | suspend | Bloquear uma conta: sessões, túneis e conexão de sala caem na hora, e ela não entra de novo até ser reativada. |
 | rede das salas, interface das salas | room interface | A interface `shade0` que o cliente cria com wireguard-go: um endereço por sala e o servidor como peer de todas. `rooms up` liga, `rooms down` desliga. |
 | nome na sala | room name | `apelido.sala`: o nome DNS de um membro, respondido pelo próprio cliente em `10.20.255.53`. |
-| transferência | transfer | Arquivos que um PC manda para outro, sempre por conexão direta e nunca pelo relay. Pacotes `internal/transfer` (o protocolo) e `internal/provisiond/transfers` (o encontro no servidor). |
+| transferência | transfer | Arquivos que um PC manda para outro, sempre por conexão direta e nunca pelo relay. |
 | oferta, envio | offer | Uma transferência que quem envia abriu e que ainda espera o código. |
 | código de transferência | transfer code | Os 4 dígitos que quem envia passa para quem recebe. Vale 10 minutos e uma vez só. |
 | par | pairing | O que o servidor dá a cada lado de uma transferência aceita para chegar no outro: a chave e os endpoints dele, os endereços de par e o segredo. |

@@ -147,6 +147,9 @@ func TestTransferFromOfferToPairing(t *testing.T) {
 		if addr, err := netip.ParseAddr(a); err != nil || !pairs.Contains(addr) || addr == pairs.Addr() {
 			t.Errorf("pair address %q is not a host of %s", a, pairs)
 		}
+		if a == "10.20.0.1" {
+			t.Errorf("pair address %s is the server's own address on wg1", a)
+		}
 	}
 
 	if status, done := w.call(t, http.MethodPost, "/v2/transfers/"+offer.ID+"/close", otavio, closeTransferRequest{Outcome: "done"}); status != http.StatusOK || done.State != "done" || done.Pairing != nil {
@@ -342,24 +345,21 @@ func TestAcceptedTransferExpiresWhenNobodyReadsIt(t *testing.T) {
 	}
 }
 
-func TestTransferEventsReachBothSides(t *testing.T) {
-	w := newTransferWorld(t)
-	otavio := w.signIn(t, "otavio")
-	lucas := w.signIn(t, "lucas")
-	w.connect(t, otavio, 1, "198.51.100.1:40001")
-	offer := w.offer(t, otavio)
-
+// eventStream follows an account's /v2/events and returns the next event's name.
+func (w *transferWorld) eventStream(t *testing.T, session string) func() string {
+	t.Helper()
 	srv := httptest.NewServer(w.routes())
-	defer srv.Close()
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	t.Cleanup(srv.Close)
+	// A missing event fails the read instead of hanging the test.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	t.Cleanup(cancel)
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/v2/events", nil)
-	req.Header.Set("Authorization", "Bearer "+otavio)
+	req.Header.Set("Authorization", "Bearer "+session)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	t.Cleanup(func() { resp.Body.Close() })
 	events := bufio.NewReader(resp.Body)
 	next := func() string {
 		t.Helper()
@@ -376,9 +376,50 @@ func TestTransferEventsReachBothSides(t *testing.T) {
 	if name := next(); name != "peers" {
 		t.Fatalf("first event = %s", name)
 	}
+	return next
+}
+
+func TestTransferEventsReachBothSides(t *testing.T) {
+	w := newTransferWorld(t)
+	otavio := w.signIn(t, "otavio")
+	lucas := w.signIn(t, "lucas")
+	w.connect(t, otavio, 1, "198.51.100.1:40001")
+	w.connect(t, lucas, 2, "198.51.100.2:40002")
+	sender := w.eventStream(t, otavio)
+	receiver := w.eventStream(t, lucas)
+
+	offer := w.offer(t, otavio)
 	w.claim(t, lucas, offer.Code)
-	if name := next(); name != "transfers" {
+	if name := sender(); name != "transfers" {
 		t.Errorf("after the claim the sender got %s, want transfers", name)
+	}
+	w.call(t, http.MethodPost, "/v2/transfers/"+offer.ID+"/accept", lucas, nil)
+	if name := sender(); name != "transfers" {
+		t.Errorf("after the accept the sender got %s, want transfers", name)
+	}
+	w.call(t, http.MethodPost, "/v2/transfers/"+offer.ID+"/close", otavio, closeTransferRequest{Outcome: "cancelled"})
+	if name := receiver(); name != "transfers" {
+		t.Errorf("after the sender cancelled the receiver got %s, want transfers", name)
+	}
+
+	// An offer that expires is found by whichever request comes next; its sender still hears of it.
+	offer = w.offer(t, otavio)
+	sender() // the close above
+	w.clock.advance(transfers.CodeTTL)
+	w.call(t, http.MethodGet, "/v2/transfers", lucas, nil)
+	if name := sender(); name != "transfers" {
+		t.Errorf("after the offer expired the sender got %s, want transfers", name)
+	}
+
+	offer = w.offer(t, otavio)
+	for i := range 4 {
+		guesser := w.signIn(t, fmt.Sprintf("guess%d", i))
+		for n := range 5 {
+			w.claim(t, guesser, otherCode(t, offer.Code, 1+i*5+n))
+		}
+	}
+	if name := sender(); name != "transfers" {
+		t.Errorf("after the offer was voided the sender got %s, want transfers", name)
 	}
 }
 

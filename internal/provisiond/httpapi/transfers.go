@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"time"
@@ -67,13 +68,20 @@ func (s *server) transferRoutes() map[string]http.Handler {
 	}
 }
 
-func (s *server) transferParty(r *http.Request) transfers.Party {
+const (
+	roleSender   = "sender"
+	roleReceiver = "receiver"
+)
+
+func transferParty(r *http.Request) transfers.Party {
 	a := identityFrom(r.Context()).Account
 	return transfers.Party{AccountID: a.ID, Nickname: a.Nickname}
 }
 
+func accountID(r *http.Request) string { return identityFrom(r.Context()).Account.ID }
+
 func (s *server) handleListTransfers(w http.ResponseWriter, r *http.Request) {
-	views := s.transfers.List(s.transferParty(r).AccountID)
+	views := s.transfers.List(accountID(r))
 	out := transfersResponse{Transfers: make([]transferJSON, len(views))}
 	for i, v := range views {
 		out.Transfers[i] = toTransferJSON(v)
@@ -86,7 +94,7 @@ func (s *server) handleCreateTransfer(w http.ResponseWriter, r *http.Request) {
 	if !decodeRequest(w, r, &p) {
 		return
 	}
-	s.respondTransfer(w, func() (transfers.View, error) { return s.transfers.Create(s.transferParty(r), p.Files, p.Bytes) })
+	s.respondTransfer(w, func() (transfers.View, error) { return s.transfers.Create(transferParty(r), p.Files, p.Bytes) })
 }
 
 func (s *server) handleClaimTransfer(w http.ResponseWriter, r *http.Request) {
@@ -94,18 +102,18 @@ func (s *server) handleClaimTransfer(w http.ResponseWriter, r *http.Request) {
 	if !decodeRequest(w, r, &p) {
 		return
 	}
-	s.respondTransfer(w, func() (transfers.View, error) { return s.transfers.Claim(s.transferParty(r), p.Code) })
+	s.respondTransfer(w, func() (transfers.View, error) { return s.transfers.Claim(transferParty(r), p.Code) })
 }
 
 func (s *server) handleGetTransfer(w http.ResponseWriter, r *http.Request) {
 	s.respondTransfer(w, func() (transfers.View, error) {
-		return s.transfers.Get(s.transferParty(r).AccountID, r.PathValue("id"))
+		return s.transfers.Get(accountID(r), r.PathValue("id"))
 	})
 }
 
 func (s *server) handleAcceptTransfer(w http.ResponseWriter, r *http.Request) {
 	s.respondTransfer(w, func() (transfers.View, error) {
-		return s.transfers.Accept(s.transferParty(r).AccountID, r.PathValue("id"))
+		return s.transfers.Accept(accountID(r), r.PathValue("id"))
 	})
 }
 
@@ -115,7 +123,7 @@ func (s *server) handleCloseTransfer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.respondTransfer(w, func() (transfers.View, error) {
-		return s.transfers.Close(s.transferParty(r).AccountID, r.PathValue("id"), transfers.State(p.Outcome))
+		return s.transfers.Close(accountID(r), r.PathValue("id"), transfers.State(p.Outcome))
 	})
 }
 
@@ -136,7 +144,7 @@ func transferFailure(err error) (int, string) {
 	case errors.Is(err, transfers.ErrPeerGone):
 		return http.StatusConflict, "quem envia saiu da rede das salas"
 	case errors.Is(err, transfers.ErrTooManyOffers):
-		return http.StatusTooManyRequests, "você já tem 3 envios esperando; cancele um para começar outro"
+		return http.StatusTooManyRequests, fmt.Sprintf("você já tem %d envios esperando; cancele um para começar outro", transfers.MaxOpenOffers)
 	case errors.Is(err, transfers.ErrTooManyTries):
 		return http.StatusTooManyRequests, "códigos errados demais; espere um pouco e tente de novo"
 	case errors.Is(err, transfers.ErrCodeNotFound):
@@ -153,16 +161,16 @@ func transferFailure(err error) (int, string) {
 		return http.StatusServiceUnavailable, "transferências demais ao mesmo tempo; tente de novo em instantes"
 	}
 	log.Printf("transfers: %v", err)
-	return http.StatusInternalServerError, "não consegui criar a transferência"
+	return http.StatusInternalServerError, "não consegui concluir a transferência agora; tente de novo"
 }
 
 func toTransferJSON(v transfers.View) transferJSON {
 	out := transferJSON{
-		ID: v.ID, Code: v.Code, State: string(v.State), Role: "receiver", PeerNickname: v.Peer.Nickname,
+		ID: v.ID, Code: v.Code, State: string(v.State), Role: roleReceiver, PeerNickname: v.Peer.Nickname,
 		Files: v.Files, Bytes: v.Bytes, ExpiresAt: v.ExpiresAt.UTC().Format(time.RFC3339),
 	}
 	if v.Sender {
-		out.Role = "sender"
+		out.Role = roleSender
 	}
 	if p := v.Pairing; p != nil {
 		out.Pairing = &transferPairingJSON{
