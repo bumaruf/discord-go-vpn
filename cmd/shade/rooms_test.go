@@ -48,4 +48,9 @@ func TestRoomNameWithSpaces(t *testing.T) {
 			t.Errorf("parseCreateRoom(%q) = %q, %d, %v; want %q, %d", tc.args, name, max, err, tc.name, tc.max)
 		}
 	}
+	for _, args := range [][]string{nil, {"-max"}, {"Sexta", "-max"}, {"-max", "4"}} {
+		if name, _, err := parseCreateRoom(args); err == nil {
+			t.Errorf("parseCreateRoom(%q) = %q, want an error", args, name)
+		}
+	}
 }

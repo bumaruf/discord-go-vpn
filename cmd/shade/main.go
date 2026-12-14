@@ -6,7 +6,9 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/bumaruf/discord-go-vpn/internal/app"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
@@ -43,7 +45,11 @@ func main() {
 	noUpdate := flag.Bool("no-update", false, "não procurar uma versão nova ao abrir")
 	flag.Usage = func() { printUsage(flag.CommandLine) }
 	flag.Parse()
-	if cmd := unknownCommand(flag.CommandLine); cmd != "" {
+	if *configPath == "" {
+		// A .conf dropped on shade.exe, or opened with it, arrives as a plain argument.
+		*configPath = droppedProfile(flag.CommandLine)
+	}
+	if cmd := unknownCommand(flag.CommandLine); cmd != "" && cmd != *configPath {
 		fmt.Fprintf(os.Stderr, "comando desconhecido: %s\n\n", cmd)
 		flag.Usage()
 		exitWith(2)
@@ -88,6 +94,13 @@ func main() {
 // before them, so it is one this program doesn't have.
 func unknownCommand(fs *flag.FlagSet) string {
 	return fs.Arg(0)
+}
+
+func droppedProfile(fs *flag.FlagSet) string {
+	if fs.NArg() == 1 && strings.EqualFold(filepath.Ext(fs.Arg(0)), ".conf") {
+		return fs.Arg(0)
+	}
+	return ""
 }
 
 // serviceHolds says whether the run attaches to the service (internal/app)

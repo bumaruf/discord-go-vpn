@@ -46,3 +46,22 @@ func TestAnUnknownCommandIsRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestADroppedProfileIsNotACommand(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{`C:\Users\ana\Downloads\casa.CONF`}, `C:\Users\ana\Downloads\casa.CONF`},
+		{[]string{"casa.conf", "extra"}, ""},
+		{[]string{"bogus"}, ""},
+	} {
+		fs := flag.NewFlagSet("shade", flag.ContinueOnError)
+		if err := fs.Parse(tc.args); err != nil {
+			t.Fatal(err)
+		}
+		if got := droppedProfile(fs); got != tc.want {
+			t.Errorf("droppedProfile(%q) = %q, want %q", tc.args, got, tc.want)
+		}
+	}
+}

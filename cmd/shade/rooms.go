@@ -81,9 +81,11 @@ func runRooms(args []string) int {
 			return 2
 		}
 		return leaveRoom(ctx, api, rest[0])
-	default: // up
+	case "up":
 		return roomsUp(ctx, sess)
 	}
+	fmt.Fprint(os.Stderr, roomsUsage)
+	return 2
 }
 
 // roomsSession is the saved session; for rooms up under sudo, the invoking person's.
