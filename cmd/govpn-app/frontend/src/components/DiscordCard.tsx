@@ -30,7 +30,7 @@ export function DiscordCard({ state }: { state: State }) {
       {up && (
         <div
           aria-hidden
-          className="absolute left-1/2 top-1/2 -ml-[700px] -mt-[700px] size-[1400px] animate-gv-spin bg-[conic-gradient(from_0deg,transparent_0deg,transparent_280deg,#52A8FF_330deg,#FFFFFF_350deg,transparent_360deg)]"
+          className="absolute left-1/2 top-1/2 -ml-[550px] -mt-[550px] size-[1100px] animate-gv-spin bg-[conic-gradient(from_0deg,transparent_0deg,transparent_280deg,#52A8FF_330deg,#FFFFFF_350deg,transparent_360deg)]"
         />
       )}
       <div className="relative flex items-center gap-9 overflow-hidden rounded-[15px] bg-card px-[26px] py-[22px]">

@@ -133,8 +133,8 @@ export function Toggle({
     >
       <span
         className={cn(
-          'absolute top-0.5 size-3.5 rounded-full transition-all',
-          checked ? 'left-[18px] bg-background' : 'left-0.5 bg-muted-foreground',
+          'absolute left-0.5 top-0.5 size-3.5 rounded-full transition-[translate,background-color]',
+          checked ? 'translate-x-4 bg-background' : 'bg-muted-foreground',
         )}
       />
     </button>
@@ -147,7 +147,7 @@ export function Aurora({ className }: { className?: string }) {
     <div
       aria-hidden
       className={cn(
-        'pointer-events-none absolute size-[560px] rounded-full bg-[radial-gradient(closest-side,color-mix(in_srgb,var(--download)_70%,transparent),transparent)] opacity-20 animate-gv-drift',
+        'pointer-events-none absolute size-[560px] rounded-full bg-[radial-gradient(closest-side,var(--download),transparent)] opacity-20 animate-gv-drift',
         className,
       )}
     />

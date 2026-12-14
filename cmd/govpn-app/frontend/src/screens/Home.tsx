@@ -15,9 +15,7 @@ export function Home({ state, rooms, go }: { state: State; rooms: Room[] | null;
     <div className="flex flex-col gap-[22px]">
       <div className="flex items-end justify-between">
         <div className="flex flex-col gap-1">
-          <h1 className="text-[28px] font-semibold leading-[34px] tracking-tight">
-            Início
-          </h1>
+          <h1 className="text-[28px] font-semibold leading-[34px] tracking-tight">Início</h1>
           <span className="text-muted-foreground">
             {rooms === null
               ? ' '
