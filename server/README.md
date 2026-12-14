@@ -461,7 +461,7 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `GET` | `/health` | nenhuma | `200` enquanto o `wg` lê a interface, `503` quando não; não consulta o Mongo |
 | `GET` | `/admin/live` | `Bearer` com tíquete assinado por `VPN_LIVE_SECRET` | stream SSE, 1 evento/s, fecha após 10 min |
 | `POST` | `/admin/leases/{id}/disconnect` | `Bearer VPN_PANEL_SECRET` | derruba um acesso |
-| `POST` | `/admin/devices/{id}/block` | `Bearer VPN_PANEL_SECRET` | bloqueia o dispositivo: grava `blockedAt`, derruba seus acessos e recusa os próximos; `400` se o dispositivo não existe |
+| `POST` | `/admin/devices/{id}/block` | `Bearer VPN_PANEL_SECRET` | bloqueia o dispositivo: grava `blockedAt`, derruba seus acessos (também a conexão de sala da conta, se for dele) e recusa os próximos; `400` se o dispositivo não existe |
 | `POST` | `/admin/devices/{id}/unblock` | `Bearer VPN_PANEL_SECRET` | desbloqueia o dispositivo |
 | `POST` | `/admin/invites/{id}/revoke` | `Bearer VPN_PANEL_SECRET` | revoga o convite e derruba suas máquinas |
 | `POST` | `/admin/invites/{id}/reactivate` | `Bearer VPN_PANEL_SECRET` | reativa o convite |
@@ -491,7 +491,7 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `POST` | `/v2/rooms/join` | `Bearer gvs_…` | entra pelo código `{code}` |
 | `GET`, `PATCH`, `DELETE` | `/v2/rooms/{id}` | `Bearer gvs_…` | lê (só membros), renomeia ou muda o limite, apaga (só o dono) |
 | `POST` | `/v2/rooms/{id}/leave`, `/kick`, `/transfer`, `/code` | `Bearer gvs_…` | sair; expulsar e passar a sala `{account_id}` e trocar o código (só o dono) |
-| `POST` | `/v2/rooms/connection` | `Bearer gvs_…` | põe o peer do dispositivo na `wg1` `{pubkey, label, p2p, lan_endpoints}` → endereços, rotas, chave e endpoint da `wg1`; derruba a conexão anterior da conta; `409` para uma chave que outra conta ou a própria `wg1` usa |
+| `POST` | `/v2/rooms/connection` | `Bearer gvs_…` | põe o peer do dispositivo na `wg1` `{pubkey, label, p2p, lan_endpoints}` → endereços, rotas, chave e endpoint da `wg1`; derruba a conexão anterior da conta; `409` para uma chave que outra conta ou a própria `wg1` usa; `423` para um dispositivo bloqueado da conta com o mesmo nome, qualquer que seja o usuário do sistema |
 | `POST` | `/v2/rooms/connection/renew`, `/close` | `Bearer gvs_…` | `{id, direct}`; a renovação devolve os endereços atuais, então salas novas aparecem sem reconectar, e `direct` conta para o painel com quem o app fala direto |
 | `GET` | `/v2/rooms/peers` | `Bearer gvs_…` | quem das salas da conta está conectado, com endereços e, se os dois lados deixam, endpoints para a conexão direta |
 | `GET` | `/v2/activity?limit=` | `Bearer gvs_…` | o feed de atividade das salas da conta, mais novo primeiro (30 por padrão, até 100) |
@@ -527,7 +527,7 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 | Peers órfãos | um restart sem `leases.json` (queda, `kill -9`) deixa na `wg0`, sem acesso, os peers de quem está conectado: o próximo `/renew` deles recebe `410` e o cliente reconecta; o endereço antigo não vai para ninguém, e a limpeza remove o peer quando o último handshake passa de 15 min |
 | Acessos simultâneos | 50 no total (`-max`) — acima disso, `429` |
 | Conexões por convite | o limite do convite, definido no painel (sem limite quando vazio) — acima dele, `429`; baixar o limite não derruba quem já está conectado |
-| Dispositivo bloqueado | `423` no `/lease`, que não apaga o token guardado no cliente (um `401` ou `403` apagaria); ele segue tentando e volta sozinho ao ser desbloqueado. Com o banco fora do ar a checagem não acontece e o acesso é concedido |
+| Dispositivo bloqueado | `423` no `/lease` e no `/v2/rooms/connection`, que não apaga o token guardado no cliente (um `401` ou `403` apagaria); ele segue tentando e volta sozinho ao ser desbloqueado. Com o banco fora do ar a checagem não acontece e o acesso é concedido |
 | Tokens recusados | 20 por minuto por IP em `/lease`, `/renew` e `/release`; depois disso, `429` sem consultar o banco até o minuto acabar. Um token fora do formato `vpn_…` é recusado sem consulta |
 | Faixa de endereços | `.10` a `.250` de `WG_SUBNET` (`10.9.0.10` a `10.9.0.250` no padrão) — esgotada, `503` |
 | Cache de convites | 60 s (revogar, apagar ou mudar o limite pelo painel limpa na hora; falha do banco não entra no cache) |

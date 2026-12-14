@@ -27,8 +27,12 @@ type Store interface {
 	RegisterDevice(ctx context.Context, d Device) (deviceID string, err error)
 	// DeviceBlocked reports whether the device RegisterDevice would record d on is blocked.
 	DeviceBlocked(ctx context.Context, d Device) (bool, error)
-	// BlockDevice and UnblockDevice return false when no device has the id.
-	BlockDevice(ctx context.Context, deviceID string, at time.Time) (bool, error)
+	// AccountDeviceBlocked reports whether a device of the account named name is blocked,
+	// whatever its os user: a room connection carries only the name.
+	AccountDeviceBlocked(ctx context.Context, accountID, name string) (bool, error)
+	// BlockDevice returns the device's account and name. It and UnblockDevice return false when
+	// no device has the id.
+	BlockDevice(ctx context.Context, deviceID string, at time.Time) (Device, bool, error)
 	UnblockDevice(ctx context.Context, deviceID string) (bool, error)
 }
 
@@ -189,8 +193,46 @@ func (m *Mongo) findDevice(ctx context.Context, filter bson.M) (found, blocked b
 	return true, doc.BlockedAt != nil, nil
 }
 
-func (m *Mongo) BlockDevice(ctx context.Context, deviceID string, at time.Time) (bool, error) {
-	return m.updateDeviceByID(ctx, deviceID, bson.M{"$set": bson.M{fieldBlockedAt: at}})
+func (m *Mongo) AccountDeviceBlocked(ctx context.Context, accountID, name string) (bool, error) {
+	account, err := bson.ObjectIDFromHex(accountID)
+	if err != nil {
+		return false, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, clientRequestTimeout)
+	defer cancel()
+	n, err := m.db.Collection(devicesCollection).CountDocuments(ctx,
+		bson.M{fieldAccountID: account, fieldName: name, fieldBlockedAt: bson.M{"$ne": nil}},
+		options.Count().SetCollation(deviceCollation).SetLimit(1))
+	return n > 0, err
+}
+
+func (m *Mongo) BlockDevice(ctx context.Context, deviceID string, at time.Time) (Device, bool, error) {
+	oid, err := bson.ObjectIDFromHex(deviceID)
+	if err != nil {
+		return Device{}, false, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
+	defer cancel()
+
+	var doc struct {
+		AccountID *bson.ObjectID `bson:"accountId"`
+		Name      string         `bson:"name"`
+	}
+	err = m.db.Collection(devicesCollection).FindOneAndUpdate(ctx, bson.M{"_id": oid},
+		bson.M{"$set": bson.M{fieldBlockedAt: at}},
+		options.FindOneAndUpdate().SetProjection(bson.M{fieldAccountID: 1, fieldName: 1}),
+	).Decode(&doc)
+	switch {
+	case errors.Is(err, mongo.ErrNoDocuments):
+		return Device{}, false, nil
+	case err != nil:
+		return Device{}, false, err
+	}
+	d := Device{Label: doc.Name}
+	if doc.AccountID != nil {
+		d.AccountID = doc.AccountID.Hex()
+	}
+	return d, true, nil
 }
 
 func (m *Mongo) UnblockDevice(ctx context.Context, deviceID string) (bool, error) {

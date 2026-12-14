@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/store"
@@ -78,13 +79,31 @@ func (s *server) setInviteStatus(w http.ResponseWriter, r *http.Request, status,
 // between the steps.
 func (s *server) handleBlockDevice(w http.ResponseWriter, r *http.Request) {
 	deviceID := r.PathValue("id")
-	if !s.updateDevice(w, func() (bool, error) { return s.store.BlockDevice(r.Context(), deviceID, s.now()) }) {
+	var blocked store.Device
+	if !s.updateDevice(w, func() (found bool, err error) {
+		blocked, found, err = s.store.BlockDevice(r.Context(), deviceID, s.now())
+		return found, err
+	}) {
 		return
 	}
 
-	disconnected := s.registry.DisconnectDevice(deviceID)
+	disconnected := s.registry.DisconnectDevice(deviceID) + s.dropRoomConnection(blocked)
 	log.Printf("panel: device %s blocked (%d leases disconnected)", deviceID, disconnected)
 	s.respondAction(w, actionResponse{OK: true, Message: "Dispositivo bloqueado", Affected: disconnected})
+}
+
+// dropRoomConnection ends the account's room connection when the blocked device holds it, and
+// reports how many it ended.
+func (s *server) dropRoomConnection(d store.Device) int {
+	if s.roomConns == nil || d.AccountID == "" {
+		return 0
+	}
+	conn, ok := s.roomConns.Get(d.AccountID)
+	if !ok || !strings.EqualFold(conn.Label, d.Label) {
+		return 0
+	}
+	s.roomConns.DisconnectAccount(d.AccountID)
+	return 1
 }
 
 func (s *server) handleUnblockDevice(w http.ResponseWriter, r *http.Request) {

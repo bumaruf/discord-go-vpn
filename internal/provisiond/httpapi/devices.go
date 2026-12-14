@@ -39,3 +39,17 @@ func (s *server) deviceBlocked(ctx context.Context, d store.Device) bool {
 	}
 	return blocked
 }
+
+// roomDeviceBlocked is deviceBlocked for a room connection, which names its device but not its
+// os user. A database that doesn't answer blocks nobody, like a lease.
+func (s *server) roomDeviceBlocked(ctx context.Context, accountID, label string) bool {
+	if s.store == nil {
+		return false
+	}
+	blocked, err := s.store.AccountDeviceBlocked(ctx, accountID, label)
+	if err != nil {
+		log.Printf("checking whether device %q is blocked: %v", label, err)
+		return false
+	}
+	return blocked
+}
