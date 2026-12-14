@@ -3,25 +3,26 @@
 package e2e
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 )
 
-// discordScript stands in for Discord: named Discord, so the client's pkill -x finds it; it
-// records the namespace it was opened in and what the gateway answered, then idles like the app.
+// discordScript stands in for Discord: named Discord, so the client's pkill -x finds it, and
+// never exec'ing, so it keeps the name. It records its pid, the namespace it was opened in and
+// the source address the gateway saw, then idles like the app.
 const discordScript = `#!/bin/sh
 out="$E2E_DISCORD_DIR/$(date +%s%N)"
 ns=$(ip netns identify $$)
-body=$(curl -s -m 5 http://` + serverAddr + `:` + gatewayPort + `/)
-printf 'ns=%s gateway=%s\n' "$ns" "$body" > "$out.tmp" && mv "$out.tmp" "$out"
-exec sleep 600
+source=$(curl -s -m 5 http://` + serverAddr + `:` + gatewayPort + `/)
+printf 'pid=%s ns=%s source=%s\n' "$$" "$ns" "$source" > "$out.tmp" && mv "$out.tmp" "$out"
+while :; do sleep 1; done
 `
 
 // client is one run of the real govpn, as a person starts it with a pasted token, without a
@@ -86,36 +87,55 @@ func (c *client) waitOutput(t *testing.T, want string) {
 	}
 }
 
+type discordRun struct {
+	pid    int
+	ns     string
+	source string // as the gateway saw it; empty when it was unreachable
+}
+
+func (r discordRun) alive() bool {
+	return syscall.Kill(r.pid, 0) == nil
+}
+
 // discordRuns returns what each Discord the client opened recorded, oldest first.
-func (c *client) discordRuns(t *testing.T) []string {
+func (c *client) discordRuns(t *testing.T) []discordRun {
 	t.Helper()
 	entries, err := os.ReadDir(c.discord)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var runs []string
+	var names []string
 	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), ".tmp") {
-			continue
+		if !strings.HasSuffix(e.Name(), ".tmp") {
+			names = append(names, e.Name())
 		}
-		raw, err := os.ReadFile(filepath.Join(c.discord, e.Name()))
+	}
+	sort.Strings(names)
+	runs := make([]discordRun, 0, len(names))
+	for _, name := range names {
+		raw, err := os.ReadFile(filepath.Join(c.discord, name))
 		if err != nil {
 			t.Fatal(err)
 		}
-		runs = append(runs, e.Name()+" "+strings.TrimSpace(string(raw)))
-	}
-	sort.Strings(runs)
-	for i, r := range runs {
-		_, runs[i], _ = strings.Cut(r, " ")
+		fields := map[string]string{}
+		for _, kv := range strings.Fields(string(raw)) {
+			k, v, _ := strings.Cut(kv, "=")
+			fields[k] = v
+		}
+		pid, err := strconv.Atoi(fields["pid"])
+		if err != nil {
+			t.Fatalf("Discord record %q: %v", raw, err)
+		}
+		runs = append(runs, discordRun{pid: pid, ns: fields["ns"], source: fields["source"]})
 	}
 	return runs
 }
 
-func (c *client) waitDiscordRuns(t *testing.T, n int) []string {
+func (c *client) waitDiscordRuns(t *testing.T, n int) []discordRun {
 	t.Helper()
-	var runs []string
+	var runs []discordRun
 	if err := waitFor(func() bool { runs = c.discordRuns(t); return len(runs) >= n }); err != nil {
-		t.Fatalf("Discord opened %d times, want %d: %q", len(runs), n, runs)
+		t.Fatalf("Discord opened %d times, want %d: %+v", len(runs), n, runs)
 	}
 	return runs
 }
@@ -142,8 +162,4 @@ func (c *client) exitCode(t *testing.T) int {
 		t.Fatal("govpn did not exit")
 		return 0
 	}
-}
-
-func discordRecord(ns string) string {
-	return fmt.Sprintf("ns=%s gateway=%s", ns, gatewayBody)
 }

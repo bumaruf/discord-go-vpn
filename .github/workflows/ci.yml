@@ -47,6 +47,11 @@ jobs:
       mongo:
         image: mongo:8
         ports: ["27017:27017"]
+        # provisiond exits at startup without the database.
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ping: 1})'"
+          --health-interval 2s
+          --health-retries 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7

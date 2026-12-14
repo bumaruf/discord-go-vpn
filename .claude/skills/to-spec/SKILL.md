@@ -7,7 +7,7 @@ Synthesize what was settled (usually by `grill`) into a spec. Do not interview a
 
 1. Read the code the change touches. Use the names in `docs/glossary.md` and respect the **Decisions** in `AGENTS.md`.
 2. Sketch the **seams** the feature will be tested at. Prefer existing seams and the highest one possible; the fewer, the better. Name the **end-to-end check**: what `make e2e` (or the preview smoke) will exercise to prove a person can use it. Confirm both with the owner.
-3. Publish the spec as a GitHub issue (`gh api repos/bumaruf/discord-go-vpn/issues -f title=... -f body=...`), in Brazilian Portuguese because people read it, with the label `spec`.
+3. Publish the spec as a GitHub issue (`gh api repos/bumaruf/discord-go-vpn/issues -f title=... -f body=... -f 'labels[]=spec'`; GitHub creates a missing label), in Brazilian Portuguese because people read it.
 
 Spec template (headings may be in Portuguese):
 

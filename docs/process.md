@@ -19,4 +19,4 @@ Toda mudança neste repositório, feita por pessoa ou por agente, segue esta seq
 - **Bug começa por um teste que reproduz o bug** (`diagnose`), e o PR diz qual era a causa.
 - **Nada vai para produção sem a rodada de ponta a ponta** (etapas 5 e 7) com o resultado mostrado ao dono.
 - **Teste de plataforma roda em algum lugar.** Lógica de Windows e Android fica atrás de um seam sem build tag, testada no CI; o que só um build ou um aparelho prova entra como checagem manual no PR.
-- **Uma mudança pequena e óbvia** (texto, documentação, um ajuste de configuração) pode pular as etapas 1 a 3, mas nunca a 4, a 6 e a 8.
+- **Uma mudança pequena e óbvia** (texto, documentação, um ajuste de configuração) pode pular as etapas 1 a 3, nunca as outras. As etapas 5 e 7 só se dispensam quando a mudança não toca nada que roda (só documentação ou skills), e o PR diz isso.

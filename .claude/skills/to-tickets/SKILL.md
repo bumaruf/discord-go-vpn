@@ -13,7 +13,7 @@ Break the spec into **tickets**: tracer-bullet vertical slices, each declaring t
    - each fits one fresh context window.
    A wide refactor is the exception: expand (new form beside the old, `docs/legacy.md`), migrate in batches, contract later.
 4. Show the owner a numbered list: title, blocked by, what it delivers. Ask whether the granularity and the edges are right; iterate until approved.
-5. Publish one issue per ticket, blockers first, in Brazilian Portuguese, with the label `ready-for-agent`, linking the spec:
+5. Publish one issue per ticket, blockers first, in Brazilian Portuguese, with the label `ready-for-agent` (`-f 'labels[]=ready-for-agent'`), linking the spec:
 
 ```
 ## Spec

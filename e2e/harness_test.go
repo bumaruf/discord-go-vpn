@@ -14,10 +14,12 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -39,21 +41,22 @@ const (
 	tunnelPort    = "51820"
 	provisiondAPI = "127.0.0.1:51821"
 	gatewayPort   = "8080"
-	gatewayBody   = "gateway-ok"
 	panelSecret   = "e2e-panel-secret"
 	clientNetns   = "discord-vpn"
 
 	waitTimeout = 30 * time.Second
 )
 
+var serverSubnet = netip.MustParsePrefix(serverAddr + "/24")
+
 var env struct {
-	bin        string // the built binaries
-	work       string
-	mongoURI   string
-	database   string
-	server     *exec.Cmd
-	serverLog  *syncBuffer
-	fingerprnt string
+	bin         string // the built binaries
+	work        string
+	mongoURI    string
+	database    string
+	server      *exec.Cmd
+	serverLog   *syncBuffer
+	fingerprint string
 }
 
 func TestMain(m *testing.M) {
@@ -93,6 +96,7 @@ func run(m *testing.M) (int, error) {
 	if err := build(); err != nil {
 		return 1, err
 	}
+	removeLeftovers()
 	stopServer, err := startServer()
 	defer stopServer()
 	if err != nil {
@@ -111,7 +115,8 @@ func build() error {
 		"provisiond":   "./cmd/provisiond",
 		"wireguard-go": "golang.zx2c4.com/wireguard",
 	} {
-		cmd := exec.Command("go", "build", "-o", filepath.Join(env.bin, name), pkg)
+		// Without VCS stamping: under sudo, git would refuse a checkout another user owns.
+		cmd := exec.Command("go", "build", "-buildvcs=false", "-o", filepath.Join(env.bin, name), pkg)
 		cmd.Dir = ".."
 		if out, err := cmd.CombinedOutput(); err != nil {
 			return fmt.Errorf("building %s: %v\n%s", name, err, out)
@@ -154,7 +159,7 @@ func startServer() (func(), error) {
 	}
 	for _, argv := range [][]string{
 		{"wg", "set", serverIface, "private-key", keyFile, "listen-port", tunnelPort},
-		{"ip", "addr", "add", serverAddr + "/24", "dev", serverIface},
+		{"ip", "addr", "add", serverAddr + "/" + strconv.Itoa(serverSubnet.Bits()), "dev", serverIface},
 		{"ip", "link", "set", serverIface, "up"},
 	} {
 		if out, err := exec.Command(argv[0], argv[1:]...).CombinedOutput(); err != nil {
@@ -162,8 +167,13 @@ func startServer() (func(), error) {
 		}
 	}
 
+	// The gateway answers with the address the request came from, so a Discord can tell the
+	// tunnel (its lease's address) from the host (the gateway's own).
 	gateway := &http.Server{Addr: net.JoinHostPort(serverAddr, gatewayPort), Handler: http.HandlerFunc(
-		func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, gatewayBody) })}
+		func(w http.ResponseWriter, r *http.Request) {
+			host, _, _ := net.SplitHostPort(r.RemoteAddr)
+			_, _ = io.WriteString(w, host)
+		})}
 	listener, err := net.Listen("tcp", gateway.Addr)
 	if err != nil {
 		return stop, fmt.Errorf("gateway: %w", err)
@@ -205,8 +215,15 @@ func startServer() (func(), error) {
 	if err := waitFor(func() bool { return fingerprint.MatchString(env.serverLog.String()) }); err != nil {
 		return stop, fmt.Errorf("provisiond never came up:\n%s", env.serverLog.String())
 	}
-	env.fingerprnt = fingerprint.FindStringSubmatch(env.serverLog.String())[1]
+	env.fingerprint = fingerprint.FindStringSubmatch(env.serverLog.String())[1]
 	return stop, nil
+}
+
+// removeLeftovers clears what a run killed before its cleanup left behind.
+func removeLeftovers() {
+	_ = exec.Command("ip", "link", "del", serverIface).Run()
+	_ = exec.Command("ip", "netns", "del", clientNetns).Run()
+	_ = exec.Command("pkill", "-9", "-x", "Discord").Run()
 }
 
 func dropDatabase() {
@@ -283,7 +300,7 @@ func createInvite(t *testing.T) invite {
 	admin(t, http.MethodGet, "/admin/invites", nil, &list)
 	for _, inv := range list.Invites {
 		if inv.Label == label {
-			token := connectiontoken.Token{Server: "https://" + provisiondAPI, Fingerprint: env.fingerprnt, Invite: code}
+			token := connectiontoken.Token{Server: "https://" + provisiondAPI, Fingerprint: env.fingerprint, Invite: code}
 			return invite{ID: inv.ID, Token: token.String()}
 		}
 	}
