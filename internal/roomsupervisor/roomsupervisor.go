@@ -28,6 +28,9 @@ const (
 	// StateSignedOut: the session is no longer valid; only a new login helps.
 	StateSignedOut
 	StateStopped
+	// StateUnavailable: the server has the rooms off; retrying won't help. Last, so the
+	// numbers older clients and services read keep their meaning.
+	StateUnavailable
 )
 
 type Status struct {
@@ -70,8 +73,12 @@ type Options struct {
 	LANEndpoints func(port int) []string
 }
 
-// ErrSignedOut ends Run when the server no longer accepts the session.
-var ErrSignedOut = errors.New("sua sessão expirou; entre de novo")
+var (
+	// ErrSignedOut ends Run when the server no longer accepts the session.
+	ErrSignedOut = errors.New("sua sessão expirou; entre de novo")
+	// ErrUnavailable ends Run when the server has the rooms turned off.
+	ErrUnavailable = errors.New("as salas ainda não estão ligadas neste servidor")
+)
 
 const (
 	backoffStart = 3 * time.Second
@@ -147,7 +154,8 @@ func (s *Supervisor) publish(update func(*Status)) {
 }
 
 // Run keeps the room connection up until ctx ends, then closes it. It returns
-// ErrSignedOut when the session stops being accepted, and nil when ctx ends.
+// ErrSignedOut when the session stops being accepted, ErrUnavailable when the server has the
+// rooms off, and nil when ctx ends.
 func (s *Supervisor) Run(ctx context.Context) error {
 	defer close(s.updates)
 	backoff := backoffStart
@@ -163,6 +171,11 @@ func (s *Supervisor) Run(ctx context.Context) error {
 		case errors.Is(err, ErrSignedOut):
 			s.publish(func(st *Status) {
 				st.State, st.Addresses, st.Direct, st.LastError, st.Since = StateSignedOut, nil, nil, err, s.now()
+			})
+			return err
+		case errors.Is(err, ErrUnavailable):
+			s.publish(func(st *Status) {
+				st.State, st.Addresses, st.Direct, st.LastError, st.Since = StateUnavailable, nil, nil, err, s.now()
 			})
 			return err
 		}
@@ -398,6 +411,10 @@ func directory(list []apiclient.Room, addresses []netip.Prefix) rooms.Directory 
 func classify(err error) error {
 	if apiclient.IsSignedOut(err) {
 		return ErrSignedOut
+	}
+	// The room routes answer 404 only while the server has the rooms off.
+	if apiclient.IsNotFound(err) {
+		return ErrUnavailable
 	}
 	return err
 }

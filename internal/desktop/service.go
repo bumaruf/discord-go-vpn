@@ -24,6 +24,8 @@ const (
 	NetworkConnecting = "connecting"
 	NetworkConnected  = "connected"
 	NetworkRetrying   = "retrying"
+	// NetworkUnavailable: the server has the rooms off, so the app doesn't ask again.
+	NetworkUnavailable = "unavailable"
 )
 
 // Network is the room interface the service holds.
@@ -207,6 +209,8 @@ func networkFrom(st control.RoomsStatus) Network {
 		n.State, n.Error = NetworkConnected, ""
 	case roomsupervisor.StateRetrying:
 		n.State = NetworkRetrying
+	case roomsupervisor.StateUnavailable:
+		n.State, n.Addresses, n.Direct = NetworkUnavailable, nil, nil
 	default:
 		n.State, n.Addresses, n.Direct = NetworkOff, nil, nil
 	}

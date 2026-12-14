@@ -5,7 +5,7 @@ import { Call, Events } from '@wailsio/runtime'
 
 export type Account = { id: string; email: string; nickname: string; role: string }
 
-export type NetworkState = 'no_service' | 'off' | 'connecting' | 'connected' | 'retrying'
+export type NetworkState = 'no_service' | 'off' | 'connecting' | 'connected' | 'retrying' | 'unavailable'
 
 export type Network = {
   state: NetworkState

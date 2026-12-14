@@ -204,6 +204,9 @@ func roomsUp(ctx context.Context, sess apiclient.Session) int {
 				apiclient.ForgetSession()
 				fmt.Fprintln(os.Stderr, st.LastError)
 				return 1
+			case roomsupervisor.StateUnavailable:
+				fmt.Fprintln(os.Stderr, st.LastError)
+				return 1
 			case roomsupervisor.StateRetrying:
 				fmt.Fprintf(os.Stderr, "Ainda não conectou (%s); o serviço segue tentando.\n", st.LastError)
 			}

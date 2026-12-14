@@ -66,8 +66,8 @@ export function Settings({ state }: { state: State }) {
         <Row label="Rede das salas" hint="Sobe sozinha com a sua conta; desligue para sair de todas as salas neste PC">
           <Toggle
             label="Rede das salas"
-            checked={state.network.state !== 'off' && state.network.state !== 'no_service'}
-            disabled={state.network.state === 'no_service'}
+            checked={!['off', 'no_service', 'unavailable'].includes(state.network.state)}
+            disabled={state.network.state === 'no_service' || state.network.state === 'unavailable'}
             onChange={(on) => (on ? api.networkUp() : api.networkDown()).catch((err: unknown) => setError(errorText(err)))}
           />
         </Row>

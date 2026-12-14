@@ -256,3 +256,10 @@ func TestALinkWaitsForTheWindow(t *testing.T) {
 		t.Fatalf("second TakeLink = %+v", l)
 	}
 }
+
+func TestRoomsOffOnTheServerIsNotRetried(t *testing.T) {
+	n := networkFrom(control.RoomsStatus{State: roomsupervisor.StateUnavailable, LastError: "as salas ainda não estão ligadas neste servidor"})
+	if n.State != NetworkUnavailable || n.Error == "" {
+		t.Errorf("network = %+v, want unavailable with the reason", n)
+	}
+}
