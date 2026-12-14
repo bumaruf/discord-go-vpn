@@ -19,6 +19,7 @@ import (
 	"golang.org/x/sys/windows/svc/mgr"
 
 	"github.com/bumaruf/discord-go-vpn/internal/control"
+	"github.com/bumaruf/discord-go-vpn/internal/platform/console"
 	"github.com/bumaruf/discord-go-vpn/internal/servicemove"
 )
 
@@ -100,9 +101,9 @@ func TestMoveFromGovpnToShade(t *testing.T) {
 		if err != nil || !strings.EqualFold(exe, oldExe) {
 			t.Fatalf("the app would run %q (%v), want %s", exe, err, oldExe)
 		}
-		// What the app's "Reiniciar serviço" runs, elevated: the job is already an administrator.
-		if out, err := exec.Command(exe, "service", "start").CombinedOutput(); err != nil {
-			t.Fatalf("%s service start: %v\n%s", exe, err, out)
+		// The app's "Reiniciar serviço" call; the job is an administrator, so no UAC prompt shows.
+		if err := console.RunElevated(exe, "service start", windows.SW_HIDE); err != nil {
+			t.Fatalf("RunElevated(%s service start): %v", exe, err)
 		}
 
 		waitFor(t, "shade serving and govpn gone", func() bool {
@@ -112,6 +113,16 @@ func TestMoveFromGovpnToShade(t *testing.T) {
 		waitFor(t, "shade on the old pipe", func() bool { return answers(t, `\\.\pipe\govpn`, pid(m, "shade")) })
 		if got := exePath(t, m, "shade"); !strings.EqualFold(got, filepath.Join(newDir, "shade.exe")) {
 			t.Errorf("shade runs %s", got)
+		}
+
+		// A shortcut to the downloaded govpn.exe keeps working: it is the same program and reaches
+		// the shade service, which it leaves running.
+		running := pid(m, "shade")
+		if out, err := exec.Command(oldExe, "service", "start").CombinedOutput(); err != nil {
+			t.Fatalf("govpn.exe service start after the move: %v\n%s", err, out)
+		}
+		if got := pid(m, "shade"); got != running {
+			t.Errorf("govpn.exe restarted the shade service (pid %d, was %d)", got, running)
 		}
 
 		// The old Program Files folder goes at shade's next start, govpn being gone.

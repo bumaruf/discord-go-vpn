@@ -86,8 +86,8 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 		runCmd(t, "systemctl", "daemon-reload")
 	})
 
-	t.Run("the next start moves the install", func(t *testing.T) {
-		runCmd(t, "systemctl", "restart", "govpn.service")
+	t.Run("the next boot moves the install", func(t *testing.T) {
+		boot(t, "govpn.service")
 		if err := waitUntil(handoffTimeout, func() bool { return unitState("shade.service") == "active" && !unitExists("govpn.service") }); err != nil {
 			t.Fatalf("shade.service %s, govpn.service still there: %v\n%s",
 				unitState("shade.service"), unitExists("govpn.service"),
@@ -114,7 +114,23 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 		if token, _ := os.ReadFile("/var/lib/shade/shade/token"); strings.TrimSpace(string(token)) != inv.Token {
 			t.Errorf("the token did not come along: %q", token)
 		}
+
+		// And the boot after that starts shade.service by itself.
+		boot(t, "shade.service")
+		waitUnit(t, "shade.service", "active")
+		waitHello(t, control.Dial, newRelease)
 	})
+}
+
+// boot stops unit and starts what the machine starts at boot, as a reboot would without
+// taking the runner down: an enabled unit comes back through multi-user.target.
+func boot(t *testing.T, unit string) {
+	t.Helper()
+	if out, _ := exec.Command("systemctl", "is-enabled", unit).Output(); strings.TrimSpace(string(out)) != "enabled" {
+		t.Fatalf("%s is %q at boot, want enabled", unit, strings.TrimSpace(string(out)))
+	}
+	runCmd(t, "systemctl", "stop", unit)
+	runCmd(t, "systemctl", "start", "multi-user.target")
 }
 
 // requireUpgrade runs the upgrade only when asked (CI sets E2E_UPGRADE=1): it installs and then

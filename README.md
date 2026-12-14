@@ -479,12 +479,30 @@ máquina), o upgrade também roda: a última release com o nome antigo
 `install.sh` dela e se atualiza por uma release servida pelo próprio teste,
 assinada com uma chave só do teste (`publicKey` e `releasesURL` trocados por
 `-X`). Ele confere que, quando o `shade.service` não sobe, o `govpn.service`
-continua com o túnel, e que, no início seguinte, a instalação vira `shade`
-com o token, os atalhos e o túnel. No Windows, o job de testes do CI roda
+continua com o túnel, e que, no boot seguinte, a instalação vira `shade`
+com o token, os atalhos e o túnel, e o `shade.service` volta sozinho no boot
+depois desse. O boot é simulado: o teste para a unidade e sobe o
+`multi-user.target`, como o systemd faz ao ligar, sem reiniciar a máquina do
+CI. No Windows, o job de testes do CI roda
 `go test -tags e2e ./e2e/winservice/`: registra o serviço `govpn` como a
 `v1.1.3` fazia, da pasta onde a pessoa baixou o programa, e confere a troca
 pelo `shade` no gerenciador de serviços de verdade, também com o pipe novo
-ocupado por outro processo.
+ocupado por outro processo. A troca parte da mesma chamada elevada do botão
+"Reiniciar serviço" do app, e o `govpn.exe` baixado (o alvo de um atalho)
+continua falando com o serviço `shade` depois dela. O `go test` do Windows
+também confere que o ícone da bandeja chega à barra de tarefas e sai no
+`Close`.
+
+O CI não cobre (confira numa VM antes de uma release, nunca no PC de quem usa
+o cliente):
+
+- **O app de janela** (`shade-app`): o dono decidiu que o CI não compila o app,
+  então nem o WebView2 no Windows nem o WebKitGTK no Linux são exercitados.
+  Use os binários do `test-build.yml`.
+- **O prompt do UAC:** o runner já é administrador, então o teste não vê o
+  prompt nem a recusa, que deve manter o botão na tela.
+- **Um boot de verdade** e o serviço da `v1.1.3` parado até o boot no
+  Windows: o teste para o serviço à mão.
 
 Ele mexe na rede da máquina: rode só no CI ou numa máquina descartável, nunca
 no computador onde o cliente está em uso. Precisa de root, `ip`, `wg`
