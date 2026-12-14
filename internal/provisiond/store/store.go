@@ -27,9 +27,9 @@ type Store interface {
 	RegisterDevice(ctx context.Context, d Device) (deviceID string, err error)
 	// DeviceBlocked reports whether the device RegisterDevice would record d on is blocked.
 	DeviceBlocked(ctx context.Context, d Device) (bool, error)
-	// AccountDeviceBlocked reports whether a device of the account named name is blocked,
-	// whatever its os user: a room connection carries only the name.
-	AccountDeviceBlocked(ctx context.Context, accountID, name string) (bool, error)
+	// AccountDeviceBlocked reports whether a device of the account with this label is blocked,
+	// whatever its os user: a room connection carries only the label.
+	AccountDeviceBlocked(ctx context.Context, accountID, label string) (bool, error)
 	// BlockDevice returns the device's account and name. It and UnblockDevice return false when
 	// no device has the id.
 	BlockDevice(ctx context.Context, deviceID string, at time.Time) (Device, bool, error)
@@ -193,7 +193,7 @@ func (m *Mongo) findDevice(ctx context.Context, filter bson.M) (found, blocked b
 	return true, doc.BlockedAt != nil, nil
 }
 
-func (m *Mongo) AccountDeviceBlocked(ctx context.Context, accountID, name string) (bool, error) {
+func (m *Mongo) AccountDeviceBlocked(ctx context.Context, accountID, label string) (bool, error) {
 	account, err := bson.ObjectIDFromHex(accountID)
 	if err != nil {
 		return false, nil
@@ -201,7 +201,8 @@ func (m *Mongo) AccountDeviceBlocked(ctx context.Context, accountID, name string
 	ctx, cancel := context.WithTimeout(ctx, clientRequestTimeout)
 	defer cancel()
 	n, err := m.db.Collection(devicesCollection).CountDocuments(ctx,
-		bson.M{fieldAccountID: account, fieldName: name, fieldBlockedAt: bson.M{"$ne": nil}},
+		// inviteId is null on an account's device; naming it lets the query use the unique index.
+		bson.M{fieldInviteID: nil, fieldAccountID: account, fieldName: label, fieldBlockedAt: bson.M{"$ne": nil}},
 		options.Count().SetCollation(deviceCollation).SetLimit(1))
 	return n > 0, err
 }

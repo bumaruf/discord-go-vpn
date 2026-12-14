@@ -323,8 +323,8 @@ type deviceStore struct {
 	blocked func(d store.Device) (bool, error)
 }
 
-func (f deviceStore) AccountDeviceBlocked(ctx context.Context, accountID, name string) (bool, error) {
-	return f.DeviceBlocked(ctx, store.Device{AccountID: accountID, Label: name})
+func (f deviceStore) AccountDeviceBlocked(ctx context.Context, accountID, label string) (bool, error) {
+	return f.DeviceBlocked(ctx, store.Device{AccountID: accountID, Label: label})
 }
 
 func (f deviceStore) DeviceBlocked(_ context.Context, d store.Device) (bool, error) {

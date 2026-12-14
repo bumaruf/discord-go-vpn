@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -146,6 +147,18 @@ func TestRoomConnectRefusesABlockedDevice(t *testing.T) {
 	}
 	if rec := as.serve(as.authed(t, http.MethodPost, "/v2/rooms/connection", token, roomConnectRequest{PubKey: testPublicKey(9), Label: "Notebook"})); rec.Code != http.StatusOK {
 		t.Errorf("connect from another device = %d %q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRoomConnectWorksWhenTheBlockCantBeChecked(t *testing.T) {
+	as := newAccountServer(t)
+	as.withRooms()
+	as.store.AddAccount(account.Account{Email: "bia@exemplo.com"})
+	token := as.sessionFor(t, "bia@exemplo.com")
+	as.testServer.store = deviceStore{blocked: func(store.Device) (bool, error) { return false, errors.New("atlas down") }}
+
+	if rec := as.serve(as.authed(t, http.MethodPost, "/v2/rooms/connection", token, roomConnectRequest{PubKey: testPublicKey(9), Label: "PC-Bia"})); rec.Code != http.StatusOK {
+		t.Errorf("connect with the database down = %d %q, want 200 like a lease", rec.Code, rec.Body.String())
 	}
 }
 

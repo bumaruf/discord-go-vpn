@@ -88,7 +88,7 @@ func (s *server) handleBlockDevice(w http.ResponseWriter, r *http.Request) {
 	}
 
 	disconnected := s.registry.DisconnectDevice(deviceID) + s.dropRoomConnection(blocked)
-	log.Printf("panel: device %s blocked (%d leases disconnected)", deviceID, disconnected)
+	log.Printf("panel: device %s blocked (%d leases and room connections disconnected)", deviceID, disconnected)
 	s.respondAction(w, actionResponse{OK: true, Message: "Dispositivo bloqueado", Affected: disconnected})
 }
 
