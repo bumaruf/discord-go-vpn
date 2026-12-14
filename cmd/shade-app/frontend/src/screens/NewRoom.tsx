@@ -1,6 +1,6 @@
 import { ArrowLeft, LogIn, Plus } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, errorText, type RoomPreview } from '../api'
+import { api, errorText, type Link, type RoomPreview, type State } from '../api'
 import type { Screen } from '../App'
 import { Avatar, Button, Card, ErrorText, Field, Input } from '../components/ui'
 import { cleanCode, showCode } from '../format'
@@ -11,9 +11,11 @@ const codeLength = 6
 /** Create a room, or join one by its code; a room link opens the second half filled in. */
 export function NewRoom({
   initial,
+  state,
   go,
 }: {
-  initial: { mode: 'create' | 'join'; code?: string }
+  initial: { mode: 'create' | 'join'; link?: Link }
+  state: State
   go: (s: Screen) => void
 }) {
   return (
@@ -28,7 +30,7 @@ export function NewRoom({
       </button>
       <div className="grid grid-cols-2 gap-5">
         <Create go={go} focus={initial.mode === 'create'} />
-        <Join key={initial.code} go={go} initialCode={initial.code} focus={initial.mode === 'join'} />
+        <Join key={initial.link?.code} go={go} link={initial.link} state={state} focus={initial.mode === 'join'} />
       </div>
     </div>
   )
@@ -95,8 +97,21 @@ function Create({ go, focus }: { go: (s: Screen) => void; focus: boolean }) {
   )
 }
 
-function Join({ go, initialCode, focus }: { go: (s: Screen) => void; initialCode?: string; focus: boolean }) {
-  const [code, setCode] = useState(cleanCode(initialCode ?? ''))
+function Join({
+  go,
+  link,
+  state,
+  focus,
+}: {
+  go: (s: Screen) => void
+  link?: Link
+  state: State
+  focus: boolean
+}) {
+  const [code, setCode] = useState(cleanCode(link?.code ?? ''))
+  // A link from another server than the account's names a room this one doesn't have; a code
+  // typed by hand is looked up here. Go spells both servers alike.
+  const foreign = Boolean(link?.server) && link?.server !== state.server && code === cleanCode(link?.code ?? '')
   const [preview, setPreview] = useState<RoomPreview | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -104,7 +119,7 @@ function Join({ go, initialCode, focus }: { go: (s: Screen) => void; initialCode
   useEffect(() => {
     setPreview(null)
     setError('')
-    if (code.length !== codeLength) return
+    if (code.length !== codeLength || foreign) return
     let alive = true
     api
       .previewRoom(showCode(code))
@@ -113,7 +128,7 @@ function Join({ go, initialCode, focus }: { go: (s: Screen) => void; initialCode
     return () => {
       alive = false
     }
-  }, [code])
+  }, [code, foreign])
 
   function type(value: string) {
     if (!value.includes('://')) {
@@ -166,6 +181,12 @@ function Join({ go, initialCode, focus }: { go: (s: Screen) => void; initialCode
               </span>
             </div>
           </div>
+        )}
+        {foreign && (
+          <p className="text-[13px] text-muted-foreground">
+            Esse link é de uma sala em {link?.server_host}, e sua conta é de {state.server_host}. Para entrar nela,
+            saia da conta e entre com uma conta de lá.
+          </p>
         )}
         <ErrorText>{error}</ErrorText>
         <div className="flex justify-end">

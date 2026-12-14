@@ -4,6 +4,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 )
 
 // Schemes are the app's link schemes: shade://invite/<code> signs up and
@@ -30,9 +32,12 @@ const (
 )
 
 type Link struct {
-	Kind   string `json:"kind"`
-	Code   string `json:"code"`
-	Server string `json:"server,omitempty"`
+	Kind string `json:"kind"`
+	Code string `json:"code"`
+	// Server is set for every room link, the default one included, so the window compares it
+	// with State.Server as strings.
+	Server     string `json:"server,omitempty"`
+	ServerHost string `json:"server_host,omitempty"`
 }
 
 // ParseLink reads a link in one of Schemes, or the page it came from (/i/<code> for an
@@ -54,7 +59,8 @@ func ParseLink(raw string) (Link, bool) {
 	if len(parts) != 2 || parts[1] == "" {
 		return Link{}, false
 	}
-	link := Link{Code: parts[1], Server: u.Query().Get("server")}
+	link := Link{Code: parts[1]}
+	server := u.Query().Get("server")
 	switch parts[0] {
 	case "invite", "i":
 		link.Kind = LinkSignup
@@ -62,6 +68,12 @@ func ParseLink(raw string) (Link, bool) {
 		link.Kind = LinkRoom
 	default:
 		return Link{}, false
+	}
+	if server != "" || link.Kind == LinkRoom {
+		if link.Server, err = apiclient.BaseURL(server); err != nil {
+			return Link{}, false
+		}
+		link.ServerHost = apiclient.Host(link.Server)
 	}
 	return link, true
 }

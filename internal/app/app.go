@@ -206,7 +206,15 @@ const PanelLock = "panel"
 
 // attach draws the service's tunnel. Closing the screen leaves it up.
 func attach(ctx context.Context, opts Options, conn *control.Conn) int {
-	defer conn.Close()
+	// An update may hand the session to a new connection (control.AttachKeepingToken).
+	var mu sync.Mutex
+	defer func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if conn != nil {
+			_ = conn.Close()
+		}
+	}()
 	if !term.IsTerminal(os.Stdin.Fd()) || !term.IsTerminal(os.Stdout.Fd()) {
 		fmt.Fprintln(opts.Err, "o serviço está instalado: use a bandeja, ou abra num terminal para ver o painel")
 		return 1
@@ -220,7 +228,13 @@ func attach(ctx context.Context, opts Options, conn *control.Conn) int {
 		defer release()
 	}
 	boot := func(rep startup.Reporter) (ui.Session, error) {
-		rm, sess, err := control.AttachWithToken(conn, rep, opts.TokenFlag)
+		mu.Lock()
+		first := conn
+		mu.Unlock()
+		current, rm, sess, err := control.AttachKeepingToken(ctx, first, control.Dial, rep, opts.TokenFlag)
+		mu.Lock()
+		conn = current
+		mu.Unlock()
 		switch {
 		case err != nil:
 			return ui.Session{}, err
