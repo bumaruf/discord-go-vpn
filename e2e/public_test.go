@@ -62,7 +62,7 @@ func issueCertificate() (tls.Certificate, []byte, error) {
 	}
 	ca := &x509.Certificate{
 		SerialNumber:          big.NewInt(1),
-		Subject:               pkix.Name{CommonName: "govpn e2e CA"},
+		Subject:               pkix.Name{CommonName: "shade e2e CA"},
 		NotBefore:             time.Now().Add(-time.Hour),
 		NotAfter:              time.Now().Add(24 * time.Hour),
 		IsCA:                  true,

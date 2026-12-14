@@ -12,13 +12,13 @@ import (
 	"testing"
 )
 
-// signUp creates an account with a signup link the way a person does, with govpn login and the
+// signUp creates an account with a signup link the way a person does, with shade login and the
 // emailed link, and returns the finished login run.
 func signUp(t *testing.T, email string) *client {
 	t.Helper()
 	code := createSignupLink(t)
 	nickname, _, _ := strings.Cut(email, "@")
-	login := startGovpn(t, t.TempDir(), "login", "-server", "https://"+publicAPI, "-invite", code, "-nickname", nickname, email)
+	login := startShade(t, t.TempDir(), "login", "-server", "https://"+publicAPI, "-invite", code, "-nickname", nickname, email)
 
 	login.waitOutput(t, "Mandamos um e-mail para "+email)
 	sent := env.resend.waitEmail(t, email)
@@ -28,15 +28,15 @@ func signUp(t *testing.T, email string) *client {
 	confirmLogin(t, sent)
 
 	if code := login.exitCode(t); code != 0 {
-		t.Fatalf("govpn login exited %d:\n%s", code, login.out.String())
+		t.Fatalf("shade login exited %d:\n%s", code, login.out.String())
 	}
 	if !strings.Contains(login.out.String(), "Pronto, você entrou como "+nickname+".") {
-		t.Fatalf("govpn login did not confirm the account:\n%s", login.out.String())
+		t.Fatalf("shade login did not confirm the account:\n%s", login.out.String())
 	}
 	return login
 }
 
-// sessionToken is the account session govpn login saved, which the app lends to the service.
+// sessionToken is the account session shade login saved, which the app lends to the service.
 func (c *client) sessionToken(t *testing.T) string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(c.home, "config", "shade", "session.json"))
@@ -66,6 +66,6 @@ func TestSignupByEmailLink(t *testing.T) {
 
 	logout := login.next(t, "logout")
 	if code := logout.exitCode(t); code != 0 || !strings.Contains(logout.out.String(), "Você saiu da conta.") {
-		t.Fatalf("govpn logout with the saved session exited %d:\n%s", code, logout.out.String())
+		t.Fatalf("shade logout with the saved session exited %d:\n%s", code, logout.out.String())
 	}
 }
