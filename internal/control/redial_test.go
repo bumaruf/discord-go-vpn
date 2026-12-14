@@ -89,3 +89,44 @@ func TestAServiceThatNeverComesBackIsAnError(t *testing.T) {
 		t.Error("no error, want one saying the service didn't come back")
 	}
 }
+
+// The service may exit before the Restart event reaches the client, and a new connection may
+// reach the exiting one before its Hello.
+func TestADropBeforeTheRestartIsDialedAgain(t *testing.T) {
+	fastRedial(t)
+	old, oldConn := newFakeService(t)
+	old.send(Event{Hello: &Hello{Phase: PhaseIdle}})
+	go func() {
+		_, _ = old.next()
+		_ = old.conn.Close()
+	}()
+	mute, muteConn := newFakeService(t)
+	_ = mute.conn.Close()
+	updated, updatedConn := newFakeService(t)
+	updated.send(Event{Hello: &Hello{Phase: PhaseIdle}}, Event{Session: &Session{Leasing: true}})
+
+	conn, _, _, err := AttachKeepingToken(context.Background(), oldConn, dialer(muteConn, updatedConn), &recorder{}, validToken())
+	if err != nil || conn != updatedConn {
+		t.Fatalf("err %v, on the updated service: %v", err, conn == updatedConn)
+	}
+	if req, ok := updated.next(); !ok || req.Token != validToken() {
+		t.Errorf("the updated service got %+v, want the token", req)
+	}
+}
+
+func TestRelaunchesAreBounded(t *testing.T) {
+	fastRedial(t)
+	relaunching := func() *Conn {
+		svc, conn := newFakeService(t)
+		svc.send(Event{Hello: &Hello{Phase: PhaseIdle}}, Event{Session: &Session{Restart: "v2.1.0"}})
+		return conn
+	}
+	conns := []*Conn{relaunching()}
+	for range maxRelaunches {
+		conns = append(conns, relaunching())
+	}
+	_, _, sess, err := AttachKeepingToken(context.Background(), conns[0], dialer(conns[1:]...), &recorder{}, validToken())
+	if err != nil || sess.Restart == "" {
+		t.Errorf("got %+v, %v; want the last relaunch handed to the caller", sess, err)
+	}
+}

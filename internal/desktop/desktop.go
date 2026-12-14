@@ -115,13 +115,15 @@ func call[T any](a *App, f func(ctx context.Context, c *apiclient.Client) (T, er
 
 // State is everything the window draws its frame from.
 type State struct {
-	LoggedIn      bool              `json:"logged_in"`
-	Account       apiclient.Account `json:"account"`
-	Server        string            `json:"server"`
-	DefaultServer string            `json:"default_server"`
-	Network       Network           `json:"network"`
-	Discord       Discord           `json:"discord"`
-	Version       string            `json:"version"`
+	LoggedIn bool              `json:"logged_in"`
+	Account  apiclient.Account `json:"account"`
+	// Server is in BaseURL's spelling, as Link.Server.
+	Server        string  `json:"server"`
+	ServerHost    string  `json:"server_host,omitempty"`
+	DefaultServer string  `json:"default_server"`
+	Network       Network `json:"network"`
+	Discord       Discord `json:"discord"`
+	Version       string  `json:"version"`
 	// Pages is where room links point, known only for the default server.
 	Pages string `json:"pages,omitempty"`
 	// HostName is what this PC answers to in its rooms' DNS.
@@ -133,8 +135,12 @@ type State struct {
 func (a *App) State() State {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	server := a.session.Server
+	if canonical, err := apiclient.BaseURL(server); server != "" && err == nil {
+		server = canonical
+	}
 	return State{
-		LoggedIn: a.loggedIn, Account: a.session.Account, Server: a.session.Server,
+		LoggedIn: a.loggedIn, Account: a.session.Account, Server: server, ServerHost: apiclient.Host(server),
 		DefaultServer: apiclient.DefaultServer, Network: a.network, Discord: a.discord,
 		Version: update.Version, Pages: apiclient.PagesFor(a.session.Server),
 		HostName: hostName(a.session.Account.Nickname), ServiceStopped: a.serviceStopped,

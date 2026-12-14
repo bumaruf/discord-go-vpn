@@ -32,12 +32,12 @@ const (
 )
 
 type Link struct {
-	Kind   string `json:"kind"`
-	Code   string `json:"code"`
-	Server string `json:"server,omitempty"`
-	// Elsewhere is the host of a room link's server when the account signed in here is on
-	// another one, where the code would find nothing or another room.
-	Elsewhere string `json:"elsewhere,omitempty"`
+	Kind string `json:"kind"`
+	Code string `json:"code"`
+	// Server is set for every room link, the default one included, so the window compares it
+	// with State.Server as strings.
+	Server     string `json:"server,omitempty"`
+	ServerHost string `json:"server_host,omitempty"`
 }
 
 // ParseLink reads a link in one of Schemes, or the page it came from (/i/<code> for an
@@ -60,11 +60,7 @@ func ParseLink(raw string) (Link, bool) {
 		return Link{}, false
 	}
 	link := Link{Code: parts[1]}
-	if server := u.Query().Get("server"); server != "" {
-		if link.Server, err = apiclient.BaseURL(server); err != nil {
-			return Link{}, false
-		}
-	}
+	server := u.Query().Get("server")
 	switch parts[0] {
 	case "invite", "i":
 		link.Kind = LinkSignup
@@ -72,6 +68,12 @@ func ParseLink(raw string) (Link, bool) {
 		link.Kind = LinkRoom
 	default:
 		return Link{}, false
+	}
+	if server != "" || link.Kind == LinkRoom {
+		if link.Server, err = apiclient.BaseURL(server); err != nil {
+			return Link{}, false
+		}
+		link.ServerHost = apiclient.Host(link.Server)
 	}
 	return link, true
 }
@@ -95,26 +97,11 @@ func (a *App) OpenLink(raw string) bool {
 	link, ok := FindLink(raw)
 	if ok {
 		a.mu.Lock()
-		if a.loggedIn && link.Kind == LinkRoom {
-			link.Elsewhere = elsewhere(link.Server, a.session.Server)
-		}
 		a.link = &link
 		a.mu.Unlock()
 		a.emit.Emit(EventLink, link)
 	}
 	return ok
-}
-
-func elsewhere(linkServer, signedIn string) string {
-	server, err := apiclient.BaseURL(linkServer)
-	if err != nil || server == signedIn {
-		return ""
-	}
-	u, err := url.Parse(server)
-	if err != nil {
-		return server
-	}
-	return u.Host
 }
 
 // TakeLink returns the link waiting to be shown, if any, and forgets it.

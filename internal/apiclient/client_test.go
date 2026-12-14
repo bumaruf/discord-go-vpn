@@ -13,12 +13,13 @@ import (
 
 func TestBaseURL(t *testing.T) {
 	for in, want := range map[string]string{
-		"":                           "https://" + DefaultServer,
-		"vpn-api.example.com":        "https://vpn-api.example.com",
-		"https://vpn.example.com/":   "https://vpn.example.com",
-		"http://127.0.0.1:8080":      "http://127.0.0.1:8080",
-		" host.example.com:8443 ":    "https://host.example.com:8443",
-		"https://host.example.com/x": "https://host.example.com/x",
+		"":                             "https://" + DefaultServer,
+		"vpn-api.example.com":          "https://vpn-api.example.com",
+		"https://vpn.example.com/":     "https://vpn.example.com",
+		"http://127.0.0.1:8080":        "http://127.0.0.1:8080",
+		" host.example.com:8443 ":      "https://host.example.com:8443",
+		"https://host.example.com/x":   "https://host.example.com/x",
+		"HTTPS://Host.Example.com:443": "https://host.example.com",
 	} {
 		got, err := BaseURL(in)
 		if err != nil || got != want {

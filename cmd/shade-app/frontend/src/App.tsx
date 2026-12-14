@@ -13,7 +13,7 @@ export type Screen =
   | { name: 'home' }
   | { name: 'rooms' }
   | { name: 'room'; id: string }
-  | { name: 'new'; mode: 'create' | 'join'; code?: string; elsewhere?: string }
+  | { name: 'new'; mode: 'create' | 'join'; link?: Link }
   | { name: 'settings' }
 
 export function App() {
@@ -30,8 +30,8 @@ export function App() {
       api.takeLink()
       if (link.kind === 'signup') setInvite(link)
       else {
-        setScreen({ name: 'new', mode: 'join', code: link.code, elsewhere: link.elsewhere })
-        if (link.server) setRoomServer(link.server)
+        setScreen({ name: 'new', mode: 'join', link })
+        setRoomServer(link.server ?? '')
       }
     }
     api.takeLink().then((link) => link && open(link))
@@ -40,7 +40,10 @@ export function App() {
 
   // A room link opened before signing in is still there after.
   useEffect(() => {
-    if (loggedIn) setInvite(null)
+    if (loggedIn) {
+      setInvite(null)
+      setRoomServer('')
+    }
     else setScreen((s) => (s.name === 'new' ? s : { name: 'home' }))
   }, [loggedIn])
 
@@ -66,7 +69,7 @@ export function App() {
           go={setScreen}
         />
       )}
-      {screen.name === 'new' && <NewRoom key={screen.mode + (screen.code ?? '')} initial={screen} state={state} go={setScreen} />}
+      {screen.name === 'new' && <NewRoom key={screen.mode + (screen.link?.code ?? '')} initial={screen} state={state} go={setScreen} />}
       {screen.name === 'settings' && <Settings state={state} />}
     </Shell>
   )

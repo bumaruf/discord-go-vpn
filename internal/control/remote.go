@@ -38,6 +38,8 @@ type Remote struct {
 // another client.
 var ErrStopped = errors.New("o serviço encerrou o túnel")
 
+var errNoHello = errors.New("o serviço não se apresentou")
+
 // Attach starts the tunnel if the service is idle and follows its startup,
 // replaying the steps to r, until the session is up. A Session with Restart
 // set means the service is relaunching into a newer release.
@@ -55,7 +57,7 @@ var ErrConfInUse = errors.New("o serviço está usando um perfil .conf: o token 
 func AttachWithToken(conn *Conn, r startup.Reporter, token string) (*Remote, *Session, error) {
 	var hello Event
 	if err := conn.Receive(&hello); err != nil || hello.Hello == nil {
-		return nil, nil, errors.New("o serviço não se apresentou")
+		return nil, nil, errNoHello
 	}
 	pending := token
 	if hello.Hello.Phase == PhaseIdle {

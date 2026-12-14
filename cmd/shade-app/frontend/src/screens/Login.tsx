@@ -18,7 +18,7 @@ export function Login({
 }) {
   const [email, setEmail] = useState('')
   const [nickname, setNickname] = useState('')
-  const [server, setServer] = useState(invite?.server || roomServer || state.server || '')
+  const [server, setServer] = useState(invite?.server || state.server || '')
   const [editServer, setEditServer] = useState(false)
   const [label, setLabel] = useState('')
   const [busy, setBusy] = useState(false)

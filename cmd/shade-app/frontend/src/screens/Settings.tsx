@@ -80,7 +80,7 @@ export function Settings({ state }: { state: State }) {
           )}
         </Row>
         <Row label="Servidor" hint="Vem do convite">
-          <span className="font-mono text-[13px] text-muted-foreground">{state.server.replace(/^https:\/\//, '')}</span>
+          <span className="font-mono text-[13px] text-muted-foreground">{state.server_host}</span>
         </Row>
         <Row label="Versão" hint="Atualização automática assinada">
           <span className="font-mono text-[13px] text-muted-foreground">{state.version}</span>

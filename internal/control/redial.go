@@ -8,9 +8,9 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/startup"
 )
 
-// relaunchWait covers the service manager starting the updated service: systemd at once, the
-// SCM after its first recovery delay.
 var (
+	// relaunchWait covers the service manager starting the updated service: systemd at once,
+	// the SCM after its first recovery delay.
 	relaunchWait  = 2 * time.Minute
 	redialEvery   = 500 * time.Millisecond
 	maxRelaunches = 3
@@ -23,12 +23,13 @@ func AttachKeepingToken(ctx context.Context, conn *Conn, dial func() (*Conn, err
 	for relaunches := 0; ; relaunches++ {
 		rm, sess, err := AttachWithToken(conn, r, token)
 		relaunched := err == nil && sess.Restart != ""
-		droppedWhileExiting := relaunches > 0 && errors.Is(err, ErrStopped)
-		if token == "" || relaunches == maxRelaunches || !relaunched && !droppedWhileExiting {
+		// A service exiting into its update may drop the connection before it says so, or take
+		// a new one and drop it before its Hello.
+		dropped := errors.Is(err, ErrStopped) || errors.Is(err, errNoHello)
+		if token == "" || relaunches == maxRelaunches || !relaunched && !dropped {
 			return conn, rm, sess, err
 		}
-		// The old service may still take a connection while it exits, then drop it: that ends
-		// in ErrStopped, and the loop dials again.
+		r.Step(startup.StepUpdate, startup.Running, "esperando o serviço voltar…", startup.NoFraction)
 		_ = conn.Close()
 		if conn, err = redial(ctx, dial); err != nil {
 			return nil, nil, nil, err

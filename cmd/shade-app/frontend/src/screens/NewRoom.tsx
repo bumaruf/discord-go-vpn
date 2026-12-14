@@ -1,6 +1,6 @@
 import { ArrowLeft, LogIn, Plus } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, errorText, type RoomPreview, type State } from '../api'
+import { api, errorText, type Link, type RoomPreview, type State } from '../api'
 import type { Screen } from '../App'
 import { Avatar, Button, Card, ErrorText, Field, Input } from '../components/ui'
 import { cleanCode, showCode } from '../format'
@@ -14,7 +14,7 @@ export function NewRoom({
   state,
   go,
 }: {
-  initial: { mode: 'create' | 'join'; code?: string; elsewhere?: string }
+  initial: { mode: 'create' | 'join'; link?: Link }
   state: State
   go: (s: Screen) => void
 }) {
@@ -30,14 +30,7 @@ export function NewRoom({
       </button>
       <div className="grid grid-cols-2 gap-5">
         <Create go={go} focus={initial.mode === 'create'} />
-        <Join
-          key={initial.code}
-          go={go}
-          initialCode={initial.code}
-          elsewhere={initial.elsewhere}
-          signedIn={state.server}
-          focus={initial.mode === 'join'}
-        />
+        <Join key={initial.link?.code} go={go} link={initial.link} state={state} focus={initial.mode === 'join'} />
       </div>
     </div>
   )
@@ -106,20 +99,19 @@ function Create({ go, focus }: { go: (s: Screen) => void; focus: boolean }) {
 
 function Join({
   go,
-  initialCode,
-  elsewhere,
-  signedIn,
+  link,
+  state,
   focus,
 }: {
   go: (s: Screen) => void
-  initialCode?: string
-  elsewhere?: string
-  signedIn: string
+  link?: Link
+  state: State
   focus: boolean
 }) {
-  const [code, setCode] = useState(cleanCode(initialCode ?? ''))
-  // The link's code means nothing on this account's server; one typed by hand is looked up here.
-  const foreign = Boolean(elsewhere) && code === cleanCode(initialCode ?? '')
+  const [code, setCode] = useState(cleanCode(link?.code ?? ''))
+  // A link from another server than the account's names a room this one doesn't have; a code
+  // typed by hand is looked up here. Go spells both servers alike.
+  const foreign = Boolean(link?.server) && link?.server !== state.server && code === cleanCode(link?.code ?? '')
   const [preview, setPreview] = useState<RoomPreview | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -192,8 +184,8 @@ function Join({
         )}
         {foreign && (
           <p className="text-[13px] text-muted-foreground">
-            Esse link é de uma sala em {elsewhere}, e sua conta é de {signedIn.replace(/^https:\/\//, '')}. Para
-            entrar nela, saia da conta e entre com uma conta de lá.
+            Esse link é de uma sala em {link?.server_host}, e sua conta é de {state.server_host}. Para entrar nela,
+            saia da conta e entre com uma conta de lá.
           </p>
         )}
         <ErrorText>{error}</ErrorText>
