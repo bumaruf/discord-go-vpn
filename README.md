@@ -465,7 +465,11 @@ cadastro por e-mail passa por um Resend falso (`RESEND_API_URL`) e por um proxy
 TLS no lugar do Caddy: o `shade login` pede o link, o teste "clica" nele, e a
 conta aparece no painel. O serviço do Linux (`shade service`) também é testado
 como a bandeja e o app o usam, pelo socket de controle: com token pedido pelo
-serviço, com a conta emprestada pelo app e no desligar.
+serviço, com a conta emprestada pelo app e no desligar. As salas também sobem
+(uma segunda interface no lugar da `wg1`, com o `rooms-firewall.sh`): dois
+"computadores", cada um num namespace de rede com o próprio serviço, entram na
+mesma sala, se alcançam direto, sem o relay, e trocam uma conexão TCP; com o
+UDP entre eles bloqueado, como num NAT restrito, a sala continua pelo relay.
 
 Com `E2E_UPGRADE=1`, numa máquina com systemd (o CI liga; fora dele o teste é
 pulado, porque ele instala e depois apaga com `--purge` qualquer instalação da
@@ -482,8 +486,9 @@ pelo `shade` no gerenciador de serviços de verdade, também com o pipe novo
 ocupado por outro processo.
 
 Ele mexe na rede da máquina: rode só no CI ou numa máquina descartável, nunca
-no computador onde o cliente está em uso. Precisa de root, `ip`, `wg`
-(wireguard-tools), `curl` e um MongoDB:
+no computador onde o cliente está em uso (ele liga o `ip_forward` e mexe no
+`iptables`). Precisa de root, `ip`, `iptables`, `wg` (wireguard-tools), `curl` e
+um MongoDB:
 
 ```sh
 docker run -d --rm -p 27017:27017 mongo:8   # ou E2E_MONGODB_URI=...

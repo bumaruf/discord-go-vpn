@@ -45,16 +45,26 @@ func startPublicFront() (func(), error) {
 	mux := http.NewServeMux()
 	mux.Handle("/v2/", proxy)
 
-	listener, err := tls.Listen("tcp", publicAPI, &tls.Config{Certificates: []tls.Certificate{cert}})
-	if err != nil {
-		return func() {}, fmt.Errorf("public front: %w", err)
+	// One server per address: the pcs of pc_test.go reach it on the server's public one.
+	var servers []*http.Server
+	stop := func() {
+		for _, srv := range servers {
+			_ = srv.Close()
+		}
 	}
-	srv := &http.Server{Handler: mux}
-	go func() { _ = srv.Serve(listener) }()
-	return func() { _ = srv.Close() }, nil
+	for _, addr := range []string{publicAPI, roomsAPI} {
+		listener, err := tls.Listen("tcp", addr, &tls.Config{Certificates: []tls.Certificate{cert}})
+		if err != nil {
+			return stop, fmt.Errorf("public front: %w", err)
+		}
+		srv := &http.Server{Handler: mux}
+		servers = append(servers, srv)
+		go func() { _ = srv.Serve(listener) }()
+	}
+	return stop, nil
 }
 
-// issueCertificate makes a CA and a certificate for publicAPI's address signed by it.
+// issueCertificate makes a CA and a certificate for the front's addresses signed by it.
 func issueCertificate() (tls.Certificate, []byte, error) {
 	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -83,7 +93,7 @@ func issueCertificate() (tls.Certificate, []byte, error) {
 	leaf := &x509.Certificate{
 		SerialNumber: big.NewInt(2),
 		Subject:      pkix.Name{CommonName: host},
-		IPAddresses:  []net.IP{net.ParseIP(host)},
+		IPAddresses:  []net.IP{net.ParseIP(host), net.ParseIP(serverPublic)},
 		NotBefore:    time.Now().Add(-time.Hour),
 		NotAfter:     time.Now().Add(24 * time.Hour),
 		KeyUsage:     x509.KeyUsageDigitalSignature,

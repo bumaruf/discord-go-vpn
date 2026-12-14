@@ -46,6 +46,14 @@ const (
 	panelSecret   = "e2e-panel-secret"
 	clientNetns   = "discord-vpn"
 
+	// wg1's stand-in, and the server's public address as the pcs of pc_test.go see it, where
+	// /v2 and wg1 answer.
+	serverRoomsIface = "wge2e1"
+	roomsPort        = "51822"
+	serverRoomsAddr  = "10.20.0.1/16"
+	serverPublic     = "10.30.0.1"
+	roomsFirewall    = "../server/rooms-firewall.sh"
+
 	waitTimeout = 30 * time.Second
 )
 
@@ -118,6 +126,7 @@ func build() error {
 		"shade":        "./cmd/shade",
 		"provisiond":   "./cmd/provisiond",
 		"wireguard-go": "golang.zx2c4.com/wireguard",
+		"probe":        "./e2e/probe",
 	} {
 		// Without VCS stamping: under sudo, git would refuse a checkout another user owns.
 		cmd := exec.Command("go", "build", "-buildvcs=false", "-o", filepath.Join(env.bin, name), pkg)
@@ -139,29 +148,15 @@ func startServer() (func(), error) {
 		}
 	}
 
-	closeIface, err := startServerInterface()
+	closeIface, err := startInterface(serverIface, tunnelPort, serverAddr+"/"+strconv.Itoa(serverSubnet.Bits()))
 	undo = append(undo, closeIface)
 	if err != nil {
 		return stop, err
 	}
-
-	key, err := exec.Command("wg", "genkey").Output()
+	closeRooms, err := startRooms()
+	undo = append(undo, closeRooms)
 	if err != nil {
-		return stop, fmt.Errorf("wg genkey: %w", err)
-	}
-	// Through stdin: on the CI runner, wg as root gets EACCES opening a key file in /tmp.
-	setKey := exec.Command("wg", "set", serverIface, "private-key", "/dev/stdin", "listen-port", tunnelPort)
-	setKey.Stdin = bytes.NewReader(key)
-	if out, err := setKey.CombinedOutput(); err != nil {
-		return stop, fmt.Errorf("wg set %s: %v\n%s", serverIface, err, out)
-	}
-	for _, argv := range [][]string{
-		{"ip", "addr", "add", serverAddr + "/" + strconv.Itoa(serverSubnet.Bits()), "dev", serverIface},
-		{"ip", "link", "set", serverIface, "up"},
-	} {
-		if out, err := exec.Command(argv[0], argv[1:]...).CombinedOutput(); err != nil {
-			return stop, fmt.Errorf("%s: %v\n%s", strings.Join(argv, " "), err, out)
-		}
+		return stop, err
 	}
 
 	// The gateway answers with the address the request came from, so a Discord can tell the
@@ -190,7 +185,8 @@ func startServer() (func(), error) {
 		"-cert", filepath.Join(state, "provisiond.crt"),
 		"-key", filepath.Join(state, "provisiond.key"),
 		"-leases", filepath.Join(state, "leases.json"),
-		"-rooms-interface", "none",
+		"-rooms-interface", serverRoomsIface,
+		"-rooms-endpoint", net.JoinHostPort(serverPublic, roomsPort),
 		"-rooms-connections", filepath.Join(state, "rooms.json"),
 	)
 	env.server.Env = append(os.Environ(),
@@ -226,35 +222,99 @@ func startServer() (func(), error) {
 	return stop, err
 }
 
-// startServerInterface creates the server's WireGuard interface in the kernel, as the VPS does,
-// or with wireguard-go where the kernel has no WireGuard.
-func startServerInterface() (func(), error) {
-	removeIface := func() { _ = exec.Command("ip", "link", "del", serverIface).Run() }
-	if exec.Command("ip", "link", "add", serverIface, "type", "wireguard").Run() == nil {
-		return removeIface, nil
+// startInterface brings up one of the server's WireGuard interfaces with a fresh key, in the
+// kernel as the VPS does, or with wireguard-go where the kernel has no WireGuard.
+func startInterface(name, port, addr string) (func(), error) {
+	stop := func() { _ = exec.Command("ip", "link", "del", name).Run() }
+	if exec.Command("ip", "link", "add", name, "type", "wireguard").Run() != nil {
+		out := &syncBuffer{}
+		wgGo := exec.Command(filepath.Join(env.bin, "wireguard-go"), "-f", name)
+		wgGo.Env = append(os.Environ(), "WG_I_PREFER_BUGGY_USERSPACE_TO_POLISHED_KMOD=1")
+		wgGo.Stdout, wgGo.Stderr = out, out
+		if err := wgGo.Start(); err != nil {
+			return func() {}, fmt.Errorf("starting wireguard-go: %w", err)
+		}
+		removeIface := stop
+		stop = func() {
+			_ = wgGo.Process.Kill()
+			_ = wgGo.Wait()
+			removeIface()
+		}
+		if err := waitFor(func() bool { return exec.Command("wg", "show", name).Run() == nil }); err != nil {
+			return stop, fmt.Errorf("%s never came up; wireguard-go said:\n%s", name, out.String())
+		}
 	}
 
-	out := &syncBuffer{}
-	wgGo := exec.Command(filepath.Join(env.bin, "wireguard-go"), "-f", serverIface)
-	wgGo.Env = append(os.Environ(), "WG_I_PREFER_BUGGY_USERSPACE_TO_POLISHED_KMOD=1")
-	wgGo.Stdout, wgGo.Stderr = out, out
-	if err := wgGo.Start(); err != nil {
-		return func() {}, fmt.Errorf("starting wireguard-go: %w", err)
+	key, err := exec.Command("wg", "genkey").Output()
+	if err != nil {
+		return stop, fmt.Errorf("wg genkey: %w", err)
 	}
-	stop := func() {
-		_ = wgGo.Process.Kill()
-		_ = wgGo.Wait()
-		removeIface()
+	// Through stdin: on the CI runner, wg as root gets EACCES opening a key file in /tmp.
+	setKey := exec.Command("wg", "set", name, "private-key", "/dev/stdin", "listen-port", port)
+	setKey.Stdin = bytes.NewReader(key)
+	if out, err := setKey.CombinedOutput(); err != nil {
+		return stop, fmt.Errorf("wg set %s: %v\n%s", name, err, out)
 	}
-	if err := waitFor(func() bool { return exec.Command("wg", "show", serverIface).Run() == nil }); err != nil {
-		return stop, fmt.Errorf("%s never came up; wireguard-go said:\n%s", serverIface, out.String())
+	for _, argv := range [][]string{
+		{"ip", "addr", "add", addr, "dev", name},
+		{"ip", "link", "set", name, "up"},
+	} {
+		if err := runArgv(argv); err != nil {
+			return stop, err
+		}
 	}
 	return stop, nil
+}
+
+// startRooms brings up wg1 as server/wg-up.sh does, with its firewall, plus the server's
+// public address the pcs reach it on, and forwarding between them.
+func startRooms() (func(), error) {
+	var undo []func()
+	stop := func() {
+		for i := len(undo) - 1; i >= 0; i-- {
+			undo[i]()
+		}
+	}
+	closeIface, err := startInterface(serverRoomsIface, roomsPort, serverRoomsAddr)
+	undo = append(undo, closeIface)
+	if err != nil {
+		return stop, err
+	}
+
+	undo = append(undo, func() { _ = exec.Command("sh", roomsFirewall, "down", serverRoomsIface).Run() })
+	if err := runArgv([]string{"sh", roomsFirewall, "up", serverRoomsIface}); err != nil {
+		return stop, err
+	}
+	undo = append(undo, func() { _ = exec.Command("ip", "addr", "del", serverPublic+"/32", "dev", "lo").Run() })
+	if err := runArgv([]string{"ip", "addr", "add", serverPublic + "/32", "dev", "lo"}); err != nil {
+		return stop, err
+	}
+	forwarding, err := os.ReadFile(ipForward)
+	if err != nil {
+		return stop, err
+	}
+	undo = append(undo, func() { _ = os.WriteFile(ipForward, forwarding, 0o644) })
+	return stop, os.WriteFile(ipForward, []byte("1\n"), 0o644)
+}
+
+const ipForward = "/proc/sys/net/ipv4/ip_forward"
+
+func runArgv(argv []string) error {
+	if out, err := exec.Command(argv[0], argv[1:]...).CombinedOutput(); err != nil {
+		return fmt.Errorf("%s: %v\n%s", strings.Join(argv, " "), err, out)
+	}
+	return nil
 }
 
 // removeLeftovers clears what a run killed before its cleanup left behind.
 func removeLeftovers() {
 	_ = exec.Command("ip", "link", "del", serverIface).Run()
+	_ = exec.Command("ip", "link", "del", serverRoomsIface).Run()
+	_ = exec.Command("sh", roomsFirewall, "down", serverRoomsIface).Run()
+	_ = exec.Command("ip", "addr", "del", serverPublic+"/32", "dev", "lo").Run()
+	for n := 1; n <= maxPCs; n++ {
+		removePC(n)
+	}
 	_ = exec.Command("ip", "netns", "del", clientNetns).Run()
 	_ = exec.Command("pkill", "-9", "-x", "Discord").Run()
 }

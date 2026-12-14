@@ -6,7 +6,7 @@
 #   make icon      regenerate build/icon.ico from the panel favicon (panel/app/icon.svg)
 #   make syso      regenerate the Windows resources (manifest, version info, icon)
 #   make test      gofmt, go vet (Linux, Windows, Android), the gobind check and the test suites
-#   make e2e       the real client against a real provisiond (root, ip, wg, curl and a MongoDB)
+#   make e2e       the real client against a real provisiond (root, ip, iptables, wg, curl and a MongoDB)
 #   make lint      golangci-lint on Linux and Windows
 #   make android   Android APK (needs the Android SDK and NDK)
 #
