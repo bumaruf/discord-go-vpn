@@ -476,7 +476,7 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `GET` | `/admin/accounts` | `Bearer VPN_PANEL_SECRET` | as contas, com papel, status e se o app está nas salas agora |
 | `POST` | `/admin/accounts/{id}/suspend`, `/activate` | `Bearer VPN_PANEL_SECRET` | suspender derruba na hora as sessões, os túneis e a conexão de sala; reativar devolve o acesso |
 | `PUT` | `/admin/accounts/{id}/role` | `Bearer VPN_PANEL_SECRET` | `{role}`: `user` ou `admin` (quem está em `ADMIN_EMAILS` é sempre admin) |
-| `GET`, `DELETE` | `/admin/rooms`, `/admin/rooms/{id}` | `Bearer VPN_PANEL_SECRET` | todas as salas com membros; apagar qualquer sala |
+| `GET`, `DELETE` | `/admin/rooms`, `/admin/rooms/{id}` | `Bearer VPN_PANEL_SECRET` | todas as salas com membros; apagar qualquer sala, `404` se ela não existe mais |
 | `GET`, `PUT` | `/admin/settings` | `Bearer VPN_PANEL_SECRET` | quem cria salas (`everyone`, `admins`), salas por conta, limite padrão de pessoas e túneis do Discord por conta; vale em até 30 s |
 | `GET` | `/admin/overview` | `Bearer VPN_PANEL_SECRET` | contas, salas, conexões de sala e caminhos diretos |
 | `POST` | `/v2/auth/login` | nenhuma | começa um login: `{email, device_name, invite_code?, nickname?}` → `request_id`, `poll_secret` e o código de 4 dígitos; manda o e-mail. `404` sem conta e sem convite, `410` convite inválido, `429` mais de 5 pedidos por e-mail ou 20 por endereço em 15 min |
