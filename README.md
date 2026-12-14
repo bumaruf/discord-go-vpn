@@ -239,7 +239,7 @@ govpn logout
 A sessão fica em `session.json`, na pasta de configuração da pessoa. `-server`
 troca o servidor (o padrão é `vpn-api.bumaruf.dev`).
 
-`rooms up` cria a interface `govpn0` com wireguard-go dentro do próprio
+`rooms up` cria a interface `shade0` com wireguard-go dentro do próprio
 programa, com o endereço da pessoa em cada sala e o servidor como peer de todas
 elas. Com o serviço instalado no Linux, ele segura a interface depois que o
 comando termina; sem serviço, o comando fica aberto até o `Ctrl+C` e precisa de
@@ -614,7 +614,7 @@ internal/connectiontoken/ lê, pede, valida e guarda o token de conexão
 internal/platform/     console, elevação e bandeja do Windows
 internal/profile/      de onde vem a configuração: .conf local ou acesso do servidor
 internal/provisiond/   o servidor de acessos por dentro: leases, convites, métricas, stream e ações do painel
-internal/rooms/        a interface das salas (govpn0) com wireguard-go
+internal/rooms/        a interface das salas (shade0) com wireguard-go
 internal/roomsupervisor/ mantém a conexão de sala de pé, segue as mudanças de sala e reconecta
 internal/routing/      os modos de rota (netns, wiresock)
 internal/service/      o serviço Linux: segura o túnel como root e atende a bandeja e o painel

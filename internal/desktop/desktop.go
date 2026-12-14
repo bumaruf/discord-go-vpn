@@ -29,7 +29,7 @@ const (
 	EventLogin = "login"
 	// EventRooms says the rooms or their members changed, so lists should reload.
 	EventRooms = "rooms"
-	// EventLink carries a Link opened from outside, such as a govpn:// URL.
+	// EventLink carries a Link opened from outside, such as a shade:// URL.
 	EventLink = "link"
 )
 

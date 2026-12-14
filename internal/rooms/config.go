@@ -15,7 +15,7 @@ import (
 )
 
 // InterfaceName names the device on both systems.
-const InterfaceName = "govpn0"
+const InterfaceName = "shade0"
 
 // keepaliveSeconds keeps the NAT mapping toward each peer open.
 const keepaliveSeconds = 25

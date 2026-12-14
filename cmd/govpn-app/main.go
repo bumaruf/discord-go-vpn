@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"image/color"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -182,7 +181,7 @@ func followTray(app *application.App, tray *application.SystemTray) {
 
 func openLinks(core *desktop.App, args []string) {
 	for _, arg := range args {
-		if strings.HasPrefix(arg, desktop.Scheme+"://") {
+		if desktop.IsAppLink(arg) {
 			core.OpenLink(arg)
 		}
 	}

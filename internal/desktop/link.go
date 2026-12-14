@@ -2,14 +2,26 @@ package desktop
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 )
 
-// Scheme is what the panel's invite and room pages open the app with
-// (panel/lib/app-links.ts): govpn://invite/<code> signs up and
-// govpn://room/<code> joins a room, both with ?server= when the server isn't
-// the default.
-const Scheme = "govpn"
+// Schemes are the app's link schemes: shade://invite/<code> signs up and
+// shade://room/<code> joins a room, both with ?server= when the server isn't
+// the default. The panel's invite and room pages still open govpn://
+// (panel/lib/app-links.ts), the only one apps from before the rename know
+// (docs/legacy.md).
+var Schemes = []string{"shade", "govpn"}
+
+// IsAppLink reports whether raw is a link in one of the app's own schemes.
+func IsAppLink(raw string) bool {
+	for _, s := range Schemes {
+		if strings.HasPrefix(raw, s+"://") {
+			return true
+		}
+	}
+	return false
+}
 
 // Link kinds.
 const (
@@ -23,7 +35,7 @@ type Link struct {
 	Server string `json:"server,omitempty"`
 }
 
-// ParseLink reads a govpn:// link, or the page it came from (/i/<code> for an
+// ParseLink reads a link in one of Schemes, or the page it came from (/i/<code> for an
 // invite, /s/<code> for a room), so a pasted page link works too.
 func ParseLink(raw string) (Link, bool) {
 	u, err := url.Parse(strings.TrimSpace(raw))
@@ -31,10 +43,10 @@ func ParseLink(raw string) (Link, bool) {
 		return Link{}, false
 	}
 	var parts []string
-	switch u.Scheme {
-	case Scheme:
+	switch {
+	case slices.Contains(Schemes, u.Scheme):
 		parts = append([]string{u.Host}, strings.Split(strings.Trim(u.Path, "/"), "/")...)
-	case "https":
+	case u.Scheme == "https":
 		parts = strings.Split(strings.Trim(u.Path, "/"), "/")
 	default:
 		return Link{}, false
