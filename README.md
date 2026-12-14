@@ -270,6 +270,27 @@ próprio cliente em `10.20.255.53`. No Linux o domínio é configurado no
 systemd-resolved; no Windows, por uma regra NRPT que sai quando a rede das
 salas desliga.
 
+### Transferir arquivos
+
+Arquivos e pastas vão de um PC para outro **sempre direto**, nunca pelo
+servidor, entre quaisquer duas contas (não precisam ter sala em comum). A rede
+das salas precisa estar ligada nos dois PCs: o comando nunca a liga sozinho.
+
+```sh
+shade send fotos/ video.mp4      # mostra um código de 4 dígitos para passar a quem vai receber
+shade receive 4821               # mostra quem manda e quanto, pergunta se aceita (-y aceita direto)
+shade receive -dir ~/Mesa 4821   # o padrão é salvar em Downloads/Shade
+```
+
+O código vale 10 minutos e uma vez só. Quando quem recebe aceita, o servidor
+dá a cada lado um endereço de par em `10.20.0.0/24` (fora de todas as salas) e
+a chave e os endpoints do outro; o par entra na `shade0` só com peer direto, e a
+`wg1` descarta essa faixa, então nada da transferência passa pelo relay. Sem
+caminho direto em 30 segundos, a transferência falha com uma mensagem clara.
+Cada arquivo é conferido por SHA-256; uma queda no meio pausa por até 60
+segundos e então cancela, apagando o arquivo pela metade. Nome repetido vira
+`nome (1).ext`.
+
 ### O app
 
 O Shade é um app de janela (`shade-app`), feito com o Wails: o mesmo Go
@@ -475,7 +496,11 @@ serviço, com a conta emprestada pelo app e no desligar. As salas também sobem
 (uma segunda interface no lugar da `wg1`, com o `rooms-firewall.sh`): dois
 "computadores", cada um num namespace de rede com o próprio serviço, entram na
 mesma sala, se alcançam direto, sem o relay, e trocam uma conexão TCP; com o
-UDP entre eles bloqueado, como num NAT restrito, a sala continua pelo relay.
+UDP entre eles bloqueado, como num NAT restrito, a sala continua pelo relay. A
+transferência de arquivos roda entre eles com `shade send` e `shade receive`:
+uma pasta chega igual sem que a `wg1` carregue os bytes; sem caminho direto,
+falha em 30 segundos; com o caminho cortado no meio, cancela depois de 60
+segundos sem deixar arquivo pela metade.
 
 Com `E2E_UPGRADE=1`, numa máquina com systemd (o CI liga; fora dele o teste é
 pulado, porque ele instala e depois apaga com `--purge` qualquer instalação da

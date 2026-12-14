@@ -141,7 +141,7 @@ func (c *controlClient) waitDirect(t *testing.T, n int) control.RoomsStatus {
 func (c *controlClient) waitConnected(t *testing.T) control.RoomsStatus {
 	t.Helper()
 	e := c.waitEvent(t, "the room network up", func(e control.Event) bool {
-		return e.Rooms != nil && e.Rooms.State == roomsupervisor.StateConnected && len(e.Rooms.Addresses) > 0
+		return e.Rooms != nil && e.Rooms.State == roomsupervisor.StateConnected
 	})
 	return *e.Rooms
 }

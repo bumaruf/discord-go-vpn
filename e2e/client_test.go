@@ -36,12 +36,20 @@ func (c *client) next(t *testing.T, args ...string) *client {
 // startShade runs shade with args, home as its home and config folder, and a Discord stand-in.
 func startShade(t *testing.T, home string, args ...string) *client {
 	t.Helper()
+	return startShadeVia(t, home, nil, args...)
+}
+
+// startShadeVia runs shade as startShade does, through the command line in via, such as a
+// pc's namespace.
+func startShadeVia(t *testing.T, home string, via []string, args ...string) *client {
+	t.Helper()
 	c := &client{home: home, out: &syncBuffer{}, discord: newDiscordStub(t, home), exited: make(chan struct{})}
 
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		args = append(args, "-discord", c.discord.path)
 	}
-	c.cmd = exec.Command(filepath.Join(env.bin, "shade"), args...)
+	argv := append(append(via[:len(via):len(via)], filepath.Join(env.bin, "shade")), args...)
+	c.cmd = exec.Command(argv[0], argv[1:]...)
 	// A config folder of its own, so no saved token leaks between tests; no SUDO_USER, so
 	// Discord opens as root and can write its record.
 	c.cmd.Env = append(withoutSudo(os.Environ()),
@@ -98,10 +106,15 @@ func (c *client) stop(t *testing.T) {
 
 func (c *client) exitCode(t *testing.T) int {
 	t.Helper()
+	return c.exitCodeWithin(t, waitTimeout)
+}
+
+func (c *client) exitCodeWithin(t *testing.T, timeout time.Duration) int {
+	t.Helper()
 	select {
 	case <-c.exited:
 		return c.cmd.ProcessState.ExitCode()
-	case <-time.After(waitTimeout):
+	case <-time.After(timeout):
 		t.Fatal("shade did not exit")
 		return 0
 	}

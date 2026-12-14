@@ -1,0 +1,182 @@
+//go:build e2e
+
+package e2e
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+var transferCode = regexp.MustCompile(`Código: (\d{4})\.`)
+
+// The transfer moves files between two accounts with no room in common, each on a pc with
+// its room network up.
+type transferRig struct {
+	sender, receiver  *client
+	sendPC, receivePC *pc
+	savedDir          string
+}
+
+func newTransferRig(t *testing.T, sender, receiver string, before func(sendPC, receivePC *pc)) *transferRig {
+	t.Helper()
+	r := &transferRig{
+		sender:   signUpOn(t, roomsAPI, sender),
+		receiver: signUpOn(t, roomsAPI, receiver),
+		savedDir: t.TempDir(),
+	}
+	r.sendPC, r.receivePC = startPC(t, 1), startPC(t, 2)
+	if before != nil {
+		before(r.sendPC, r.receivePC)
+	}
+	appS, appR := r.sendPC.roomsUp(t, r.sender.sessionToken(t)), r.receivePC.roomsUp(t, r.receiver.sessionToken(t))
+	appS.waitConnected(t)
+	appR.waitConnected(t)
+	return r
+}
+
+// folder writes files (name → size) under a folder of the sender's and returns it.
+func (r *transferRig) folder(t *testing.T, files map[string]int) string {
+	t.Helper()
+	root := filepath.Join(t.TempDir(), "fotos")
+	for name, size := range files {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		data := make([]byte, size)
+		_, _ = rand.Read(data)
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+// start runs shade send with paths and shade receive with its code; it returns both runs.
+func (r *transferRig) start(t *testing.T, paths ...string) (send, receive *client) {
+	t.Helper()
+	send = r.sendPC.shade(t, r.sender, append([]string{"send"}, paths...)...)
+	if err := waitFor(func() bool { return transferCode.MatchString(send.out.String()) }); err != nil {
+		t.Fatalf("shade send printed no code:\n%s", send.out.String())
+	}
+	code := transferCode.FindStringSubmatch(send.out.String())[1]
+	receive = r.receivePC.shade(t, r.receiver, "receive", "-y", "-dir", r.savedDir, code)
+	return send, receive
+}
+
+func hashes(t *testing.T, root string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(data)
+		rel, _ := filepath.Rel(root, path)
+		out[filepath.ToSlash(rel)] = hex.EncodeToString(sum[:])
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+const mb = 1 << 20
+
+func TestTransferMovesAFolderDirectly(t *testing.T) {
+	r := newTransferRig(t, "envia@e2e.test", "recebe@e2e.test", nil)
+	folder := r.folder(t, map[string]int{"a.jpg": 8 * mb, "b.txt": 10, "viagem/c.jpg": 4 * mb})
+
+	before := relayBytes(t)
+	send, receive := r.start(t, folder)
+	if code := receive.exitCodeWithin(t, 2*waitTimeout); code != 0 {
+		t.Fatalf("shade receive exited %d", code)
+	}
+	if code := send.exitCode(t); code != 0 {
+		t.Fatalf("shade send exited %d", code)
+	}
+
+	if got, want := hashes(t, filepath.Join(r.savedDir, "fotos")), hashes(t, folder); !maps.Equal(got, want) {
+		t.Fatalf("saved %v, want %v", got, want)
+	}
+	if grew := relayBytes(t) - before; grew > mb {
+		t.Errorf("wg1 carried %d bytes during a 12 MB transfer", grew)
+	}
+	if !strings.Contains(send.out.String(), "Pronto: 3 arquivos enviados para recebe.") {
+		t.Errorf("shade send did not say it was done")
+	}
+}
+
+func TestTransferFailsWithoutADirectPath(t *testing.T) {
+	r := newTransferRig(t, "envia2@e2e.test", "recebe2@e2e.test", func(sendPC, _ *pc) { blockDirect(t, sendPC) })
+	folder := r.folder(t, map[string]int{"a.jpg": 4 * mb})
+
+	before := relayBytes(t)
+	started := time.Now()
+	send, receive := r.start(t, folder)
+	if code := receive.exitCodeWithin(t, 2*waitTimeout); code == 0 {
+		t.Fatal("shade receive succeeded with the UDP between the pcs blocked")
+	}
+	if took := time.Since(started); took > 40*time.Second {
+		t.Errorf("shade receive took %v to give up", took)
+	}
+	if !strings.Contains(receive.out.String(), "não deu para conectar direto com o outro PC em 30 segundos") {
+		t.Errorf("shade receive did not say there was no direct path")
+	}
+	if code := send.exitCode(t); code == 0 {
+		t.Error("shade send succeeded with the UDP between the pcs blocked")
+	}
+	if entries, _ := os.ReadDir(r.savedDir); len(entries) != 0 {
+		t.Errorf("saved %d entries", len(entries))
+	}
+	if grew := relayBytes(t) - before; grew > mb/4 {
+		t.Errorf("wg1 carried %d bytes during a failed 4 MB transfer", grew)
+	}
+}
+
+func TestTransferCutMidwayIsCancelledWithNothingLeft(t *testing.T) {
+	r := newTransferRig(t, "envia3@e2e.test", "recebe3@e2e.test", func(_, receivePC *pc) { receivePC.slowDown(t, "16mbit") })
+	folder := r.folder(t, map[string]int{"filme.mkv": 64 * mb})
+
+	send, receive := r.start(t, folder)
+	moving := regexp.MustCompile(`\s([1-9]\d?)%`)
+	if err := waitUntil(2*waitTimeout, func() bool { return moving.MatchString(receive.out.String()) }); err != nil {
+		t.Fatalf("the transfer never got going:\n%s", receive.out.String())
+	}
+	blockDirect(t, r.receivePC)
+
+	if code := receive.exitCodeWithin(t, 3*waitTimeout); code == 0 {
+		t.Fatal("shade receive succeeded with the path cut")
+	}
+	if !strings.Contains(receive.out.String(), "ficou parada tempo demais") {
+		t.Errorf("shade receive did not say the transfer stalled")
+	}
+	if code := send.exitCodeWithin(t, 3*waitTimeout); code == 0 {
+		t.Error("shade send succeeded with the path cut")
+	}
+	var left []string
+	_ = filepath.WalkDir(r.savedDir, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && path != r.savedDir {
+			left = append(left, path)
+		}
+		return nil
+	})
+	if len(left) != 0 {
+		t.Errorf("left behind %q", slices.Sorted(slices.Values(left)))
+	}
+}

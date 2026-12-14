@@ -181,3 +181,42 @@ func reach(t *testing.T, from, to *pc, addr string) {
 		t.Fatalf("pc %d did not reach %s: %v\n%s", from.n, target, err, out)
 	}
 }
+
+// shade runs a shade command in the pc as account's person, talking to the pc's service: the
+// socket's fixed path is bound to the pc's own in the mount namespace ip netns exec makes.
+func (p *pc) shade(t *testing.T, account *client, args ...string) *client {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(control.SocketPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	via := []string{"ip", "netns", "exec", p.netns, "sh", "-c",
+		`mount --bind "$0" ` + filepath.Dir(control.SocketPath) + ` && exec "$@"`, p.runtime}
+	return startShadeVia(t, account.home, via, args...)
+}
+
+// slowDown caps what reaches the pc, so a transfer lasts long enough to cut it midway.
+func (p *pc) slowDown(t *testing.T, rate string) {
+	t.Helper()
+	runCmd(t, "tc", "qdisc", "add", "dev", pcVeth(p.n), "root", "tbf", "rate", rate, "burst", "64kb", "latency", "1s")
+}
+
+// relayBytes is everything wg1 carried so far, both ways, for every peer.
+func relayBytes(t *testing.T) int64 {
+	t.Helper()
+	out, err := exec.Command("wg", "show", serverRoomsIface, "transfer").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var total int64
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		fields := strings.Fields(line)
+		for _, f := range fields[1:] {
+			n, err := strconv.ParseInt(f, 10, 64)
+			if err != nil {
+				t.Fatalf("wg show transfer: %q", line)
+			}
+			total += n
+		}
+	}
+	return total
+}

@@ -16,9 +16,15 @@ import (
 // emailed link, and returns the finished login run.
 func signUp(t *testing.T, email string) *client {
 	t.Helper()
+	return signUpOn(t, publicAPI, email)
+}
+
+// signUpOn signs up against the front at api, which the account's later commands use too.
+func signUpOn(t *testing.T, api, email string) *client {
+	t.Helper()
 	code := createSignupLink(t)
 	nickname, _, _ := strings.Cut(email, "@")
-	login := startShade(t, t.TempDir(), "login", "-server", "https://"+publicAPI, "-invite", code, "-nickname", nickname, email)
+	login := startShade(t, t.TempDir(), "login", "-server", "https://"+api, "-invite", code, "-nickname", nickname, email)
 
 	login.waitOutput(t, "Mandamos um e-mail para "+email)
 	sent := env.resend.waitEmail(t, email)
