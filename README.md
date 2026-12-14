@@ -479,14 +479,39 @@ máquina), o upgrade também roda: a última release com o nome antigo
 `install.sh` dela e se atualiza por uma release servida pelo próprio teste,
 assinada com uma chave só do teste (`publicKey` e `releasesURL` trocados por
 `-X`). Ele confere que, quando o `shade.service` não sobe, o `govpn.service`
-continua com o túnel, e que, no início seguinte, a instalação vira `shade`
-com o token, os atalhos e o túnel. No Windows, o job de testes do CI roda
-`go test -tags e2e ./e2e/winservice/`: registra o serviço `govpn` como a
-`v1.1.3` fazia, da pasta onde a pessoa baixou o programa, e confere a troca
-pelo `shade` no gerenciador de serviços de verdade, também com o pipe novo
-ocupado por outro processo.
+continua com o túnel, e que, no boot seguinte, a instalação vira `shade`
+com o token, os atalhos e o túnel, e o `shade.service` volta sozinho no boot
+depois desse. O boot é simulado: o teste para a unidade e sobe o
+`multi-user.target`, como o systemd faz ao ligar, sem reiniciar a máquina do
+CI.
 
-Ele mexe na rede da máquina: rode só no CI ou numa máquina descartável, nunca
+No Windows, o job de testes do CI roda `go test -tags e2e ./e2e/winservice/`:
+registra o serviço `govpn` como a `v1.1.3` fazia, da pasta onde a pessoa
+baixou o programa, e confere a troca pelo `shade` no gerenciador de serviços
+de verdade, também com o pipe novo ocupado por outro processo. A troca parte
+da mesma função do botão "Reiniciar serviço" do app
+(`servicemove.StartElevated`), e o `govpn.exe` baixado continua alcançando o
+serviço `shade` depois dela (`govpn.exe service start`). O `go test` do
+Windows também confere que o ícone de bandeja do console aparece na área de
+notificação e sai no `Close`.
+
+O CI não cobre (confira numa VM antes de uma release, nunca no PC de quem usa
+o cliente):
+
+- **O app de janela** (`shade-app`): o dono decidiu que o CI não compila o app,
+  então nem o WebView2 no Windows, nem o WebKitGTK no Linux, nem a bandeja do
+  app são exercitados. Use os binários do `test-build.yml`.
+- **A bandeja do Linux** (`shade tray`) e o clique em qualquer ícone de
+  bandeja.
+- **Um atalho de verdade:** ele abre o `govpn.exe` sem argumentos, ou seja, a
+  tela e o túnel; o teste só confere que o mesmo programa fala com o serviço.
+- **O prompt do UAC:** o runner já é administrador, então o teste não vê o
+  prompt nem a recusa, que deve manter o botão na tela.
+- **Um boot de verdade:** no Linux ele é simulado (sem a ordem do boot nem uma
+  sessão sem usuário); no Windows, o serviço da `v1.1.3` parado até o boot é
+  simulado parando o serviço à mão.
+
+O `make e2e` mexe na rede da máquina: rode só no CI ou numa máquina descartável, nunca
 no computador onde o cliente está em uso. Precisa de root, `ip`, `wg`
 (wireguard-tools), `curl` e um MongoDB:
 
