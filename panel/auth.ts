@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { authConfig } from './auth.config'
 import { logoutSession, pollLogin } from './lib/account-api'
 import { verifyAdmin } from './lib/admin'
+import { recheckAdmin } from './lib/admin-recheck'
 import { adminUsername } from './lib/env'
 import {
   clearFailedLogins,
@@ -103,5 +104,13 @@ export function passwordLoginEnabled(): boolean {
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
+  callbacks: {
+    ...authConfig.callbacks,
+    // Here and not in auth.config.ts: the proxy only reads the JWT, and must not call provisiond
+    // on every request.
+    async jwt(params) {
+      return recheckAdmin(authConfig.callbacks.jwt(params), Date.now())
+    },
+  },
   providers: passwordLoginEnabled() ? [emailLogin, passwordLogin] : [emailLogin],
 })

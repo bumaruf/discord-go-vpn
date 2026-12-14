@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"crypto/rand"
 	"net/http"
 	"strings"
 	"testing"
@@ -217,4 +218,24 @@ func TestAdminV2ContractFixtures(t *testing.T) {
 func withMethod(r *http.Request, method string) *http.Request {
 	r.Method = method
 	return r
+}
+
+// ADMIN_EMAILS keeps its accounts admins whatever role is stored, so demoting one would only
+// pretend to work.
+func TestDemotingAnAdminFromTheEnvironmentIsRefused(t *testing.T) {
+	as, _ := newAdminServer(t)
+	as.accounts = account.New(account.Options{
+		Store: as.store, Mail: as.outbox, Now: as.clock.now, Random: rand.Reader,
+		AppURL: "https://vpn.example.com", AdminEmails: []string{"otavio@exemplo.com"},
+	})
+	otavio := as.store.AddAccount(account.Account{Email: "otavio@exemplo.com"})
+	bia := as.store.AddAccount(account.Account{Email: "bia@exemplo.com", Role: account.RoleAdmin})
+
+	rec := as.serve(panelRequest(t, http.MethodPut, "/admin/accounts/"+otavio.ID+"/role", roleRequest{Role: account.RoleUser}))
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "ADMIN_EMAILS") {
+		t.Errorf("demoting an ADMIN_EMAILS account = %d %q, want 409 naming ADMIN_EMAILS", rec.Code, rec.Body.String())
+	}
+	if rec := as.serve(panelRequest(t, http.MethodPut, "/admin/accounts/"+bia.ID+"/role", roleRequest{Role: account.RoleUser})); rec.Code != http.StatusOK {
+		t.Errorf("demoting a stored admin = %d %q", rec.Code, rec.Body.String())
+	}
 }
