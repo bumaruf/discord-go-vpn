@@ -99,6 +99,7 @@ func (s *server) accountRoutes(mux *http.ServeMux) {
 	}
 	maps.Copy(routes, s.accountLeaseRoutes())
 	maps.Copy(routes, s.roomRoutes())
+	maps.Copy(routes, s.transferRoutes())
 	handleGroup(mux, enabled, routes)
 }
 

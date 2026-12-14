@@ -1,0 +1,17 @@
+{
+  "id": "Qm9hIHRhcmRlIQ",
+  "state": "accepted",
+  "role": "receiver",
+  "peer_nickname": "otavio",
+  "files": 3,
+  "bytes": 1288490188,
+  "expires_at": "2026-12-14T02:10:00Z",
+  "pairing": {
+    "pubkey": "xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=",
+    "endpoint": "198.51.100.7:40000",
+    "lan_endpoints": ["192.168.0.10:51900"],
+    "address": "10.20.0.2",
+    "peer_address": "10.20.0.1",
+    "secret": "c2VncmVkby1kYS10cmFuc2ZlcmVuY2lhLTMyLWJ5dGVz"
+  }
+}

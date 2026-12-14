@@ -564,6 +564,16 @@ func (s *Service) SignupLink(ctx context.Context, code string) (*SignupInvite, e
 	return s.store.FindSignupInvite(ctx, strings.TrimSpace(code), s.now())
 }
 
+// AdminByEnvironment reports whether ADMIN_EMAILS lists the account, which keeps it an admin
+// whatever role is stored.
+func (s *Service) AdminByEnvironment(ctx context.Context, accountID string) (bool, error) {
+	a, err := s.store.FindAccount(ctx, accountID)
+	if err != nil || a == nil {
+		return false, err
+	}
+	return s.isAdmin(a.Email), nil
+}
+
 // EffectiveRole is the account's role, counting ADMIN_EMAILS.
 func (s *Service) EffectiveRole(a Account) string {
 	return s.effectiveRole(a)

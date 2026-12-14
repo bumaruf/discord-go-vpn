@@ -222,6 +222,17 @@ func (s *server) handleSetAccountRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
+	if p.Role == account.RoleUser {
+		pinned, err := s.accounts.AdminByEnvironment(r.Context(), id)
+		if err != nil {
+			databaseFailed(w, "looking up an account", err)
+			return
+		}
+		if pinned {
+			http.Error(w, "essa conta é administradora pelo ADMIN_EMAILS do servidor; tire o e-mail de lá para mudar o papel", http.StatusConflict)
+			return
+		}
+	}
 	found, err := data.SetAccountRole(r.Context(), id, p.Role)
 	if err != nil {
 		databaseFailed(w, "setting an account's role", err)
