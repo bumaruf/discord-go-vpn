@@ -117,3 +117,20 @@ func TestClosingARetryingListenerStopsIt(t *testing.T) {
 		t.Fatal("Accept kept retrying after Close")
 	}
 }
+
+type failingListener struct {
+	net.Listener
+	err error
+}
+
+func (f failingListener) Accept() (net.Conn, error) { return nil, f.err }
+
+func TestJoinedListenersReportAFailure(t *testing.T) {
+	broken := errors.New("socket gone")
+	a, b := tcpListener(t), tcpListener(t)
+	ln := joinListeners([]net.Listener{failingListener{a, broken}, b})
+	defer ln.Close()
+	if _, err := ln.Accept(); !errors.Is(err, broken) {
+		t.Fatalf("Accept = %v, want %v", err, broken)
+	}
+}

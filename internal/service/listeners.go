@@ -7,14 +7,13 @@ import (
 	"time"
 )
 
-// joinListeners accepts from every listener as one: the service listens on
-// its current socket or pipe and on the ones from before the rename
-// (docs/legacy.md), so a client that predates it still finds the service.
+// joinListeners accepts from every listener as one, so the service can listen
+// under its current name and the old ones.
 func joinListeners(lns []net.Listener) net.Listener {
 	if len(lns) == 1 {
 		return lns[0]
 	}
-	j := &joined{lns: lns, conns: make(chan net.Conn), done: make(chan struct{})}
+	j := &joined{lns: lns, conns: make(chan net.Conn), errs: make(chan error, len(lns)), done: make(chan struct{})}
 	for _, ln := range lns {
 		go j.accept(ln)
 	}
@@ -24,6 +23,7 @@ func joinListeners(lns []net.Listener) net.Listener {
 type joined struct {
 	lns   []net.Listener
 	conns chan net.Conn
+	errs  chan error
 	done  chan struct{}
 	once  sync.Once
 }
@@ -32,6 +32,7 @@ func (j *joined) accept(ln net.Listener) {
 	for {
 		c, err := ln.Accept()
 		if err != nil {
+			j.errs <- err
 			return
 		}
 		select {
@@ -47,6 +48,8 @@ func (j *joined) Accept() (net.Conn, error) {
 	select {
 	case c := <-j.conns:
 		return c, nil
+	case err := <-j.errs:
+		return nil, err
 	case <-j.done:
 		return nil, net.ErrClosed
 	}

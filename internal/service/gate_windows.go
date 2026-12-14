@@ -17,9 +17,7 @@ const pipeSDDL = "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)"
 
 type pipeGate struct{}
 
-// listen opens the named pipes, whose ACL is the whole check. The service
-// from before the rename may still hold an old name for a while, so those
-// open once it lets go.
+// listen opens the named pipes, whose ACL is the whole check.
 func listen(*Options) (net.Listener, gate, error) {
 	names := control.PipeNames()
 	current, err := listenPipe(names[0])

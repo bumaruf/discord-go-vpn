@@ -17,10 +17,6 @@ import (
 // InterfaceName names the device on both systems.
 const InterfaceName = "shade0"
 
-// legacyInterfaceName is its name before the rename (docs/legacy.md), which a
-// Windows adapter left by a crash may still carry.
-const legacyInterfaceName = "govpn0"
-
 // keepaliveSeconds keeps the NAT mapping toward each peer open.
 const keepaliveSeconds = 25
 

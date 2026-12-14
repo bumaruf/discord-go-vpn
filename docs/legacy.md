@@ -10,11 +10,11 @@ A troca começa pela spec #47. Cada PR dela traz aqui as linhas do que renomeou.
 
 | Antigo | Novo | Onde o antigo continua valendo |
 |---|---|---|
-| pasta de configuração `govpn` (token, sessão, ajustes do app) | `shade` | `appdir.Path` move para `shade` a pasta antiga mais nova que achar (`govpn`, depois `discord-go-vpn`) na primeira leitura; se não consegue mover, segue lendo a antiga. |
-| link do app `govpn://` | `shade://` | Os apps abrem os dois esquemas e registram os dois no Windows. O painel e os e-mails continuam gerando `govpn://`, o único que os apps anteriores ao Shade conhecem, até a limpeza do legado. |
-| socket `/run/govpn/control.sock` | `/run/shade/control.sock` | `control.Dial` tenta o novo e depois os antigos. O serviço escuta em cada pasta que a unidade lista em `RuntimeDirectory`. |
+| pasta de configuração `govpn` (token, sessão, ajustes do app) | `shade` | `appdir.Path` move para `shade` a pasta antiga mais nova que achar (`govpn`, depois `discord-go-vpn`) na primeira leitura; se não consegue mover, segue lendo a antiga. O `install.sh` ainda grava o token em `/var/lib/govpn/govpn` (o binário da release atual só lê ali) e não mexe nele se já existe `/var/lib/govpn/shade/token`. |
+| link do app `govpn://` | `shade://` | Os apps abrem os dois esquemas, registrados pelo próprio app no Windows e pela entrada de menu do `install.sh` no Linux. O painel e os e-mails continuam gerando `govpn://`, o único que os apps anteriores ao Shade conhecem, até a limpeza do legado. |
+| socket `/run/govpn/control.sock` | `/run/shade/control.sock` | `control.Dial` tenta o novo e depois os antigos. O serviço escuta em cada pasta que a unidade lista em `RuntimeDirectory`; a unidade só passa a listar `shade` com a migração do serviço (#51), porque um binário anterior ao Shade não entende uma lista. |
 | pipe `\\.\pipe\govpn` | `\\.\pipe\shade` | `control.Dial` tenta o novo e depois o antigo. O serviço escuta nos dois, e abre o antigo assim que o serviço anterior ao Shade o solta. |
-| interface das salas `govpn0` | `shade0` | A interface some quando a rede das salas cai. A coleta de endereços da LAN ainda ignora `govpn0`, caso um adaptador do Windows tenha sobrado de um crash. |
+| interface das salas `govpn0` | `shade0` | No Linux, a interface some com o processo. No Windows, ao subir as salas, o programa remove um adaptador `govpn0` que um crash tenha deixado. |
 | regra de firewall e regra NRPT `Go VPN salas` (Windows) | `Shade salas` | Ao subir as salas, o programa remove as regras com os dois nomes. Ao descer, remove a NRPT com os dois nomes. |
 | app `govpn-app` ao lado do binário | `shade-app` | O atualizador atualiza cada um dos dois nomes que achar ao lado do binário. |
 

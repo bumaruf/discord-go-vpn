@@ -11,7 +11,7 @@ import (
 var roomsRange = netip.MustParsePrefix("10.20.0.0/16")
 
 // skippedInterfaces are virtual links whose addresses no other PC reaches.
-var skippedInterfaces = []string{InterfaceName, legacyInterfaceName, "docker", "br-", "veth", "virbr", "wg", "tailscale", "zt", "vEthernet"}
+var skippedInterfaces = []string{InterfaceName, "docker", "br-", "veth", "virbr", "wg", "tailscale", "zt", "vEthernet"}
 
 // LANEndpoints lists this PC's private IPv4 addresses with port, for members
 // behind the same router to reach it without leaving the network.

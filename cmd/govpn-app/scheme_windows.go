@@ -18,11 +18,11 @@ func registerScheme() {
 		return
 	}
 	for _, scheme := range desktop.Schemes {
-		register(scheme, exe)
+		registerLinkScheme(scheme, exe)
 	}
 }
 
-func register(scheme, exe string) {
+func registerLinkScheme(scheme, exe string) {
 	root, _, err := registry.CreateKey(registry.CURRENT_USER, `Software\Classes\`+scheme, registry.SET_VALUE)
 	if err != nil {
 		return

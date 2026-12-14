@@ -25,7 +25,7 @@ func TestLANEndpointKeepsOnlyPrivateIPv4OutsideTheRooms(t *testing.T) {
 			t.Errorf("%s: endpoint = %q", cidr, ep)
 		}
 	}
-	if !skipped("docker0") || !skipped("shade0") || !skipped("govpn0") || skipped("eth0") {
+	if !skipped("docker0") || !skipped("shade0") || skipped("eth0") {
 		t.Error("skipped misjudges interface names")
 	}
 }
