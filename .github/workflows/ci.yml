@@ -77,15 +77,29 @@ jobs:
       - run: sudo apt-get update -q && sudo apt-get install -y -q wireguard-tools
       # Root for the namespaces and interfaces, keeping the runner's Go and its caches. The runner
       # boots systemd, so the upgrade from a govpn install runs too.
-      - run: sudo env "PATH=$PATH" "HOME=$HOME" E2E_UPGRADE=1 make e2e
-        # Below the job's limit: a step that times out fails and keeps its log, a cancelled job doesn't.
+      # [DEBUG-e2ehang] Detached, with every fd off the step's pipes, so a process stuck in the
+      # kernel can't keep the step (and its log) from ending.
+      - name: make e2e
+        run: |
+          sudo -b setsid sh -c 'env "PATH=$1" "HOME=$2" E2E_UPGRADE=1 make e2e > e2e.log 2>&1 < /dev/null; echo $? > e2e.exit' sh "$PATH" "$HOME" > /dev/null 2>&1 < /dev/null
+          deadline=$((SECONDS + 16 * 60))
+          while [ ! -s e2e.exit ] && [ "$SECONDS" -lt "$deadline" ]; do sleep 5; done
+          cat e2e.log
+          if [ ! -s e2e.exit ]; then echo "[DEBUG-e2ehang] make e2e still running after 16 min"; exit 1; fi
+          exit "$(cat e2e.exit)"
         timeout-minutes: 18
       - name: What was left running
         if: failure()
         run: |
           ps -eo pid,ppid,stat,etime,wchan:32,args --forest | grep -v '\[' || true
-          sudo ip netns list; ip -br link
-          sudo dmesg | tail -50
+          echo "[DEBUG-e2ehang] kernel stacks of the processes in D state"
+          for pid in $(ps -eo pid=,stat= | awk '$2 ~ /D/ {print $1}'); do
+            echo "--- $pid: $(tr '\0' ' ' < /proc/$pid/cmdline)"; sudo cat /proc/$pid/stack || true
+          done
+          sudo ls /run/netns || true
+          timeout 10 ip -br link || echo "[DEBUG-e2ehang] ip link timed out: rtnl held?"
+          timeout 10 sudo iptables -S FORWARD || true
+          sudo dmesg | tail -80
 
   # Required by the main ruleset, where a skipped job counts as passed, so it runs unless
   # panel-changed succeeded and saw no change. A push to main always runs it: deploy.yml wants
