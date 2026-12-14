@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"errors"
 	"net/http"
 	"testing"
 
@@ -70,5 +71,34 @@ func TestUseTokenLeasesWithItFromTheNextAttempt(t *testing.T) {
 	case <-sup.nudge:
 	default:
 		t.Error("the new token did not cut the backoff short")
+	}
+}
+
+func accountOptions() Options {
+	return Options{Provision: profile.Provisioning{Server: "https://vpn.example.com", Session: "gvs_test"}}
+}
+
+func TestRunNeverAsksForATokenWhenTheAccountIsRefused(t *testing.T) {
+	h := newHarness(t, accountOptions(), refusal, fail, fail)
+	h.run()
+
+	for i, w := range h.waits {
+		if w.status.TokenAsk != TokenFine {
+			t.Errorf("attempt %d: TokenAsk = %v, want TokenFine: an account signs in again, it takes no token", i+1, w.status.TokenAsk)
+		}
+	}
+}
+
+func TestRunSaysTheAccountMustSignInAgain(t *testing.T) {
+	forbidden := step{profileErr: &profile.StatusError{StatusCode: http.StatusForbidden}}
+	for name, refused := range map[string]step{"401": refusal, "403": forbidden} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, accountOptions(), refused)
+			h.run()
+
+			if got := h.waits[0].status.LastError; !errors.Is(got, profile.ErrSignedOut) {
+				t.Errorf("LastError = %v, want ErrSignedOut", got)
+			}
+		})
 	}
 }

@@ -309,6 +309,34 @@ func IsRefusal(err error) bool {
 		(status.StatusCode == http.StatusUnauthorized || status.StatusCode == http.StatusForbidden)
 }
 
+// ErrSignedOut is an account's session the server no longer takes: the person signs in
+// again, no connection token helps.
+var ErrSignedOut = errors.New("sua sessão expirou; entre de novo")
+
+// SessionRefusal is nil unless err is a refusal of an account's session. Then it Is
+// ErrSignedOut and reads as the server's reason, such as a suspended account, when given.
+func SessionRefusal(err error) error {
+	var status *StatusError
+	switch {
+	case !IsRefusal(err) || !errors.As(err, &status):
+		return nil
+	}
+	return SignedOut(status.reason)
+}
+
+// SignedOut is ErrSignedOut reading as the server's reason, or as itself without one.
+func SignedOut(reason string) error {
+	if reason == "" {
+		return ErrSignedOut
+	}
+	return signedOut(reason)
+}
+
+type signedOut string
+
+func (s signedOut) Error() string      { return string(s) }
+func (signedOut) Is(target error) bool { return target == ErrSignedOut }
+
 func (e *StatusError) Error() string {
 	return fmt.Sprintf("o servidor recusou (%s): %s", e.status, e.reason)
 }

@@ -3,9 +3,12 @@
 package e2e
 
 import (
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -96,7 +99,7 @@ func (c *controlClient) send(t *testing.T, r control.Request) {
 	}
 }
 
-// waitEvent returns the first event match accepts, failing on a session error.
+// waitEvent returns the first event match accepts, failing on a session error it doesn't.
 func (c *controlClient) waitEvent(t *testing.T, what string, match func(control.Event) bool) control.Event {
 	t.Helper()
 	deadline := time.After(waitTimeout)
@@ -106,11 +109,11 @@ func (c *controlClient) waitEvent(t *testing.T, what string, match func(control.
 			if !ok {
 				t.Fatalf("the service closed the connection while waiting for %s", what)
 			}
-			if e.Session != nil && e.Session.Error != "" {
-				t.Fatalf("the service failed while waiting for %s: %s", what, e.Session.Error)
-			}
 			if match(e) {
 				return e
+			}
+			if e.Session != nil && e.Session.Error != "" {
+				t.Fatalf("the service failed while waiting for %s: %s", what, e.Session.Error)
 			}
 		case <-deadline:
 			t.Fatalf("the service never sent %s", what)
@@ -169,5 +172,38 @@ func TestServiceLeasesWithTheAccount(t *testing.T) {
 	assertTunneled(t, s.discord.waitRuns(t, 1)[0])
 	if peers := serverPeers(t); len(peers) != 1 {
 		t.Fatalf("server peers while connected = %q, want the account's lease", peers)
+	}
+}
+
+func TestServiceSaysASuspendedAccountIsSuspended(t *testing.T) {
+	const email = "suspensa@e2e.test"
+	session := signUp(t, email).sessionToken(t)
+	var list struct {
+		Accounts []struct{ ID, Email string }
+	}
+	admin(t, http.MethodGet, "/admin/accounts", nil, &list)
+	i := slices.IndexFunc(list.Accounts, func(a struct{ ID, Email string }) bool { return a.Email == email })
+	if i < 0 {
+		t.Fatalf("no account for %s: %+v", email, list.Accounts)
+	}
+	admin(t, http.MethodPost, "/admin/accounts/"+list.Accounts[i].ID+"/suspend", nil, nil)
+
+	startService(t)
+	app := dialService(t)
+	app.waitEvent(t, "its hello", func(e control.Event) bool { return e.Hello != nil })
+	app.send(t, control.Request{Op: control.OpConnect, Account: &control.AccountSession{
+		Server: "https://" + publicAPI, Session: session, Label: "e2e-pc",
+	}})
+	ended := app.waitEvent(t, "the start ending with the reason", func(e control.Event) bool {
+		if e.Ask {
+			t.Fatal("the service asked for a token for a refused account")
+		}
+		return e.Session != nil && e.Session.Error != ""
+	})
+	if !strings.Contains(ended.Session.Error, "suspensa") {
+		t.Errorf("the start failed with %q, want it to say the account is suspended", ended.Session.Error)
+	}
+	if peers := serverPeers(t); len(peers) != 0 {
+		t.Errorf("server peers = %q, want none for a suspended account", peers)
 	}
 }

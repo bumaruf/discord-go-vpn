@@ -59,7 +59,12 @@ func (s *Supervisor) Run(ctx context.Context) {
 				return
 			}
 
-			leasing := s.leasing()
+			// An account that is refused signs in again: no token helps it.
+			byAccount := s.currentProvision().Session != ""
+			byToken := s.leasing() && !byAccount
+			if why := profile.SessionRefusal(err); why != nil && byAccount {
+				err = why
+			}
 			s.set(func(st *Status) {
 				st.Failures++
 				st.Attempt++
@@ -69,7 +74,7 @@ func (s *Supervisor) Run(ctx context.Context) {
 				} else {
 					st.State = StateDegraded
 				}
-				st.TokenAsk = tokenAsk(leasing, err, st.Failures >= s.opts.MaxFailures)
+				st.TokenAsk = tokenAsk(byToken, err, st.Failures >= s.opts.MaxFailures)
 			})
 
 			if s.Status().State == StateFallback && s.Status().DiscordTunneled {
@@ -142,9 +147,9 @@ func describe(cfg *wg.Config) (endpoint, address string) {
 // says so outright; repeated failures with no answer are asked about only once
 // the retries have been given up on, since a server that is down looks the same
 // as a token carrying the wrong address.
-func tokenAsk(leasing bool, err error, gaveUp bool) TokenAsk {
+func tokenAsk(byToken bool, err error, gaveUp bool) TokenAsk {
 	switch {
-	case !leasing:
+	case !byToken:
 		return TokenFine
 	case profile.IsRefusal(err):
 		return TokenRefused

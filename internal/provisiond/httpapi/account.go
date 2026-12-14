@@ -20,7 +20,10 @@ const (
 	loginWindow      = 15 * time.Minute
 )
 
-const accountLookupFailedMessage = "não consegui verificar sua conta agora; tente de novo em instantes"
+const (
+	accountLookupFailedMessage = "não consegui verificar sua conta agora; tente de novo em instantes"
+	suspendedMessage           = "esta conta está suspensa"
+)
 
 type loginRequest struct {
 	Email      string `json:"email"`
@@ -146,7 +149,7 @@ func loginFailure(err error) (status int, message string) {
 	case errors.Is(err, account.ErrNoAccount):
 		return http.StatusNotFound, "não há conta com este e-mail; para criar uma, abra o link de convite que te mandaram"
 	case errors.Is(err, account.ErrSuspended):
-		return http.StatusForbidden, "esta conta está suspensa"
+		return http.StatusForbidden, suspendedMessage
 	case errors.Is(err, account.ErrNotInBeta):
 		return http.StatusForbidden, "a v2 ainda está em teste fechado, e este e-mail não foi liberado"
 	case errors.Is(err, account.ErrInvalidInvite):
@@ -226,7 +229,7 @@ func (s *server) requestFailed(w http.ResponseWriter, err error) bool {
 	case errors.Is(err, account.ErrRequestGone):
 		http.Error(w, "este pedido de entrada expirou ou já foi usado; peça outro no app", http.StatusGone)
 	case errors.Is(err, account.ErrSuspended):
-		http.Error(w, "esta conta está suspensa", http.StatusForbidden)
+		http.Error(w, suspendedMessage, http.StatusForbidden)
 	default:
 		log.Printf("login request: %v", err)
 		http.Error(w, accountLookupFailedMessage, http.StatusServiceUnavailable)
@@ -257,6 +260,11 @@ func (s *server) requireSession(next http.Handler) http.Handler {
 			return
 		}
 		id, ok, err := s.accounts.Authenticate(r.Context(), auth.BearerToken(r))
+		if errors.Is(err, account.ErrSuspended) {
+			// 401 like any dead session, which every client already signs out on; the text says why.
+			http.Error(w, suspendedMessage, http.StatusUnauthorized)
+			return
+		}
 		if err != nil {
 			log.Printf("session lookup failed: %v", err)
 			http.Error(w, accountLookupFailedMessage, http.StatusServiceUnavailable)

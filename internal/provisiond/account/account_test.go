@@ -272,8 +272,29 @@ func TestLogoutAndSuspension(t *testing.T) {
 	}
 	f.store.Accounts[a.ID].Status = account.StatusSuspended
 	f.svc.InvalidateAccount(a.ID)
-	if _, ok, _ := f.svc.Authenticate(ctx, token); ok {
-		t.Error("session of a suspended account works")
+	if _, ok, err := f.svc.Authenticate(ctx, token); ok || !errors.Is(err, account.ErrSuspended) {
+		t.Errorf("Authenticate of a suspended account = %v, %v; want ErrSuspended", ok, err)
+	}
+}
+
+func TestPollRefusesAnAccountSuspendedAfterTheLink(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	a := f.store.AddAccount(account.Account{Email: "bia@exemplo.com"})
+	started, err := f.svc.StartLogin(ctx, account.LoginInput{Email: "bia@exemplo.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.Confirm(ctx, f.link(t)); err != nil {
+		t.Fatal(err)
+	}
+	f.store.Accounts[a.ID].Status = account.StatusSuspended
+
+	// The client polls again after any answer but a 410, so the second poll must say it too.
+	for i := range 2 {
+		if res, err := f.svc.Poll(ctx, started.RequestID, started.PollSecret); !errors.Is(err, account.ErrSuspended) || res.Token != "" {
+			t.Errorf("Poll %d = %+v, %v; want ErrSuspended and no session", i+1, res, err)
+		}
 	}
 }
 

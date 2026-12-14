@@ -268,6 +268,15 @@ func TestRejectedSessionStops(t *testing.T) {
 	}
 }
 
+func TestASuspendedAccountStopsWithTheServersReason(t *testing.T) {
+	api := newFakeAPI()
+	api.connErr = &apiclient.Error{Status: http.StatusUnauthorized, Message: "esta conta está suspensa"}
+	h := start(t, api)
+	if err := <-h.done; !errors.Is(err, ErrSignedOut) || err.Error() != "esta conta está suspensa" {
+		t.Fatalf("Run = %v, want ErrSignedOut saying the account is suspended", err)
+	}
+}
+
 func TestRoomsOffOnTheServerStops(t *testing.T) {
 	api := newFakeAPI()
 	api.connErr = &apiclient.Error{Status: http.StatusNotFound, Message: "salas não estão habilitadas neste servidor"}
