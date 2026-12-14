@@ -244,7 +244,7 @@ func buildOldRelease(t *testing.T, r *release) oldBuild {
 	writeFile(t, updateGo, patched, 0o644)
 
 	bin := filepath.Join(env.work, "govpn-"+oldRelease)
-	goBuild(t, src, bin, "-X "+updatePkg+".Version="+oldRelease, "./cmd/shade")
+	goBuild(t, src, bin, "-X "+updatePkg+".Version="+oldRelease, "./cmd/govpn") // the old release's source
 	return oldBuild{src: src, bin: bin}
 }
 

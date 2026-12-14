@@ -194,7 +194,7 @@ Deixe o `.conf` na mesma pasta do programa e rode sem argumentos:
 
 ```sh
 make                 # ou: go build -o shade ./cmd/shade
-sudo ./govpn
+sudo ./shade
 ```
 
 O programa procura perfis na pasta do executável e na pasta atual e usa o mais
@@ -596,7 +596,7 @@ disparam a heurística.
 **Não desligue o antivírus nem crie uma exclusão às cegas.** Confira o arquivo:
 
 ```powershell
-Get-FileHash .\govpn.exe -Algorithm SHA256
+Get-FileHash .\shade.exe -Algorithm SHA256
 ```
 
 O resultado tem de bater com a linha do `SHA256SUMS` publicado junto do binário.
