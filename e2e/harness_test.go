@@ -78,7 +78,7 @@ func run(m *testing.M) (int, error) {
 	if os.Geteuid() != 0 {
 		return 1, fmt.Errorf("e2e needs root: it creates network namespaces and WireGuard interfaces")
 	}
-	for _, tool := range []string{"ip", "wg", "curl", "pkill"} {
+	for _, tool := range []string{"ip", "wg", "curl", "pkill", "sudo"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			return 1, fmt.Errorf("e2e needs %s on PATH", tool)
 		}

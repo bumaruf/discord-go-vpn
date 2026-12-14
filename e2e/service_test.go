@@ -29,7 +29,6 @@ func startService(t *testing.T) *service {
 	if err := os.MkdirAll(filepath.Dir(control.SocketPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	_ = os.Remove(control.SocketPath)
 
 	home := t.TempDir()
 	s := &service{out: &syncBuffer{}, discord: newDiscordStub(t, home), exited: make(chan struct{})}
@@ -168,4 +167,7 @@ func TestServiceLeasesWithTheAccount(t *testing.T) {
 		return connected(e)
 	})
 	assertTunneled(t, s.discord.waitRuns(t, 1)[0])
+	if peers := serverPeers(t); len(peers) != 1 {
+		t.Fatalf("server peers while connected = %q, want the account's lease", peers)
+	}
 }
