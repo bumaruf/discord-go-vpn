@@ -4,6 +4,20 @@ Cada renomeação mantém o nome antigo funcionando até o dono do projeto decid
 que todo mundo migrou; aí os antigos saem de uma vez. Esta lista diz o que sai
 nesse dia.
 
+## Programa: `govpn` → `shade` (Shade)
+
+A troca começa pela spec #47. Cada PR dela traz aqui as linhas do que renomeou.
+
+| Antigo | Novo | Onde o antigo continua valendo |
+|---|---|---|
+| pasta de configuração `govpn` (token, sessão, ajustes do app) | `shade` | `appdir.Path` move para `shade` a pasta antiga mais nova que achar (`govpn`, depois `discord-go-vpn`) na primeira leitura; se não consegue mover, segue lendo a antiga. |
+| link do app `govpn://` | `shade://` | Os apps abrem os dois esquemas e registram os dois no Windows. O painel e os e-mails continuam gerando `govpn://`, o único que os apps anteriores ao Shade conhecem, até a limpeza do legado. |
+| socket `/run/govpn/control.sock` | `/run/shade/control.sock` | `control.Dial` tenta o novo e depois os antigos. O serviço escuta em cada pasta que a unidade lista em `RuntimeDirectory`. |
+| pipe `\\.\pipe\govpn` | `\\.\pipe\shade` | `control.Dial` tenta o novo e depois o antigo. O serviço escuta nos dois, e abre o antigo assim que o serviço anterior ao Shade o solta. |
+| interface das salas `govpn0` | `shade0` | A interface some quando a rede das salas cai. A coleta de endereços da LAN ainda ignora `govpn0`, caso um adaptador do Windows tenha sobrado de um crash. |
+| regra de firewall e regra NRPT `Go VPN salas` (Windows) | `Shade salas` | Ao subir as salas, o programa remove as regras com os dois nomes. Ao descer, remove a NRPT com os dois nomes. |
+| app `govpn-app` ao lado do binário | `shade-app` | O atualizador atualiza cada um dos dois nomes que achar ao lado do binário. |
+
 ## Programa: `discord-go-vpn` → `govpn` (v2.0)
 
 | Antigo | Novo | Onde o antigo continua valendo |

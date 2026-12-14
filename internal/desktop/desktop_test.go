@@ -190,6 +190,8 @@ func TestSignedOutByTheServiceForgetsTheSession(t *testing.T) {
 
 func TestParseLink(t *testing.T) {
 	cases := map[string]Link{
+		"shade://room/K7Q2ZP":                         {Kind: LinkRoom, Code: "K7Q2ZP"},
+		"shade://invite/abc":                          {Kind: LinkSignup, Code: "abc"},
 		"govpn://room/K7Q2ZP":                         {Kind: LinkRoom, Code: "K7Q2ZP"},
 		"govpn://invite/abc?server=vpn.example.com":   {Kind: LinkSignup, Code: "abc", Server: "vpn.example.com"},
 		"https://vpn.bumaruf.dev/s/K7Q2ZP":            {Kind: LinkRoom, Code: "K7Q2ZP"},
@@ -200,7 +202,7 @@ func TestParseLink(t *testing.T) {
 			t.Errorf("ParseLink(%q) = %+v, %v", raw, got, ok)
 		}
 	}
-	for _, raw := range []string{"govpn://x/abc", "govpn://room/", "ftp://i/abc", "https://a.b/i/abc/extra"} {
+	for _, raw := range []string{"shade://x/abc", "shade://room/", "govpn://x/abc", "govpn://room/", "ftp://i/abc", "https://a.b/i/abc/extra"} {
 		if _, ok := ParseLink(raw); ok {
 			t.Errorf("ParseLink(%q) accepted", raw)
 		}
@@ -229,9 +231,22 @@ func TestOpeningTheAppConnectsDiscordOnce(t *testing.T) {
 	}
 }
 
+func TestIsAppLink(t *testing.T) {
+	for raw, want := range map[string]bool{
+		"shade://room/K7Q2ZP":              true,
+		"govpn://invite/abc":               true,
+		"https://vpn.bumaruf.dev/s/K7Q2ZP": false,
+		"--hidden":                         false,
+	} {
+		if got := IsAppLink(raw); got != want {
+			t.Errorf("IsAppLink(%q) = %v", raw, got)
+		}
+	}
+}
+
 func TestALinkWaitsForTheWindow(t *testing.T) {
 	app := New(&recorder{})
-	if !app.OpenLink("govpn://room/K7Q4MX") {
+	if !app.OpenLink("shade://room/K7Q4MX") {
 		t.Fatal("link refused")
 	}
 	if l := app.TakeLink(); l == nil || l.Code != "K7Q4MX" {

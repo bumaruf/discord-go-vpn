@@ -39,33 +39,14 @@ func routeSpecial(name string) error {
 	return netsh("interface", "ipv4", "set", "interface", name, "metric=1", "store=active")
 }
 
-// firewallRule names the rule that lets members in, only through the interface
-// and only from the rooms' range.
-const firewallRule = "Go VPN salas"
+func allowMembers(name string) error { return powershell(allowMembersScript(name)) }
 
-// allowMembers opens the firewall to the rooms and calls the network Private:
-// Windows treats a new network as Public, where games' servers get no
-// inbound traffic and discovery is off.
-func allowMembers(name string) error {
-	return powershell(fmt.Sprintf(
-		"Get-NetFirewallRule -DisplayName '%[1]s' -ErrorAction SilentlyContinue | Remove-NetFirewallRule; "+
-			"New-NetFirewallRule -DisplayName '%[1]s' -Direction Inbound -Action Allow -InterfaceAlias '%[2]s' -RemoteAddress %[3]s -Profile Any | Out-Null; "+
-			"Set-NetConnectionProfile -InterfaceAlias '%[2]s' -NetworkCategory Private -ErrorAction SilentlyContinue",
-		firewallRule, name, roomsRange))
-}
-
-// nrptComment marks the rule this program adds, so only it is removed.
-const nrptComment = "Go VPN salas"
-
-// setDNS sends .sala lookups to the interface with a Name Resolution Policy rule.
 func setDNS(string) error {
 	clearDNS("")
-	return powershell(fmt.Sprintf("Add-DnsClientNrptRule -Namespace '.%s' -NameServers '%s' -Comment '%s'", DNSDomain, DNSAddress, nrptComment))
+	return powershell(setDNSScript())
 }
 
-func clearDNS(string) {
-	_ = powershell(fmt.Sprintf("Get-DnsClientNrptRule | Where-Object Comment -eq '%s' | Remove-DnsClientNrptRule -Force", nrptComment))
-}
+func clearDNS(string) { _ = powershell(clearDNSScript()) }
 
 func powershell(script string) error {
 	if out, err := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", script).CombinedOutput(); err != nil {
