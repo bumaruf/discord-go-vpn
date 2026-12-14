@@ -145,16 +145,17 @@ func startServer() (func(), error) {
 		return stop, err
 	}
 
-	keyFile := filepath.Join(env.work, "server.key")
 	key, err := exec.Command("wg", "genkey").Output()
 	if err != nil {
 		return stop, fmt.Errorf("wg genkey: %w", err)
 	}
-	if err := os.WriteFile(keyFile, key, 0o600); err != nil {
-		return stop, err
+	// Through stdin: on the CI runner, wg as root gets EACCES opening a key file in /tmp.
+	setKey := exec.Command("wg", "set", serverIface, "private-key", "/dev/stdin", "listen-port", tunnelPort)
+	setKey.Stdin = bytes.NewReader(key)
+	if out, err := setKey.CombinedOutput(); err != nil {
+		return stop, fmt.Errorf("wg set %s: %v\n%s", serverIface, err, out)
 	}
 	for _, argv := range [][]string{
-		{"wg", "set", serverIface, "private-key", keyFile, "listen-port", tunnelPort},
 		{"ip", "addr", "add", serverAddr + "/" + strconv.Itoa(serverSubnet.Bits()), "dev", serverIface},
 		{"ip", "link", "set", serverIface, "up"},
 	} {
