@@ -76,13 +76,23 @@ func (m *meter) read(d *Discord, r supervisor.Reading, now time.Time) {
 	m.last, m.at = r, now
 }
 
+// registration is the service's entry in the system.
+type registration interface {
+	// Stopped says the service is installed but not running.
+	Stopped() bool
+	// Restart starts it, asking for the administrator's consent.
+	Restart() error
+}
+
 var (
 	errNoService    = errors.New("o serviço do Go VPN não está rodando; reinstale o app")
+	errNotStopped   = errors.New("o serviço não está parado")
 	errNeedsAccount = errors.New("entre na sua conta para ligar o túnel do Discord")
 )
 
 // followService keeps a connection to the service, reconnecting until ctx ends.
 func (a *App) followService(ctx context.Context) {
+	stoppedBefore := false
 	for ctx.Err() == nil {
 		conn, err := a.dial()
 		if err == nil {
@@ -90,8 +100,14 @@ func (a *App) followService(ctx context.Context) {
 			a.listen(conn)
 			stop()
 		}
+		// An update from a release that left its service stopped until the next boot
+		// (docs/legacy.md) is finished by a restart from here. Seen stopped twice in a row:
+		// a current service stops for a moment while the SCM restarts it into an update.
+		stopped := a.registration != nil && a.registration.Stopped()
 		a.mu.Lock()
 		a.service = nil
+		a.serviceStopped = stopped && stoppedBefore
+		stoppedBefore = stopped
 		a.connecting = false
 		a.network = Network{State: NetworkNoService}
 		a.discord = Discord{Phase: control.PhaseIdle, Label: statustext.StateLabel(supervisor.StateStopped)}
@@ -104,10 +120,22 @@ func (a *App) followService(ctx context.Context) {
 	}
 }
 
+// RestartService starts the stopped service; the app finds it at its next retry.
+func (a *App) RestartService() error {
+	a.mu.Lock()
+	stopped := a.serviceStopped
+	a.mu.Unlock()
+	if !stopped || a.registration == nil {
+		return errNotStopped
+	}
+	return a.registration.Restart()
+}
+
 func (a *App) listen(conn *control.Conn) {
 	defer conn.Close()
 	a.mu.Lock()
 	a.service = conn
+	a.serviceStopped = false
 	a.network = Network{State: NetworkOff}
 	a.mu.Unlock()
 	var m meter

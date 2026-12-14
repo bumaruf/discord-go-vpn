@@ -387,3 +387,14 @@ func TestRemoveLeftoversWaitsForTheOldServiceToGo(t *testing.T) {
 		t.Errorf("left behind: %v", err)
 	}
 }
+
+func TestExeOfAServiceCommandLine(t *testing.T) {
+	for command, want := range map[string]string{
+		`"C:\Program Files\Shade\shade.exe" service`: `C:\Program Files\Shade\shade.exe`,
+		`C:\Users\bia\Downloads\govpn.exe service`:   `C:\Users\bia\Downloads\govpn.exe`,
+	} {
+		if got := ExeOf(command); got != want {
+			t.Errorf("ExeOf(%q) = %q", command, got)
+		}
+	}
+}

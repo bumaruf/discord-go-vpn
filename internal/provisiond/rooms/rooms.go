@@ -468,6 +468,13 @@ func (s *Service) Delete(ctx context.Context, ownerID, roomID string) error {
 
 // ForceDelete removes a room whoever owns it, for the panel.
 func (s *Service) ForceDelete(ctx context.Context, roomID string) error {
+	room, err := s.store.FindRoom(ctx, roomID)
+	if err != nil {
+		return err
+	}
+	if room == nil {
+		return ErrNotFound
+	}
 	members, err := s.store.Members(ctx, roomID)
 	if err != nil {
 		return err

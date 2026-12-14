@@ -79,8 +79,15 @@ jobs:
       # boots systemd, so the upgrade from a govpn install runs too.
       - run: sudo env "PATH=$PATH" "HOME=$HOME" E2E_UPGRADE=1 make e2e
 
+  # Required by the main ruleset, where a skipped job counts as passed, so it runs unless
+  # panel-changed succeeded and saw no change. A push to main always runs it: deploy.yml wants
+  # it green on the commit it deploys.
   panel:
     name: Panel (lint, typecheck, format, test, build)
+    needs: panel-changed
+    if: >-
+      !cancelled() && (github.event_name == 'push' ||
+      needs.panel-changed.result != 'success' || needs.panel-changed.outputs.changed == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -110,12 +117,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      # A diff that fails (a before commit that is gone) counts as a change.
+      # A diff that fails (a before commit that is gone) counts as a change. The panel's tests
+      # also read testdata/contracts.
       - id: diff
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          if git diff --quiet "$BASE" HEAD -- panel .github/workflows/deploy-panel.yml; then
+          if git diff --quiet "$BASE" HEAD -- panel testdata/contracts .github/workflows/ci.yml .github/workflows/deploy-panel.yml; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"

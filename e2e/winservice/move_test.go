@@ -19,6 +19,7 @@ import (
 	"golang.org/x/sys/windows/svc/mgr"
 
 	"github.com/bumaruf/discord-go-vpn/internal/control"
+	"github.com/bumaruf/discord-go-vpn/internal/servicemove"
 )
 
 const (
@@ -85,11 +86,24 @@ func TestMoveFromGovpnToShade(t *testing.T) {
 		}
 	})
 
-	t.Run("the next start moves the service", func(t *testing.T) {
+	t.Run("the app's restart of a service the update stopped moves it", func(t *testing.T) {
 		if err := os.Remove(marker); err != nil {
 			t.Fatal(err)
 		}
-		restart(t, m, "govpn")
+		// v1.1.3 exits after updating, and its SCM entry has no restart for that: it stays
+		// stopped until the next boot.
+		stop(m, "govpn")
+		if !servicemove.Stopped() {
+			t.Fatal("the app does not see the service stopped")
+		}
+		exe, err := servicemove.Executable()
+		if err != nil || !strings.EqualFold(exe, oldExe) {
+			t.Fatalf("the app would run %q (%v), want %s", exe, err, oldExe)
+		}
+		// What the app's "Reiniciar serviço" runs, elevated: the job is already an administrator.
+		if out, err := exec.Command(exe, "service", "start").CombinedOutput(); err != nil {
+			t.Fatalf("%s service start: %v\n%s", exe, err, out)
+		}
 
 		waitFor(t, "shade serving and govpn gone", func() bool {
 			return !exists(m, "govpn") && state(m, "shade") == svc.Running && answers(t, control.PipeName, pid(m, "shade"))

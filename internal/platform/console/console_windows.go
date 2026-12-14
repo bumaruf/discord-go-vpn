@@ -51,12 +51,15 @@ func Elevate() bool {
 	if err != nil {
 		return false
 	}
+	// SW_NORMAL: the elevated copy's window carries on the work.
+	return RunElevated(exe, strings.Join(os.Args[1:], " "), windows.SW_NORMAL) == nil
+}
 
+// RunElevated starts exe with args as administrator, after the UAC prompt, without waiting.
+func RunElevated(exe, args string, show int32) error {
 	// Elevated, Windows would start in system32 and miss the profile beside the
 	// executable.
 	dir := filepath.Dir(exe)
-	args := strings.Join(os.Args[1:], " ")
-
 	verb, _ := syscall.UTF16PtrFromString("runas")
 	file, _ := syscall.UTF16PtrFromString(exe)
 	workDir, _ := syscall.UTF16PtrFromString(dir)
@@ -64,12 +67,7 @@ func Elevate() bool {
 	if args != "" {
 		params, _ = syscall.UTF16PtrFromString(args)
 	}
-
-	// SW_NORMAL: the elevated copy's window carries on the work.
-	if err := windows.ShellExecute(0, verb, file, params, workDir, windows.SW_NORMAL); err != nil {
-		return false
-	}
-	return true
+	return windows.ShellExecute(0, verb, file, params, workDir, show)
 }
 
 // HoldWindow waits for Enter when the console is ours, so the final message

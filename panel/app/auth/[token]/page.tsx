@@ -38,11 +38,15 @@ export default async function AuthorizePage({ params }: { params: Promise<{ toke
             </>
           ) : (
             <div className="flex flex-col gap-2 py-4">
-              <h1 className="text-xl font-semibold">Esse link não vale mais</h1>
+              <h1 className="text-xl font-semibold">
+                {link.status === 429 ? 'Tentativas demais' : 'Esse link não vale mais'}
+              </h1>
               <p className="text-sm text-muted-foreground text-balance">
-                {link.status === 0 || link.status >= 500
-                  ? 'O servidor não respondeu agora. Tente de novo em instantes.'
-                  : 'Ele expira em 10 minutos e só funciona uma vez. Peça outro no app.'}
+                {link.status === 429
+                  ? 'Espere um minuto e abra o link de novo.'
+                  : link.status === 0 || link.status >= 500
+                    ? 'O servidor não respondeu agora. Tente de novo em instantes.'
+                    : 'Ele expira em 10 minutos e só funciona uma vez. Peça outro no app.'}
               </p>
             </div>
           )}

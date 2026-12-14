@@ -130,7 +130,7 @@ func (s *server) updateDevice(w http.ResponseWriter, update func() (found bool, 
 		return false
 	}
 	if !found {
-		// Not 404, which the panel reads as the admin routes being disabled.
+		// Not 404, which panels before 2026-12-14 read as the admin routes being disabled.
 		http.Error(w, "dispositivo não encontrado", http.StatusBadRequest)
 		return false
 	}
