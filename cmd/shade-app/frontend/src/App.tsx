@@ -13,7 +13,7 @@ export type Screen =
   | { name: 'home' }
   | { name: 'rooms' }
   | { name: 'room'; id: string }
-  | { name: 'new'; mode: 'create' | 'join'; code?: string }
+  | { name: 'new'; mode: 'create' | 'join'; code?: string; elsewhere?: string }
   | { name: 'settings' }
 
 export function App() {
@@ -22,12 +22,17 @@ export function App() {
   const { rooms, error, reload } = useRooms(loggedIn)
   const [screen, setScreen] = useState<Screen>({ name: 'home' })
   const [invite, setInvite] = useState<Link | null>(null)
+  // The server of a room link opened before signing in, where its account is.
+  const [roomServer, setRoomServer] = useState('')
 
   useEffect(() => {
     const open = (link: Link) => {
       api.takeLink()
       if (link.kind === 'signup') setInvite(link)
-      else setScreen({ name: 'new', mode: 'join', code: link.code })
+      else {
+        setScreen({ name: 'new', mode: 'join', code: link.code, elsewhere: link.elsewhere })
+        if (link.server) setRoomServer(link.server)
+      }
     }
     api.takeLink().then((link) => link && open(link))
     return on<Link>('link', open)
@@ -41,7 +46,8 @@ export function App() {
 
   if (!state) return null
 
-  if (!loggedIn) return <Login state={state} invite={invite} onDropInvite={() => setInvite(null)} />
+  if (!loggedIn)
+    return <Login state={state} invite={invite} roomServer={roomServer} onDropInvite={() => setInvite(null)} />
 
   const section: Section =
     screen.name === 'settings' ? 'settings' : screen.name === 'home' ? 'home' : 'rooms'
@@ -60,7 +66,7 @@ export function App() {
           go={setScreen}
         />
       )}
-      {screen.name === 'new' && <NewRoom key={screen.mode + (screen.code ?? '')} initial={screen} go={setScreen} />}
+      {screen.name === 'new' && <NewRoom key={screen.mode + (screen.code ?? '')} initial={screen} state={state} go={setScreen} />}
       {screen.name === 'settings' && <Settings state={state} />}
     </Shell>
   )

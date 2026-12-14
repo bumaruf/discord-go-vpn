@@ -4,6 +4,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 )
 
 // Schemes are the app's link schemes: shade://invite/<code> signs up and
@@ -33,6 +35,9 @@ type Link struct {
 	Kind   string `json:"kind"`
 	Code   string `json:"code"`
 	Server string `json:"server,omitempty"`
+	// Elsewhere is the host of a room link's server when the account signed in here is on
+	// another one, where the code would find nothing or another room.
+	Elsewhere string `json:"elsewhere,omitempty"`
 }
 
 // ParseLink reads a link in one of Schemes, or the page it came from (/i/<code> for an
@@ -54,7 +59,12 @@ func ParseLink(raw string) (Link, bool) {
 	if len(parts) != 2 || parts[1] == "" {
 		return Link{}, false
 	}
-	link := Link{Code: parts[1], Server: u.Query().Get("server")}
+	link := Link{Code: parts[1]}
+	if server := u.Query().Get("server"); server != "" {
+		if link.Server, err = apiclient.BaseURL(server); err != nil {
+			return Link{}, false
+		}
+	}
 	switch parts[0] {
 	case "invite", "i":
 		link.Kind = LinkSignup
@@ -85,11 +95,26 @@ func (a *App) OpenLink(raw string) bool {
 	link, ok := FindLink(raw)
 	if ok {
 		a.mu.Lock()
+		if a.loggedIn && link.Kind == LinkRoom {
+			link.Elsewhere = elsewhere(link.Server, a.session.Server)
+		}
 		a.link = &link
 		a.mu.Unlock()
 		a.emit.Emit(EventLink, link)
 	}
 	return ok
+}
+
+func elsewhere(linkServer, signedIn string) string {
+	server, err := apiclient.BaseURL(linkServer)
+	if err != nil || server == signedIn {
+		return ""
+	}
+	u, err := url.Parse(server)
+	if err != nil {
+		return server
+	}
+	return u.Host
 }
 
 // TakeLink returns the link waiting to be shown, if any, and forgets it.

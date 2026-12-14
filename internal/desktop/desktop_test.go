@@ -194,16 +194,16 @@ func TestParseLink(t *testing.T) {
 		"shade://room/K7Q2ZP":                         {Kind: LinkRoom, Code: "K7Q2ZP"},
 		"shade://invite/abc":                          {Kind: LinkSignup, Code: "abc"},
 		"govpn://room/K7Q2ZP":                         {Kind: LinkRoom, Code: "K7Q2ZP"},
-		"govpn://invite/abc?server=vpn.example.com":   {Kind: LinkSignup, Code: "abc", Server: "vpn.example.com"},
+		"govpn://invite/abc?server=vpn.example.com":   {Kind: LinkSignup, Code: "abc", Server: "https://vpn.example.com"},
 		"https://vpn.bumaruf.dev/s/K7Q2ZP":            {Kind: LinkRoom, Code: "K7Q2ZP"},
-		"https://vpn.bumaruf.dev/i/abc?server=a.b:44": {Kind: LinkSignup, Code: "abc", Server: "a.b:44"},
+		"https://vpn.bumaruf.dev/i/abc?server=a.b:44": {Kind: LinkSignup, Code: "abc", Server: "https://a.b:44"},
 	}
 	for raw, want := range cases {
 		if got, ok := ParseLink(raw); !ok || got != want {
 			t.Errorf("ParseLink(%q) = %+v, %v", raw, got, ok)
 		}
 	}
-	for _, raw := range []string{"shade://x/abc", "shade://room/", "govpn://x/abc", "govpn://room/", "ftp://i/abc", "https://a.b/i/abc/extra"} {
+	for _, raw := range []string{"shade://room/abc?server=ftp://x", "shade://x/abc", "shade://room/", "govpn://x/abc", "govpn://room/", "ftp://i/abc", "https://a.b/i/abc/extra"} {
 		if _, ok := ParseLink(raw); ok {
 			t.Errorf("ParseLink(%q) accepted", raw)
 		}
@@ -277,6 +277,30 @@ func TestALinkWaitsForTheWindow(t *testing.T) {
 	}
 	if !app.OpenLink(`Entra na minha sala "Sexta": https://vpn.bumaruf.dev/s/K7Q4MX`) {
 		t.Fatal("pasted share text refused")
+	}
+}
+
+// A room link from another server than the account's would find nothing, or another room, here.
+func TestARoomLinkSaysWhenItIsFromAnotherServer(t *testing.T) {
+	cases := map[string]string{
+		"shade://room/K7Q4MX": "",
+		"shade://room/K7Q4MX?server=" + apiclient.DefaultServer:       "",
+		"shade://room/K7Q4MX?server=https://vpn-api.example.com":      "vpn-api.example.com",
+		"https://vpn.example.com/s/K7Q4MX?server=vpn-api.example.com": "vpn-api.example.com",
+	}
+	for raw, want := range cases {
+		app := New(&recorder{})
+		app.loggedIn = true
+		app.session.Server, _ = apiclient.BaseURL("")
+		app.OpenLink(raw)
+		if l := app.TakeLink(); l == nil || l.Elsewhere != want {
+			t.Errorf("OpenLink(%q) = %+v, want elsewhere %q", raw, l, want)
+		}
+	}
+	app := New(&recorder{})
+	app.OpenLink("shade://room/K7Q4MX?server=vpn-api.example.com")
+	if l := app.TakeLink(); l == nil || l.Elsewhere != "" || l.Server != "https://vpn-api.example.com" {
+		t.Errorf("signed out, link = %+v; want its server kept for the login and no warning", l)
 	}
 }
 
