@@ -82,9 +82,16 @@ jobs:
       - name: make e2e
         run: |
           sudo -b setsid sh -c 'env "PATH=$1" "HOME=$2" E2E_UPGRADE=1 make e2e > e2e.log 2>&1 < /dev/null; echo $? > e2e.exit' sh "$PATH" "$HOME" > /dev/null 2>&1 < /dev/null
-          deadline=$((SECONDS + 16 * 60))
-          while [ ! -s e2e.exit ] && [ "$SECONDS" -lt "$deadline" ]; do sleep 5; done
-          cat e2e.log
+          sleep 2; tail -n +1 -F e2e.log 2>/dev/null &
+          deadline=$((SECONDS + 16 * 60)); beat=0
+          while [ ! -s e2e.exit ] && [ "$SECONDS" -lt "$deadline" ]; do
+            sleep 5
+            if [ $((SECONDS - beat)) -ge 30 ]; then
+              beat=$SECONDS
+              echo "[DEBUG-e2ehang] $(date -u +%T) github=$(curl -s -o /dev/null -w '%{http_code}' -m 5 https://api.github.com || echo down) $(free -m | awk '/Mem/ {print "used=" $3 "M avail=" $7 "M"}') $(df -m --output=avail / | tail -1 | tr -d ' ')M-free"
+            fi
+          done
+          sleep 1; kill %1 2>/dev/null || true
           if [ ! -s e2e.exit ]; then echo "[DEBUG-e2ehang] make e2e still running after 16 min"; exit 1; fi
           exit "$(cat e2e.exit)"
         timeout-minutes: 18
