@@ -67,7 +67,7 @@ export function DeviceToolbar({
             type="search"
             value={filters.query}
             onChange={(event) => update({ query: event.target.value })}
-            placeholder="Buscar dispositivo, usuário, IP, conta ou convite…"
+            placeholder="Buscar dispositivo, usuário, IP, conta ou token…"
             aria-label="Buscar dispositivos"
             className="pl-8"
           />
@@ -99,7 +99,7 @@ export function DeviceToolbar({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-60">
-            <DropdownMenuLabel>Conta ou convite</DropdownMenuLabel>
+            <DropdownMenuLabel>Conta ou token v1</DropdownMenuLabel>
             {invites.map((invite) => (
               <DropdownMenuCheckboxItem
                 key={invite.id}
@@ -117,7 +117,7 @@ export function DeviceToolbar({
               checked={filters.group}
               onCheckedChange={(group) => update({ group })}
             >
-              Agrupar por conta
+              Agrupar por conta ou token
             </DropdownMenuCheckboxItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -139,7 +139,10 @@ export function DeviceToolbar({
             />
           ))}
           {filters.group ? (
-            <FilterChip label="Agrupado por conta" onRemove={() => update({ group: false })} />
+            <FilterChip
+              label="Agrupado por conta ou token"
+              onRemove={() => update({ group: false })}
+            />
           ) : null}
           <Button
             variant="link"

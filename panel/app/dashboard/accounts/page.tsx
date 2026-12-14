@@ -44,7 +44,7 @@ async function loadAccountRows(): Promise<AccountRow[] | null> {
       admin: account.role === 'admin',
       suspended: account.suspended,
       createdAt: shortDate.format(account.createdAt),
-      invite: account.inviteId ? (inviteLabels.get(account.inviteId) ?? 'Convite removido') : null,
+      invite: account.inviteId ? (inviteLabels.get(account.inviteId) ?? 'Link removido') : null,
       roomsOnline: account.roomsOnline,
     }))
   } catch (error) {

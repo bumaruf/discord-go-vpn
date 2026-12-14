@@ -107,7 +107,7 @@ describe('filterDevices', () => {
     expect(search('10.9.0.4')).toEqual(['desktop'])
     expect(search('198.51')).toEqual(['notebook'])
     expect(search('familia')).toEqual(['notebook'])
-    expect(search('sem convite')).toEqual(['orphan'])
+    expect(search('sem conta')).toEqual(['orphan'])
     expect(search('ana notebook')).toEqual(['notebook'])
     expect(search('ana desktop')).toEqual([])
   })

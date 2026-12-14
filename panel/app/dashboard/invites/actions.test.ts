@@ -140,12 +140,12 @@ describe('revokeInvite and reactivateInvite', () => {
   it('revokes an invite on provisiond', async () => {
     const result = await revokeInvite('invite-1')
 
-    expect(result).toEqual({ ok: true, message: 'Convite revogado — 2 acessos derrubados' })
+    expect(result).toEqual({ ok: true, message: 'Revogado — 2 acessos derrubados' })
     expect(revokeInviteOnServer).toHaveBeenCalledWith('invite-1')
   })
 
   it('reactivates an invite on provisiond', async () => {
-    expect(await reactivateInvite('invite-1')).toEqual({ ok: true, message: 'Convite reativado' })
+    expect(await reactivateInvite('invite-1')).toEqual({ ok: true, message: 'Reativado' })
     expect(reactivateInviteOnServer).toHaveBeenCalledWith('invite-1')
   })
 
@@ -184,7 +184,7 @@ describe('setInviteMaxLeases', () => {
 
     expect(await setInviteMaxLeases('invite-1', '3')).toEqual({
       ok: false,
-      error: 'Esse convite não existe mais.',
+      error: 'Esse token não existe mais.',
     })
   })
 
@@ -203,7 +203,7 @@ describe('deleteInvite', () => {
   it('revokes on provisiond before deleting the record', async () => {
     const result = await deleteInvite('invite-1')
 
-    expect(result).toEqual({ ok: true, message: 'Convite excluído — 2 acessos derrubados' })
+    expect(result).toEqual({ ok: true, message: 'Excluído — 2 acessos derrubados' })
     expect(revokeInviteOnServer).toHaveBeenCalledWith('invite-1')
     expect(deleteInviteRecord).toHaveBeenCalledWith('invite-1')
     expect(revokeInviteOnServer.mock.invocationCallOrder[0]).toBeLessThan(
@@ -233,7 +233,7 @@ describe('deleteInvite', () => {
 
     expect(await deleteInvite('invite-1')).toEqual({
       ok: false,
-      error: 'Esse convite já tinha sido excluído.',
+      error: 'Já tinha sido excluído.',
     })
   })
 

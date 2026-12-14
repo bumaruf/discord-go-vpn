@@ -45,10 +45,7 @@ export function DeviceDetail({ device, ownerLabel }: { device: ListedDevice; own
           </CardHeader>
           <CardContent>
             <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
-              <DetailItem
-                label={device.accountId ? 'Conta' : 'Entrou pelo convite'}
-                value={ownerLabel}
-              />
+              <DetailItem label={device.accountId ? 'Conta' : 'Token v1'} value={ownerLabel} />
               <DetailItem
                 label="Origem"
                 value={<OriginIp ip={device.originIp} masked={device.origin} />}

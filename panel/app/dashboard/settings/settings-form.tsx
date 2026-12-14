@@ -114,7 +114,7 @@ export function SettingsForm({ settings }: { settings: ServerSettings }) {
           <NumberField
             id="accountMaxLeases"
             label="Dispositivos ao mesmo tempo por conta"
-            help="Quantos dispositivos da mesma conta usam o túnel do Discord juntos. Os convites antigos mantêm o limite deles."
+            help="Quantos dispositivos da mesma conta usam o túnel do Discord juntos. Os tokens v1 mantêm o limite deles."
             value={settings.account_max_leases}
             limits={LIMITS.accountMaxLeases}
             disabled={pending}

@@ -86,7 +86,7 @@ export function AccountList({ accounts, selfId }: { accounts: AccountRow[]; self
                 <TableHead className="h-10 text-muted-foreground">Conta</TableHead>
                 <TableHead className="h-10 w-40 text-muted-foreground">Agora</TableHead>
                 <TableHead className="hidden h-10 w-44 text-muted-foreground md:table-cell">
-                  Convite
+                  Link de convite
                 </TableHead>
                 <TableHead className="hidden h-10 w-28 text-muted-foreground sm:table-cell">
                   Desde
@@ -132,7 +132,7 @@ export function AccountList({ accounts, selfId }: { accounts: AccountRow[]; self
                       </span>
                     </TableCell>
                     <TableCell className="hidden truncate text-sm text-muted-foreground md:table-cell">
-                      {account.invite ?? 'Sem convite (admin)'}
+                      {account.invite ?? 'Sem link (administrador)'}
                     </TableCell>
                     <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
                       {account.createdAt}

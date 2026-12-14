@@ -32,7 +32,7 @@ export function InviteList({ invites, section }: { invites: InviteRow[]; section
         <Table className="table-fixed">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead className="h-10 text-muted-foreground">Convite</TableHead>
+              <TableHead className="h-10 text-muted-foreground">Token</TableHead>
               <TableHead className="h-10 w-32 text-muted-foreground sm:w-48">
                 Dispositivos
               </TableHead>
