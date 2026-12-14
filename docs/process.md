@@ -10,9 +10,9 @@ Toda mudança neste repositório, feita por pessoa ou por agente, segue esta seq
 | 4 | Implementar com TDD | `implement` + `tdd` | Cada comportamento novo tem um teste que falhou antes do código; `make test`, `make lint` e os scripts do painel passam; o build dos apps tocados foi feito ou o PR diz que não foi. |
 | 5 | Ponta a ponta | `make e2e` | O cliente real passou pelo fluxo do ticket contra um provisiond real, e a saída está no PR. |
 | 6 | Revisão | `review` | Dois revisores independentes (padrões e spec) comentaram no PR, os achados graves foram corrigidos e os critérios de aceite estão marcados. |
-| 7 | Merge | — | O dono aprovou o PR e fez o merge em `main`. O merge não faz deploy: o PR entra no próximo bloco. |
+| 7 | Merge | — | Com o CI verde e a revisão independente sem achado grave aberto, o agente que coordena o projeto faz o merge em `main` (decisão do dono). O merge não faz deploy: o PR entra no próximo bloco. |
 | 8 | Bloco no preview | — | O bloco, os PRs que entraram em `main` desde o último deploy, tem o CI da `main` verde (`make e2e` incluso), rodou no preview isolado com as checagens manuais dos PRs feitas, e o resultado foi mostrado ao dono. Enquanto o preview isolado não existe, as checagens manuais valem no Workers Preview de cada PR do painel, e o PR diz o que ficou sem checar. |
-| 9 | Produção | — | O dono deu ok ao bloco e rodou *Actions → Deploy → Run workflow*: o servidor sobe primeiro, e o painel só depois que o servidor responde ao `/health`. |
+| 9 | Produção | — | O dono aprovou o bloco e rodou *Actions → Deploy → Run workflow*: o servidor sobe primeiro, e o painel só depois que o servidor responde ao `/health`. |
 
 ## Regras
 
