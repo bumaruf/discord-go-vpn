@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
+	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 )
 
@@ -66,9 +67,17 @@ func runLogout([]string) int {
 	// A server that doesn't answer still loses the session here.
 	_ = sess.Client().Logout(context.Background())
 	apiclient.ForgetSession()
+	// The service's rooms run on the session just revoked.
+	if conn, err := dialService(); err == nil {
+		_ = conn.Send(control.Request{Op: control.OpRoomsDown})
+		conn.Close()
+	}
 	fmt.Println("Você saiu da conta.")
 	return 0
 }
+
+// dialService reaches the service; tests replace it.
+var dialService = control.Dial
 
 // session returns the saved session, or tells the person to log in.
 func session() (apiclient.Session, bool) {
