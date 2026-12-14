@@ -43,6 +43,11 @@ func main() {
 	noUpdate := flag.Bool("no-update", false, "não procurar uma versão nova ao abrir")
 	flag.Usage = func() { printUsage(flag.CommandLine) }
 	flag.Parse()
+	if cmd := unknownCommand(flag.CommandLine); cmd != "" {
+		fmt.Fprintf(os.Stderr, "comando desconhecido: %s\n\n", cmd)
+		flag.Usage()
+		exitWith(2)
+	}
 
 	mode := routing.Default()
 	if mode == "" {
@@ -56,12 +61,14 @@ func main() {
 			exitWith(1)
 		}
 	}
+	// Picked before asking the service: a .conf beside the program raises its own tunnel.
+	profilePath := pickProfile(*configPath)
 
 	// With the service installed, it holds the tunnel; otherwise WireSock needs
 	// this process elevated.
-	if mode == routing.ModeWiresock && !serviceHolds(*configPath, *tokenFlag) {
+	if mode == routing.ModeWiresock && !serviceHolds(profilePath, *tokenFlag) {
 		console.EnsureElevated()
-		if *configPath == "" && *tokenFlag == "" {
+		if profilePath == "" && *tokenFlag == "" {
 			// A service an update left stopped holds the tunnel once started; without one,
 			// this process raises its own.
 			_ = startStoppedService()
@@ -69,12 +76,18 @@ func main() {
 	}
 
 	exitWith(app.Run(app.Options{
-		ConfigPath:  pickProfile(*configPath),
+		ConfigPath:  profilePath,
 		DiscordPath: *discordPath,
 		Mode:        mode,
 		TokenFlag:   *tokenFlag,
 		CheckUpdate: !*noUpdate,
 	}))
+}
+
+// unknownCommand returns the first argument left after the flags: the subcommands are matched
+// before them, so it is one this program doesn't have.
+func unknownCommand(fs *flag.FlagSet) string {
+	return fs.Arg(0)
 }
 
 // serviceHolds says whether the run attaches to the service (internal/app)

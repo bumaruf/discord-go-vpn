@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"strings"
@@ -29,13 +31,28 @@ const roomsUsage = `Uso: shade rooms [comando]
 `
 
 func runRooms(args []string) int {
-	sess, ok := session()
-	if !ok {
-		return 1
-	}
 	cmd, rest := "list", args
 	if len(args) > 0 {
 		cmd, rest = args[0], args[1:]
+	}
+	// These work without an account.
+	switch cmd {
+	case "-h", "-help", "--help", "help":
+		fmt.Print(roomsUsage)
+		return 0
+	case "down":
+		return roomsDown()
+	case "status":
+		return roomsStatus()
+	case "list", "create", "join", "leave", "up":
+	default:
+		fmt.Fprint(os.Stderr, roomsUsage)
+		return 2
+	}
+
+	sess, ok := roomsSession(cmd)
+	if !ok {
+		return 1
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -64,16 +81,22 @@ func runRooms(args []string) int {
 			return 2
 		}
 		return leaveRoom(ctx, api, rest[0])
-	case "up":
+	default: // up
 		return roomsUp(ctx, sess)
-	case "down":
-		return roomsDown()
-	case "status":
-		return roomsStatus()
-	default:
-		fmt.Fprint(os.Stderr, roomsUsage)
-		return 2
 	}
+}
+
+// roomsSession is the saved session; for rooms up under sudo, the invoking person's.
+func roomsSession(cmd string) (apiclient.Session, bool) {
+	if sess, ok := apiclient.LoadSession(); ok {
+		return sess, true
+	}
+	if cmd == "up" {
+		if sess, ok := invokingUserSession(); ok {
+			return sess, true
+		}
+	}
+	return session()
 }
 
 func listRooms(ctx context.Context, sess apiclient.Session, api *apiclient.Client) int {
@@ -110,23 +133,35 @@ func listRooms(ctx context.Context, sess apiclient.Session, api *apiclient.Clien
 	return 0
 }
 
-func createRoom(ctx context.Context, api *apiclient.Client, args []string) int {
-	fs := flag.NewFlagSet("rooms create", flag.ExitOnError)
-	maxMembers := fs.Int("max", 0, "quantas pessoas cabem (o padrão vem do servidor)")
-	// The name comes first, as people type it, so flags after it are parsed too.
-	name := ""
-	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
-		name, args = args[0], args[1:]
+// parseCreateRoom takes the name's words and -max in any order, as people type them.
+func parseCreateRoom(args []string) (name string, maxMembers int, err error) {
+	fs := flag.NewFlagSet("rooms create", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	max := fs.Int("max", 0, "quantas pessoas cabem (o padrão vem do servidor)")
+	var words []string
+	for len(args) > 0 {
+		if err := fs.Parse(args); err != nil {
+			return "", 0, err
+		}
+		if fs.NArg() == 0 {
+			break
+		}
+		words, args = append(words, fs.Arg(0)), fs.Args()[1:]
 	}
-	_ = fs.Parse(args)
+	name = strings.TrimSpace(strings.Join(words, " "))
 	if name == "" {
-		name = strings.Join(fs.Args(), " ")
+		return "", 0, errors.New("missing room name")
 	}
-	if strings.TrimSpace(name) == "" {
+	return name, *max, nil
+}
+
+func createRoom(ctx context.Context, api *apiclient.Client, args []string) int {
+	name, maxMembers, err := parseCreateRoom(args)
+	if err != nil {
 		fmt.Fprint(os.Stderr, roomsUsage)
 		return 2
 	}
-	room, err := api.CreateRoom(ctx, apiclient.CreateRoom{Name: name, MaxMembers: *maxMembers})
+	room, err := api.CreateRoom(ctx, apiclient.CreateRoom{Name: name, MaxMembers: maxMembers})
 	if err != nil {
 		return fail(err)
 	}

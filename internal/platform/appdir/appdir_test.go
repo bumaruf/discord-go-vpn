@@ -79,3 +79,21 @@ func TestPathWithoutLegacy(t *testing.T) {
 		t.Fatalf("Path = %q, %v", path, err)
 	}
 }
+
+func TestFindReadsAnotherUsersFolderWithoutMovingIt(t *testing.T) {
+	base := t.TempDir()
+	if got := Find(base, "session.json"); got != "" {
+		t.Errorf("Find with no folder = %q, want empty", got)
+	}
+	writeToken(t, filepath.Join(base, "govpn"), "dgv1_old")
+	if got, want := Find(base, "token"), filepath.Join(base, "govpn", "token"); got != want {
+		t.Errorf("Find = %q, want the legacy folder %q", got, want)
+	}
+	if _, err := os.Stat(filepath.Join(base, "govpn")); err != nil {
+		t.Error("Find moved the folder")
+	}
+	writeToken(t, filepath.Join(base, "shade"), "dgv1_new")
+	if got, want := Find(base, "token"), filepath.Join(base, "shade", "token"); got != want {
+		t.Errorf("Find = %q, want the current folder %q", got, want)
+	}
+}

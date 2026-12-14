@@ -26,3 +26,23 @@ func TestUsageIsInPortuguese(t *testing.T) {
 		t.Errorf("help misses -token or -c:\n%s", help)
 	}
 }
+
+func TestAnUnknownCommandIsRefused(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"bogus"}, "bogus"},
+		{[]string{"-no-update", "rom"}, "rom"},
+		{[]string{"-no-update"}, ""},
+	} {
+		fs := flag.NewFlagSet("shade", flag.ContinueOnError)
+		fs.Bool("no-update", false, "")
+		if err := fs.Parse(tc.args); err != nil {
+			t.Fatal(err)
+		}
+		if got := unknownCommand(fs); got != tc.want {
+			t.Errorf("unknownCommand(%q) = %q, want %q", tc.args, got, tc.want)
+		}
+	}
+}
