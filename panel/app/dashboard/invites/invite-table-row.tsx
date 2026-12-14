@@ -38,7 +38,7 @@ import { cn } from '@/lib/utils'
 
 const INVITE_KIND_LABELS: Record<InviteKind, string> = {
   individual: 'Individual',
-  global: 'Global',
+  global: 'Grupo',
 }
 
 export interface InviteRow {

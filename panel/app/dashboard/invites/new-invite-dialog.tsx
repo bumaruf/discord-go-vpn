@@ -34,7 +34,7 @@ const KIND_OPTIONS: { kind: InviteKind; title: string; description: string; icon
     },
     {
       kind: INVITE_KIND.global,
-      title: 'Global',
+      title: 'Grupo',
       description: 'Um token para um grupo. Revogar derruba todo mundo que usa.',
       icon: Users,
     },
@@ -102,7 +102,7 @@ function CreateStep({
       }
     >
       <DialogHeader>
-        <DialogTitle>Novo convite</DialogTitle>
+        <DialogTitle>Novo token v1</DialogTitle>
         <DialogDescription>
           O convite gera um token de conexão. Quem tiver o token entra no túnel enquanto o convite
           estiver ativo.

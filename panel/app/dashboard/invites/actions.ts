@@ -27,7 +27,7 @@ export async function createInvite(formData: FormData): Promise<ActionResult<{ t
 
   const kind = formData.get('kind')
   if (!isInviteKind(kind)) {
-    return { ok: false, error: 'Escolha se o convite é individual ou global.' }
+    return { ok: false, error: 'Escolha se o token é individual ou de grupo.' }
   }
 
   const maxLeases = parseMaxLeases(formData.get('maxLeases'))
@@ -65,7 +65,7 @@ export async function createInvite(formData: FormData): Promise<ActionResult<{ t
 
     // The list is refreshed only when the dialog closes: refreshing here moves the button that
     // opens it out of the empty state, which unmounts the dialog and takes the token with it.
-    return { ok: true, message: 'Convite criado', token }
+    return { ok: true, message: 'Token v1 criado', token }
   } catch (error) {
     console.error('failed to create invite', error)
     return { ok: false, error: 'Não consegui criar o convite.' }

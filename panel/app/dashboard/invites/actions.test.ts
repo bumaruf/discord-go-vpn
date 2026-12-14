@@ -57,7 +57,7 @@ describe('createInvite', () => {
   it('stores the invite with its kind and returns the connection token', async () => {
     const result = await createInvite(inviteForm())
 
-    expect(result).toMatchObject({ ok: true, message: 'Convite criado' })
+    expect(result).toMatchObject({ ok: true, message: 'Token v1 criado' })
     expect(insertInvite).toHaveBeenCalledWith(
       expect.objectContaining({ label: 'turma A', kind: 'global', createdBy: 'admin' }),
     )
@@ -101,7 +101,7 @@ describe('createInvite', () => {
   it.each([null, 'shared'])('refuses kind %j', async (kind) => {
     const result = await createInvite(inviteForm(kind))
 
-    expect(result).toEqual({ ok: false, error: 'Escolha se o convite é individual ou global.' })
+    expect(result).toEqual({ ok: false, error: 'Escolha se o token é individual ou de grupo.' })
     expect(insertInvite).not.toHaveBeenCalled()
   })
 

@@ -43,7 +43,7 @@ describe('createSignupLink', () => {
 
     expect(result).toEqual({
       ok: true,
-      message: 'Convite criado',
+      message: 'Link de convite criado',
       url: 'https://vpn.example.com/i/k7qm4xa2pz',
     })
     expect(createOnServer).toHaveBeenCalledWith({
