@@ -4,7 +4,6 @@ package e2e
 
 import (
 	"encoding/json"
-	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -40,14 +39,9 @@ func signUp(t *testing.T, email string) *client {
 // sessionToken is the account session govpn login saved, which the app lends to the service.
 func (c *client) sessionToken(t *testing.T) string {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(c.home, "config", "govpn", "session.json"))
+	raw, err := os.ReadFile(filepath.Join(c.home, "config", "shade", "session.json"))
 	if err != nil {
-		var files []string
-		_ = filepath.WalkDir(c.home, func(path string, _ fs.DirEntry, _ error) error {
-			files = append(files, path)
-			return nil
-		})
-		t.Fatalf("%v; files under the home: %q", err, files)
+		t.Fatal(err)
 	}
 	var s struct{ Token string }
 	if err := json.Unmarshal(raw, &s); err != nil || s.Token == "" {
