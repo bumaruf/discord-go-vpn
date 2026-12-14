@@ -186,7 +186,7 @@ function RoomKpis({ counts }: { counts: OverviewResponse | null }) {
         label="Contas"
         icon={UserRound}
         value={counts ? `${counts.accounts}` : '—'}
-        footer={counts ? 'Entram por e-mail em qualquer PC' : missing}
+        footer={counts ? 'Entram por e-mail em qualquer dispositivo' : missing}
       />
       <Kpi
         label="Salas"
@@ -198,7 +198,7 @@ function RoomKpis({ counts }: { counts: OverviewResponse | null }) {
         label="Nas salas agora"
         icon={Waypoints}
         value={counts ? `${counts.room_connections}` : '—'}
-        unit={counts ? 'PCs' : undefined}
+        unit={counts ? 'dispositivos' : undefined}
         footer={counts ? 'Conectados à wg1' : missing}
       />
       <Kpi
@@ -206,7 +206,7 @@ function RoomKpis({ counts }: { counts: OverviewResponse | null }) {
         icon={Route}
         value={counts ? `${counts.direct_paths}` : '—'}
         unit={counts ? 'caminhos' : undefined}
-        footer={counts ? 'Entre PCs, sem passar pelo servidor' : missing}
+        footer={counts ? 'Entre dispositivos, sem passar pelo servidor' : missing}
       />
     </div>
   )

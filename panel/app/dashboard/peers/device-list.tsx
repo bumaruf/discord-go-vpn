@@ -165,8 +165,8 @@ export function DeviceList({ devices, labels }: { devices: Device[] | null; labe
               </EmptyMedia>
               <EmptyTitle>Nenhum dispositivo por aqui</EmptyTitle>
               <EmptyDescription>
-                Cada dispositivo aparece nesta lista a partir da primeira vez que entra com um
-                convite, e continua nela depois de desconectar.
+                Cada dispositivo aparece nesta lista a partir da primeira vez que se conecta, pela
+                conta ou por um token v1, e continua nela depois de desconectar.
               </EmptyDescription>
             </EmptyHeader>
           </Empty>

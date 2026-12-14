@@ -58,5 +58,9 @@ export async function createSignupLink(formData: FormData): Promise<ActionResult
 
   const origin = await requestOrigin()
   // Refreshed when the dialog closes, as with the old invites, so the dialog isn't unmounted.
-  return { ok: true, message: 'Convite criado', url: signupLinkUrl(origin, result.response.code) }
+  return {
+    ok: true,
+    message: 'Link de convite criado',
+    url: signupLinkUrl(origin, result.response.code),
+  }
 }

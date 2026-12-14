@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupByOwner, type OwnerLabels } from './owner-groups'
+import { groupByOwner, ownerChip, type OwnerLabels } from './owner-groups'
 import type { ListedDevice } from './listed-devices'
 
 function device(id: string, inviteId?: string, accountId?: string): ListedDevice {
@@ -35,7 +35,7 @@ describe('groupByOwner', () => {
 
     expect(summarize(groups)).toEqual([
       { id: 'invite', label: 'personal', devices: ['c'] },
-      { id: '', label: 'Sem convite', devices: ['a', 'b'] },
+      { id: '', label: 'Sem conta', devices: ['a', 'b'] },
     ])
   })
 
@@ -43,7 +43,7 @@ describe('groupByOwner', () => {
     const groups = groupByOwner([device('a', 'deleted')], invites({}))
 
     expect(summarize(groups)).toEqual([
-      { id: 'deleted', label: 'Convite removido', devices: ['a'] },
+      { id: 'deleted', label: 'Token v1 removido', devices: ['a'] },
     ])
   })
 
@@ -60,5 +60,13 @@ describe('groupByOwner', () => {
 
   it('returns no groups without devices', () => {
     expect(groupByOwner([], invites({}))).toEqual([])
+  })
+})
+
+describe('ownerChip', () => {
+  it('names an account as an account and a v1 invite as a v1 token', () => {
+    expect(ownerChip('account:acc1', 'Ana')).toBe('Conta: Ana')
+    expect(ownerChip('inv1', 'Família')).toBe('Token v1: Família')
+    expect(ownerChip('', 'Sem conta')).toBe('Sem conta')
   })
 })
