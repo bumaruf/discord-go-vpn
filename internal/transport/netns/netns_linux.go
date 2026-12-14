@@ -42,7 +42,7 @@ type Namespace struct {
 func Supported() error {
 	if os.Geteuid() != 0 {
 		return fmt.Errorf("este modo precisa de root: criar interface de rede e namespace são operações privilegiadas.\n" +
-			"\n  rode assim:  sudo ./discord-go-vpn\n" +
+			"\n  rode assim:  sudo shade\n" +
 			"\n  (é o que leva a mídia do vídeo para dentro do túnel; sem isso ela escapa\n" +
 			"   pelo seu IP real e o Discord não libera a transmissão)")
 	}

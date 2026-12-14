@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { appLink, DOWNLOAD_URL } from '@/lib/app-links'
 
-export const metadata: Metadata = { title: 'Entrar numa sala do Go VPN', robots: { index: false } }
+export const metadata: Metadata = { title: 'Entrar numa sala do Shade', robots: { index: false } }
 
 const ROOM_CODE = /^[A-Za-z0-9]{3}-?[A-Za-z0-9]{3}$/
 
@@ -31,12 +31,12 @@ export default async function RoomLinkPage({ params }: { params: Promise<{ code:
               <div className="flex flex-col gap-2">
                 <h1 className="text-2xl font-semibold tracking-tight">Entrar numa sala</h1>
                 <p className="text-sm text-muted-foreground text-balance">
-                  Abra o Go VPN para ver a sala e entrar. O código é:
+                  Abra o Shade para ver a sala e entrar. O código é:
                 </p>
               </div>
               <p className="font-mono text-3xl font-semibold tracking-widest">{shown}</p>
               <Button asChild size="lg" className="w-full">
-                <a href={appLink('room', shown)}>Abrir no Go VPN</a>
+                <a href={appLink('room', shown)}>Abrir no Shade</a>
               </Button>
               <p className="text-xs text-muted-foreground">
                 Ainda não tem o app?{' '}

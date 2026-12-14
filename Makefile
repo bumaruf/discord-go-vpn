@@ -3,7 +3,7 @@
 #   make dist      Linux and Windows (amd64 and arm64), with SHA256SUMS; VERSION=v1.2.3 for a release
 #   make wintun    download wintun.dll (pinned) for the Windows build to embed; dist runs it
 #   make sign      update.json and its signature for dist/ (needs VERSION and UPDATE_SIGNING_KEY)
-#   make icon      regenerate build/icon.ico from the panel favicon (panel/app/icon.svg)
+#   make icon      regenerate build/icon.ico from build/brand/shade-icon.svg
 #   make syso      regenerate the Windows resources (manifest, version info, icon)
 #   make test      gofmt, go vet (Linux, Windows, Android), the gobind check and the test suites
 #   make e2e       the real client against a real provisiond (root, ip, wg, curl and a MongoDB)
@@ -94,9 +94,9 @@ sign:
 	  linux/amd64/app=$(APP) windows/amd64/app=$(APP).exe windows/arm64/app=$(APP)-arm64.exe
 	@echo "· $(DIST)/update.json, $(DIST)/update.json.sig"
 
-# Needs ImageMagick; build/icon.ico is committed. The panel's favicon is the only source of the
-# icon, rendered once at 1024px and scaled down to each size.
-ICON_SVG := panel/app/icon.svg
+# Needs ImageMagick; build/icon.ico is committed. The source is the
+# brand icon in build/brand, rendered once at 1024px and scaled down to each size.
+ICON_SVG := build/brand/shade-icon.svg
 
 icon:
 	@convert -background none -density 2304 $(ICON_SVG) -resize 1024x1024 -write mpr:icon +delete \

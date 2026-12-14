@@ -53,9 +53,7 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 	tray := dialService(t)
 	tray.waitEvent(t, "its hello", func(e control.Event) bool { return e.Hello != nil })
 	tray.send(t, control.Request{Op: control.OpConnect})
-	tray.waitEvent(t, "the restart into "+newRelease, func(e control.Event) bool {
-		return e.Session != nil && e.Session.Restart == newRelease
-	})
+	waitRestartOrClose(t, tray)
 	waitHello(t, control.Dial, newRelease)
 	connectAndDisconnect(t, control.Dial)
 
@@ -290,6 +288,27 @@ func waitHello(t *testing.T, dial func() (*control.Conn, error), version string)
 
 // connectAndDisconnect brings the tunnel up through the service dial reaches, with the saved
 // token, and down again.
+// waitRestartOrClose waits for the old service to announce the restart, or to
+// close the connection without it: v1.1.3 drops an event a busy client hasn't
+// read, so the announcement may be lost. The new version's hello is the proof.
+func waitRestartOrClose(t *testing.T, c *controlClient) {
+	t.Helper()
+	deadline := time.After(waitTimeout)
+	for {
+		select {
+		case e, ok := <-c.events:
+			if !ok || (e.Session != nil && e.Session.Restart == newRelease) {
+				return
+			}
+			if e.Session != nil && e.Session.Error != "" {
+				t.Fatalf("the old service failed to update: %s", e.Session.Error)
+			}
+		case <-deadline:
+			t.Fatalf("the old service never restarted into %s", newRelease)
+		}
+	}
+}
+
 func connectAndDisconnect(t *testing.T, dial func() (*control.Conn, error)) {
 	t.Helper()
 	conn, err := dial()

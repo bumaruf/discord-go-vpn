@@ -19,11 +19,11 @@ func TestResendSends(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	r := Resend{APIKey: "re_key", From: "Go VPN <login@example.com>", URL: srv.URL}
+	r := Resend{APIKey: "re_key", From: "Shade <login@example.com>", URL: srv.URL}
 	if err := r.Send(context.Background(), Message{To: "bia@exemplo.com", Subject: "s", HTML: "<p>h</p>", Text: "t"}); err != nil {
 		t.Fatalf("Send: %v", err)
 	}
-	if auth != "Bearer re_key" || got["from"] != "Go VPN <login@example.com>" || got["subject"] != "s" {
+	if auth != "Bearer re_key" || got["from"] != "Shade <login@example.com>" || got["subject"] != "s" {
 		t.Errorf("request = %q %v", auth, got)
 	}
 	if to, _ := got["to"].([]any); len(to) != 1 || to[0] != "bia@exemplo.com" {

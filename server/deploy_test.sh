@@ -103,11 +103,11 @@ run 'SECRET=x\n' "$bad"
 check "an unhealthy first deploy fails" "$status" 1
 check "an unhealthy first deploy has nothing to roll back to" "$(ups)" 1
 
-settings="BETA_EMAILS=a@x.com, b@x.com\nMAIL_FROM=Go VPN <login@x.com>\nROOMS=\n"
+settings="BETA_EMAILS=a@x.com, b@x.com\nMAIL_FROM=Shade <login@x.com>\nROOMS=\n"
 run "PROVISIOND_TAG=$previous\nBETA_EMAILS='old'\nSECRET=x\n" "$good" "$settings"
 check "settings are applied" "$status" 0
 check "settings replace their line and append the rest" "$(env_file)" \
-    "PROVISIOND_TAG=$good BETA_EMAILS='a@x.com, b@x.com' SECRET=x MAIL_FROM='Go VPN <login@x.com>' ROOMS='' "
+    "PROVISIOND_TAG=$good BETA_EMAILS='a@x.com, b@x.com' SECRET=x MAIL_FROM='Shade <login@x.com>' ROOMS='' "
 
 run "PROVISIOND_TAG=$previous\nBETA_EMAILS='old'\n" "$bad" "$settings"
 check "an unhealthy deploy restores the settings" "$(env_file)" "PROVISIOND_TAG=$previous BETA_EMAILS='old' "

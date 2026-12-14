@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-  title: 'Painel VPN',
+  title: 'Painel Shade',
   description: 'Monitoramento e administração do servidor WireGuard',
   robots: { index: false, follow: false },
 }

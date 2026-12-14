@@ -17,7 +17,7 @@ import (
 // runLogin signs in by email, or signs up with -invite, and saves the session.
 func runLogin(args []string) int {
 	fs := flag.NewFlagSet("login", flag.ExitOnError)
-	server := fs.String("server", "", "servidor do Go VPN (o padrão é "+apiclient.DefaultServer+")")
+	server := fs.String("server", "", "servidor do Shade (o padrão é "+apiclient.DefaultServer+")")
 	invite := fs.String("invite", "", "código do convite, para criar a conta")
 	nickname := fs.String("nickname", "", "seu apelido nas salas, ao criar a conta")
 	fs.Usage = func() {
