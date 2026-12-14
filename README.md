@@ -406,7 +406,10 @@ instalador de novo faz a mesma troca ([nomes antigos](docs/legacy.md)).
   Quem tem o serviço `govpn` não precisa fazer nada: a versão do Shade, ao
   subir, registra e sobe o serviço `shade` e só remove o `govpn` quando o
   novo responde; se algo falhar, o `govpn` segue rodando
-  ([nomes antigos](docs/legacy.md)).
+  ([nomes antigos](docs/legacy.md)). O serviço da `v1.1.3` fica parado
+  depois dessa atualização até o próximo boot; o app mostra "Reiniciar
+  serviço" (pede o UAC) para a troca acontecer na hora, e `govpn service
+  start` faz o mesmo pelo terminal.
 - **A rede das salas** usa o Wintun: o `.exe` oficial traz o `wintun.dll`
   embutido e o grava ao lado dele na primeira vez. A interface entra como rede
   Privada, com uma regra de firewall que libera só a faixa das salas.

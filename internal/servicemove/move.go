@@ -14,6 +14,15 @@ import (
 	"time"
 )
 
+// The service's name, and the one before the Shade rename (docs/legacy.md).
+const (
+	Name       = "shade"
+	LegacyName = "govpn"
+)
+
+// Names are both, the current one first.
+var Names = []string{Name, LegacyName}
+
 // SCM is the part of the Service Control Manager a move drives.
 type SCM interface {
 	Exists(name string) bool
@@ -223,4 +232,14 @@ func SamePath(a, b string) (bool, error) {
 		return false, err
 	}
 	return os.SameFile(ia, ib), nil
+}
+
+// ExeOf is the executable of a service's command line, quoted or not.
+func ExeOf(command string) string {
+	if rest, ok := strings.CutPrefix(command, `"`); ok {
+		exe, _, _ := strings.Cut(rest, `"`)
+		return exe
+	}
+	exe, _, _ := strings.Cut(command, " ")
+	return exe
 }

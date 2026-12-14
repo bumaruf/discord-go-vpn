@@ -38,6 +38,8 @@ export type State = {
   version: string
   pages?: string
   host_name?: string
+  /** The service is installed but stopped: restartService starts it. */
+  service_stopped: boolean
 }
 
 export type Member = {
@@ -111,6 +113,7 @@ export const api = {
   networkDown: (): Promise<void> => core('NetworkDown'),
   discordConnect: (): Promise<void> => core('DiscordConnect'),
   discordDisconnect: (): Promise<void> => core('DiscordDisconnect'),
+  restartService: (): Promise<void> => core('RestartService'),
   settings: (): Promise<Settings> => core('Settings'),
   saveSettings: (s: Settings): Promise<void> => core('SaveSettings', s),
   openURL: (url: string): Promise<void> => shell('OpenURL', url),

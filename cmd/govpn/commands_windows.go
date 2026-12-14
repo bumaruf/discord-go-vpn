@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -24,13 +25,10 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
 
-// The service's name, and the one before the Shade rename (docs/legacy.md).
 const (
-	serviceName       = "shade"
-	legacyServiceName = "govpn"
+	serviceName       = servicemove.Name
+	legacyServiceName = servicemove.LegacyName
 )
-
-var serviceNames = []string{serviceName, legacyServiceName}
 
 // runService is what the Service Control Manager runs ("shade service"); from
 // a console it serves in the foreground, for debugging. "install" and
@@ -42,6 +40,8 @@ func runService(args []string) int {
 			return installService()
 		case "uninstall":
 			return uninstallService()
+		case "start":
+			return startService()
 		}
 	}
 	isService, err := svc.IsWindowsService()
@@ -52,7 +52,7 @@ func runService(args []string) int {
 	}
 	// Services installed by earlier versions lack the flag, and would stay stopped after updating.
 	if m, err := mgr.Connect(); err == nil {
-		for _, name := range serviceNames {
+		for _, name := range servicemove.Names {
 			if s, err := m.OpenService(name); err == nil {
 				restartAfterUpdates(s)
 				_ = s.Close()
@@ -113,6 +113,50 @@ func (handler) Execute(_ []string, requests <-chan svc.ChangeRequest, status cha
 			}
 		}
 	}
+}
+
+// startService is the desktop app's "Reiniciar serviço": a release before the Shade rename
+// leaves its service stopped after updating until the next boot (docs/legacy.md).
+func startService() int {
+	console.EnsureElevated()
+	if !startStoppedService() {
+		return failWith(errors.New("o serviço do Shade não está instalado ou não respondeu"))
+	}
+	fmt.Println("Serviço do Shade rodando.")
+	return 0
+}
+
+// startStoppedService starts the registered service when it is stopped and waits until it
+// answers, which under the old name comes after its move to the new one. It reports whether
+// it started one that answers.
+func startStoppedService() bool {
+	m, err := mgr.Connect()
+	if err != nil {
+		return false
+	}
+	defer func() { _ = m.Disconnect() }()
+	started := false
+	for _, name := range servicemove.Names {
+		s, err := m.OpenService(name)
+		if err != nil {
+			continue
+		}
+		if st, err := s.Query(); err == nil && st.State == svc.Stopped {
+			started = s.Start() == nil
+		}
+		_ = s.Close()
+		break
+	}
+	if !started {
+		return false
+	}
+	for deadline := time.Now().Add(90 * time.Second); time.Now().Before(deadline); time.Sleep(time.Second) {
+		if conn, err := control.Dial(); err == nil {
+			_ = conn.Close()
+			return true
+		}
+	}
+	return false
 }
 
 func installService() int {
@@ -229,7 +273,7 @@ func uninstallService() int {
 	defer func() { _ = m.Disconnect() }()
 	c := scm{m}
 	found := false
-	for _, name := range serviceNames {
+	for _, name := range servicemove.Names {
 		if !c.Exists(name) {
 			continue
 		}

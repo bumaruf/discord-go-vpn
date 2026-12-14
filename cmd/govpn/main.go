@@ -61,6 +61,10 @@ func main() {
 	// this process elevated.
 	if mode == routing.ModeWiresock && !serviceHolds(*configPath, *tokenFlag) {
 		console.EnsureElevated()
+		if *configPath == "" && *tokenFlag == "" {
+			// A service an update left stopped holds the tunnel once started.
+			startStoppedService()
+		}
 	}
 
 	exitWith(app.Run(app.Options{
