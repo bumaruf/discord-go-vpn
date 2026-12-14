@@ -36,6 +36,12 @@ export function showCode(code: string): string {
   return c.length > 3 ? `${c.slice(0, 3)}-${c.slice(3)}` : c
 }
 
+/** The code in what was typed or pasted: a room link (/s/<code>, shade:// or govpn://room/<code>) gives its code. */
+export function codeFrom(input: string): string {
+  const link = /(?:\/s\/|:\/\/room\/)([^?#\s"]+)/.exec(input)
+  return cleanCode(link ? decodeURIComponent(link[1]) : input)
+}
+
 export function cleanCode(code: string): string {
   return code.toUpperCase().replace(/[^A-Z0-9]/g, '')
 }

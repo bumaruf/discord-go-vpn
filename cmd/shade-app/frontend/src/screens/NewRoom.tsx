@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { api, errorText, type RoomPreview } from '../api'
 import type { Screen } from '../App'
 import { Avatar, Button, Card, ErrorText, Field, Input } from '../components/ui'
-import { cleanCode, showCode } from '../format'
+import { codeFrom, showCode } from '../format'
 import { Limits } from './RoomView'
 
 const codeLength = 6
@@ -36,7 +36,8 @@ export function NewRoom({
 
 function Create({ go, focus }: { go: (s: Screen) => void; focus: boolean }) {
   const [name, setName] = useState('')
-  const [max, setMax] = useState(5)
+  // 0 leaves the size to the server's default, set in the panel.
+  const [max, setMax] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -78,7 +79,7 @@ function Create({ go, focus }: { go: (s: Screen) => void; focus: boolean }) {
           />
         </Field>
         <Field label="Limite de pessoas">
-          <Limits value={max} onChange={setMax} />
+          <Limits value={max} onChange={setMax} serverDefault />
         </Field>
         <ErrorText>{error}</ErrorText>
         <div className="flex justify-end gap-2">
@@ -96,7 +97,7 @@ function Create({ go, focus }: { go: (s: Screen) => void; focus: boolean }) {
 }
 
 function Join({ go, initialCode, focus }: { go: (s: Screen) => void; initialCode?: string; focus: boolean }) {
-  const [code, setCode] = useState(cleanCode(initialCode ?? ''))
+  const [code, setCode] = useState(codeFrom(initialCode ?? ''))
   const [preview, setPreview] = useState<RoomPreview | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -141,7 +142,7 @@ function Join({ go, initialCode, focus }: { go: (s: Screen) => void; initialCode
           <Input
             autoFocus={focus}
             value={showCode(code)}
-            onChange={(e) => setCode(cleanCode(e.target.value).slice(0, codeLength))}
+            onChange={(e) => setCode(codeFrom(e.target.value).slice(0, codeLength))}
             placeholder="K7Q-4MX"
             className="h-14 text-center font-mono text-2xl tracking-[0.3em] uppercase"
           />

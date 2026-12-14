@@ -305,10 +305,21 @@ function Manage({
   )
 }
 
-export function Limits({ value, min = 0, onChange }: { value: number; min?: number; onChange: (n: number) => void }) {
+export function Limits({
+  value,
+  min = 0,
+  serverDefault = false,
+  onChange,
+}: {
+  value: number
+  min?: number
+  /** Offers 0, the server's default. */
+  serverDefault?: boolean
+  onChange: (n: number) => void
+}) {
   return (
     <div className="flex gap-1 rounded-lg border border-input bg-card p-1">
-      {limits.map((n) => (
+      {(serverDefault ? [0, ...limits] : limits).map((n) => (
         <button
           key={n}
           type="button"
@@ -319,7 +330,7 @@ export function Limits({ value, min = 0, onChange }: { value: number; min?: numb
             value === n ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground',
           )}
         >
-          {n}
+          {n === 0 ? 'Padrão' : n}
         </button>
       ))}
     </div>
