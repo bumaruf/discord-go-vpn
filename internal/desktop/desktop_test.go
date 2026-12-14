@@ -256,3 +256,28 @@ func TestALinkWaitsForTheWindow(t *testing.T) {
 		t.Fatalf("second TakeLink = %+v", l)
 	}
 }
+
+func TestRoomsOffOnTheServerIsNotRetried(t *testing.T) {
+	n := networkFrom(control.RoomsStatus{State: roomsupervisor.StateUnavailable, LastError: "as salas ainda não estão ligadas neste servidor"})
+	if n.State != NetworkUnavailable || n.Error == "" {
+		t.Errorf("network = %+v, want unavailable with the reason", n)
+	}
+}
+
+// Rooms the server had off come back once it turns them on: each new connection to the
+// service asks once more, which ends at the first refusal while they are still off.
+func TestRoomsOffAreAskedForAgainOnTheNextHello(t *testing.T) {
+	app, _, svc := newApp(t, Settings{})
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseRunning}})
+	eventually(t, func() bool { return app.State().Network.State == NetworkOff })
+	app.mu.Lock()
+	app.loggedIn, app.session = true, apiclient.Session{Server: "x", Token: "gvs_ok"}
+	app.mu.Unlock()
+	svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateUnavailable, LastError: "off"}})
+	eventually(t, func() bool { return app.State().Network.State == NetworkUnavailable })
+
+	app.bringRoomsUp()
+	if req := svc.next(t); req.Op != control.OpRoomsUp {
+		t.Fatalf("request = %+v, want rooms up", req)
+	}
+}

@@ -268,6 +268,21 @@ func TestRejectedSessionStops(t *testing.T) {
 	}
 }
 
+func TestRoomsOffOnTheServerStops(t *testing.T) {
+	api := newFakeAPI()
+	api.connErr = &apiclient.Error{Status: http.StatusNotFound, Message: "salas não estão habilitadas neste servidor"}
+	h := start(t, api)
+	if err := <-h.done; !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("Run = %v, want ErrUnavailable", err)
+	}
+	if st := h.sup.Status(); st.State != StateUnavailable {
+		t.Fatalf("state = %d, want StateUnavailable", st.State)
+	}
+	if api.connects != 1 {
+		t.Errorf("connects = %d, want 1: rooms off isn't retried", api.connects)
+	}
+}
+
 func TestFailedConnectRetries(t *testing.T) {
 	api := newFakeAPI()
 	api.connErr = errors.New("sem rede")

@@ -16,6 +16,7 @@ export function Rooms({
   error: string
   go: (s: Screen) => void
 }) {
+  const unavailable = state.network.state === 'unavailable'
   return (
     <div className="flex flex-col gap-5">
       <div className="flex items-end justify-between">
@@ -23,7 +24,7 @@ export function Rooms({
           <h1 className="text-[28px] font-semibold leading-[34px] tracking-tight">Salas</h1>
           <span className="text-muted-foreground">Uma rede local com a galera, para jogar como se estivessem na mesma casa.</span>
         </div>
-        <div className="flex gap-2">
+        <div className={unavailable ? 'hidden' : 'flex gap-2'}>
           <Button onClick={() => go({ name: 'new', mode: 'join' })}>
             <KeyRound />
             Entrar com código
@@ -35,8 +36,8 @@ export function Rooms({
         </div>
       </div>
       <NetworkBanner state={state} />
-      <ErrorText>{error}</ErrorText>
-      {rooms?.length === 0 && (
+      {!unavailable && <ErrorText>{error}</ErrorText>}
+      {!unavailable && rooms?.length === 0 && (
         <Card className="p-6 text-muted-foreground">Você ainda não está em nenhuma sala.</Card>
       )}
       <div className="grid grid-cols-2 gap-3">

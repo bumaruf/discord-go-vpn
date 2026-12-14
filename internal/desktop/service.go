@@ -24,6 +24,8 @@ const (
 	NetworkConnecting = "connecting"
 	NetworkConnected  = "connected"
 	NetworkRetrying   = "retrying"
+	// NetworkUnavailable: the server has the rooms off, so the app doesn't ask again.
+	NetworkUnavailable = "unavailable"
 )
 
 // Network is the room interface the service holds.
@@ -151,10 +153,10 @@ func (a *App) listen(conn *control.Conn) {
 }
 
 // bringRoomsUp starts the room interface for a signed-in account when the
-// service holds none, as after a reboot.
+// service holds none, as after a reboot, or when the server had the rooms off.
 func (a *App) bringRoomsUp() {
 	a.mu.Lock()
-	want := a.loggedIn && a.network.State == NetworkOff
+	want := a.loggedIn && (a.network.State == NetworkOff || a.network.State == NetworkUnavailable)
 	a.mu.Unlock()
 	if want {
 		_ = a.NetworkUp()
@@ -207,6 +209,8 @@ func networkFrom(st control.RoomsStatus) Network {
 		n.State, n.Error = NetworkConnected, ""
 	case roomsupervisor.StateRetrying:
 		n.State = NetworkRetrying
+	case roomsupervisor.StateUnavailable:
+		n.State, n.Addresses, n.Direct = NetworkUnavailable, nil, nil
 	default:
 		n.State, n.Addresses, n.Direct = NetworkOff, nil, nil
 	}
