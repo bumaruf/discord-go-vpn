@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/rooms"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/settings"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/store"
 )
@@ -247,7 +248,12 @@ func (s *server) handleAdminRooms(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleAdminDeleteRoom(w http.ResponseWriter, r *http.Request) {
-	if s.roomFailed(w, s.rooms.ForceDelete(r.Context(), r.PathValue("id"))) {
+	err := s.rooms.ForceDelete(r.Context(), r.PathValue("id"))
+	if errors.Is(err, rooms.ErrNotFound) {
+		http.Error(w, "essa sala não existe mais", http.StatusNotFound)
+		return
+	}
+	if s.roomFailed(w, err) {
 		return
 	}
 	s.respondAction(w, actionResponse{OK: true, Message: "Sala apagada", Affected: 1})

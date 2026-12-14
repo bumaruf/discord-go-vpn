@@ -115,3 +115,25 @@ describe('writeProvisiond', () => {
     await expect(writeProvisiond('POST', '/admin/audit', {})).rejects.toThrow('500')
   })
 })
+
+describe('action failures', () => {
+  it.each([
+    [404, 'essa conta não existe', 'essa conta não existe'],
+    [
+      404,
+      'as ações do painel não estão habilitadas neste servidor',
+      'as ações do painel não estão habilitadas neste servidor',
+    ],
+    [
+      404,
+      '404 page not found\n',
+      'O servidor não conhece essa ação; ele pode estar numa versão anterior.',
+    ],
+    [503, 'o banco não respondeu', 'o banco não respondeu'],
+    [503, '', 'O servidor não conseguiu falar com o banco agora.'],
+    [401, 'secret inválida', 'O servidor recusou a secret do painel.'],
+  ])('a %i saying %j reads %j', async (status, body, error) => {
+    fetchMock.mockResolvedValue(new Response(body, { status }))
+    expect(await blockDeviceOnServer('device-1')).toEqual({ ok: false, error })
+  })
+})
