@@ -1,8 +1,8 @@
 //go:build app
 
-// Command govpn-app is the desktop window and tray over internal/desktop. It
+// Command shade-app is the desktop window and tray over internal/desktop. It
 // needs CGO and WebKitGTK on Linux, so it builds only with -tags app, apart
-// from the static govpn binary; the frontend in frontend/ is built first
+// from the static shade binary; the frontend in frontend/ is built first
 // (make app).
 package main
 
@@ -72,6 +72,9 @@ func main() {
 			application.NewService(sh),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
+		// "govpn" stays in two internal names: the window class the menu entries name
+		// (sysinstall's appWMClass), and the single-instance id, which an app still open from
+		// before the rename holds.
 		Linux: application.LinuxOptions{
 			ProgramName:                   "govpn",
 			DisableQuitOnLastWindowClosed: true,

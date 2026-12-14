@@ -1,5 +1,5 @@
 // Package desktop is what the window shows and does, apart from the window
-// itself (cmd/govpn-app): the account session, the rooms, and the service's
+// itself (cmd/shade-app): the account session, the rooms, and the service's
 // Discord tunnel and room interface. Its exported methods are what the
 // frontend calls; it reports changes through Emitter events.
 package desktop

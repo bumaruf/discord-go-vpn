@@ -372,7 +372,7 @@ estiver definida, então o seu acesso a ele não muda.
 
 **2. Clientes de teste.** `git push origin main:test-build` roda o
 [`test-build.yml`](../.github/workflows/test-build.yml), que gera o artefato
-`govpn-test`: os binários de Linux e Windows, o app e o APK, com a versão `dev`,
+`shade-test`: os binários de Linux e Windows, o app e o APK, com a versão `dev`,
 que nunca se atualiza. O APK se instala ao lado do app de verdade, como
 **Go VPN (teste)**. Num PC que usa a v1, não rode o `install.sh` nem o
 `govpn service install` da v2, que substituem o cliente instalado; teste o
