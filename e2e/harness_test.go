@@ -366,6 +366,11 @@ func serverPeers(t *testing.T) []string {
 	return strings.Fields(string(out))
 }
 
+func isLeaseAddress(addr string) bool {
+	a, err := netip.ParseAddr(addr)
+	return err == nil && a != netip.MustParseAddr(serverAddr) && serverSubnet.Contains(a)
+}
+
 func netnsExists(name string) bool {
 	out, _ := exec.Command("ip", "netns", "list").Output()
 	for _, line := range strings.Split(string(out), "\n") {

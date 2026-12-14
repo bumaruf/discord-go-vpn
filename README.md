@@ -454,7 +454,9 @@ confere que só alcança o servidor pelo túnel. Também confere que, ao sair, o
 lease é liberado, o namespace some e o Discord reabre fora do túnel. O
 cadastro por e-mail passa por um Resend falso (`RESEND_API_URL`) e por um proxy
 TLS no lugar do Caddy: o `govpn login` pede o link, o teste "clica" nele, e a
-conta aparece no painel.
+conta aparece no painel. O serviço do Linux (`govpn service`) também é testado
+como a bandeja e o app o usam, pelo socket de controle: com token pedido pelo
+serviço, com a conta emprestada pelo app e no desligar.
 
 Ele mexe na rede da máquina: rode só no CI ou numa máquina descartável, nunca
 no computador onde o cliente está em uso. Precisa de root, `ip`, `wg`
