@@ -460,3 +460,10 @@ func TestBrokerMergesSignals(t *testing.T) {
 		t.Error("a subscription after Close is open")
 	}
 }
+
+func TestForceDeleteOfAMissingRoomSaysSo(t *testing.T) {
+	f := newFixture(t)
+	if err := f.svc.ForceDelete(context.Background(), "65f1a2b3c4d5e6f7a8b9c0d9"); !errors.Is(err, rooms.ErrNotFound) {
+		t.Errorf("ForceDelete of a missing room = %v, want ErrNotFound", err)
+	}
+}

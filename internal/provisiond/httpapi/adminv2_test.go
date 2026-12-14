@@ -188,6 +188,9 @@ func TestAdminRoomsSettingsOverview(t *testing.T) {
 	if list := decodeBody[roomsResponse](t, as.serve(panelRequest(t, http.MethodGet, "/admin/rooms", nil))); len(list.Rooms) != 0 {
 		t.Errorf("rooms after delete = %+v", list)
 	}
+	if rec := as.serve(panelRequest(t, http.MethodDelete, "/admin/rooms/"+room.ID, nil)); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "não existe mais") {
+		t.Errorf("deleting it again = %d %q, want 404 saying it is gone", rec.Code, rec.Body.String())
+	}
 }
 
 func TestAdminV2RoutesNeedTheSecret(t *testing.T) {
