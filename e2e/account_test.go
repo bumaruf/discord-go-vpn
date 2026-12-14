@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"encoding/json"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -41,7 +42,12 @@ func (c *client) sessionToken(t *testing.T) string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(c.home, "config", "govpn", "session.json"))
 	if err != nil {
-		t.Fatal(err)
+		var files []string
+		_ = filepath.WalkDir(c.home, func(path string, _ fs.DirEntry, _ error) error {
+			files = append(files, path)
+			return nil
+		})
+		t.Fatalf("%v; files under the home: %q", err, files)
 	}
 	var s struct{ Token string }
 	if err := json.Unmarshal(raw, &s); err != nil || s.Token == "" {
