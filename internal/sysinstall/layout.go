@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package sysinstall is the Linux install: the root service's unit, the
 // program in /opt, the menu entries, and the move of an install made under an
 // old name (docs/legacy.md) to the current one. It works under a root folder
