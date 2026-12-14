@@ -177,6 +177,7 @@ test:
 	sh install_test.sh
 	sh server/rooms-firewall_test.sh
 	sh server/deploy_test.sh
+	sh server/deploy-preview_test.sh
 
 # Rewrites the machine's network: run it only on a throwaway machine or CI. E2E_MONGODB_URI
 # defaults to mongodb://127.0.0.1:27017; each run uses and drops a database of its own.

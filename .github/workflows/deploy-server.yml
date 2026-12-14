@@ -17,40 +17,15 @@ on:
 permissions:
   contents: read
 
-env:
-  IMAGE: ghcr.io/bumaruf/discord-go-vpn/provisiond
-
 jobs:
   image:
-    name: Build and push the image
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    name: Image
     permissions:
       contents: read
       packages: write
-    outputs:
-      sha: ${{ steps.commit.outputs.sha }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.sha || github.sha }}
-      - id: commit
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: server/Dockerfile
-          push: true
-          tags: ${{ env.IMAGE }}:${{ steps.commit.outputs.sha }}
-          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+    uses: ./.github/workflows/server-image.yml
+    with:
+      sha: ${{ inputs.sha }}
 
   deploy:
     name: Deploy to the VPS
@@ -78,12 +53,15 @@ jobs:
           ROOMS: ${{ vars.ROOMS }}
           ROOMS_ENDPOINT: ${{ vars.ROOMS_ENDPOINT }}
           LEGACY_CUTOFF: ${{ vars.LEGACY_CUTOFF }}
+          PREVIEW_DOMAIN: ${{ vars.PREVIEW_DOMAIN }}
+          PREVIEW_DEPLOY_KEY: ${{ vars.PREVIEW_DEPLOY_KEY }}
         run: |
           install -d -m 700 ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          for key in BETA_EMAILS ADMIN_EMAILS APP_URL MAIL_FROM RESEND_API_KEY ROOMS ROOMS_ENDPOINT LEGACY_CUTOFF; do
+          for key in BETA_EMAILS ADMIN_EMAILS APP_URL MAIL_FROM RESEND_API_KEY ROOMS ROOMS_ENDPOINT LEGACY_CUTOFF \
+            PREVIEW_DOMAIN PREVIEW_DEPLOY_KEY; do
             printf '%s=%s\n' "$key" "$(printenv "$key")"
           done > settings
           # The key's forced command hands this SHA to server/deploy.sh as its only argument.

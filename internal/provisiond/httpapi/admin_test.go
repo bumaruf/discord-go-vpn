@@ -428,6 +428,31 @@ func TestLivePreflight(t *testing.T) {
 	})
 }
 
+func TestLivePreflightWildcardOrigin(t *testing.T) {
+	cases := map[string]string{
+		"https://pr-20-panel.example.workers.dev":      "https://pr-20-panel.example.workers.dev",
+		"https://panel.example.workers.dev":            "",
+		"https://evil.com/-panel.example.workers.dev":  "",
+		"https://a.b-panel.example.workers.dev":        "",
+		"https://pr-20-panel.example.workers.dev.evil": "",
+		"": "",
+	}
+	for origin, want := range cases {
+		t.Run(origin, func(t *testing.T) {
+			ts := newTestServer(t)
+			ts.config.PanelOrigin = "https://*-panel.example.workers.dev"
+			ts.config.LiveSecret = "live-secret-for-tests"
+
+			req := httptest.NewRequest(http.MethodOptions, "/admin/live", nil)
+			req.Header.Set("Origin", origin)
+			rec := ts.serve(req)
+			if got := rec.Header().Get("Access-Control-Allow-Origin"); got != want {
+				t.Errorf("Access-Control-Allow-Origin = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 func TestLiveHiddenWithoutSecret(t *testing.T) {
 	for _, method := range []string{http.MethodOptions, http.MethodGet, http.MethodPost} {
 		t.Run(method, func(t *testing.T) {

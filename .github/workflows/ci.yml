@@ -131,16 +131,62 @@ jobs:
 
   preview-panel:
     name: Preview panel
-    needs: [panel, panel-changed]
+    # After preview-server, so a Preview starts with the settings that deploy gives Cloudflare.
+    needs: [panel, panel-changed, preview-server]
     # Forks get no secrets.
     if: >-
+      always() &&
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      needs.panel-changed.outputs.changed == 'true'
+      needs.panel.result == 'success' &&
+      needs.panel-changed.outputs.changed == 'true' &&
+      needs.preview-server.result != 'failure'
     permissions:
       contents: read
       pull-requests: write
     uses: ./.github/workflows/deploy-panel.yml
     with:
       target: preview
+    secrets: inherit
+
+  server-changed:
+    name: Server image changed
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # The paths server/Dockerfile builds from.
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git diff --quiet "$BASE" HEAD -- go.mod go.sum cmd/provisiond internal/provisiond \
+            server/Dockerfile server/wg-up.sh server/provisiond-up.sh server/rooms-firewall.sh \
+            server/deploy.sh server/deploy-preview.sh server/docker-compose.host.yml \
+            server/docker-compose.preview.yml server/Caddyfile \
+            panel/scripts/setup.ts panel/lib/indexes.ts panel/lib/mongo-names.ts; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # The pull request's provisiond on the preview server, for the panel Previews to talk to; the
+  # last pull request deployed wins.
+  preview-server:
+    name: Preview server
+    needs: [go-test, go-lint, server-changed]
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.server-changed.outputs.changed == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/deploy-preview-server.yml
+    with:
+      sha: ${{ github.event.pull_request.head.sha }}
     secrets: inherit

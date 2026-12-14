@@ -1,0 +1,50 @@
+name: Server image
+
+# Builds provisiond's image for one commit and publishes it as ghcr.io/…/provisiond:<sha>, for
+# deploy-server.yml and deploy-preview-server.yml.
+on:
+  workflow_call:
+    inputs:
+      sha:
+        description: Commit to build; empty builds the head of the calling ref
+        type: string
+        required: false
+    outputs:
+      sha:
+        description: The full SHA the image is tagged with
+        value: ${{ jobs.image.outputs.sha }}
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Build and push the image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+      - id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: server/Dockerfile
+          push: true
+          tags: ghcr.io/bumaruf/discord-go-vpn/provisiond:${{ steps.commit.outputs.sha }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

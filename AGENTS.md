@@ -78,6 +78,7 @@ Flow: `main.go` → `app.Run` → `startup.Run` (`update.Install`, then the `.co
 - **Mongo is where invites are checked**, not only metrics: provisiond exits at startup without the database, because a 401 makes clients discard their saved token while a server that is down doesn't. Later, an invite in the 60s cache keeps working with Atlas down; an uncached one gets a 503, which isn't cached.
 - The collector reads `wg show dump` every 1s, feeds the SSE hub, and queues writes on `store.Writer`, which sends them from its own goroutine so a slow Atlas never delays the tick. Live data never goes through the database.
 - Shutdown order (`service.run`): HTTP server, then the collector's unsaved usage, then the `store.Writer` flush, then Mongo; the Compose `stop_grace_period` must cover those timeouts.
+- **The preview server** (`server/deploy-preview.sh`, `server/README.md` → *Ambiente de preview*) deploys pull requests through a key any branch can use, so it takes only the image from them: its compose file and script are installed by production's deploy, and it must never touch production's services, `.env` or wg0.
 - Admin route groups answer 404 to any method while their own secret isn't configured, checking the secret before their mux matches the method. `PANEL=0` only stops `server/provisiond-up.sh` from generating `VPN_PANEL_SECRET`.
 
 ## Contracts between Go and TypeScript
