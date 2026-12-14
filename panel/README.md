@@ -314,7 +314,6 @@ lib/
   connection-token.ts     monta o token de conexão `dgv1_…` que o cliente decodifica
   usage.ts                repositório do histórico de consumo (diário e do mês)
   merge-devices.ts        junta os dispositivos repetidos de uma máquina, com o consumo
-  usage-days.ts           `USAGE_DAYS`, a janela do gráfico diário, importável do navegador
   live-snapshot.ts        formato do stream
   live-stream.ts          lê os eventos do stream
   indexes.ts              coleções e índices, usados pelo `npm run setup`
