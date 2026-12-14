@@ -36,7 +36,7 @@ O texto que o usuário final lê continua em pt-BR (TUI, CLI, painel). O glossá
 | sem nome | unnamed | Dispositivo cujo cliente não enviou rótulo. |
 | adotar | adopt | Trazer para a chave atual um dispositivo da mesma máquina gravado sob uma chave antiga (sem usuário do sistema, ou sob outro convite, inclusive o nulo que o token global deixou), preenchendo o que falta nela. O consumo continua no mesmo id. |
 | inativo | inactive | Dispositivo sem lease que não conecta há mais de 15 dias. A página "Quem está usando" o lista só no status "Inativos". Nada é apagado. |
-| bloquear, desbloquear | block, unblock | Derrubar os leases de um dispositivo e recusar os próximos (`423`) até o admin desfazer. Campo `blockedAt` no dispositivo. O convite e os outros dispositivos dele não mudam. |
+| bloquear, desbloquear | block, unblock | Derrubar os leases e a conexão de sala de um dispositivo e recusar os próximos (`423`) até o admin desfazer. Campo `blockedAt` no dispositivo. O convite e os outros dispositivos dele não mudam. |
 | período | period | O intervalo de consumo escolhido no painel: hoje, 7 dias, 30 dias ou desde o início. Vai na URL como `?period=`. |
 | túnel | tunnel | O túnel WireGuard por onde passa o Discord, levantado pelo transporte do cliente. |
 | perfil | profile | Configuração WireGuard que o cliente usa: um `.conf` na pasta ou a que vem de um lease. |

@@ -268,13 +268,19 @@ func (s *server) handleRoomConnect(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, keyTakenMessage, http.StatusConflict)
 		return
 	}
+	accountID, label := s.roomAccount(r).ID, cleanLabel(p.Label)
+	if s.roomDeviceBlocked(r.Context(), accountID, label) {
+		// Not 401 or 403, which make the app sign out.
+		http.Error(w, deviceBlockedMessage, http.StatusLocked)
+		return
+	}
 	id, err := newID(s.random)
 	if err != nil {
 		http.Error(w, leaseFailedMessage, http.StatusInternalServerError)
 		return
 	}
 	conn, err := s.roomConns.Connect(r.Context(), rooms.ConnectRequest{
-		ID: id, AccountID: s.roomAccount(r).ID, Label: cleanLabel(p.Label), PubKey: p.PubKey,
+		ID: id, AccountID: accountID, Label: label, PubKey: p.PubKey,
 		P2P: p.P2P, LANEndpoints: p.LANEndpoints,
 	})
 	if errors.Is(err, rooms.ErrKeyTaken) {
