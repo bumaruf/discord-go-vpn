@@ -1,6 +1,6 @@
 ---
 name: review
-description: Independent two-axis review (standards and spec) of a branch or PR before it merges, run by fresh sub-agents. Stage 6 of docs/process.md; mandatory before every merge.
+description: Independent two-axis review (standards and spec) of a branch before its PR opens, run by fresh sub-agents. Stage 5 of docs/process.md; mandatory before every PR.
 ---
 
 Two-axis review of the changes since a fixed point (default: `origin/main`):
@@ -40,4 +40,4 @@ Repo-specific checks the Standards reviewer always makes:
 
 ## 5. Aggregate
 
-Post both reports under `## Standards` and `## Spec`, unmerged and unranked, as a PR comment ending with the repo's comment footer. One summary line: findings per axis and the worst within each. Fix the hard findings and the missing tests before the PR is ready; list the judgement calls you chose not to act on, with why.
+Keep both reports under `## Standards` and `## Spec`, unmerged and unranked, with one summary line: findings per axis and the worst within each. Fix the hard findings and the missing tests before opening the PR, then post the reports as its first comment, ending with the repo's comment footer, listing the judgement calls you chose not to act on, with why. A review of a PR that is already open goes straight into a comment.
