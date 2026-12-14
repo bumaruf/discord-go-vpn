@@ -66,11 +66,23 @@ func ParseLink(raw string) (Link, bool) {
 	return link, true
 }
 
+// FindLink reads a link pasted alone or inside text, such as the invitation the app copies
+// with a room's link at its end; the last link in the text wins.
+func FindLink(text string) (Link, bool) {
+	fields := strings.Fields(text)
+	for i := len(fields) - 1; i >= 0; i-- {
+		if link, ok := ParseLink(strings.Trim(fields[i], `"'<>.,;:()`)); ok {
+			return link, true
+		}
+	}
+	return Link{}, false
+}
+
 // OpenLink shows a link the system handed the app, such as one clicked in a
 // browser. It is kept until TakeLink, since one that opened the app arrives
 // before the window listens.
 func (a *App) OpenLink(raw string) bool {
-	link, ok := ParseLink(raw)
+	link, ok := FindLink(raw)
 	if ok {
 		a.mu.Lock()
 		a.link = &link

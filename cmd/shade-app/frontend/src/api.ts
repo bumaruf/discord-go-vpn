@@ -109,6 +109,8 @@ export const api = {
   deleteRoom: (id: string): Promise<void> => core('DeleteRoom', id),
   activity: async (): Promise<RoomEvent[]> => (await core('Activity')) ?? [],
   takeLink: (): Promise<Link | null> => core('TakeLink'),
+  /** A pasted room link (or the invitation text around it) opens like a clicked one. */
+  openLink: (text: string): Promise<boolean> => core('OpenLink', text),
   networkUp: (): Promise<void> => core('NetworkUp'),
   networkDown: (): Promise<void> => core('NetworkDown'),
   discordConnect: (): Promise<void> => core('DiscordConnect'),

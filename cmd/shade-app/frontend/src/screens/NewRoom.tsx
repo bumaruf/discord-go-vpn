@@ -4,7 +4,7 @@ import { api, errorText, type RoomPreview } from '../api'
 import type { Screen } from '../App'
 import { Avatar, Button, Card, ErrorText, Field, Input } from '../components/ui'
 import { cleanCode, showCode } from '../format'
-import { Limits } from './RoomView'
+import { Limits, serverDefaultLimit } from './RoomView'
 
 const codeLength = 6
 
@@ -28,7 +28,7 @@ export function NewRoom({
       </button>
       <div className="grid grid-cols-2 gap-5">
         <Create go={go} focus={initial.mode === 'create'} />
-        <Join go={go} initialCode={initial.code} focus={initial.mode === 'join'} />
+        <Join key={initial.code} go={go} initialCode={initial.code} focus={initial.mode === 'join'} />
       </div>
     </div>
   )
@@ -36,7 +36,7 @@ export function NewRoom({
 
 function Create({ go, focus }: { go: (s: Screen) => void; focus: boolean }) {
   const [name, setName] = useState('')
-  const [max, setMax] = useState(5)
+  const [max, setMax] = useState(serverDefaultLimit)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -78,7 +78,7 @@ function Create({ go, focus }: { go: (s: Screen) => void; focus: boolean }) {
           />
         </Field>
         <Field label="Limite de pessoas">
-          <Limits value={max} onChange={setMax} />
+          <Limits value={max} onChange={setMax} offerServerDefault />
         </Field>
         <ErrorText>{error}</ErrorText>
         <div className="flex justify-end gap-2">
@@ -115,6 +115,15 @@ function Join({ go, initialCode, focus }: { go: (s: Screen) => void; initialCode
     }
   }, [code])
 
+  function type(value: string) {
+    if (!value.includes('://')) {
+      setCode(cleanCode(value).slice(0, codeLength))
+      return
+    }
+    // A pasted link comes back as the app's link event, which reopens this screen with its code.
+    api.openLink(value).then((ok) => !ok && setError('Esse link não é de uma sala. Cole o código ou o link da sala.'))
+  }
+
   async function join(e: FormEvent) {
     e.preventDefault()
     setBusy(true)
@@ -141,7 +150,7 @@ function Join({ go, initialCode, focus }: { go: (s: Screen) => void; initialCode
           <Input
             autoFocus={focus}
             value={showCode(code)}
-            onChange={(e) => setCode(cleanCode(e.target.value).slice(0, codeLength))}
+            onChange={(e) => type(e.target.value)}
             placeholder="K7Q-4MX"
             className="h-14 text-center font-mono text-2xl tracking-[0.3em] uppercase"
           />

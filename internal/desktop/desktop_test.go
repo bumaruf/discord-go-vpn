@@ -210,6 +210,25 @@ func TestParseLink(t *testing.T) {
 	}
 }
 
+func TestFindLinkInPastedText(t *testing.T) {
+	cases := map[string]Link{
+		"  https://vpn.bumaruf.dev/s/K7Q4MX ":                                        {Kind: LinkRoom, Code: "K7Q4MX"},
+		`Entra na minha sala "Sexta" no Shade: https://vpn.bumaruf.dev/s/K7Q4MX`:     {Kind: LinkRoom, Code: "K7Q4MX"},
+		`Entra na minha sala "https://x/s/AAAAAA": https://vpn.bumaruf.dev/s/K7Q4MX`: {Kind: LinkRoom, Code: "K7Q4MX"},
+		"HTTPS://VPN.BUMARUF.DEV/s/K7Q4MX":                                           {Kind: LinkRoom, Code: "K7Q4MX"},
+	}
+	for text, want := range cases {
+		if got, ok := FindLink(text); !ok || got != want {
+			t.Errorf("FindLink(%q) = %+v, %v; want %+v", text, got, ok, want)
+		}
+	}
+	for _, text := range []string{"K7Q-4MX", `sala "a/s/b"`, "https://a.b/s/%ZZ"} {
+		if got, ok := FindLink(text); ok {
+			t.Errorf("FindLink(%q) = %+v, want none", text, got)
+		}
+	}
+}
+
 func TestMeterTurnsCountersIntoRates(t *testing.T) {
 	var m meter
 	var d Discord
@@ -255,6 +274,9 @@ func TestALinkWaitsForTheWindow(t *testing.T) {
 	}
 	if l := app.TakeLink(); l != nil {
 		t.Fatalf("second TakeLink = %+v", l)
+	}
+	if !app.OpenLink(`Entra na minha sala "Sexta": https://vpn.bumaruf.dev/s/K7Q4MX`) {
+		t.Fatal("pasted share text refused")
 	}
 }
 
