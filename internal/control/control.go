@@ -25,8 +25,7 @@ const (
 	OpConnect    = "connect"
 	OpDisconnect = "disconnect"
 	OpReconnect  = "reconnect"
-	// OpToken answers an Ask, or replaces the token of a running tunnel. On OpConnect, Token
-	// starts with that token, ahead of the account and a saved one.
+	// OpToken answers an Ask, or replaces the token of a running tunnel.
 	OpToken = "token"
 	// OpRoomsUp brings the room interface up with Rooms' session, replacing a
 	// running one; the service keeps it up after the client leaves.
@@ -40,7 +39,9 @@ const (
 )
 
 type Request struct {
-	Op    string `json:"op"`
+	Op string `json:"op"`
+	// Token answers OpToken; on OpConnect, the tunnel starts with it, ahead of the account and
+	// a saved one.
 	Token string `json:"token,omitempty"`
 	// Env is the desktop session Discord opens in, sent with OpConnect: under
 	// systemd the service has none of its own.

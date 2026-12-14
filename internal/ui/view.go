@@ -388,6 +388,9 @@ func (m Model) footer(width int) []string {
 	if m.sess.TrayErr != nil {
 		out = append(out, paint(m.theme.warn, truncate("bandeja indisponível: "+errtext.Translate(m.sess.TrayErr), width)))
 	}
+	if m.sess.Notice != "" {
+		out = append(out, paint(m.theme.warn, truncate(m.sess.Notice, width)))
+	}
 	return out
 }
 

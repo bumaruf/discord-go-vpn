@@ -228,6 +228,9 @@ func attach(ctx context.Context, opts Options, conn *control.Conn) int {
 			return ui.Session{Restart: sess.Restart}, nil
 		}
 		s := ui.Session{Tunnel: rm, Profile: sess.Profile}
+		if err := rm.TokenErr(); err != nil {
+			s.Notice = errtext.Translate(err)
+		}
 		if rm.Leasing() {
 			s.ApplyToken = rm.UseToken
 		}

@@ -10,11 +10,13 @@ import (
 
 // The elevated copy gets the same arguments, a path with spaces included.
 func TestElevationKeepsEachArgument(t *testing.T) {
-	args := []string{"-c", `C:\Users\Ana Silva\Downloads\casa.conf`, "-token", "dgv1_abc"}
-	got, err := windows.DecomposeCommandLine(elevationArgs(args))
+	args := []string{`"citado"`, "-c", `C:\Users\Ana Silva\Downloads\casa.conf`, "", `C:\pasta com espaço\`, `a\"b`, "-token", "dgv1_abc"}
+	// The elevated copy reads its parameters after its own program name.
+	got, err := windows.DecomposeCommandLine("shade.exe " + elevationArgs(args))
 	if err != nil {
 		t.Fatal(err)
 	}
+	got = got[1:]
 	if len(got) != len(args) {
 		t.Fatalf("elevated copy gets %q, want %q", got, args)
 	}

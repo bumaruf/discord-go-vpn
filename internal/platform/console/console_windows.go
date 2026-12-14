@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"unsafe"
 
@@ -55,8 +56,14 @@ func Elevate() bool {
 }
 
 // elevationArgs quotes each argument, so a path with spaces reaches the elevated copy whole.
+// ComposeCommandLine would quote the first one by the program name's rules, which ShellExecute's
+// parameters don't follow.
 func elevationArgs(args []string) string {
-	return windows.ComposeCommandLine(args)
+	quoted := make([]string, len(args))
+	for i, a := range args {
+		quoted[i] = windows.EscapeArg(a)
+	}
+	return strings.Join(quoted, " ")
 }
 
 // RunElevated starts exe with args as administrator, after the UAC prompt, without waiting.

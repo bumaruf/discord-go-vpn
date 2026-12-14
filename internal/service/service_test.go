@@ -205,7 +205,8 @@ func waitFor(t *testing.T, updates <-chan supervisor.Status, ok func(supervisor.
 	}
 }
 
-// shade -token with the service installed hands the token over instead of raising a second tunnel.
+// shade -token with the service installed hands the token over instead of raising a second tunnel,
+// and a later one switches the running tunnel.
 func TestServiceTakesTheTokenTheClientBrings(t *testing.T) {
 	t.Setenv("SUDO_USER", "")
 	t.Setenv("SUDO_UID", "")
@@ -240,5 +241,16 @@ func TestServiceTakesTheTokenTheClientBrings(t *testing.T) {
 	}
 	if got := connectiontoken.Saved(); got != token.String() {
 		t.Errorf("saved token = %q, want the one the client brought", got)
+	}
+
+	other := token
+	other.Invite = "vpn_9x2kq7mz-3hd8wq1c-p5tr6ne4"
+	if _, _, err := control.AttachWithToken(dialWhenUp(t, socket), a, other.String()); err != nil {
+		t.Fatalf("AttachWithToken on the running tunnel: %v", err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); connectiontoken.Saved() != other.String(); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("saved token = %q, want the running tunnel switched to %q", connectiontoken.Saved(), other.String())
+		}
 	}
 }

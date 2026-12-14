@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
@@ -19,7 +20,8 @@ import (
 )
 
 // TestTheServiceTakesTheTokenOfShadeToken is shade -token with the service installed: the
-// token goes to the service, which leases with it and keeps it where it, as SYSTEM, reads it.
+// service leases with the token and saves it in SYSTEM's profile, and a second shade -token
+// switches the running tunnel to its own.
 func TestTheServiceTakesTheTokenOfShadeToken(t *testing.T) {
 	m, err := mgr.Connect()
 	if err != nil {
@@ -58,6 +60,8 @@ func TestTheServiceTakesTheTokenOfShadeToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
+	// A stalled service fails the test, with its cleanup, before go test's own timeout.
+	_ = conn.Raw().SetDeadline(time.Now().Add(timeout))
 	asks := &askCounter{}
 	_, sess, err := control.AttachWithToken(conn, asks, token.String())
 	if err != nil {
@@ -72,6 +76,22 @@ func TestTheServiceTakesTheTokenOfShadeToken(t *testing.T) {
 	if data, err := os.ReadFile(saved); err != nil || strings.TrimSpace(string(data)) != token.String() {
 		t.Errorf("SYSTEM's saved token = %q, %v; want the one shade -token brought", data, err)
 	}
+
+	other := token
+	other.Invite = "vpn_9x2kq7mz-3hd8wq1c-p5tr6ne4"
+	again, err := control.Dial()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	_ = again.Raw().SetDeadline(time.Now().Add(timeout))
+	if _, _, err := control.AttachWithToken(again, asks, other.String()); err != nil {
+		t.Fatalf("AttachWithToken on the running tunnel: %v", err)
+	}
+	waitFor(t, "the running tunnel to switch tokens", func() bool {
+		data, _ := os.ReadFile(saved)
+		return strings.TrimSpace(string(data)) == other.String()
+	})
 }
 
 type askCounter struct{ asked int }
