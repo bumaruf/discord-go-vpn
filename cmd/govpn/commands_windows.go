@@ -5,10 +5,12 @@ package main
 import (
 	"context"
 	"fmt"
+	"log"
 	"os"
 	"os/signal"
 	"time"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 
@@ -38,6 +40,14 @@ func runService(args []string) int {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
 		return serve(ctx)
+	}
+	// Services installed by earlier versions lack the flag, and would stay stopped after updating.
+	if m, err := mgr.Connect(); err == nil {
+		if s, err := m.OpenService(serviceName); err == nil {
+			restartAfterUpdates(s)
+			_ = s.Close()
+		}
+		_ = m.Disconnect()
 	}
 	if err := svc.Run(serviceName, handler{}); err != nil {
 		return 1
@@ -102,14 +112,22 @@ func installService() int {
 	}
 	defer func() { _ = m.Disconnect() }()
 
+	programFiles, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
+	if err != nil {
+		return failWith(err)
+	}
+	// Copied before the old service goes, so a failed copy leaves it in place.
+	installed, err := installBinary(exe, programFiles)
+	if err != nil {
+		return failWith(err)
+	}
 	if s, err := m.OpenService(serviceName); err == nil {
-		// Already there: point it at this binary.
 		_ = s.Close()
 		if code := uninstallService(); code != 0 {
 			return code
 		}
 	}
-	s, err := m.CreateService(serviceName, exe, mgr.Config{
+	s, err := m.CreateService(serviceName, installed, mgr.Config{
 		DisplayName: "Go VPN",
 		Description: "Segura o túnel do Discord e a rede das salas do Go VPN.",
 		StartType:   mgr.StartAutomatic,
@@ -123,10 +141,11 @@ func installService() int {
 		{Type: mgr.ServiceRestart, Delay: 10 * time.Second},
 		{Type: mgr.ServiceRestart, Delay: 30 * time.Second},
 	}, uint32((24 * time.Hour).Seconds()))
+	restartAfterUpdates(s)
 	if err := s.Start(); err != nil {
 		return failWith(err)
 	}
-	fmt.Println("Serviço do Go VPN instalado e iniciado.")
+	fmt.Printf("Serviço do Go VPN instalado em %s e iniciado.\n", installed)
 	return 0
 }
 
@@ -156,6 +175,14 @@ func uninstallService() int {
 	}
 	fmt.Println("Serviço do Go VPN removido.")
 	return 0
+}
+
+// restartAfterUpdates lets the recovery actions start the new binary: an update exits with a
+// nonzero code, which the SCM counts as a failure only with this flag.
+func restartAfterUpdates(s *mgr.Service) {
+	if err := s.SetRecoveryActionsOnNonCrashFailures(true); err != nil {
+		log.Printf("service: the restart after updates stays off: %v", err)
+	}
 }
 
 func failWith(err error) int {
