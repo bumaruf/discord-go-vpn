@@ -58,7 +58,8 @@ type Service struct {
 
 	mu      sync.Mutex
 	current Settings
-	readAt  time.Time
+	readAt  time.Time     // of the last read or failed read; zero before the first ends
+	reading chan struct{} // open while one caller reads the database
 }
 
 func New(store Store, now func() time.Time) *Service {
@@ -66,17 +67,46 @@ func New(store Store, now func() time.Time) *Service {
 }
 
 // Current returns the settings, keeping the last ones read when the database doesn't answer.
-// A nil service holds the defaults.
+// Only one caller reads the database at a time; the others get the last settings at once,
+// except before the first read ends, which they wait for. A nil service holds the defaults.
 func (s *Service) Current(ctx context.Context) Settings {
 	if s == nil {
 		return Defaults()
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.store == nil || (!s.readAt.IsZero() && s.now().Sub(s.readAt) < cacheTTL) {
+		defer s.mu.Unlock()
 		return s.current
 	}
+	if reading := s.reading; reading != nil {
+		current, first := s.current, s.readAt.IsZero()
+		s.mu.Unlock()
+		if !first {
+			return current
+		}
+		select {
+		case <-reading:
+		case <-ctx.Done():
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.current
+	}
+	reading := make(chan struct{})
+	s.reading = reading
+	started := s.readAt
+	s.mu.Unlock()
+
 	saved, err := s.store.Settings(ctx)
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.reading = nil
+	close(reading)
+	if !s.readAt.Equal(started) {
+		return s.current // Save ran meanwhile, and its settings are newer
+	}
+	s.readAt = s.now()
 	if err != nil {
 		log.Printf("settings: reading (keeping the last ones): %v", err)
 		return s.current
@@ -85,7 +115,6 @@ func (s *Service) Current(ctx context.Context) Settings {
 	if saved != nil && saved.Validate() == nil {
 		s.current = *saved
 	}
-	s.readAt = s.now()
 	return s.current
 }
 
