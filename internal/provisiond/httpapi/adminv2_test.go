@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -128,8 +129,8 @@ func TestAdminAccounts(t *testing.T) {
 	if len(as.registry.Leases()) != 0 {
 		t.Error("the suspended account's tunnel stayed up")
 	}
-	if rec := as.serve(as.authed(t, http.MethodGet, "/v2/me", token, nil)); rec.Code != http.StatusUnauthorized {
-		t.Errorf("a suspended session = %d, want 401", rec.Code)
+	if rec := as.serve(as.authed(t, http.MethodGet, "/v2/me", token, nil)); rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), "suspensa") {
+		t.Errorf("a suspended session = %d %q, want 401 saying the account is suspended", rec.Code, rec.Body.String())
 	}
 	as.serve(panelRequest(t, http.MethodPost, "/admin/accounts/"+bia.ID+"/activate", nil))
 	if rec := as.serve(as.authed(t, http.MethodGet, "/v2/me", token, nil)); rec.Code != http.StatusOK {

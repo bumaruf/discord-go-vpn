@@ -122,7 +122,12 @@ func access(opts Options, r Reporter) (Result, error) {
 	}
 
 	if opts.TokenFlag == "" && opts.Account.Configured() {
-		return accountAccess(opts.Account, r)
+		res, err := accountAccess(opts.Account, r)
+		// Tokens keep working until the legacy cutoff, so a refused session still gets in
+		// with the token saved here, an access of its own that the panel revokes apart.
+		if !errors.Is(err, profile.ErrSignedOut) || connectiontoken.Saved() == "" {
+			return res, err
+		}
 	}
 
 	r.Step(StepAccess, Running, "procurando o token de conexão…", NoFraction)
@@ -142,16 +147,13 @@ func access(opts Options, r Reporter) (Result, error) {
 	return res, nil
 }
 
-// ErrSignedOut is a session the server no longer takes.
-var ErrSignedOut = errors.New("sua sessão expirou; entre de novo no app ou com govpn login")
-
 func accountAccess(prov profile.Provisioning, r Reporter) (Result, error) {
 	r.Step(StepAccess, Running, "entrando com a sua conta…", NoFraction)
 	source, err := profile.Open("", prov)
-	switch {
-	case profile.IsRefusal(err):
-		r.Step(StepAccess, Failed, ErrSignedOut.Error(), NoFraction)
-		return Result{}, ErrSignedOut
+	switch why := profile.SessionRefusal(err); {
+	case why != nil:
+		r.Step(StepAccess, Failed, why.Error(), NoFraction)
+		return Result{}, why
 	case err != nil:
 		r.Step(StepAccess, Failed, "o servidor não respondeu; sigo tentando ao conectar", NoFraction)
 		return Result{Provision: prov, Origin: profile.LeaseOrigin}, nil

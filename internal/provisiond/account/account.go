@@ -447,6 +447,9 @@ func (s *Service) Poll(ctx context.Context, requestID, pollSecret string) (PollR
 	if a == nil {
 		return PollResult{}, ErrRequestGone
 	}
+	if a.Status == StatusSuspended {
+		return PollResult{}, ErrSuspended
+	}
 
 	secret, err := s.secret(secretBytes)
 	if err != nil {
@@ -467,7 +470,8 @@ type Identity struct {
 }
 
 // Authenticate resolves a session token. ok is false for anything but a live session of an
-// active account; err means the database couldn't answer, which isn't cached.
+// active account, with ErrSuspended for a suspended one; any other err means the database
+// couldn't answer, which isn't cached.
 func (s *Service) Authenticate(ctx context.Context, token string) (id Identity, ok bool, err error) {
 	if !strings.HasPrefix(token, SessionPrefix) || len(token) > 128 {
 		return Identity{}, false, nil
@@ -482,10 +486,13 @@ func (s *Service) Authenticate(ctx context.Context, token string) (id Identity, 
 		c = cachedSession{identity: id, valid: ok, expiresAt: s.now().Add(sessionCacheTTL)}
 		s.remember(hash, c)
 	}
-	if !c.valid {
-		return Identity{}, false, nil
+	switch {
+	case c.valid:
+		return c.identity, true, nil
+	case c.identity.Account.Status == StatusSuspended:
+		return Identity{}, false, ErrSuspended
 	}
-	return c.identity, true, nil
+	return Identity{}, false, nil
 }
 
 func (s *Service) lookup(ctx context.Context, hash string) (Identity, bool, error) {
