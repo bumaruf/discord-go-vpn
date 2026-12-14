@@ -102,7 +102,12 @@ consome.
 ```sh
 # na sua máquina
 ssh ubuntu@SEU_IP mkdir -p discord-go-vpn
+# a imagem também empacota o setup do banco do painel (ver server/Dockerfile)
+ssh ubuntu@SEU_IP mkdir -p discord-go-vpn/panel/lib discord-go-vpn/panel/scripts
 scp -r server go.mod go.sum cmd internal ubuntu@SEU_IP:~/discord-go-vpn/
+scp panel/package-lock.json ubuntu@SEU_IP:~/discord-go-vpn/panel/
+scp panel/scripts/setup.ts ubuntu@SEU_IP:~/discord-go-vpn/panel/scripts/
+scp panel/lib/env.ts panel/lib/mongo-names.ts panel/lib/indexes.ts ubuntu@SEU_IP:~/discord-go-vpn/panel/lib/
 
 # no servidor
 ssh ubuntu@SEU_IP
@@ -551,7 +556,10 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 
 Úteis fora do Docker: `-listen` (`:51821`), `-interface` (`wg0`), `-endpoint`,
 `-dns` (`1.1.1.1`), `-cert`, `-key`, `-max` (`50`) e `-leases`
-(`/etc/wireguard/leases.json`).
+(`/etc/wireguard/leases.json`). Das salas: `-rooms-interface` (`wg1`; vazia ou
+ausente, as salas ficam desligadas), `-rooms-endpoint` (o `ROOMS_ENDPOINT`,
+obrigatório com a `wg1` no ar) e `-rooms-connections`
+(`/etc/wireguard/rooms.json`, as conexões de sala que atravessam um reinício).
 
 ## Por que é assim
 
