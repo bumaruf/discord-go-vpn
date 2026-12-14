@@ -29,6 +29,14 @@ func accountServer(t *testing.T, reason string) profile.Provisioning {
 	return profile.Provisioning{Server: srv.URL, Session: "gvs_test"}
 }
 
+// isolateConfig points os.UserConfigDir at an empty folder, so no saved token leaks in.
+func isolateConfig(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir) // Linux
+	t.Setenv("AppData", dir)         // Windows
+	t.Setenv("HOME", dir)            // macOS
+}
+
 func saveToken(t *testing.T) *profiletest.Provisiond {
 	p := profiletest.NewProvisiond(t)
 	connectiontoken.Save(connectiontoken.Token{Server: p.URL, Fingerprint: p.Fingerprint(), Invite: "vpn_test"})
@@ -36,7 +44,7 @@ func saveToken(t *testing.T) *profiletest.Provisiond {
 }
 
 func TestAnExpiredSessionFallsBackToTheSavedToken(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	p := saveToken(t)
 
 	res, err := access(Options{Account: accountServer(t, "sessão expirada; entre de novo")}, &reporter{})
@@ -52,7 +60,7 @@ func TestAnExpiredSessionFallsBackToTheSavedToken(t *testing.T) {
 }
 
 func TestARefusedSessionWithoutATokenSaysWhy(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	r := &reporter{}
 
 	_, err := access(Options{Account: accountServer(t, "esta conta está suspensa")}, r)
@@ -65,7 +73,7 @@ func TestARefusedSessionWithoutATokenSaysWhy(t *testing.T) {
 }
 
 func TestARefusedSessionAndARefusedTokenNeverAskForAnother(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	p := saveToken(t)
 	p.LeaseStatus = http.StatusUnauthorized
 	r := &reporter{}
