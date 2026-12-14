@@ -529,6 +529,7 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 | Conexões por convite | o limite do convite, definido no painel (sem limite quando vazio) — acima dele, `429`; baixar o limite não derruba quem já está conectado |
 | Dispositivo bloqueado | `423` no `/lease` e no `/v2/rooms/connection`, que não apaga o token guardado no cliente (um `401` ou `403` apagaria); ele segue tentando e volta sozinho ao ser desbloqueado. Com o banco fora do ar a checagem não acontece e o acesso é concedido |
 | Tokens recusados | 20 por minuto por IP em `/lease`, `/renew` e `/release`; depois disso, `429` sem consultar o banco até o minuto acabar. Um token fora do formato `vpn_…` é recusado sem consulta |
+| Segredos recusados na v2 | 20 por minuto por IP para cada tipo, contados à parte: sessões de conta, links de entrada, códigos de sala, códigos de convite. Errar um código de sala não trava o túnel, a entrada nem a página de convite. Nas rotas que o painel chama do Worker, o IP contado é o do visitante, que o painel manda em `X-Visitor-Addr` com uma assinatura feita com o `VPN_PANEL_SECRET` e válida por até 5 minutos (`X-Visitor-Signature`); sem assinatura válida, vale o endereço da conexão |
 | Faixa de endereços | `.10` a `.250` de `WG_SUBNET` (`10.9.0.10` a `10.9.0.250` no padrão) — esgotada, `503` |
 | Cache de convites | 60 s (revogar, apagar ou mudar o limite pelo painel limpa na hora; falha do banco não entra no cache) |
 | Métricas | leitura a cada 1 s; gravação no Mongo a cada 5 s (servidor) e 30 s (por máquina), em segundo plano |

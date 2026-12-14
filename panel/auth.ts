@@ -4,13 +4,9 @@ import { z } from 'zod'
 import { authConfig } from './auth.config'
 import { logoutSession, pollLogin } from './lib/account-api'
 import { verifyAdmin } from './lib/admin'
+import { clientAddress } from './lib/client-address'
 import { adminUsername } from './lib/env'
-import {
-  clearFailedLogins,
-  clientAddress,
-  loginBlocked,
-  recordFailedLogin,
-} from './lib/login-attempts'
+import { clearFailedLogins, loginBlocked, recordFailedLogin } from './lib/login-attempts'
 
 export class TooManyLoginAttempts extends CredentialsSignin {
   code = 'too_many_attempts'
@@ -82,7 +78,7 @@ const passwordLogin = Credentials({
   // Checked here rather than in the login form's action, since the credentials callback route
   // can be posted to directly.
   async authorize(raw, request) {
-    const address = clientAddress(request)
+    const address = clientAddress(request.headers)
     if (await loginBlocked(address)) throw new TooManyLoginAttempts()
 
     const parsed = passwordSchema.safeParse(raw)

@@ -47,11 +47,15 @@ export default async function InvitePage({ params }: { params: Promise<{ code: s
             </>
           ) : (
             <div className="flex flex-col gap-2 py-4">
-              <h1 className="text-xl font-semibold">Esse convite não vale mais</h1>
+              <h1 className="text-xl font-semibold">
+                {link.status === 429 ? 'Tentativas demais' : 'Esse convite não vale mais'}
+              </h1>
               <p className="text-sm text-muted-foreground text-balance">
-                {link.status === 0 || link.status >= 500
-                  ? 'O servidor não respondeu agora. Tente de novo em instantes.'
-                  : 'Ele pode ter expirado, sido revogado ou já ter todas as vagas usadas. Peça um novo para quem te convidou.'}
+                {link.status === 429
+                  ? 'Espere um minuto e abra o link de novo.'
+                  : link.status === 0 || link.status >= 500
+                    ? 'O servidor não respondeu agora. Tente de novo em instantes.'
+                    : 'Ele pode ter expirado, sido revogado ou já ter todas as vagas usadas. Peça um novo para quem te convidou.'}
               </p>
             </div>
           )}
