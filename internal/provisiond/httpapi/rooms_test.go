@@ -106,6 +106,36 @@ func TestRoomRoutes(t *testing.T) {
 	}
 }
 
+func TestRoomConnectRefusesAnotherAccountsKey(t *testing.T) {
+	as := newAccountServer(t)
+	as.withRooms()
+	as.roomsPublicKey = testPublicKey(200)
+	as.store.AddAccount(account.Account{Email: "otavio@exemplo.com"})
+	as.store.AddAccount(account.Account{Email: "lucas@exemplo.com"})
+	otavio := as.sessionFor(t, "otavio@exemplo.com")
+	lucas := as.sessionFor(t, "lucas@exemplo.com")
+
+	if rec := as.serve(as.authed(t, http.MethodPost, "/v2/rooms/connection", otavio, roomConnectRequest{PubKey: testPublicKey(9)})); rec.Code != http.StatusOK {
+		t.Fatalf("connect = %d %q", rec.Code, rec.Body.String())
+	}
+	rec := as.serve(as.authed(t, http.MethodPost, "/v2/rooms/connection", lucas, roomConnectRequest{PubKey: testPublicKey(9)}))
+	if rec.Code != http.StatusConflict {
+		t.Errorf("connect with another account's key = %d %q, want 409", rec.Code, rec.Body.String())
+	}
+	if rec := as.serve(as.authed(t, http.MethodPost, "/v2/rooms/connection", lucas, roomConnectRequest{PubKey: as.roomsPublicKey})); rec.Code != http.StatusConflict {
+		t.Errorf("connect with the server's own key = %d %q, want 409", rec.Code, rec.Body.String())
+	}
+}
+
+func TestValidKeyIsCanonical(t *testing.T) {
+	key := testPublicKey(0)
+	// Same 32 bytes, nonzero padding bits: a second spelling that string comparisons miss.
+	other := key[:len(key)-2] + "B="
+	if !validKey(key) || validKey(other) {
+		t.Errorf("validKey(%q) = %v, validKey(%q) = %v; want true, false", key, validKey(key), other, validKey(other))
+	}
+}
+
 func TestRoomRoutesWithoutRooms(t *testing.T) {
 	as := newAccountServer(t)
 	as.store.AddAccount(account.Account{Email: "bia@exemplo.com"})

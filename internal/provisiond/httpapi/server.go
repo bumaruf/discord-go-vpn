@@ -387,7 +387,8 @@ func hostOf(address string) string {
 }
 
 func validKey(pub string) bool {
-	raw, err := base64.StdEncoding.DecodeString(pub)
+	// Strict refuses nonzero padding bits, so a key has one spelling and string comparisons hold.
+	raw, err := base64.StdEncoding.Strict().DecodeString(pub)
 	return err == nil && len(raw) == 32
 }
 

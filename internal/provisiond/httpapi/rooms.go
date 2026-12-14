@@ -253,6 +253,8 @@ func (s *server) respondRoom(w http.ResponseWriter, r *http.Request, accountID s
 	respond(w, s.toRoomJSON(room))
 }
 
+const keyTakenMessage = "essa chave pública já está em uso; conecte de novo"
+
 func (s *server) handleRoomConnect(w http.ResponseWriter, r *http.Request) {
 	var p roomConnectRequest
 	if !decodeRequest(w, r, &p) {
@@ -260,6 +262,10 @@ func (s *server) handleRoomConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	if !validKey(p.PubKey) {
 		http.Error(w, "chave pública inválida", http.StatusBadRequest)
+		return
+	}
+	if p.PubKey == s.roomsPublicKey {
+		http.Error(w, keyTakenMessage, http.StatusConflict)
 		return
 	}
 	id, err := newID(s.random)
@@ -271,6 +277,10 @@ func (s *server) handleRoomConnect(w http.ResponseWriter, r *http.Request) {
 		ID: id, AccountID: s.roomAccount(r).ID, Label: cleanLabel(p.Label), PubKey: p.PubKey,
 		P2P: p.P2P, LANEndpoints: p.LANEndpoints,
 	})
+	if errors.Is(err, rooms.ErrKeyTaken) {
+		http.Error(w, keyTakenMessage, http.StatusConflict)
+		return
+	}
 	if err != nil {
 		log.Printf("rooms: connecting %s: %v", wireguard.ShortKey(p.PubKey), err)
 		http.Error(w, "não consegui conectar às salas agora; tente de novo em instantes", http.StatusServiceUnavailable)
