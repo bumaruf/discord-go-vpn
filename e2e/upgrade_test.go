@@ -48,6 +48,7 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 	runCmd(t, "sh", filepath.Join(old.src, "install.sh"), "--binary", old.bin, "--user", owner)
 	writeFile(t, "/var/lib/govpn/govpn/token", inv.Token, 0o600)
 	waitUnit(t, "govpn.service", "active")
+	waitHello(t, control.Dial, oldRelease)
 
 	// The update: the old service installs the release when a client connects, and relaunches.
 	tray := dialService(t)
