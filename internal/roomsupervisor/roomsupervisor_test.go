@@ -168,9 +168,13 @@ func start(t *testing.T, api *fakeAPI) *harness {
 	return h
 }
 
+// waitState also polls Status, because Updates drops frames while its buffer is full: retries
+// that never wait can fill it and drop the frame of the state the test waits for.
 func (h *harness) waitState(t *testing.T, want State) Status {
 	t.Helper()
 	deadline := time.After(5 * time.Second)
+	poll := time.NewTicker(5 * time.Millisecond)
+	defer poll.Stop()
 	for {
 		select {
 		case st, ok := <-h.sup.Updates():
@@ -178,6 +182,10 @@ func (h *harness) waitState(t *testing.T, want State) Status {
 				t.Fatalf("updates closed before state %d", want)
 			}
 			if st.State == want {
+				return st
+			}
+		case <-poll.C:
+			if st := h.sup.Status(); st.State == want {
 				return st
 			}
 		case <-deadline:
