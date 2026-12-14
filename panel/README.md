@@ -148,8 +148,11 @@ Três armadilhas que custam uma tarde:
   app, com o nome "Painel de administração", e consulta o pedido a cada 2 s; só
   entra conta com papel `admin` (as do `ADMIN_EMAILS` do servidor sempre são).
   Sem o Resend configurado no servidor, o link sai só no log do `provisiond`.
-  O painel guarda a própria sessão (JWT) e fecha a sessão de conta na hora, então
-  suspender um admin só o tira do painel quando a sessão do painel expira.
+  O painel guarda a própria sessão (JWT) e fecha a sessão de conta na hora. A
+  cada 5 minutos ele pergunta de novo ao `provisiond` se a conta segue admin e
+  ativa, então suspender ou rebaixar um admin o tira do painel em até 5
+  minutos. Com o `provisiond` fora do ar, a sessão continua. Tirar o admin de
+  uma conta do `ADMIN_EMAILS` é recusado: o e-mail precisa sair de lá.
 - **A senha da v1 continua como reserva** enquanto `ADMIN_USERNAME` estiver
   definido: o login mostra "Entrar com usuário e senha". Ela não passa pelo
   banco, então entra mesmo com o Atlas ou o `provisiond` fora do ar. As
