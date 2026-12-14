@@ -69,7 +69,7 @@ import { cn } from '@/lib/utils'
 import { ROUTES } from '../routes'
 import { deleteInvite, reactivateInvite, revokeInvite } from './actions'
 import { createSignupLink } from './signup-actions'
-import { signupLinkDeletion } from './signup-link-deletion'
+import { signupLinkDeletionText } from './signup-link-deletion-text'
 
 export type SignupLinkState = 'active' | 'revoked' | 'expired' | 'full'
 
@@ -94,7 +94,7 @@ const STATE_LABEL: Record<SignupLinkState, string> = {
 export function SignupLinkList({ links }: { links: SignupLinkRow[] }) {
   const [pending, startTransition] = useTransition()
   const [deleting, setDeleting] = useState<SignupLinkRow | null>(null)
-  const deletion = deleting ? signupLinkDeletion(deleting) : null
+  const deletion = deleting ? signupLinkDeletionText(deleting) : null
 
   function run(action: () => Promise<ActionResult>) {
     startTransition(async () => toastResult(await action()))
@@ -212,7 +212,7 @@ export function SignupLinkList({ links }: { links: SignupLinkRow[] }) {
                             onSelect={() => setDeleting(link)}
                           >
                             <Trash2 />
-                            Excluir
+                            Excluir link
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
