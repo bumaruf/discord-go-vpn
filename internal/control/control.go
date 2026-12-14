@@ -25,7 +25,8 @@ const (
 	OpConnect    = "connect"
 	OpDisconnect = "disconnect"
 	OpReconnect  = "reconnect"
-	// OpToken answers an Ask, or replaces the token of a running tunnel.
+	// OpToken answers an Ask, or replaces the token of a running tunnel. On OpConnect, Token
+	// starts with that token, ahead of the account and a saved one.
 	OpToken = "token"
 	// OpRoomsUp brings the room interface up with Rooms' session, replacing a
 	// running one; the service keeps it up after the client leaves.

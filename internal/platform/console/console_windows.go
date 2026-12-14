@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"unsafe"
 
@@ -52,7 +51,12 @@ func Elevate() bool {
 		return false
 	}
 	// SW_NORMAL: the elevated copy's window carries on the work.
-	return RunElevated(exe, strings.Join(os.Args[1:], " "), windows.SW_NORMAL) == nil
+	return RunElevated(exe, elevationArgs(os.Args[1:]), windows.SW_NORMAL) == nil
+}
+
+// elevationArgs quotes each argument, so a path with spaces reaches the elevated copy whole.
+func elevationArgs(args []string) string {
+	return windows.ComposeCommandLine(args)
 }
 
 // RunElevated starts exe with args as administrator, after the UAC prompt, without waiting.

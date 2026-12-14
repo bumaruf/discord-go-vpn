@@ -172,9 +172,10 @@ para guardar: as chaves são geradas a cada execução e descartadas ao sair. No
 painel, a máquina aparece pelo nome do computador e pelo usuário do sistema que
 abriu o programa.
 
-Para trocar de token, rode uma vez com `-token dgv1_…` — o novo substitui o
-guardado (instalado no Linux, cole o novo no campo do painel). Se o servidor não responder, o token continua guardado e o programa
-tenta de novo.
+Para trocar de token, rode uma vez com `-token dgv1_…`: o novo substitui o
+guardado, também no serviço instalado, que recebe o token e reconecta com ele.
+Se o servidor não responder, o token continua guardado e o programa tenta de
+novo.
 
 Se o convite for revogado, o programa avisa e pede outro token — na partida, no
 terminal, e também na tela do túnel, sem precisar fechar nada: aparece um campo
@@ -380,7 +381,7 @@ coisas (uma release de antes do Shade ainda é instalada pelo script, em
 
 Sem token salvo, o serviço pede um e a bandeja abre o painel para colar. Um
 token salvo por um `sudo ./govpn` anterior é aproveitado. Com o serviço
-instalado, `-c` e `-token` ainda rodam um túnel avulso, como antes.
+instalado, `-c` ainda roda um túnel avulso; `-token` entrega o token ao serviço.
 
 O ícone aparece em barras que seguem o StatusNotifierItem (Waybar, KDE, a
 extensão AppIndicator do GNOME). Para remover: `sudo sh install.sh --uninstall`

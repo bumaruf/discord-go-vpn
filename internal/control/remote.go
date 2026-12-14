@@ -41,12 +41,23 @@ var ErrStopped = errors.New("o serviço encerrou o túnel")
 // replaying the steps to r, until the session is up. A Session with Restart
 // set means the service is relaunching into a newer release.
 func Attach(conn *Conn, r startup.Reporter) (*Remote, *Session, error) {
+	return AttachWithToken(conn, r, "")
+}
+
+// AttachWithToken is Attach handing the service a connection token (shade -token): it starts
+// with it, or a running tunnel switches to it.
+func AttachWithToken(conn *Conn, r startup.Reporter, token string) (*Remote, *Session, error) {
 	var hello Event
 	if err := conn.Receive(&hello); err != nil || hello.Hello == nil {
 		return nil, nil, errors.New("o serviço não se apresentou")
 	}
-	if hello.Hello.Phase == PhaseIdle {
-		if err := conn.Send(ConnectRequest()); err != nil {
+	req := ConnectRequest()
+	if hello.Hello.Phase != PhaseIdle {
+		req = Request{Op: OpToken}
+	}
+	req.Token = token
+	if req.Op == OpConnect || token != "" {
+		if err := conn.Send(req); err != nil {
 			return nil, nil, err
 		}
 	}

@@ -36,10 +36,12 @@ const (
 func runService(args []string) int {
 	if len(args) > 0 {
 		switch args[0] {
+		// Elevated, these run in a console of their own, which would close before the result
+		// could be read.
 		case "install":
-			return installService()
+			return holdWindow(installService())
 		case "uninstall":
-			return uninstallService()
+			return holdWindow(uninstallService())
 		case "start":
 			return startService()
 		}
@@ -113,6 +115,11 @@ func (handler) Execute(_ []string, requests <-chan svc.ChangeRequest, status cha
 			}
 		}
 	}
+}
+
+func holdWindow(code int) int {
+	console.HoldWindow()
+	return code
 }
 
 // startService is the desktop app's "Reiniciar serviço": a release before the Shade rename
