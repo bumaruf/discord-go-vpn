@@ -4,7 +4,7 @@ package sysinstall
 
 import "fmt"
 
-// appWMClass is the window class cmd/govpn-app's window carries.
+// appWMClass is the window class cmd/shade-app's window carries.
 const appWMClass = "govpn"
 
 func unitFile(l Layout, owner string) string {

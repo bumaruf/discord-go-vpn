@@ -21,7 +21,7 @@ func runLogin(args []string) int {
 	invite := fs.String("invite", "", "código do convite, para criar a conta")
 	nickname := fs.String("nickname", "", "seu apelido nas salas, ao criar a conta")
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "Uso: govpn login [-server endereço] [-invite código -nickname apelido] [e-mail]")
+		fmt.Fprintln(fs.Output(), "Uso: shade login [-server endereço] [-invite código -nickname apelido] [e-mail]")
 		fs.PrintDefaults()
 	}
 	_ = fs.Parse(args)
@@ -83,7 +83,7 @@ var dialService = control.Dial
 func session() (apiclient.Session, bool) {
 	sess, ok := apiclient.LoadSession()
 	if !ok {
-		fmt.Fprintln(os.Stderr, "Você ainda não entrou na sua conta: rode govpn login")
+		fmt.Fprintln(os.Stderr, "Você ainda não entrou na sua conta: rode shade login")
 	}
 	return sess, ok
 }

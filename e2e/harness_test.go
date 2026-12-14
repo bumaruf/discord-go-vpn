@@ -115,7 +115,7 @@ func run(m *testing.M) (int, error) {
 
 func build() error {
 	for name, pkg := range map[string]string{
-		"shade":        "./cmd/govpn",
+		"shade":        "./cmd/shade",
 		"provisiond":   "./cmd/provisiond",
 		"wireguard-go": "golang.zx2c4.com/wireguard",
 	} {

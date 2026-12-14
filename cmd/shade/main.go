@@ -1,4 +1,4 @@
-// Command govpn runs Discord inside a WireGuard tunnel without modifying the
+// Command shade runs Discord inside a WireGuard tunnel without modifying the
 // client, and connects the person's rooms.
 package main
 

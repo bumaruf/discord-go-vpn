@@ -64,13 +64,13 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-      - run: cd dist && sha256sum govpn.apk >> SHA256SUMS
+      - run: cd dist && sha256sum shade.apk >> SHA256SUMS
       # update.json names the files, so clients from before the rename update
       # to these and keep their own file name (docs/legacy.md).
       - run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
-            dist/govpn dist/govpn-arm64 dist/govpn.exe dist/govpn-arm64.exe \
-            dist/govpn-app dist/govpn-app.exe dist/govpn-app-arm64.exe \
-            dist/govpn.apk dist/SHA256SUMS dist/update.json dist/update.json.sig
+            dist/shade dist/shade-arm64 dist/shade.exe dist/shade-arm64.exe \
+            dist/shade-app dist/shade-app.exe dist/shade-app-arm64.exe \
+            dist/shade.apk dist/SHA256SUMS dist/update.json dist/update.json.sig
         env:
           GH_TOKEN: ${{ github.token }}

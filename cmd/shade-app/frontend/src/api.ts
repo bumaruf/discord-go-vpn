@@ -1,6 +1,6 @@
 import { Call, Events } from '@wailsio/runtime'
 
-// The Go side is internal/desktop (bound as main.service) and cmd/govpn-app's
+// The Go side is internal/desktop (bound as main.service) and cmd/shade-app's
 // shell (main.shell); these types mirror their JSON.
 
 export type Account = { id: string; email: string; nickname: string; role: string }

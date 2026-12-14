@@ -244,14 +244,14 @@ func buildOldRelease(t *testing.T, r *release) oldBuild {
 	writeFile(t, updateGo, patched, 0o644)
 
 	bin := filepath.Join(env.work, "govpn-"+oldRelease)
-	goBuild(t, src, bin, "-X "+updatePkg+".Version="+oldRelease, "./cmd/govpn")
+	goBuild(t, src, bin, "-X "+updatePkg+".Version="+oldRelease, "./cmd/shade")
 	return oldBuild{src: src, bin: bin}
 }
 
 func buildNewRelease(t *testing.T, r *release) string {
 	t.Helper()
 	bin := filepath.Join(env.work, "shade-"+newRelease)
-	goBuild(t, "..", bin, r.ldflags(newRelease), "./cmd/govpn")
+	goBuild(t, "..", bin, r.ldflags(newRelease), "./cmd/shade")
 	return bin
 }
 

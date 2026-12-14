@@ -40,7 +40,7 @@ O projeto tem três partes, e o cliente tem uma versão para Android:
 
 | Parte | Onde roda | O que faz |
 |---|---|---|
-| **Cliente** (`cmd/govpn`) | no computador de quem usa | sobe o túnel, põe o Discord dentro dele e mostra o estado na tela |
+| **Cliente** (`cmd/shade`) | no computador de quem usa | sobe o túnel, põe o Discord dentro dele e mostra o estado na tela |
 | **App Android** (`android/`, `mobile/`) | no celular de quem usa | o mesmo cliente, com a VPN do Android restrita ao app do Discord |
 | **Servidor** (`server/`, `cmd/provisiond`) | numa VPS | o WireGuard e o `provisiond`, que entrega acessos temporários a quem roda o cliente |
 | **Painel** (`panel/`) | Cloudflare Workers + MongoDB Atlas | onde o administrador vê quem está conectado e derruba acessos, e gera os convites que viram tokens de conexão |
@@ -193,7 +193,7 @@ formato.
 Deixe o `.conf` na mesma pasta do programa e rode sem argumentos:
 
 ```sh
-make                 # ou: go build -o govpn ./cmd/govpn
+make                 # ou: go build -o shade ./cmd/shade
 sudo ./govpn
 ```
 
@@ -499,7 +499,7 @@ Para compilar para Windows a partir de outro sistema sem o Makefile:
 
 ```sh
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \
-  go build -trimpath -ldflags "-buildid=" -o govpn.exe ./cmd/govpn
+  go build -trimpath -ldflags "-buildid=" -o shade.exe ./cmd/shade
 ```
 
 O binário não embute servidor, token nem impressão digital: o mesmo executável
@@ -624,8 +624,8 @@ acesso morre junto.
 ```
 android/               o app Android (Kotlin, Jetpack Compose)
 build/                 manifest, ícone e metadados do .exe (viram rsrc_windows_*.syso)
-cmd/govpn/             o cliente: opções e escolha do perfil
-cmd/govpn-app/         o app de janela (Wails, só com -tags app) e a sua interface em frontend/
+cmd/shade/             o cliente: opções e escolha do perfil
+cmd/shade-app/         o app de janela (Wails, só com -tags app) e a sua interface em frontend/
 cmd/provisiond/        o servidor de acessos: flags e a ligação dos pacotes de internal/provisiond/
 cmd/updatesign/        cria a chave de atualização e assina o update.json de uma release
 internal/apiclient/    fala com as rotas /v2 do servidor (login, salas, conexão de sala) e guarda a sessão

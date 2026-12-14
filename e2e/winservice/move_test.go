@@ -124,7 +124,7 @@ func build(t *testing.T, out string) {
 	t.Helper()
 	// Any release version moves; the dead URL keeps the updater off GitHub.
 	ldflags := "-X " + updatePkg + ".Version=" + version + " -X " + updatePkg + ".releasesURL=http://127.0.0.1:9"
-	cmd := exec.Command("go", "build", "-ldflags", ldflags, "-o", out, "./cmd/govpn")
+	cmd := exec.Command("go", "build", "-ldflags", ldflags, "-o", out, "./cmd/shade")
 	cmd.Dir = filepath.Join("..", "..")
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, output)
