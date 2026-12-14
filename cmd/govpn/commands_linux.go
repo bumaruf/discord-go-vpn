@@ -30,6 +30,8 @@ func runService(args []string) int {
 		return 2
 	}
 
+	migrateInstall()
+
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer cancel()
 
@@ -61,12 +63,16 @@ func writeIcon(args []string) int {
 		fmt.Fprintln(os.Stderr, "usage: govpn icon PATH")
 		return 2
 	}
-	blurple := color.NRGBA{0x58, 0x65, 0xF2, 0xFF}
-	if err := os.WriteFile(args[0], ui.MascotPNG(blurple, 256), 0o644); err != nil {
+	if err := os.WriteFile(args[0], menuIcon(), 0o644); err != nil {
 		fmt.Fprintln(os.Stderr, "icon:", err)
 		return 1
 	}
 	return 0
+}
+
+func menuIcon() []byte {
+	blurple := color.NRGBA{0x58, 0x65, 0xF2, 0xFF}
+	return ui.MascotPNG(blurple, 256)
 }
 
 func runTray() int {

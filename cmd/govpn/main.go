@@ -26,6 +26,8 @@ func main() {
 			os.Exit(runTray())
 		case "icon":
 			os.Exit(writeIcon(os.Args[2:]))
+		case "system":
+			os.Exit(runSystem(os.Args[2:]))
 		case "login":
 			os.Exit(runLogin(os.Args[2:]))
 		case "logout":

@@ -357,10 +357,12 @@ app próprio o usa (abaixo).
 curl -fsSL https://raw.githubusercontent.com/bumaruf/discord-go-vpn/main/install.sh | sudo sh
 ```
 
-O instalador (`install.sh`) põe o programa em `/opt/govpn` e cria três
-coisas:
+O instalador (`install.sh`) baixa a versão mais nova e a entrega ao próprio
+programa (`shade system install`), que se põe em `/opt/shade` e cria três
+coisas (uma release de antes do Shade ainda é instalada pelo script, em
+`/opt/govpn` e `govpn.service`):
 
-- **um serviço systemd** (`govpn.service`), que roda como root e é o
+- **um serviço systemd** (`shade.service`), que roda como root e é o
   único que mexe na rede. Ele fica parado até alguém pedir para conectar, e
   então faz o que o `sudo ./govpn` fazia: atualização, acesso, túnel e
   Discord, aberto como o seu usuário, na sua sessão;
@@ -381,10 +383,11 @@ O ícone aparece em barras que seguem o StatusNotifierItem (Waybar, KDE, a
 extensão AppIndicator do GNOME). Para remover: `sudo sh install.sh --uninstall`
 (`--purge` apaga também o token).
 
-Quem instalou antes da troca de nome (`discord-go-vpn`) só precisa rodar o
-instalador de novo: ele remove a unidade antiga, instala a `govpn` e traz o
-token salvo. Enquanto isso, a instalação antiga continua funcionando com o
-binário atualizado ([nomes antigos](docs/legacy.md)).
+Quem instalou com um nome antigo (`govpn` ou `discord-go-vpn`) não precisa
+fazer nada: quando o update automático traz a versão do Shade, o serviço
+passa a instalação para `shade.service` sozinho, com o token, e só remove o
+antigo quando o novo responde; se algo falhar, o antigo segue rodando. Rodar o
+instalador de novo faz a mesma troca ([nomes antigos](docs/legacy.md)).
 
 ### Particularidades do Windows
 
@@ -618,6 +621,7 @@ internal/rooms/        a interface das salas (shade0) com wireguard-go
 internal/roomsupervisor/ mantém a conexão de sala de pé, segue as mudanças de sala e reconecta
 internal/routing/      os modos de rota (netns, wiresock)
 internal/service/      o serviço Linux: segura o túnel como root e atende a bandeja e o painel
+internal/sysinstall/   a instalação do Linux (unidade, /opt, menu) e a troca de uma instalação de nome antigo
 internal/supervisor/   mantém o túnel de pé, reconecta e faz o fallback
 internal/statustext/   os nomes dos estados e os textos que a tela, a bandeja e o app Android mostram
 internal/transport/    põe o Discord no túnel: netns no Linux, WireSock no Windows, VpnService no Android
@@ -631,7 +635,7 @@ panel/                 painel de administração (Next.js num Cloudflare Worker)
 server/                o que roda na VPS (Docker Compose, Caddy, scripts)
 testdata/contracts/    os formatos de rede que o Go e o painel conferem
 docs/                  glossário dos termos do domínio e notas de suporte
-install.sh             o instalador do Linux: serviço systemd, app (ou bandeja) e atalhos
+install.sh             o instalador do Linux: baixa a release e a entrega ao programa (internal/sysinstall)
 ```
 
 ## Limites conhecidos

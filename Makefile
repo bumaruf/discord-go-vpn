@@ -165,6 +165,7 @@ test:
 	sh server/provisiond-up_test.sh
 	sh server/wg-up_test.sh
 	sh server/compose_test.sh
+	sh install_test.sh
 	sh server/rooms-firewall_test.sh
 	sh server/deploy_test.sh
 
