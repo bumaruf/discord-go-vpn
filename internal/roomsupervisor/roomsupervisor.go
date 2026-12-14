@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
+	"github.com/bumaruf/discord-go-vpn/internal/profile"
 	"github.com/bumaruf/discord-go-vpn/internal/rooms"
 	"github.com/bumaruf/discord-go-vpn/internal/wg"
 )
@@ -75,7 +76,7 @@ type Options struct {
 
 var (
 	// ErrSignedOut ends Run when the server no longer accepts the session.
-	ErrSignedOut = errors.New("sua sessão expirou; entre de novo")
+	ErrSignedOut = profile.ErrSignedOut
 	// ErrUnavailable ends Run when the server has the rooms turned off.
 	ErrUnavailable = errors.New("as salas ainda não estão ligadas neste servidor")
 )
@@ -410,7 +411,9 @@ func directory(list []apiclient.Room, addresses []netip.Prefix) rooms.Directory 
 
 func classify(err error) error {
 	if apiclient.IsSignedOut(err) {
-		return ErrSignedOut
+		var e *apiclient.Error
+		errors.As(err, &e)
+		return profile.SignedOut(e.Message)
 	}
 	// The room routes answer 404 only while the server has the rooms off.
 	if apiclient.IsNotFound(err) {

@@ -5,12 +5,14 @@ package mobile
 import (
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/profile/profiletest"
 	"github.com/bumaruf/discord-go-vpn/internal/transport/vpnservice"
@@ -199,4 +201,23 @@ func save(typed string) error {
 	}
 	connectiontoken.Save(token)
 	return nil
+}
+
+func TestConnectAccountSaysWhyTheSessionWasRefused(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "esta conta está suspensa", http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+	if err := apiclient.SaveSession(apiclient.Session{Server: srv.URL, Token: "gvs_test"}); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := ConnectAccount("Pixel", newFakeHost())
+	if err == nil || err.Error() != "esta conta está suspensa" {
+		t.Errorf("err = %v, want the server's reason", err)
+	}
+	if _, ok := apiclient.LoadSession(); ok {
+		t.Error("the refused session is still saved")
+	}
 }
