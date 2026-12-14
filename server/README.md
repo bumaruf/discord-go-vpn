@@ -287,7 +287,7 @@ linhas do `.env`, como `MONGODB_URI` e os segredos do painel, ficam como estão.
 
 | No GitHub | Tipo | Valor |
 |---|---|---|
-| `BETA_EMAILS`, `ADMIN_EMAILS`, `APP_URL`, `MAIL_FROM`, `ROOMS`, `ROOMS_ENDPOINT`, `LEGACY_CUTOFF` | variable | os da [tabela de variáveis](#variáveis) |
+| `BETA_EMAILS`, `ADMIN_EMAILS`, `APP_URL`, `MAIL_FROM`, `ROOMS`, `ROOMS_ENDPOINT`, `LEGACY_CUTOFF` | variable | os da [tabela de variáveis](#variáveis-de-ambiente) |
 | `RESEND_API_KEY` | secret | a chave da API do Resend |
 
 Para mudar só uma configuração, sem commit novo: *Actions → Deploy server →
@@ -342,14 +342,18 @@ No GitHub:
 
 A v2 entra no servidor de produção sem mudar nada para quem usa a v1. Os tokens
 `dgv1_`, a rota `/lease` e a `wg0` seguem iguais (com o `LEGACY_CUTOFF`
-vazio). As novidades ficam atrás de duas chaves no `.env`:
+vazio). As novidades ficam atrás de duas chaves, que o deploy grava no `.env` a partir
+das variáveis do ambiente `vps` do GitHub (editar o `.env` à mão não dura até o
+próximo deploy):
 
 - **`BETA_EMAILS`**: com ela definida, só esses e-mails (e os do
   `ADMIN_EMAILS`) entram ou criam conta. Para qualquer outro, a v2 responde que
   está em teste fechado.
 - **`ROOMS`**: no `docker-compose.host.yml` ela vem desligada (`0`). O
-  `provisiond` sobe só com a `wg0`, e as salas ficam fora do ar até você
-  criar a `wg1` no host e ligar a chave.
+  `provisiond` sobe só com a `wg0`, e as salas ficam fora do ar, mesmo com a
+  `wg1` de pé, até você ligar a chave. Para desligar de novo, volte a
+  variável para `0` (ou apague) e rode o *Deploy server*; os peers que já
+  estavam na `wg1` só saem com `sudo systemctl stop wg-quick@wg1`.
 
 Os clientes da v1 só mudam quando sai uma release: **não marque tag** enquanto
 a v2 estiver em teste. Quem testa usa os builds de teste (abaixo), que nunca se
@@ -390,12 +394,12 @@ PostDown = /usr/local/bin/rooms-firewall.sh down %i
 ```
 
 Suba com `sudo systemctl enable --now wg-quick@wg1`, libere a 51822/udp
-([passo 4](#4-libere-as-portas)), ponha `ROOMS=1` no `.env` e recrie o
-`provisiond` (`sudo docker compose -f docker-compose.host.yml up -d`). As regras
+([passo 4](#4-libere-as-portas)), ponha a variável `ROOMS` em `1` no ambiente
+`vps` do GitHub e rode o workflow *Deploy server*. As regras
 do `rooms-firewall.sh` só pegam o tráfego da `wg1`; a `wg0` não muda.
 
-**4. Abrindo para todos:** apague `BETA_EMAILS`, recrie o `provisiond` e marque
-a tag `v2.0.0`.
+**4. Abrindo para todos:** apague a variável `BETA_EMAILS` do ambiente `vps`,
+rode o *Deploy server* e marque a tag `v2.0.0`.
 
 ## Referência
 
@@ -407,7 +411,7 @@ Só o `MONGODB_URI` é obrigatório; o [`.env.example`](.env.example) é um mode
 |---|---|---|
 | `ENDPOINT` | descoberto sozinho | endereço que os clientes discam, **`host:porta`**: definido, a porta não é acrescentada |
 | `ROOMS_ENDPOINT` | o host do `ENDPOINT` com a porta 51822 | endereço das salas que os clientes discam, **`host:porta`** |
-| `ROOMS` | `1`; `0` no `docker-compose.host.yml` | `0` sobe o `provisiond` sem esperar a `wg1`, com as salas desligadas |
+| `ROOMS` | `1`; `0` no `docker-compose.host.yml` | `0` sobe o `provisiond` sem esperar a `wg1` e com as salas desligadas, mesmo que a `wg1` exista |
 | `PANEL` | `1` | `0` impede a geração automática da secret das ações do painel* |
 | `MONGODB_URI`, `MONGODB_DB` | obrigatório, `vpn` | convites, dispositivos e métricas; sem o banco, o `provisiond` não sobe |
 | `VPN_PANEL_SECRET` | gerada | ações do painel |
