@@ -35,7 +35,7 @@ func TestRoomMembersMeetThroughTheRelayWithoutADirectPath(t *testing.T) {
 	pcA, pcB := startPC(t, 1), startPC(t, 2)
 	blockDirect(t, pcA)
 	appA, appB := pcA.roomsUp(t, caio.sessionToken(t)), pcB.roomsUp(t, davi.sessionToken(t))
-	statusA, statusB := appA.waitConnected(t), appB.waitConnected(t)
+	statusA, statusB := appA.waitConnected(t, 1), appB.waitConnected(t, 1)
 
 	// With the UDP between the pcs dropped, the relay is the only way across.
 	reach(t, pcA, pcB, roomAddress(t, statusB))

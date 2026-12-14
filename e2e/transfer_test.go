@@ -39,8 +39,8 @@ func newTransferRig(t *testing.T, sender, receiver string, before func(sendPC, r
 		before(r.sendPC, r.receivePC)
 	}
 	appS, appR := r.sendPC.roomsUp(t, r.sender.sessionToken(t)), r.receivePC.roomsUp(t, r.receiver.sessionToken(t))
-	appS.waitConnected(t)
-	appR.waitConnected(t)
+	appS.waitConnected(t, 0)
+	appR.waitConnected(t, 0)
 	return r
 }
 

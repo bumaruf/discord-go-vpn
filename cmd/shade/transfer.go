@@ -6,6 +6,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
+	"math"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -30,7 +32,13 @@ código de 4 dígitos para a outra pessoa usar em: shade receive CÓDIGO
 const receiveUsage = `Uso: shade receive [-y] [-dir PASTA] CÓDIGO
 `
 
-var errRoomsOff = errors.New("a rede das salas está desligada neste PC, e a transferência passa por ela. Ligue com: shade rooms up")
+var (
+	errRoomsOff    = errors.New("a rede das salas está desligada neste PC, e a transferência passa por ela. Ligue com: shade rooms up")
+	errServiceGone = errors.New("o serviço do Shade fechou a conexão, e a transferência parou")
+)
+
+// stdin is where receive reads the person's answer; tests replace it.
+var stdin io.Reader = os.Stdin
 
 func runSend(args []string) int {
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
@@ -41,11 +49,11 @@ func runSend(args []string) int {
 	if err != nil {
 		return fail(err)
 	}
-	return withFlow(func(ctx context.Context, flow *transferflow.Flow) int {
+	return withFlow(func(ctx context.Context, flow *transferflow.Flow) error {
 		var peer string
 		flow.Events.Offered = func(t apiclient.Transfer) {
-			fmt.Printf("Código: %s. Passe para quem vai receber %s (%s); vale por 10 minutos.\n",
-				t.Code, files(t.Files), ui.FormatVolume(uint64(t.Bytes)))
+			fmt.Printf("Código: %s. Passe para quem vai receber %s (%s)%s.\n",
+				t.Code, fileCount(t.Files), ui.FormatVolume(uint64(t.Bytes)), validFor(t.ExpiresAt, time.Now()))
 		}
 		flow.Events.Claimed = func(t apiclient.Transfer) {
 			peer = t.PeerNickname
@@ -53,16 +61,16 @@ func runSend(args []string) int {
 		}
 		flow.Events.Connecting = func() { fmt.Println("Aceito. Conectando direto com o outro PC…") }
 		flow.Events.Connected = func() { fmt.Println("Conectado direto. Enviando…") }
-		flow.Events.Progress = progressPrinter()
+		flow.Events.Progress = progressPrinter(os.Stdout)
 		if err := flow.Send(ctx, bundle); err != nil {
-			return fail(err)
+			return err
 		}
 		sent := "enviados"
 		if bundle.Files() == 1 {
 			sent = "enviado"
 		}
-		fmt.Printf("Pronto: %s %s para %s.\n", files(bundle.Files()), sent, peer)
-		return 0
+		fmt.Printf("Pronto: %s %s para %s.\n", fileCount(bundle.Files()), sent, peer)
+		return nil
 	})
 }
 
@@ -81,43 +89,54 @@ func runReceive(args []string) int {
 		if err != nil {
 			return fail(err)
 		}
-		*dir = filepath.Join(home, "Downloads", "Shade")
+		*dir = saveDir(home)
 	}
 
-	return withFlow(func(ctx context.Context, flow *transferflow.Flow) int {
+	return withFlow(func(ctx context.Context, flow *transferflow.Flow) error {
 		offer, err := flow.Claim(ctx, fs.Arg(0))
 		if err != nil {
-			return fail(err)
+			return err
 		}
-		fmt.Printf("%s quer te mandar %s (%s).\n", offer.PeerNickname, files(offer.Files), ui.FormatVolume(uint64(offer.Bytes)))
-		if !*yes && !confirm("Aceitar? [s/N] ") {
-			if err := flow.Decline(ctx, offer.ID); err != nil {
-				return fail(err)
+		fmt.Printf("%s quer te mandar %s (%s).\n", offer.PeerNickname, fileCount(offer.Files), ui.FormatVolume(uint64(offer.Bytes)))
+		if !*yes {
+			accepted, err := confirm(ctx, "Aceitar? [s/N] ")
+			if err != nil || !accepted {
+				// The claim spent the code: decline even after Ctrl+C, so the sender hears now.
+				declineCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+				defer cancel()
+				if declineErr := flow.Decline(declineCtx, offer.ID); err == nil {
+					err = declineErr
+				}
+				if err == nil {
+					fmt.Println("Você recusou.")
+				}
+				return err
 			}
-			fmt.Println("Você recusou.")
-			return 0
 		}
 		if err := os.MkdirAll(*dir, 0o755); err != nil {
-			return fail(err)
+			return err
 		}
 		flow.Events.Connecting = func() { fmt.Println("Conectando direto com o outro PC…") }
 		flow.Events.Connected = func() { fmt.Println("Conectado direto. Recebendo…") }
-		flow.Events.Progress = progressPrinter()
+		flow.Events.Progress = progressPrinter(os.Stdout)
 		saved, err := flow.Receive(ctx, offer.ID, *dir)
 		if err != nil {
-			return fail(err)
+			return err
 		}
 		fmt.Printf("Pronto: salvo em %s\n", *dir)
 		for _, path := range saved {
 			fmt.Println("  " + filepath.Base(path))
 		}
-		return 0
+		return nil
 	})
 }
 
+// saveDir is where received files go by default.
+func saveDir(home string) string { return filepath.Join(home, "Downloads", "Shade") }
+
 // withFlow runs fn with a flow on the saved account and on the service's room interface,
 // which must already be up: a transfer never turns it on by itself.
-func withFlow(fn func(context.Context, *transferflow.Flow) int) int {
+func withFlow(fn func(context.Context, *transferflow.Flow) error) int {
 	sess, ok := session()
 	if !ok {
 		return 1
@@ -128,6 +147,8 @@ func withFlow(fn func(context.Context, *transferflow.Flow) int) int {
 	}
 	defer conn.Close()
 
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
 	pairs := transferflow.NewServicePairs(func(r control.Request) error { return conn.Send(r) })
 	first := make(chan control.RoomsStatus, 1)
 	go func() {
@@ -135,6 +156,8 @@ func withFlow(fn func(context.Context, *transferflow.Flow) int) int {
 		for {
 			var ev control.Event
 			if conn.Receive(&ev) != nil {
+				// The service drops the pair with the connection: the transfer can't go on.
+				cancel(errServiceGone)
 				return
 			}
 			if ev.Rooms != nil {
@@ -156,27 +179,64 @@ func withFlow(fn func(context.Context, *transferflow.Flow) int) int {
 		return fail(errRoomsOff)
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return fn(ctx, &transferflow.Flow{API: sess.Client(), Pairs: pairs})
+	err = fn(ctx, &transferflow.Flow{API: sess.Client(), Pairs: pairs})
+	switch {
+	case err == nil:
+		return 0
+	case errors.Is(context.Cause(ctx), errServiceGone):
+		return fail(errServiceGone)
+	case errors.Is(err, context.Canceled):
+		fmt.Fprintln(os.Stderr, "Transferência cancelada.")
+		return 1
+	}
+	return fail(err)
 }
 
-func files(n int) string {
+// validFor says how long the code lasts, from the server's expiry.
+func validFor(expiresAt string, now time.Time) string {
+	at, err := time.Parse(time.RFC3339, expiresAt)
+	if err != nil || !at.After(now) {
+		return ""
+	}
+	minutes := int(math.Ceil(at.Sub(now).Minutes()))
+	if minutes == 1 {
+		return "; vale por 1 minuto"
+	}
+	return fmt.Sprintf("; vale por %d minutos", minutes)
+}
+
+func fileCount(n int) string {
 	if n == 1 {
 		return "1 arquivo"
 	}
 	return fmt.Sprintf("%d arquivos", n)
 }
 
-func confirm(label string) bool {
-	answer := strings.ToLower(prompt(bufio.NewReader(os.Stdin), label))
-	return answer == "s" || answer == "sim"
+// confirm asks a yes or no question; Ctrl+C ends the wait with ctx's error.
+func confirm(ctx context.Context, label string) (bool, error) {
+	answer := make(chan string, 1)
+	go func() { answer <- strings.ToLower(prompt(bufio.NewReader(stdin), label)) }()
+	select {
+	case a := <-answer:
+		return a == "s" || a == "sim", nil
+	case <-ctx.Done():
+		fmt.Println()
+		return false, ctx.Err()
+	}
 }
 
-// progressPrinter prints the progress at most once a second, and at the end.
-func progressPrinter() func(transfer.Progress) {
+// progressPrinter prints each file as it starts, and how far the whole has gone at most once
+// a second and at the end.
+func progressPrinter(w io.Writer) func(transfer.Progress) {
 	var last time.Time
+	file := 0
 	return func(p transfer.Progress) {
+		if p.File != file {
+			file = p.File
+			fmt.Fprintf(w, "  [%d/%d] %s (%s)\n", p.File, p.Files, p.Path, ui.FormatVolume(uint64(p.FileSize)))
+		}
 		if p.Done < p.Total && time.Since(last) < time.Second {
 			return
 		}
@@ -185,6 +245,6 @@ func progressPrinter() func(transfer.Progress) {
 		if p.Total > 0 {
 			percent = int(p.Done * 100 / p.Total)
 		}
-		fmt.Printf("  %3d%%  %s de %s\n", percent, ui.FormatVolume(uint64(p.Done)), ui.FormatVolume(uint64(p.Total)))
+		fmt.Fprintf(w, "  %3d%%  %s de %s\n", percent, ui.FormatVolume(uint64(p.Done)), ui.FormatVolume(uint64(p.Total)))
 	}
 }

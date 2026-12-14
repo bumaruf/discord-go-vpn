@@ -6,7 +6,6 @@ package transferflow
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"net/netip"
 	"time"
@@ -21,9 +20,11 @@ import (
 const DirectTimeout = 30 * time.Second
 
 var (
-	ErrNoDirectPath = errors.New("não deu para conectar direto com o outro PC em 30 segundos. A transferência só acontece direto, nunca pelo servidor: confiram se a rede das salas está ligada nos dois PCs e tentem de novo")
+	ErrNoDirectPath = errors.New("não deu para conectar direto com o outro PC em 30 segundos: a rede de um dos dois não deixou a conexão direta, e os arquivos nunca passam pelo servidor. Tentem de novo, de preferência com os dois na mesma rede")
 	ErrEnded        = errors.New("a transferência acabou antes de começar")
 	ErrExpired      = errors.New("o código expirou sem ninguém usar. Gere outro e tente de novo")
+	ErrVoided       = errors.New("o código foi anulado depois de tentativas erradas demais. Gere outro e tente de novo")
+	ErrDeclined     = errors.New("quem ia receber recusou ou desistiu. Gere outro código para tentar de novo")
 	ErrNoPairing    = errors.New("o servidor não mandou como alcançar o outro PC")
 )
 
@@ -46,11 +47,9 @@ type Pairs interface {
 
 // Events tells the person how the transfer goes; any of them may be nil.
 type Events struct {
-	// Offered: the sender's code is ready to share.
 	Offered func(apiclient.Transfer)
-	// Claimed: someone typed the code and is deciding.
 	Claimed func(apiclient.Transfer)
-	// Connecting: accepted, looking for the direct path; Connected: found it.
+	// Connecting: accepted, looking for the direct path.
 	Connecting func()
 	Connected  func()
 	Progress   func(transfer.Progress)
@@ -109,14 +108,14 @@ func (f *Flow) Send(ctx context.Context, bundle transfer.Bundle) (err error) {
 		return err
 	}
 	defer func() { f.close(t.ID, err) }()
-	call(f.Events.Offered, t)
+	emit(f.Events.Offered, t)
 
 	// A quick receiver may claim and accept between two polls: Claimed still says who.
 	claimed := false
 	t, err = f.await(ctx, t.ID, func(t apiclient.Transfer) bool {
 		if (t.State == apiclient.TransferClaimed || t.State == apiclient.TransferAccepted) && !claimed {
 			claimed = true
-			call(f.Events.Claimed, t)
+			emit(f.Events.Claimed, t)
 		}
 		return t.State == apiclient.TransferAccepted
 	})
@@ -195,7 +194,7 @@ func (f *Flow) connect(ctx context.Context, t apiclient.Transfer) (roomsuperviso
 	if err != nil {
 		return pair, err
 	}
-	call0(f.Events.Connecting)
+	emitNow(f.Events.Connecting)
 	if err := f.Pairs.Set(pair); err != nil {
 		return pair, err
 	}
@@ -208,7 +207,7 @@ func (f *Flow) connect(ctx context.Context, t apiclient.Transfer) (roomsuperviso
 		}
 		return pair, ErrNoDirectPath
 	}
-	call0(f.Events.Connected)
+	emitNow(f.Events.Connected)
 	return pair, nil
 }
 
@@ -219,8 +218,8 @@ func pairOf(t apiclient.Transfer) (roomsupervisor.Pair, error) {
 	}
 	address, err1 := netip.ParseAddr(p.Address)
 	peer, err2 := netip.ParseAddr(p.PeerAddress)
-	if err := errors.Join(err1, err2); err != nil {
-		return roomsupervisor.Pair{}, fmt.Errorf("%w: %v", ErrNoPairing, err)
+	if err1 != nil || err2 != nil {
+		return roomsupervisor.Pair{}, ErrNoPairing
 	}
 	endpoints := append([]string(nil), p.LANEndpoints...)
 	if p.Endpoint != "" {
@@ -245,6 +244,9 @@ func (f *Flow) await(ctx context.Context, id string, done func(apiclient.Transfe
 		if done(t) {
 			return t, nil
 		}
+		if t.State == apiclient.TransferCancelled {
+			return t, ErrDeclined
+		}
 		if err := endedErr(t.State); err != nil {
 			return t, err
 		}
@@ -260,7 +262,9 @@ func endedErr(state string) error {
 	switch state {
 	case apiclient.TransferExpired:
 		return ErrExpired
-	case apiclient.TransferCancelled, apiclient.TransferFailed, apiclient.TransferVoided:
+	case apiclient.TransferVoided:
+		return ErrVoided
+	case apiclient.TransferCancelled, apiclient.TransferFailed:
 		return transfer.ErrPeerGone
 	case apiclient.TransferDone:
 		return ErrEnded
@@ -317,13 +321,13 @@ func (f *Flow) close(id string, err error) {
 	_, _ = f.API.CloseTransfer(ctx, id, outcome)
 }
 
-func call(fn func(apiclient.Transfer), t apiclient.Transfer) {
+func emit(fn func(apiclient.Transfer), t apiclient.Transfer) {
 	if fn != nil {
 		fn(t)
 	}
 }
 
-func call0(fn func()) {
+func emitNow(fn func()) {
 	if fn != nil {
 		fn()
 	}

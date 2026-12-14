@@ -338,20 +338,26 @@ func TestDeclinedOfferEndsTheSender(t *testing.T) {
 	if err := s.receiver.Decline(ctx, offer.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := wait(t, result); !errors.Is(err, transfer.ErrPeerGone) {
-		t.Fatalf("Send = %v, want ErrPeerGone", err)
+	if err := wait(t, result); !errors.Is(err, ErrDeclined) {
+		t.Fatalf("Send = %v, want ErrDeclined", err)
 	}
 	if st := s.srv.state(); st != apiclient.TransferCancelled {
 		t.Errorf("server state %q, want cancelled", st)
 	}
 }
 
-func TestExpiredCodeSaysSo(t *testing.T) {
-	s := newSides()
-	_, result := s.offer(t, context.Background(), bundleOf(t, map[string]string{"a.txt": "um"}))
-	s.srv.setState(apiclient.TransferExpired)
-	if err := wait(t, result); !errors.Is(err, ErrExpired) {
-		t.Fatalf("Send = %v, want ErrExpired", err)
+func TestAnOfferEndedOnTheServerSaysWhy(t *testing.T) {
+	for state, want := range map[string]error{
+		apiclient.TransferExpired: ErrExpired,
+		apiclient.TransferVoided:  ErrVoided,
+		apiclient.TransferFailed:  transfer.ErrPeerGone,
+	} {
+		s := newSides()
+		_, result := s.offer(t, context.Background(), bundleOf(t, map[string]string{"a.txt": "um"}))
+		s.srv.setState(state)
+		if err := wait(t, result); !errors.Is(err, want) {
+			t.Errorf("%s: Send = %v, want %v", state, err, want)
+		}
 	}
 }
 
