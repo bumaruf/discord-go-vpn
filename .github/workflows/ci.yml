@@ -79,12 +79,15 @@ jobs:
       # boots systemd, so the upgrade from a govpn install runs too.
       - run: sudo env "PATH=$PATH" "HOME=$HOME" E2E_UPGRADE=1 make e2e
 
-  # Required by the main ruleset: a skipped job counts as passed there. A push to main always runs
-  # it, because deploy.yml wants it green on the commit it deploys.
+  # Required by the main ruleset, where a skipped job counts as passed, so it runs unless
+  # panel-changed succeeded and saw no change. A push to main always runs it: deploy.yml wants
+  # it green on the commit it deploys.
   panel:
     name: Panel (lint, typecheck, format, test, build)
     needs: panel-changed
-    if: github.event_name == 'push' || needs.panel-changed.outputs.changed == 'true'
+    if: >-
+      !cancelled() && (github.event_name == 'push' ||
+      needs.panel-changed.result != 'success' || needs.panel-changed.outputs.changed == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
