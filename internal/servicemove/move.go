@@ -33,9 +33,11 @@ type Service struct {
 
 // Plan is a swap of the service From for To, whose binary is a copy of Source.
 type Plan struct {
-	From   string
-	To     Service
-	Source string
+	From string
+	// FromDir is the folder From ran from, removed once From is gone.
+	FromDir string
+	To      Service
+	Source  string
 	// Marker holds the version whose move failed, so it isn't tried again at every start.
 	Marker string
 }
@@ -52,14 +54,27 @@ type Mover struct {
 // Move is run by the old service before it serves: it installs and starts To
 // beside it and, once To answers, deletes From, which the caller then leaves
 // by stopping. moved says whether it did; failing, it undoes To and marks the
-// version, and the old service serves as before.
+// version, and the old service serves as before. A To already registered is
+// a move cut short, so To is the install: Move only finishes it.
 func (m *Mover) Move(p Plan) (moved bool, err error) {
-	if m.Version == "" || m.Version == "dev" || !m.SCM.Exists(p.From) || m.failedBefore(p) {
+	if m.Version == "" || m.Version == "dev" || !m.SCM.Exists(p.From) {
 		return false, nil
 	}
-	if err := m.installAndStart(p); err != nil {
-		m.undo(p)
-		_ = os.WriteFile(p.Marker, []byte(m.Version+"\n"), 0o644)
+	if !m.SCM.Exists(p.To.Name) {
+		if m.failedBefore(p) {
+			return false, nil
+		}
+		err := CopyBinary(p.Source, p.To.Exe)
+		if err != nil {
+			m.undo(p)
+		} else {
+			err = m.bringUp(p, false)
+		}
+		if err != nil {
+			_ = os.WriteFile(p.Marker, []byte(m.Version+"\n"), 0o644)
+			return false, err
+		}
+	} else if err := m.start(p, false); err != nil {
 		return false, err
 	}
 	return true, m.SCM.Delete(p.From)
@@ -69,11 +84,12 @@ func (m *Mover) Move(p Plan) (moved bool, err error) {
 // To or From. From, running this release, holds To's pipe too, so it stops
 // first and starts again if To fails.
 func (m *Mover) Install(p Plan) error {
-	if m.SCM.Exists(p.To.Name) {
-		_ = m.SCM.Stop(p.To.Name)
-		if err := m.SCM.Delete(p.To.Name); err != nil {
-			return err
+	fresh := !m.SCM.Exists(p.To.Name)
+	if err := CopyBinary(p.Source, p.To.Exe); err != nil {
+		if fresh {
+			m.undo(p)
 		}
+		return err
 	}
 	old := m.SCM.Exists(p.From)
 	if old {
@@ -81,10 +97,9 @@ func (m *Mover) Install(p Plan) error {
 			return err
 		}
 	}
-	if err := m.installAndStart(p); err != nil {
+	if err := m.bringUp(p, true); err != nil {
 		if old {
-			m.undo(p)
-			_ = m.SCM.Start(p.From)
+			err = errors.Join(err, m.SCM.Start(p.From))
 		}
 		return err
 	}
@@ -94,15 +109,43 @@ func (m *Mover) Install(p Plan) error {
 	return nil
 }
 
-func (m *Mover) installAndStart(p Plan) error {
-	if err := CopyBinary(p.Source, p.To.Exe); err != nil {
-		return err
+// RemoveLeftovers removes FromDir once From is gone: while From is
+// registered, its binary there may still have to serve.
+func (m *Mover) RemoveLeftovers(p Plan) {
+	if p.FromDir != "" && !m.SCM.Exists(p.From) {
+		_ = os.RemoveAll(p.FromDir)
 	}
-	if err := m.SCM.Create(p.To); err != nil {
-		return err
+}
+
+// bringUp starts To, registering it if needed; restart restarts a running
+// To, for its new binary. On failure it undoes a To it registered, while one
+// registered before stays, being the install.
+func (m *Mover) bringUp(p Plan, restart bool) error {
+	fresh := !m.SCM.Exists(p.To.Name)
+	var err error
+	if fresh {
+		err = m.SCM.Create(p.To)
 	}
-	if err := m.SCM.Start(p.To.Name); err != nil {
-		return err
+	if err == nil {
+		err = m.start(p, restart && !fresh)
+	}
+	if err != nil && fresh {
+		m.undo(p)
+	}
+	return err
+}
+
+// start starts To unless it answers already, and waits until it answers.
+func (m *Mover) start(p Plan, restart bool) error {
+	if restart {
+		if err := m.SCM.Stop(p.To.Name); err != nil {
+			return err
+		}
+	}
+	if !m.Answers() {
+		if err := m.SCM.Start(p.To.Name); err != nil {
+			return err
+		}
 	}
 	deadline := time.Now().Add(m.Wait)
 	for !m.Answers() {
@@ -130,7 +173,7 @@ func (m *Mover) failedBefore(p Plan) bool {
 // CopyBinary copies src to dst, which may be running: Windows can't replace a
 // running binary but can move it aside, as update does.
 func CopyBinary(src, dst string) error {
-	if same, err := samePath(src, dst); err != nil || same {
+	if same, err := SamePath(src, dst); err != nil || same {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
@@ -166,7 +209,8 @@ func CopyBinary(src, dst string) error {
 	return nil
 }
 
-func samePath(a, b string) (bool, error) {
+// SamePath reports whether a and b are the same file; a missing b isn't.
+func SamePath(a, b string) (bool, error) {
 	ia, err := os.Stat(a)
 	if err != nil {
 		return false, err

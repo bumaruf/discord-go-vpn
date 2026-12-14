@@ -30,6 +30,8 @@ const (
 	legacyServiceName = "govpn"
 )
 
+var serviceNames = []string{serviceName, legacyServiceName}
+
 // runService is what the Service Control Manager runs ("shade service"); from
 // a console it serves in the foreground, for debugging. "install" and
 // "uninstall" register it.
@@ -50,7 +52,7 @@ func runService(args []string) int {
 	}
 	// Services installed by earlier versions lack the flag, and would stay stopped after updating.
 	if m, err := mgr.Connect(); err == nil {
-		for _, name := range []string{serviceName, legacyServiceName} {
+		for _, name := range serviceNames {
 			if s, err := m.OpenService(name); err == nil {
 				restartAfterUpdates(s)
 				_ = s.Close()
@@ -144,8 +146,8 @@ func moveService() bool {
 		return false
 	}
 	defer done()
-	if same, _ := sameFile(exe, plan.To.Exe); same {
-		_ = os.RemoveAll(legacyFolder())
+	if same, _ := servicemove.SamePath(exe, plan.To.Exe); same {
+		mover.RemoveLeftovers(plan)
 		return false
 	}
 	moved, err := mover.Move(plan)
@@ -165,9 +167,12 @@ func servicePlan(exe string) (*servicemove.Mover, servicemove.Plan, func(), erro
 		_ = m.Disconnect()
 		return nil, servicemove.Plan{}, nil, err
 	}
-	mover := &servicemove.Mover{SCM: scm{m}, Answers: serviceAnswers, Wait: 20 * time.Second, Version: update.Version}
+	mover := &servicemove.Mover{
+		SCM: scm{m}, Answers: func() bool { return serviceAnswers(m) }, Wait: 20 * time.Second, Version: update.Version,
+	}
 	plan := servicemove.Plan{
-		From: legacyServiceName,
+		From:    legacyServiceName,
+		FromDir: filepath.Join(programFiles, "Go VPN"),
 		To: servicemove.Service{
 			Name:        serviceName,
 			Exe:         filepath.Join(programFiles, "Shade", "shade.exe"),
@@ -180,23 +185,39 @@ func servicePlan(exe string) (*servicemove.Mover, servicemove.Plan, func(), erro
 	return mover, plan, func() { _ = m.Disconnect() }, nil
 }
 
-// legacyFolder is where the service from before the rename ran from.
-func legacyFolder() string {
-	programFiles, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(programFiles, "Go VPN")
-}
-
-func serviceAnswers() bool {
+// serviceAnswers reports whether the shade service itself answers on its
+// pipe: any user may create a pipe under a free name, so the pipe's server
+// must be the service's process.
+func serviceAnswers(m *mgr.Mgr) bool {
 	conn, err := control.DialPipe(control.PipeName)
 	if err != nil {
 		return false
 	}
 	defer conn.Close()
+	pipe, ok := conn.Raw().(interface{ Fd() uintptr })
+	if !ok {
+		return false
+	}
+	var pid uint32
+	if windows.GetNamedPipeServerProcessId(windows.Handle(pipe.Fd()), &pid) != nil || pid != servicePID(m) {
+		return false
+	}
+	_ = conn.Raw().SetReadDeadline(time.Now().Add(2 * time.Second))
 	var ev control.Event
 	return conn.Receive(&ev) == nil && ev.Hello != nil
+}
+
+func servicePID(m *mgr.Mgr) uint32 {
+	s, err := m.OpenService(serviceName)
+	if err != nil {
+		return 0
+	}
+	defer s.Close()
+	st, err := s.Query()
+	if err != nil {
+		return 0
+	}
+	return st.ProcessId
 }
 
 func uninstallService() int {
@@ -206,14 +227,15 @@ func uninstallService() int {
 		return failWith(err)
 	}
 	defer func() { _ = m.Disconnect() }()
+	c := scm{m}
 	found := false
-	for _, name := range []string{serviceName, legacyServiceName} {
-		if !(scm{m}).Exists(name) {
+	for _, name := range serviceNames {
+		if !c.Exists(name) {
 			continue
 		}
 		found = true
-		_ = scm{m}.Stop(name)
-		if err := (scm{m}).Delete(name); err != nil {
+		_ = c.Stop(name)
+		if err := c.Delete(name); err != nil {
 			return failWith(err)
 		}
 	}
@@ -291,18 +313,6 @@ func (c scm) Stop(name string) error {
 		}
 		return nil
 	})
-}
-
-func sameFile(a, b string) (bool, error) {
-	ia, err := os.Stat(a)
-	if err != nil {
-		return false, err
-	}
-	ib, err := os.Stat(b)
-	if err != nil {
-		return false, err
-	}
-	return os.SameFile(ia, ib), nil
 }
 
 // restartAfterUpdates lets the recovery actions start the new binary: an update exits with a
