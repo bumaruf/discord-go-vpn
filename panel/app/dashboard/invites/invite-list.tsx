@@ -8,11 +8,12 @@ import type { ActionResult } from '@/lib/action-result'
 import { toastResult } from '@/lib/toast-result'
 import { deleteInvite, reactivateInvite, revokeInvite, setInviteMaxLeases } from './actions'
 import { InviteTableRow, type InviteRow } from './invite-table-row'
+import type { LegacySection } from './legacy-section'
 import { NewInviteDialog } from './new-invite-dialog'
 import { countOnlineByInvite } from './online-by-invite'
 
 /** The v1 invites: connection tokens, which work until the server's LEGACY_CUTOFF. */
-export function InviteList({ invites }: { invites: InviteRow[] }) {
+export function InviteList({ invites, section }: { invites: InviteRow[]; section: LegacySection }) {
   const { snapshot } = useLiveState()
   const [pending, startTransition] = useTransition()
 
@@ -69,12 +70,9 @@ export function InviteList({ invites }: { invites: InviteRow[] }) {
           <h2 id="legacy-invites" className="text-lg font-medium">
             Tokens de conexão (v1)
           </h2>
-          <p className="text-sm text-muted-foreground">
-            Para quem ainda usa o app antigo. Valem até a data de corte do servidor; o app avisa
-            para criar uma conta.
-          </p>
+          <p className="text-sm text-muted-foreground">{section.note}</p>
         </div>
-        <NewInviteDialog />
+        {section.canCreate ? <NewInviteDialog /> : null}
       </div>
       <div className="flex flex-col gap-8">
         {active.length > 0 ? table(active) : null}

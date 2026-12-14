@@ -466,7 +466,7 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `POST` | `/admin/invites/{id}/revoke` | `Bearer VPN_PANEL_SECRET` | revoga o convite e derruba suas máquinas |
 | `POST` | `/admin/invites/{id}/reactivate` | `Bearer VPN_PANEL_SECRET` | reativa o convite |
 | `GET` | `/admin/invites` | `Bearer VPN_PANEL_SECRET` | os 100 convites mais novos, com a contagem de dispositivos |
-| `POST` | `/admin/invites` | `Bearer VPN_PANEL_SECRET` | grava um convite ativo; o painel gera o código e manda só o hash |
+| `POST` | `/admin/invites` | `Bearer VPN_PANEL_SECRET` | grava um convite ativo; o painel gera o código e manda só o hash; `409` depois do `LEGACY_CUTOFF` |
 | `DELETE` | `/admin/invites/{id}` | `Bearer VPN_PANEL_SECRET` | apaga o convite (o painel revoga antes); `404` se não existe |
 | `PUT` | `/admin/invites/{id}/max-leases` | `Bearer VPN_PANEL_SECRET` | troca o limite de acessos (`null` tira) e já vale no próximo `/lease` |
 | `GET` | `/admin/devices` | `Bearer VPN_PANEL_SECRET` | as 500 máquinas vistas por último e os nomes dos convites |
@@ -478,7 +478,7 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `PUT` | `/admin/accounts/{id}/role` | `Bearer VPN_PANEL_SECRET` | `{role}`: `user` ou `admin` (quem está em `ADMIN_EMAILS` é sempre admin) |
 | `GET`, `DELETE` | `/admin/rooms`, `/admin/rooms/{id}` | `Bearer VPN_PANEL_SECRET` | todas as salas com membros; apagar qualquer sala, `404` se ela não existe mais |
 | `GET`, `PUT` | `/admin/settings` | `Bearer VPN_PANEL_SECRET` | quem cria salas (`everyone`, `admins`), salas por conta, limite padrão de pessoas e túneis do Discord por conta; vale em até 30 s |
-| `GET` | `/admin/overview` | `Bearer VPN_PANEL_SECRET` | contas, salas, conexões de sala e caminhos diretos |
+| `GET` | `/admin/overview` | `Bearer VPN_PANEL_SECRET` | contas, salas, conexões de sala, caminhos diretos e o `LEGACY_CUTOFF` (`null` sem data) |
 | `POST` | `/v2/auth/login` | nenhuma | começa um login: `{email, device_name, invite_code?, nickname?}` → `request_id`, `poll_secret` e o código de 4 dígitos; manda o e-mail. `404` sem conta e sem convite, `410` convite inválido, `429` mais de 5 pedidos por e-mail ou 20 por endereço em 15 min |
 | `POST` | `/v2/auth/poll` | `poll_secret` no corpo | `pending` até o link ser confirmado; depois `approved` com o token `gvs_` da sessão, entregue uma vez só; `410` expirado ou já usado |
 | `POST` | `/v2/auth/link` | token do link no corpo | o que a página do botão Autorizar mostra (e-mail, PC, código); não muda nada |
