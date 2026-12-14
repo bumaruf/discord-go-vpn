@@ -254,13 +254,12 @@ outros peers e o serviço de metadata da nuvem (`169.254.169.254`).
 
 ## Deploy contínuo
 
-Vale para o servidor no modo acima (`docker-compose.host.yml`). Todo push na
-`main` que muda o que entra na imagem do `provisiond` (`cmd/provisiond`,
-`internal/provisiond`, `go.mod`, `go.sum` e os arquivos que o `Dockerfile`
-copia de `server/`, entre eles o `docker-compose.host.yml`, o `Caddyfile` e o
-próprio `deploy.sh`, e o `npm run setup` do painel) dispara, depois de `make
-test` e `make lint` passarem, o workflow
-[`deploy-server.yml`](../.github/workflows/deploy-server.yml):
+Vale para o servidor no modo acima (`docker-compose.host.yml`). Um merge na
+`main` não faz deploy: a produção sai em blocos de PRs
+([`docs/process.md`](../docs/process.md)), quando o dono roda *Actions → Deploy
+→ Run workflow* ([`deploy.yml`](../.github/workflows/deploy.yml)). Esse workflow
+confere que o CI passou no commit (`make e2e` incluso) e chama o
+[`deploy-server.yml`](../.github/workflows/deploy-server.yml) antes do painel:
 
 1. constrói a imagem e publica em `ghcr.io/bumaruf/discord-go-vpn/provisiond:<sha>`;
 2. entra por SSH na VPS com uma chave que só executa o [`deploy.sh`](deploy.sh),
@@ -277,7 +276,8 @@ test` e `make lint` passarem, o workflow
 
 Recriar o `provisiond` não derruba ninguém: os acessos atravessam o restart
 (veja [Tempos e limites](#tempos-e-limites)). Como o `deploy.sh` se atualiza
-pela imagem, quem faz merge na `main` controla o que ele roda como root na VPS.
+pela imagem, quem faz merge na `main` e roda o deploy controla o que ele roda
+como root na VPS. O painel só sobe se este deploy passar.
 
 ### Configurações pelo GitHub
 

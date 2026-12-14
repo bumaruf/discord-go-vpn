@@ -10,13 +10,15 @@ Toda mudança neste repositório, feita por pessoa ou por agente, segue esta seq
 | 4 | Implementar com TDD | `implement` + `tdd` | Cada comportamento novo tem um teste que falhou antes do código; `make test`, `make lint` e os scripts do painel passam; o build dos apps tocados foi feito ou o PR diz que não foi. |
 | 5 | Ponta a ponta | `make e2e` | O cliente real passou pelo fluxo do ticket contra um provisiond real, e a saída está no PR. |
 | 6 | Revisão | `review` | Dois revisores independentes (padrões e spec) comentaram no PR, os achados graves foram corrigidos e os critérios de aceite estão marcados. |
-| 7 | Preview | — | O PR rodou no preview isolado, com a checagem manual descrita no PR feita e o resultado mostrado ao dono. |
-| 8 | Produção | — | O dono deu ok depois de ver o resultado do preview. Só então o merge em `main`, que faz o deploy. |
+| 7 | Merge | — | O dono aprovou o PR e fez o merge em `main`. O merge não faz deploy: o PR entra no próximo bloco. |
+| 8 | Bloco no preview | — | O bloco, os PRs que entraram em `main` desde o último deploy, rodou no preview isolado com o CI verde (`make e2e` incluso) e as checagens manuais dos PRs feitas, e o resultado foi mostrado ao dono. |
+| 9 | Produção | — | O dono deu ok ao bloco e rodou *Actions → Deploy → Run workflow*: o servidor sobe primeiro, e o painel só depois que o servidor responde ao `/health`. |
 
 ## Regras
 
 - **Um ticket, um PR pequeno.** Mudança maior que um PR passa pelas etapas 1 a 3.
 - **Bug começa por um teste que reproduz o bug** (`diagnose`), e o PR diz qual era a causa.
-- **Nada vai para produção sem a rodada de ponta a ponta** (etapas 5 e 7) com o resultado mostrado ao dono.
+- **Produção sai em blocos de PRs, nunca a cada merge.** O deploy (`.github/workflows/deploy.yml`) só começa se o CI passou no commit, e deixa escolher os blocos: servidor, painel ou os dois. Os clientes saem à parte, por tag de release (`v1.2.3`).
+- **Nada vai para produção sem a rodada de ponta a ponta** (etapas 5 e 8) com o resultado mostrado ao dono.
 - **Teste de plataforma roda em algum lugar.** Lógica de Windows e Android fica atrás de um seam sem build tag, testada no CI; o que só um build ou um aparelho prova entra como checagem manual no PR.
-- **Uma mudança pequena e óbvia** (texto, documentação, um ajuste de configuração) pode pular as etapas 1 a 3, nunca as outras. As etapas 5 e 7 só se dispensam quando a mudança não toca nada que roda (só documentação ou skills), e o PR diz isso.
+- **Uma mudança pequena e óbvia** (texto, documentação, um ajuste de configuração) pode pular as etapas 1 a 3, nunca as outras. A etapa 5 só se dispensa quando a mudança não toca nada que roda (só documentação ou skills), e o PR diz isso.

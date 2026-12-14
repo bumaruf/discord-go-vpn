@@ -461,8 +461,10 @@ docker run -d --rm -p 27017:27017 mongo:8   # ou E2E_MONGODB_URI=...
 sudo env "PATH=$PATH" "HOME=$HOME" make e2e
 ```
 
-Cada execução usa um banco `e2e_<hora>` próprio e o apaga no fim. O deploy do
-servidor só roda depois que o `make e2e` passa.
+Cada execução usa um banco `e2e_<hora>` próprio e o apaga no fim. O deploy de
+produção ([`deploy.yml`](.github/workflows/deploy.yml), rodado à mão, em blocos de
+PRs: veja [`docs/process.md`](docs/process.md)) recusa um commit em que ele não
+passou.
 
 Para compilar para Windows a partir de outro sistema sem o Makefile:
 

@@ -1,6 +1,6 @@
 ---
 name: review
-description: Independent two-axis review (standards and spec) of a branch or PR before it merges, run by fresh sub-agents. Stage 5 of docs/process.md; mandatory before every merge.
+description: Independent two-axis review (standards and spec) of a branch or PR before it merges, run by fresh sub-agents. Stage 6 of docs/process.md; mandatory before every merge.
 ---
 
 Two-axis review of the changes since a fixed point (default: `origin/main`):
