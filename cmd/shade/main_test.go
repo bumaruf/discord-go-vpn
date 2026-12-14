@@ -9,7 +9,7 @@ import (
 
 func TestUsageIsInPortuguese(t *testing.T) {
 	var out bytes.Buffer
-	fs := flag.NewFlagSet("govpn", flag.ContinueOnError)
+	fs := flag.NewFlagSet("shade", flag.ContinueOnError)
 	fs.SetOutput(&out)
 	fs.String("c", "", "perfil .conf do WireGuard")
 	fs.String("token", "", "atalho: o token de conexão")
@@ -19,7 +19,7 @@ func TestUsageIsInPortuguese(t *testing.T) {
 		t.Fatalf("Parse(-h) = %v, want flag.ErrHelp", err)
 	}
 	help := out.String()
-	if !strings.HasPrefix(help, "Uso de govpn:") {
+	if !strings.HasPrefix(help, "Uso de shade:") {
 		t.Errorf("help lacks the Portuguese header:\n%s", help)
 	}
 	if !strings.Contains(help, "-token") || !strings.Contains(help, "-c") {

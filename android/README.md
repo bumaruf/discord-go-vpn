@@ -57,7 +57,7 @@ Android; a lógica fica no Go.
 
 ## Instalando
 
-1. Baixe o `discord-go-vpn.apk` da [release mais recente](https://github.com/bumaruf/discord-go-vpn/releases/latest),
+1. Baixe o `shade.apk` da [release mais recente](https://github.com/bumaruf/discord-go-vpn/releases/latest),
    ou compile (abaixo).
 2. Abra o arquivo no celular e permita a instalação de apps dessa origem quando
    o Android pedir.
@@ -103,7 +103,7 @@ Precisa de Go, do Android SDK com o NDK (`ANDROID_HOME` e `ANDROID_NDK_HOME`)
 e do JDK 17 ou mais novo. Na raiz do repositório:
 
 ```sh
-make android    # gera dist/discord-go-vpn.apk
+make android    # gera dist/shade.apk
 ```
 
 O alvo compila o `gomobile` e o `gobind` nas versões fixadas no `go.mod`, gera

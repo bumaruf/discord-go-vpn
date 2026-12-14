@@ -13,11 +13,11 @@
 # SERVER=host and PAGES=url build clients for another server than the official one;
 # test-build.yml builds the beta clients in CI.
 
-BIN     := govpn
-PKG     := ./cmd/govpn
-APP     := govpn-app
-APP_PKG := ./cmd/govpn-app
-APP_WEB := cmd/govpn-app/frontend
+BIN     := shade
+PKG     := ./cmd/shade
+APP     := shade-app
+APP_PKG := ./cmd/shade-app
+APP_WEB := cmd/shade-app/frontend
 DIST    := dist
 
 # Reproducible build: unsigned binaries are verified by hash (README.md). A build

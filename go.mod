@@ -60,4 +60,4 @@ tool (
 )
 
 // The app frontend's node_modules may hold Go files of its own.
-ignore ./cmd/govpn-app/frontend
+ignore ./cmd/shade-app/frontend

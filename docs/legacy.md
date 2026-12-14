@@ -22,6 +22,7 @@ A troca começa pela spec #47. Cada PR dela traz aqui as linhas do que renomeou.
 | interface das salas `govpn0` | `shade0` | No Linux, a interface some com o processo. No Windows, ao subir as salas, o programa remove um adaptador `govpn0` que um crash tenha deixado. |
 | regra de firewall e regra NRPT `Go VPN salas` (Windows) | `Shade salas` | Ao subir as salas, o programa remove as regras com os dois nomes. Ao descer, remove a NRPT com os dois nomes. |
 | app `govpn-app` ao lado do binário | `shade-app` | O atualizador atualiza cada um dos dois nomes que achar ao lado do binário. |
+| arquivos da release `govpn*` (`govpn`, `govpn.exe`, `govpn-app*`, `govpn.apk`) | `shade*` | O `update.json` é chaveado pela plataforma, então quem tem `govpn` atualiza a partir do `shade` e o arquivo no disco mantém o nome. O `install.sh` procura `shade` e, sem ele, `govpn`, para as releases antigas. |
 
 ## Programa: `discord-go-vpn` → `govpn` (v2.0)
 
