@@ -23,7 +23,7 @@ func TestDiscordReachesTheServerOnlyThroughTheTunnel(t *testing.T) {
 	c.stop(t)
 
 	if !strings.Contains(c.out.String(), "encerrado.") {
-		t.Fatalf("govpn did not say it ended:\n%s", c.out.String())
+		t.Fatalf("shade did not say it ended:\n%s", c.out.String())
 	}
 	if peers := serverPeers(t); len(peers) != 0 {
 		t.Fatalf("server peers after exit = %q, want the lease released", peers)
@@ -44,10 +44,10 @@ func TestRevokedInviteIsRefusedAndNothingIsLeftBehind(t *testing.T) {
 	c := startClient(t, inv.Token)
 
 	if code := c.exitCode(t); code == 0 {
-		t.Fatalf("govpn exited 0 with a revoked invite:\n%s", c.out.String())
+		t.Fatalf("shade exited 0 with a revoked invite:\n%s", c.out.String())
 	}
 	if !strings.Contains(c.out.String(), "o acesso pode ter sido revogado") {
-		t.Fatalf("govpn did not tell the person the access was revoked:\n%s", c.out.String())
+		t.Fatalf("shade did not tell the person the access was revoked:\n%s", c.out.String())
 	}
 	if peers := serverPeers(t); len(peers) != 0 {
 		t.Fatalf("server peers = %q, want none", peers)
