@@ -41,6 +41,9 @@ type Session struct {
 	TrayHint bool
 	TrayErr  error // why there is no tray icon
 
+	// Notice stays under the dashboard, such as why the token brought with -token went unused.
+	Notice string
+
 	// Restart is the version startup installed: the screen says so and quits,
 	// and the caller relaunches it.
 	Restart string

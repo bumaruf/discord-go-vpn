@@ -39,7 +39,9 @@ const (
 )
 
 type Request struct {
-	Op    string `json:"op"`
+	Op string `json:"op"`
+	// Token answers OpToken; on OpConnect, the tunnel starts with it, ahead of the account and
+	// a saved one.
 	Token string `json:"token,omitempty"`
 	// Env is the desktop session Discord opens in, sent with OpConnect: under
 	// systemd the service has none of its own.

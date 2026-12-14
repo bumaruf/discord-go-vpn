@@ -14,6 +14,7 @@ import (
 
 	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
+	"github.com/bumaruf/discord-go-vpn/internal/profile/profiletest"
 	"github.com/bumaruf/discord-go-vpn/internal/routing"
 	"github.com/bumaruf/discord-go-vpn/internal/startup"
 	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
@@ -200,6 +201,56 @@ func waitFor(t *testing.T, updates <-chan supervisor.Status, ok func(supervisor.
 			}
 		case <-timeout:
 			t.Fatal("the state was never reached")
+		}
+	}
+}
+
+// shade -token with the service installed hands the token over instead of raising a second tunnel,
+// and a later one switches the running tunnel.
+func TestServiceTakesTheTokenTheClientBrings(t *testing.T) {
+	t.Setenv("SUDO_USER", "")
+	t.Setenv("SUDO_UID", "")
+	t.Setenv("VPN_TOKEN", "")
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	me, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	prov := profiletest.NewProvisiond(t)
+	token := connectiontoken.Token{Server: prov.URL, Fingerprint: prov.Fingerprint(), Invite: "vpn_64wu72y2-4vjhv8yv-hmanr9te"}
+	socket := filepath.Join(t.TempDir(), "control.sock")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		_, _ = Run(ctx, Options{
+			User: me.Username, Version: "v1.0.0", Socket: socket,
+			NewTransport: func(routing.Mode, transport.Reporter) (transport.Transport, error) {
+				return &fakeTransport{}, nil
+			},
+			RestartDiscord: func(string) (string, error) { return "", nil },
+		})
+	}()
+
+	a := &asker{told: make(chan string, 4)}
+	_, sess, err := control.AttachWithToken(dialWhenUp(t, socket), a, token.String())
+	if err != nil {
+		t.Fatalf("AttachWithToken: %v", err)
+	}
+	if !sess.Leasing || a.asked.Load() != 0 {
+		t.Errorf("session %+v after %d asks; want a leasing session and no ask", sess, a.asked.Load())
+	}
+	if got := connectiontoken.Saved(); got != token.String() {
+		t.Errorf("saved token = %q, want the one the client brought", got)
+	}
+
+	other := token
+	other.Invite = "vpn_9x2kq7mz-3hd8wq1c-p5tr6ne4"
+	if _, _, err := control.AttachWithToken(dialWhenUp(t, socket), a, other.String()); err != nil {
+		t.Fatalf("AttachWithToken on the running tunnel: %v", err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); connectiontoken.Saved() != other.String(); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("saved token = %q, want the running tunnel switched to %q", connectiontoken.Saved(), other.String())
 		}
 	}
 }

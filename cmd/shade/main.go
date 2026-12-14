@@ -72,9 +72,9 @@ func main() {
 
 	// With the service installed, it holds the tunnel; otherwise WireSock needs
 	// this process elevated.
-	if mode == routing.ModeWiresock && !serviceHolds(profilePath, *tokenFlag) {
+	if mode == routing.ModeWiresock && !serviceHolds(profilePath) {
 		console.EnsureElevated()
-		if profilePath == "" && *tokenFlag == "" {
+		if profilePath == "" {
 			// A service an update left stopped holds the tunnel once started; without one,
 			// this process raises its own.
 			_ = startStoppedService()
@@ -105,8 +105,8 @@ func droppedProfile(fs *flag.FlagSet) string {
 
 // serviceHolds says whether the run attaches to the service (internal/app)
 // rather than raising a tunnel of its own.
-func serviceHolds(configPath, token string) bool {
-	if configPath != "" || token != "" {
+func serviceHolds(configPath string) bool {
+	if configPath != "" {
 		return false
 	}
 	conn, err := control.Dial()

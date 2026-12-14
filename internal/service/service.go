@@ -212,7 +212,7 @@ func (s *Service) broadcast(ev control.Event) {
 func (s *Service) handle(cl *client, req control.Request) {
 	switch req.Op {
 	case control.OpConnect:
-		s.connect(req.Env, req.Account)
+		s.connect(req.Env, req.Account, req.Token)
 	case control.OpDisconnect:
 		s.disconnect()
 	case control.OpReconnect:
@@ -259,7 +259,7 @@ func (s *Service) useToken(typed string) {
 	}
 }
 
-func (s *Service) connect(env map[string]string, account *control.AccountSession) {
+func (s *Service) connect(env map[string]string, account *control.AccountSession, token string) {
 	s.mu.Lock()
 	if s.phase != control.PhaseIdle {
 		s.mu.Unlock()
@@ -276,7 +276,7 @@ func (s *Service) connect(env map[string]string, account *control.AccountSession
 	s.broadcast(control.Event{Hello: &control.Hello{Version: s.opts.Version, Phase: control.PhaseStarting}})
 	go func() {
 		defer close(done)
-		s.run(ctx, account.Provisioning())
+		s.run(ctx, account.Provisioning(), token)
 		s.mu.Lock()
 		s.phase, s.sup, s.cancel = control.PhaseIdle, nil, nil
 		s.mu.Unlock()
@@ -285,9 +285,9 @@ func (s *Service) connect(env map[string]string, account *control.AccountSession
 }
 
 // run is one start: startup, then the tunnel until ctx ends.
-func (s *Service) run(ctx context.Context, account profile.Provisioning) {
+func (s *Service) run(ctx context.Context, account profile.Provisioning, token string) {
 	res, err := startup.Run(ctx, startup.Options{
-		ConfigPath: s.opts.ConfigPath, CheckUpdate: s.opts.CheckUpdate, Account: account,
+		ConfigPath: s.opts.ConfigPath, CheckUpdate: s.opts.CheckUpdate, Account: account, TokenFlag: token,
 	}, reporter{s, ctx})
 	switch {
 	case err != nil:

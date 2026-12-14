@@ -210,6 +210,14 @@ func TestViewShowsTransportReportsAndTrayFailure(t *testing.T) {
 	assertFits(t, screen, m.width)
 }
 
+func TestViewKeepsTheSessionNotice(t *testing.T) {
+	m := dashboard(healthy())
+	m.sess.Notice = "o serviço está usando um perfil .conf: o token não foi usado"
+	if screen := screenOf(m); !strings.Contains(words(screen), m.sess.Notice) {
+		t.Errorf("screen lacks the session notice:\n%s", screen)
+	}
+}
+
 func TestViewShowsEveryLineOfAMultiLineError(t *testing.T) {
 	const instruction = `clique com o botão direito no .exe e escolha "Executar como administrador"`
 	m := dashboard(supervisor.Status{
