@@ -39,6 +39,9 @@ type App struct {
 	emit Emitter
 	// dial reaches the service; tests replace it.
 	dial func() (*control.Conn, error)
+	// registration is the service's entry in the system, where it can be restarted; nil
+	// where there is none to restart.
+	registration registration
 
 	mu          sync.Mutex
 	session     apiclient.Session
@@ -57,12 +60,17 @@ type App struct {
 	connecting bool
 	// needsAccount keeps the reason for the start the app cancelled at a token ask.
 	needsAccount bool
+	// serviceStopped says the service is installed but not running.
+	serviceStopped bool
 
 	ctx context.Context
 }
 
 func New(emit Emitter) *App {
-	a := &App{emit: emit, dial: control.Dial, ctx: context.Background(), settings: loadSettings()}
+	a := &App{
+		emit: emit, dial: control.Dial, registration: platformRegistration(),
+		ctx: context.Background(), settings: loadSettings(),
+	}
 	a.session, a.loggedIn = apiclient.LoadSession()
 	return a
 }
@@ -118,6 +126,8 @@ type State struct {
 	Pages string `json:"pages,omitempty"`
 	// HostName is what this PC answers to in its rooms' DNS.
 	HostName string `json:"host_name,omitempty"`
+	// ServiceStopped offers RestartService.
+	ServiceStopped bool `json:"service_stopped"`
 }
 
 func (a *App) State() State {
@@ -127,7 +137,7 @@ func (a *App) State() State {
 		LoggedIn: a.loggedIn, Account: a.session.Account, Server: a.session.Server,
 		DefaultServer: apiclient.DefaultServer, Network: a.network, Discord: a.discord,
 		Version: update.Version, Pages: apiclient.PagesFor(a.session.Server),
-		HostName: hostName(a.session.Account.Nickname),
+		HostName: hostName(a.session.Account.Nickname), ServiceStopped: a.serviceStopped,
 	}
 }
 

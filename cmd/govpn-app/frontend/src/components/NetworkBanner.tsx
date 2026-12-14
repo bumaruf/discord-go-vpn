@@ -1,4 +1,4 @@
-import { Network } from 'lucide-react'
+import { Network, RotateCw } from 'lucide-react'
 import { useState } from 'react'
 import { api, errorText, type State } from '../api'
 import { Button, Card, Dot, ErrorText } from './ui'
@@ -17,8 +17,11 @@ export function NetworkBanner({ state }: { state: State }) {
   const n = state.network
   if (n.state === 'connected') return null
 
+  const stopped = n.state === 'no_service' && state.service_stopped
   const text = {
-    no_service: 'O serviço do Go VPN não está rodando neste PC. Reinstale o app para as salas funcionarem.',
+    no_service: stopped
+      ? 'O serviço do Shade está parado neste PC. Reinicie para terminar a atualização.'
+      : 'O serviço do Go VPN não está rodando neste PC. Reinstale o app para as salas funcionarem.',
     off: 'A rede das salas está desligada neste PC.',
     connecting: 'Conectando a rede das salas…',
     retrying: `A rede das salas caiu${n.error ? ` (${n.error})` : ''}; tentando de novo.`,
@@ -39,6 +42,17 @@ export function NetworkBanner({ state }: { state: State }) {
         >
           <Network />
           Ligar
+        </Button>
+      )}
+      {stopped && (
+        <Button
+          onClick={() => {
+            setError('')
+            api.restartService().catch((err: unknown) => setError(errorText(err)))
+          }}
+        >
+          <RotateCw />
+          Reiniciar serviço
         </Button>
       )}
     </Card>
