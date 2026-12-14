@@ -20,9 +20,10 @@ import (
 var Version = "dev"
 
 // publicKey verifies update.json.sig. Empty disables updates: docs in README.md → Atualização automática.
-const publicKey = "UmfK2XPQGeVCI6k2aF9feMhN32NCnFQ4ogeQqtZ+xL4="
+// It and releasesURL are vars only so the upgrade e2e can build against its own release (-X).
+var publicKey = "UmfK2XPQGeVCI6k2aF9feMhN32NCnFQ4ogeQqtZ+xL4="
 
-const releasesURL = "https://github.com/bumaruf/discord-go-vpn/releases"
+var releasesURL = "https://github.com/bumaruf/discord-go-vpn/releases"
 
 // appNames are the desktop app's executable, without .exe, current name first;
 // each one installed is updated.

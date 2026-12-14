@@ -451,18 +451,30 @@ o app ou o Kotlin surge ali.
 
 ### Testes de ponta a ponta
 
-`make e2e` (pasta `e2e/`) compila o `govpn` e o `provisiond` e sobe, na própria
+`make e2e` (pasta `e2e/`) compila o `shade` e o `provisiond` e sobe, na própria
 máquina, o que a VPS sobe: uma interface WireGuard (wireguard-go), o
 `provisiond` com um banco MongoDB e um servidor que faz o papel do Discord. Aí
-roda o `govpn` como uma pessoa roda, com um token de conexão de um convite
+roda o `shade` como uma pessoa roda, com um token de conexão de um convite
 criado pela rota do painel. Um `Discord` falso, aberto pelo próprio cliente,
 confere que só alcança o servidor pelo túnel. Também confere que, ao sair, o
 lease é liberado, o namespace some e o Discord reabre fora do túnel. O
 cadastro por e-mail passa por um Resend falso (`RESEND_API_URL`) e por um proxy
-TLS no lugar do Caddy: o `govpn login` pede o link, o teste "clica" nele, e a
-conta aparece no painel. O serviço do Linux (`govpn service`) também é testado
+TLS no lugar do Caddy: o `shade login` pede o link, o teste "clica" nele, e a
+conta aparece no painel. O serviço do Linux (`shade service`) também é testado
 como a bandeja e o app o usam, pelo socket de controle: com token pedido pelo
 serviço, com a conta emprestada pelo app e no desligar.
+
+Numa máquina com systemd (o runner do CI, com `E2E_UPGRADE=1`; sem systemd o
+teste é pulado), o upgrade também roda: a última release com o nome antigo
+(`v1.1.3`, compilada da tag, por isso o CI baixa o histórico) é instalada pelo
+`install.sh` dela e se atualiza por uma release servida pelo próprio teste,
+assinada com uma chave só do teste (`publicKey` e `releasesURL` trocados por
+`-X`). Ele confere que, quando o `shade.service` não sobe, o `govpn.service`
+continua com o túnel, e que, no início seguinte, a instalação vira `shade`
+com o token, os atalhos e o túnel. No Windows, o job de testes do CI roda
+`go test -tags e2e ./e2e/winservice/`: registra o serviço `govpn` como as
+releases antigas e confere a troca pelo `shade` no gerenciador de serviços de
+verdade, também com o pipe novo ocupado por outro processo.
 
 Ele mexe na rede da máquina: rode só no CI ou numa máquina descartável, nunca
 no computador onde o cliente está em uso. Precisa de root, `ip`, `wg`

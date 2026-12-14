@@ -89,7 +89,7 @@ func run(m *testing.M) (int, error) {
 	}
 	env.database = fmt.Sprintf("e2e_%d", time.Now().UnixNano())
 
-	work, err := os.MkdirTemp("", "govpn-e2e-")
+	work, err := os.MkdirTemp("", "shade-e2e-")
 	if err != nil {
 		return 1, err
 	}
@@ -115,7 +115,7 @@ func run(m *testing.M) (int, error) {
 
 func build() error {
 	for name, pkg := range map[string]string{
-		"govpn":        "./cmd/govpn",
+		"shade":        "./cmd/govpn",
 		"provisiond":   "./cmd/provisiond",
 		"wireguard-go": "golang.zx2c4.com/wireguard",
 	} {

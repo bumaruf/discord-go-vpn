@@ -32,7 +32,7 @@ func startService(t *testing.T) *service {
 
 	home := t.TempDir()
 	s := &service{out: &syncBuffer{}, discord: newDiscordStub(t, home), exited: make(chan struct{})}
-	s.cmd = exec.Command(filepath.Join(env.bin, "govpn"), "service", "-user", "root", "-discord", s.discord.path)
+	s.cmd = exec.Command(filepath.Join(env.bin, "shade"), "service", "-user", "root", "-discord", s.discord.path)
 	s.cmd.Env = append(withoutSudo(os.Environ()),
 		"HOME="+home,
 		"XDG_CONFIG_HOME="+filepath.Join(home, "config"),
@@ -74,6 +74,12 @@ func dialService(t *testing.T) *controlClient {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return attach(t, conn)
+}
+
+// attach reads conn's events as a client of the service does.
+func attach(t *testing.T, conn *control.Conn) *controlClient {
+	t.Helper()
 	c := &controlClient{conn: conn, events: make(chan control.Event, 256)}
 	go func() {
 		defer close(c.events)
