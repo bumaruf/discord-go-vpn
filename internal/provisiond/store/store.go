@@ -201,8 +201,8 @@ func (m *Mongo) AccountDeviceBlocked(ctx context.Context, accountID, label strin
 	ctx, cancel := context.WithTimeout(ctx, clientRequestTimeout)
 	defer cancel()
 	n, err := m.db.Collection(devicesCollection).CountDocuments(ctx,
-		// inviteId is null on an account's device; naming it lets the query use the unique index.
-		bson.M{fieldInviteID: nil, fieldAccountID: account, fieldName: label, fieldBlockedAt: bson.M{"$ne": nil}},
+		// No inviteId term: a v1 device an account adopted keeps its invite.
+		bson.M{fieldAccountID: account, fieldName: label, fieldBlockedAt: bson.M{"$ne": nil}},
 		options.Count().SetCollation(deviceCollation).SetLimit(1))
 	return n > 0, err
 }

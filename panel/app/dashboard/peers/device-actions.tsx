@@ -26,7 +26,6 @@ export function DeviceActions({ device }: { device: ListedDevice }) {
   const { deviceId } = device
 
   const texts = deviceActionTexts(device)
-  // A device the database never registered, and without an invite or account, has nothing to act on.
   if (!deviceId && !texts.cutOff) return null
 
   const run = (change: typeof blockDevice) =>

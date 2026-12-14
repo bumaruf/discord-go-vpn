@@ -3,7 +3,6 @@ import type { ListedDevice } from './listed-devices'
 
 export interface DeviceActionTexts {
   block: string
-  /** What the block drops, for the confirmation. */
   drops: string
   /** Cutting off everything the device reaches through, done on that page; null without either. */
   cutOff: { title: string; description: string; href: string; label: string } | null
