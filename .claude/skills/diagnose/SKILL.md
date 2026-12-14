@@ -12,7 +12,7 @@ Redact every secret (`VPN_PANEL_SECRET`, tokens, invite codes, private keys) as 
 One command, already run, that goes **red on this bug**: deterministic, fast, runnable without a person. In order of preference:
 
 1. A failing test at the seam that reaches the bug (unit, `httpapi`, `make e2e`).
-2. A curl against a local provisiond, or a `govpn` invocation with a fixture.
+2. A curl against a local provisiond, or a `shade` invocation with a fixture.
 3. Replaying a captured request, log or `wg show dump`.
 4. A throwaway harness: one function call through the bug's path with faked boundaries.
 5. A loop of 100 runs for a flaky bug, until the reproduction rate is debuggable.

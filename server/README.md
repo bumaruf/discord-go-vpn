@@ -29,7 +29,7 @@ uma banda só seus.
 
 ```mermaid
 flowchart TB
-    CLI["discord-go-vpn<br/>(clientes)"]
+    CLI["shade<br/>(clientes)"]
     ADM["Painel na Cloudflare<br/>e navegador do admin"]
     DB[("MongoDB Atlas")]
 
@@ -374,8 +374,8 @@ estiver definida, então o seu acesso a ele não muda.
 [`test-build.yml`](../.github/workflows/test-build.yml), que gera o artefato
 `shade-test`: os binários de Linux e Windows, o app e o APK, com a versão `dev`,
 que nunca se atualiza. O APK se instala ao lado do app de verdade, como
-**Go VPN (teste)**. Num PC que usa a v1, não rode o `install.sh` nem o
-`govpn service install` da v2, que substituem o cliente instalado; teste o
+**Shade (teste)**. Num PC que usa a v1, não rode o `install.sh` nem o
+`shade service install` da v2, que substituem o cliente instalado; teste o
 serviço e o app numa VM ou em outro PC. Os dois clientes usam a mesma
 interface no PC, então pare o túnel da v1 antes de subir o da v2.
 
@@ -425,7 +425,7 @@ Só o `MONGODB_URI` é obrigatório; o [`.env.example`](.env.example) é um mode
 | `RESEND_API_KEY` | — | envia os e-mails de login pelo [Resend](https://resend.com); sem ela, o link só aparece no log (serve para testes) |
 | `RESEND_API_URL` | API do Resend | outro endereço para a API do Resend; só os testes de ponta a ponta usam, apontando para um Resend falso |
 | `LEGACY_CUTOFF` | — | data (`AAAA-MM-DD`, meia-noite UTC) em que os tokens `dgv1_` da v1 deixam de valer; vazia, continuam valendo |
-| `MAIL_FROM` | — | remetente dos e-mails, ex.: `Go VPN <login@seudominio.com>`; obrigatório com `RESEND_API_KEY` |
+| `MAIL_FROM` | — | remetente dos e-mails, ex.: `Shade <login@seudominio.com>`; obrigatório com `RESEND_API_KEY` |
 \* `PANEL=0` **não** desliga as rotas por completo: uma rota continua ativa se
 a secret dela for definida explicitamente, e `/admin/live` depende só de
 `VPN_LIVE_SECRET`.
