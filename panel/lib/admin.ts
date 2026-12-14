@@ -16,6 +16,9 @@ export interface FixedAdmin {
 }
 
 /** `null` on every failure, so a wrong username can't be told apart from a wrong password. */
+/** The password login's admin, who has no account. */
+export const PASSWORD_ADMIN_ID = 'admin'
+
 export async function verifyAdmin(username: string, password: string): Promise<FixedAdmin | null> {
   const expected = adminUsername()
   const hash = adminPasswordHash()
@@ -37,7 +40,7 @@ export async function verifyAdmin(username: string, password: string): Promise<F
   if (!usernameMatches || !passwordMatches) return null
 
   return {
-    id: 'admin',
+    id: PASSWORD_ADMIN_ID,
     username: expected,
     name: expected,
   }
