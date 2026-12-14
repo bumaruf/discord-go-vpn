@@ -20,7 +20,10 @@ const (
 	loginWindow      = 15 * time.Minute
 )
 
-const accountLookupFailedMessage = "não consegui verificar sua conta agora; tente de novo em instantes"
+const (
+	accountLookupFailedMessage = "não consegui verificar sua conta agora; tente de novo em instantes"
+	suspendedMessage           = "esta conta está suspensa"
+)
 
 type loginRequest struct {
 	Email      string `json:"email"`
@@ -96,6 +99,7 @@ func (s *server) accountRoutes(mux *http.ServeMux) {
 	}
 	maps.Copy(routes, s.accountLeaseRoutes())
 	maps.Copy(routes, s.roomRoutes())
+	maps.Copy(routes, s.transferRoutes())
 	handleGroup(mux, enabled, routes)
 }
 
@@ -110,7 +114,7 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := s.now()
-	if !s.loginsByAddress.take(clientAddr(r), now) || !s.loginsByEmail.take(email, now) {
+	if !s.loginsByAddress.take(s.visitorAddr(r), now) || !s.loginsByEmail.take(email, now) {
 		http.Error(w, "muitos pedidos de entrada; espere alguns minutos", http.StatusTooManyRequests)
 		return
 	}
@@ -146,7 +150,7 @@ func loginFailure(err error) (status int, message string) {
 	case errors.Is(err, account.ErrNoAccount):
 		return http.StatusNotFound, "não há conta com este e-mail; para criar uma, abra o link de convite que te mandaram"
 	case errors.Is(err, account.ErrSuspended):
-		return http.StatusForbidden, "esta conta está suspensa"
+		return http.StatusForbidden, suspendedMessage
 	case errors.Is(err, account.ErrNotInBeta):
 		return http.StatusForbidden, "a v2 ainda está em teste fechado, e este e-mail não foi liberado"
 	case errors.Is(err, account.ErrInvalidInvite):
@@ -180,7 +184,7 @@ func (s *server) handleLink(w http.ResponseWriter, r *http.Request) {
 	}
 	info, err := s.accounts.Link(r.Context(), p.Token)
 	if errors.Is(err, account.ErrRequestGone) {
-		s.failures.fail(clientAddr(r), s.now())
+		s.guesses.loginLinks.fail(s.visitorAddr(r), s.now())
 	}
 	if s.requestFailed(w, err) {
 		return
@@ -201,7 +205,7 @@ func (s *server) handleConfirm(w http.ResponseWriter, r *http.Request) {
 	}
 	err := s.accounts.Confirm(r.Context(), p.Token)
 	if errors.Is(err, account.ErrRequestGone) {
-		s.failures.fail(clientAddr(r), s.now())
+		s.guesses.loginLinks.fail(s.visitorAddr(r), s.now())
 	}
 	if s.requestFailed(w, err) {
 		return
@@ -211,7 +215,7 @@ func (s *server) handleConfirm(w http.ResponseWriter, r *http.Request) {
 
 // allowLinkAttempt answers 429 to an address that sent too many unknown link tokens.
 func (s *server) allowLinkAttempt(w http.ResponseWriter, r *http.Request) bool {
-	if s.failures.blocked(clientAddr(r), s.now()) {
+	if s.guesses.loginLinks.blocked(s.visitorAddr(r), s.now()) {
 		http.Error(w, "tentativas demais com um link inválido; tente de novo em um minuto", http.StatusTooManyRequests)
 		return false
 	}
@@ -226,7 +230,7 @@ func (s *server) requestFailed(w http.ResponseWriter, err error) bool {
 	case errors.Is(err, account.ErrRequestGone):
 		http.Error(w, "este pedido de entrada expirou ou já foi usado; peça outro no app", http.StatusGone)
 	case errors.Is(err, account.ErrSuspended):
-		http.Error(w, "esta conta está suspensa", http.StatusForbidden)
+		http.Error(w, suspendedMessage, http.StatusForbidden)
 	default:
 		log.Printf("login request: %v", err)
 		http.Error(w, accountLookupFailedMessage, http.StatusServiceUnavailable)
@@ -251,19 +255,24 @@ func (s *server) handleMe(w http.ResponseWriter, r *http.Request) {
 // in the request's context.
 func (s *server) requireSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		addr := clientAddr(r)
-		if s.failures.blocked(addr, s.now()) {
+		addr := s.visitorAddr(r)
+		if s.guesses.accountSessions.blocked(addr, s.now()) {
 			http.Error(w, "tentativas demais com uma sessão inválida; tente de novo em um minuto", http.StatusTooManyRequests)
 			return
 		}
 		id, ok, err := s.accounts.Authenticate(r.Context(), auth.BearerToken(r))
+		if errors.Is(err, account.ErrSuspended) {
+			// 401 like any dead session, which every client already signs out on; the text says why.
+			http.Error(w, suspendedMessage, http.StatusUnauthorized)
+			return
+		}
 		if err != nil {
 			log.Printf("session lookup failed: %v", err)
 			http.Error(w, accountLookupFailedMessage, http.StatusServiceUnavailable)
 			return
 		}
 		if !ok {
-			s.failures.fail(addr, s.now())
+			s.guesses.accountSessions.fail(addr, s.now())
 			http.Error(w, "sessão expirada; entre de novo", http.StatusUnauthorized)
 			return
 		}

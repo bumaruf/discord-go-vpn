@@ -2,14 +2,26 @@ package desktop
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 )
 
-// Scheme is what the panel's invite and room pages open the app with
-// (panel/lib/app-links.ts): govpn://invite/<code> signs up and
-// govpn://room/<code> joins a room, both with ?server= when the server isn't
-// the default.
-const Scheme = "govpn"
+// Schemes are the app's link schemes: shade://invite/<code> signs up and
+// shade://room/<code> joins a room, both with ?server= when the server isn't
+// the default. The panel's invite and room pages still open govpn://
+// (panel/lib/app-links.ts), the only one apps from before the rename know
+// (docs/legacy.md).
+var Schemes = []string{"shade", "govpn"}
+
+// IsAppLink reports whether raw is a link in one of the app's own schemes.
+func IsAppLink(raw string) bool {
+	for _, s := range Schemes {
+		if strings.HasPrefix(raw, s+"://") {
+			return true
+		}
+	}
+	return false
+}
 
 // Link kinds.
 const (
@@ -23,7 +35,7 @@ type Link struct {
 	Server string `json:"server,omitempty"`
 }
 
-// ParseLink reads a govpn:// link, or the page it came from (/i/<code> for an
+// ParseLink reads a link in one of Schemes, or the page it came from (/i/<code> for an
 // invite, /s/<code> for a room), so a pasted page link works too.
 func ParseLink(raw string) (Link, bool) {
 	u, err := url.Parse(strings.TrimSpace(raw))
@@ -31,10 +43,10 @@ func ParseLink(raw string) (Link, bool) {
 		return Link{}, false
 	}
 	var parts []string
-	switch u.Scheme {
-	case Scheme:
+	switch {
+	case slices.Contains(Schemes, u.Scheme):
 		parts = append([]string{u.Host}, strings.Split(strings.Trim(u.Path, "/"), "/")...)
-	case "https":
+	case u.Scheme == "https":
 		parts = strings.Split(strings.Trim(u.Path, "/"), "/")
 	default:
 		return Link{}, false
@@ -54,11 +66,23 @@ func ParseLink(raw string) (Link, bool) {
 	return link, true
 }
 
+// FindLink reads a link pasted alone or inside text, such as the invitation the app copies
+// with a room's link at its end; the last link in the text wins.
+func FindLink(text string) (Link, bool) {
+	fields := strings.Fields(text)
+	for i := len(fields) - 1; i >= 0; i-- {
+		if link, ok := ParseLink(strings.Trim(fields[i], `"'<>.,;:()`)); ok {
+			return link, true
+		}
+	}
+	return Link{}, false
+}
+
 // OpenLink shows a link the system handed the app, such as one clicked in a
 // browser. It is kept until TakeLink, since one that opened the app arrives
 // before the window listens.
 func (a *App) OpenLink(raw string) bool {
-	link, ok := ParseLink(raw)
+	link, ok := FindLink(raw)
 	if ok {
 		a.mu.Lock()
 		a.link = &link

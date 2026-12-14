@@ -156,14 +156,15 @@ func TestAdminDisconnect(t *testing.T) {
 // every device as "device-<label>"; any other store call panics on the nil embedded store.
 type deviceBlockStore struct {
 	deviceStore
+	device  store.Device // what BlockDevice answers it blocked
 	missing bool
 	err     error
 	calls   []string
 }
 
-func (f *deviceBlockStore) BlockDevice(_ context.Context, deviceID string, at time.Time) (bool, error) {
+func (f *deviceBlockStore) BlockDevice(_ context.Context, deviceID string, at time.Time) (store.Device, bool, error) {
 	f.calls = append(f.calls, "block "+deviceID+" at "+at.Format(time.RFC3339))
-	return !f.missing, f.err
+	return f.device, !f.missing, f.err
 }
 
 func (f *deviceBlockStore) UnblockDevice(_ context.Context, deviceID string) (bool, error) {

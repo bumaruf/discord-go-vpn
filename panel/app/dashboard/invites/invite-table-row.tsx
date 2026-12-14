@@ -38,7 +38,7 @@ import { cn } from '@/lib/utils'
 
 const INVITE_KIND_LABELS: Record<InviteKind, string> = {
   individual: 'Individual',
-  global: 'Global',
+  global: 'Grupo',
 }
 
 export interface InviteRow {
@@ -66,7 +66,8 @@ export function InviteTableRow({
   online: number
   pending: boolean
   onRevoke: () => void
-  onReactivate: () => void
+  /** Left out once the server refuses v1 tokens. */
+  onReactivate?: () => void
   onDelete: () => void
   onSetMaxLeases: (raw: string) => void
 }) {
@@ -114,7 +115,7 @@ export function InviteTableRow({
               variant="ghost"
               size="icon-sm"
               disabled={pending}
-              aria-label={`Ações do convite ${invite.label}`}
+              aria-label={`Ações do token ${invite.label}`}
             >
               <Ellipsis aria-hidden />
             </Button>
@@ -125,12 +126,12 @@ export function InviteTableRow({
                 <Ban aria-hidden />
                 Revogar acesso
               </DropdownMenuItem>
-            ) : (
+            ) : onReactivate ? (
               <DropdownMenuItem onSelect={onReactivate}>
                 <RotateCcw aria-hidden />
                 Reativar
               </DropdownMenuItem>
-            )}
+            ) : null}
             <DropdownMenuItem onSelect={() => setEditingMaxLeases(true)}>
               <Gauge aria-hidden />
               Alterar limite
@@ -138,7 +139,7 @@ export function InviteTableRow({
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onSelect={() => setConfirming('delete')}>
               <Trash2 aria-hidden />
-              Excluir convite
+              Excluir token
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -159,7 +160,7 @@ export function InviteTableRow({
                 variant="destructive"
                 onClick={confirming === 'delete' ? onDelete : onRevoke}
               >
-                {confirming === 'delete' ? 'Excluir convite' : 'Revogar acesso'}
+                {confirming === 'delete' ? 'Excluir token' : 'Revogar acesso'}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
@@ -227,13 +228,13 @@ function ConfirmationText({
   return (
     <AlertDialogHeader>
       <AlertDialogTitle>
-        {kind === 'delete' ? `Excluir o convite ${label}?` : `Revogar o acesso de ${label}?`}
+        {kind === 'delete' ? `Excluir o token ${label}?` : `Revogar o acesso de ${label}?`}
       </AlertDialogTitle>
       <AlertDialogDescription>
         {dropped}{' '}
         {kind === 'delete'
-          ? 'O token deixa de funcionar e o convite some desta lista; o histórico de uso dos dispositivos continua no painel. Não dá para desfazer.'
-          : 'O token para de funcionar até você reativar o convite.'}
+          ? 'O token deixa de funcionar e some desta lista; o histórico de uso dos dispositivos continua no painel. Não dá para desfazer.'
+          : 'O token para de funcionar até você reativá-lo.'}
       </AlertDialogDescription>
     </AlertDialogHeader>
   )

@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { provisiondUrl } from './provisiond-url'
+import { visitorHeaders } from './visitor'
 
 // provisiond's public account routes (/v2/auth/*), which the panel calls like the app does: for
 // the admin's own login, the email's Authorizar page and the invite page.
@@ -78,6 +79,7 @@ async function call<T>(
     const response = await fetch(url, {
       method,
       headers: {
+        ...(await visitorHeaders()),
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },

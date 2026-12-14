@@ -77,7 +77,7 @@ export function RoomList({ rooms }: { rooms: RoomCard[] }) {
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     <Badge variant="secondary" className="tabular-nums">
-                      {here}/{room.members.length} online · máx. {room.maxMembers}
+                      {here}/{room.members.length} conectados · máx. {room.maxMembers}
                     </Badge>
                     <Button
                       variant="ghost"

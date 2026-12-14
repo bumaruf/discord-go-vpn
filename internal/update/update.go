@@ -20,12 +20,14 @@ import (
 var Version = "dev"
 
 // publicKey verifies update.json.sig. Empty disables updates: docs in README.md → Atualização automática.
-const publicKey = "UmfK2XPQGeVCI6k2aF9feMhN32NCnFQ4ogeQqtZ+xL4="
+// It and releasesURL are vars only so the upgrade e2e can build against its own release (-X).
+var publicKey = "UmfK2XPQGeVCI6k2aF9feMhN32NCnFQ4ogeQqtZ+xL4="
 
-const releasesURL = "https://github.com/bumaruf/discord-go-vpn/releases"
+var releasesURL = "https://github.com/bumaruf/discord-go-vpn/releases"
 
-// AppName is the desktop app's executable, without .exe.
-const AppName = "govpn-app"
+// appNames are the desktop app's executable, without .exe, current name first;
+// each one installed is updated.
+var appNames = []string{"shade-app", "govpn-app"}
 
 // relaunchedEnv marks the process Relaunch started, so a release whose binary still
 // reports the old version cannot loop.
@@ -69,7 +71,7 @@ func Install(ctx context.Context, progress Progress) (*Installed, error) {
 	return install(ctx, Platform(runtime.GOOS, runtime.GOARCH), progress)
 }
 
-// InstallApp is Install for the desktop app (cmd/govpn-app), a binary of its
+// InstallApp is Install for the desktop app (cmd/shade-app), a binary of its
 // own in the same release.
 func InstallApp(ctx context.Context, progress Progress) (*Installed, error) {
 	return install(ctx, AppPlatform(runtime.GOOS, runtime.GOARCH), progress)
@@ -95,6 +97,12 @@ func install(ctx context.Context, platform string, progress Progress) (*Installe
 	if err != nil {
 		return nil, err
 	}
+	return u.installOver(ctx, exe, progress)
+}
+
+// installOver writes the release's asset for u.platform over exe, under exe's own name
+// whatever the asset is called: an install under an old name updates in place (docs/legacy.md).
+func (u updater) installOver(ctx context.Context, exe string, progress Progress) (*Installed, error) {
 	removeLeftovers(exe)
 
 	m, asset, err := u.check(ctx)
@@ -130,12 +138,17 @@ func (u updater) installApp(ctx context.Context, m Manifest, exe string) {
 	if !ok {
 		return
 	}
-	app := filepath.Join(filepath.Dir(exe), AppName+filepath.Ext(exe))
+	for _, name := range appNames {
+		u.replaceApp(ctx, m.Version, asset, filepath.Join(filepath.Dir(exe), name+filepath.Ext(exe)))
+	}
+}
+
+func (u updater) replaceApp(ctx context.Context, version string, asset Asset, app string) {
 	if _, err := os.Stat(app); err != nil {
 		return
 	}
 	removeLeftovers(app)
-	downloaded, err := u.download(ctx, m.Version, asset, filepath.Dir(app), nil)
+	downloaded, err := u.download(ctx, version, asset, filepath.Dir(app), nil)
 	if err != nil {
 		return
 	}
@@ -153,6 +166,10 @@ func (i *Installed) Relaunch() (int, error) {
 	}
 	return code, nil
 }
+
+// Relaunched reports whether Relaunch started this process, until Install
+// runs in it.
+func Relaunched() bool { return os.Getenv(relaunchedEnv) != "" }
 
 // Enabled reports whether this build looks for updates at all.
 func Enabled() bool {

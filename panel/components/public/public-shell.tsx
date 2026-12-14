@@ -12,7 +12,7 @@ export function PublicShell({ children }: { children: ReactNode }) {
       <div className="relative flex w-full max-w-md flex-col items-center gap-6 animate-gv-rise">
         <div className="flex items-center gap-2 text-sm font-medium">
           <BrandMark />
-          Go VPN
+          Shade
         </div>
         {children}
       </div>

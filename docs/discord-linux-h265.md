@@ -39,7 +39,7 @@ O `install.sh` deixa a biblioteca e o `launch.sh` em
 `~/.local/share/applications/discord.desktop` apontando para o `launch.sh`.
 Nada é mudado no Discord nem no sistema.
 
-### Como o discord-go-vpn entra nisso
+### Como o Shade entra nisso
 
 O cliente abre o Discord do jeito que o menu da área de trabalho abriria: se
 existe um `discord.desktop` seu em `~/.local/share/applications`, é o `Exec`

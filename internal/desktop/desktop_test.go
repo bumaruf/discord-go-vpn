@@ -181,6 +181,7 @@ func TestSignedOutByTheServiceForgetsTheSession(t *testing.T) {
 	app.loggedIn = true
 	app.mu.Unlock()
 	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
+	svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateConnecting}})
 	svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateSignedOut, LastError: "sessão expirada"}})
 	eventually(t, func() bool { return !app.State().LoggedIn })
 	if _, ok := apiclient.LoadSession(); ok {
@@ -190,6 +191,8 @@ func TestSignedOutByTheServiceForgetsTheSession(t *testing.T) {
 
 func TestParseLink(t *testing.T) {
 	cases := map[string]Link{
+		"shade://room/K7Q2ZP":                         {Kind: LinkRoom, Code: "K7Q2ZP"},
+		"shade://invite/abc":                          {Kind: LinkSignup, Code: "abc"},
 		"govpn://room/K7Q2ZP":                         {Kind: LinkRoom, Code: "K7Q2ZP"},
 		"govpn://invite/abc?server=vpn.example.com":   {Kind: LinkSignup, Code: "abc", Server: "vpn.example.com"},
 		"https://vpn.bumaruf.dev/s/K7Q2ZP":            {Kind: LinkRoom, Code: "K7Q2ZP"},
@@ -200,9 +203,28 @@ func TestParseLink(t *testing.T) {
 			t.Errorf("ParseLink(%q) = %+v, %v", raw, got, ok)
 		}
 	}
-	for _, raw := range []string{"govpn://x/abc", "govpn://room/", "ftp://i/abc", "https://a.b/i/abc/extra"} {
+	for _, raw := range []string{"shade://x/abc", "shade://room/", "govpn://x/abc", "govpn://room/", "ftp://i/abc", "https://a.b/i/abc/extra"} {
 		if _, ok := ParseLink(raw); ok {
 			t.Errorf("ParseLink(%q) accepted", raw)
+		}
+	}
+}
+
+func TestFindLinkInPastedText(t *testing.T) {
+	cases := map[string]Link{
+		"  https://vpn.bumaruf.dev/s/K7Q4MX ":                                        {Kind: LinkRoom, Code: "K7Q4MX"},
+		`Entra na minha sala "Sexta" no Shade: https://vpn.bumaruf.dev/s/K7Q4MX`:     {Kind: LinkRoom, Code: "K7Q4MX"},
+		`Entra na minha sala "https://x/s/AAAAAA": https://vpn.bumaruf.dev/s/K7Q4MX`: {Kind: LinkRoom, Code: "K7Q4MX"},
+		"HTTPS://VPN.BUMARUF.DEV/s/K7Q4MX":                                           {Kind: LinkRoom, Code: "K7Q4MX"},
+	}
+	for text, want := range cases {
+		if got, ok := FindLink(text); !ok || got != want {
+			t.Errorf("FindLink(%q) = %+v, %v; want %+v", text, got, ok, want)
+		}
+	}
+	for _, text := range []string{"K7Q-4MX", `sala "a/s/b"`, "https://a.b/s/%ZZ"} {
+		if got, ok := FindLink(text); ok {
+			t.Errorf("FindLink(%q) = %+v, want none", text, got)
 		}
 	}
 }
@@ -229,9 +251,22 @@ func TestOpeningTheAppConnectsDiscordOnce(t *testing.T) {
 	}
 }
 
+func TestIsAppLink(t *testing.T) {
+	for raw, want := range map[string]bool{
+		"shade://room/K7Q2ZP":              true,
+		"govpn://invite/abc":               true,
+		"https://vpn.bumaruf.dev/s/K7Q2ZP": false,
+		"--hidden":                         false,
+	} {
+		if got := IsAppLink(raw); got != want {
+			t.Errorf("IsAppLink(%q) = %v", raw, got)
+		}
+	}
+}
+
 func TestALinkWaitsForTheWindow(t *testing.T) {
 	app := New(&recorder{})
-	if !app.OpenLink("govpn://room/K7Q4MX") {
+	if !app.OpenLink("shade://room/K7Q4MX") {
 		t.Fatal("link refused")
 	}
 	if l := app.TakeLink(); l == nil || l.Code != "K7Q4MX" {
@@ -239,5 +274,172 @@ func TestALinkWaitsForTheWindow(t *testing.T) {
 	}
 	if l := app.TakeLink(); l != nil {
 		t.Fatalf("second TakeLink = %+v", l)
+	}
+	if !app.OpenLink(`Entra na minha sala "Sexta": https://vpn.bumaruf.dev/s/K7Q4MX`) {
+		t.Fatal("pasted share text refused")
+	}
+}
+
+func TestRoomsOffOnTheServerIsNotRetried(t *testing.T) {
+	n := networkFrom(control.RoomsStatus{State: roomsupervisor.StateUnavailable, LastError: "as salas ainda não estão ligadas neste servidor"})
+	if n.State != NetworkUnavailable || n.Error == "" {
+		t.Errorf("network = %+v, want unavailable with the reason", n)
+	}
+}
+
+// Rooms the server had off come back once it turns them on: each new connection to the
+// service asks once more, which ends at the first refusal while they are still off.
+func TestRoomsOffAreAskedForAgainOnTheNextHello(t *testing.T) {
+	app, _, svc := newApp(t, Settings{})
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseRunning}})
+	eventually(t, func() bool { return app.State().Network.State == NetworkOff })
+	app.mu.Lock()
+	app.loggedIn, app.session = true, apiclient.Session{Server: "x", Token: "gvs_ok"}
+	app.mu.Unlock()
+	svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateUnavailable, LastError: "off"}})
+	eventually(t, func() bool { return app.State().Network.State == NetworkUnavailable })
+
+	app.bringRoomsUp()
+	if req := svc.next(t); req.Op != control.OpRoomsUp {
+		t.Fatalf("request = %+v, want rooms up", req)
+	}
+}
+
+// The service replays the last run's status to every new client: a SignedOut from before the
+// person logged in again says nothing about the session saved since.
+func TestReplayedSignedOutKeepsTheSession(t *testing.T) {
+	app, _, svc := newApp(t, Settings{})
+	saved := apiclient.Session{Server: "x", Token: "gvs_new"}
+	if err := apiclient.SaveSession(saved); err != nil {
+		t.Fatal(err)
+	}
+	app.mu.Lock()
+	app.loggedIn, app.session = true, saved
+	app.mu.Unlock()
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseRunning}})
+	svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateSignedOut, LastError: "sessão expirada"}})
+	if req := svc.next(t); req.Op != control.OpRoomsUp || req.Rooms.Session != "gvs_new" {
+		t.Fatalf("request = %+v, want rooms up with the saved session", req)
+	}
+	if _, ok := apiclient.LoadSession(); !ok || !app.State().LoggedIn {
+		t.Fatal("a replayed SignedOut forgot the session")
+	}
+}
+
+// The service says Hello again whenever the Discord tunnel starts or stops; only the first
+// one of a connection brings the rooms up, so rooms turned off stay off.
+func TestRoomsTurnedOffStayOffAcrossHellos(t *testing.T) {
+	app, _, svc := newApp(t, Settings{})
+	app.mu.Lock()
+	app.loggedIn, app.session = true, apiclient.Session{Server: "x", Token: "gvs_ok"}
+	app.mu.Unlock()
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
+	if req := svc.next(t); req.Op != control.OpRoomsUp {
+		t.Fatalf("first request = %+v, want rooms up", req)
+	}
+	if err := app.NetworkDown(); err != nil {
+		t.Fatal(err)
+	}
+	if req := svc.next(t); req.Op != control.OpRoomsDown {
+		t.Fatalf("request = %+v, want rooms down", req)
+	}
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseStarting}})
+	select {
+	case req := <-svc.requests:
+		t.Fatalf("a later Hello sent %+v", req)
+	case <-time.After(2 * replayWait):
+	}
+}
+
+// Without an account or a saved token the service asks for a token, which the app can't
+// answer: the connect stops with the reason instead of starting forever.
+func TestTokenAskStopsTheAppsConnect(t *testing.T) {
+	app, _, svc := newApp(t, Settings{})
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
+	if err := app.DiscordConnect(); err != nil {
+		t.Fatal(err)
+	}
+	if req := svc.next(t); req.Op != control.OpConnect {
+		t.Fatalf("request = %+v, want connect", req)
+	}
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseStarting}})
+	svc.send(t, control.Event{Ask: true})
+	if req := svc.next(t); req.Op != control.OpDisconnect {
+		t.Fatalf("request = %+v, want disconnect", req)
+	}
+	// What the service sends as the cancelled start ends.
+	svc.send(t, control.Event{Session: &control.Session{Error: "conexão cancelada"}})
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
+	eventually(t, func() bool {
+		d := app.State().Discord
+		return d.Phase == control.PhaseIdle && d.Error == errNeedsAccount.Error()
+	})
+}
+
+// An app that joins a room run already up acts on that run's SignedOut, which comes without
+// a new Connecting.
+func TestSignedOutOfARunInProgressForgetsTheSession(t *testing.T) {
+	app, _, svc := newApp(t, Settings{})
+	if err := apiclient.SaveSession(apiclient.Session{Server: "x", Token: "gvs_old"}); err != nil {
+		t.Fatal(err)
+	}
+	app.mu.Lock()
+	app.loggedIn = true
+	app.mu.Unlock()
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
+	svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateConnected}})
+	svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateSignedOut, LastError: "sessão expirada"}})
+	eventually(t, func() bool { return !app.State().LoggedIn })
+}
+
+// The tunnel leased with the account, which logging out revokes: leaving it up would only
+// retry with a dead session.
+func TestLogoutStopsTheDiscordTunnel(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer srv.Close()
+	app, _, svc := newApp(t, Settings{})
+	app.mu.Lock()
+	app.loggedIn, app.session = true, apiclient.Session{Server: srv.URL, Token: "gvs_ok"}
+	app.mu.Unlock()
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseRunning}})
+	if req := svc.next(t); req.Op != control.OpRoomsUp {
+		t.Fatalf("first request = %+v, want rooms up", req)
+	}
+	eventually(t, func() bool { return app.State().Discord.Phase == control.PhaseRunning })
+
+	if err := app.Logout(); err != nil {
+		t.Fatal(err)
+	}
+	ops := map[string]bool{}
+	for range 2 {
+		ops[svc.next(t).Op] = true
+	}
+	if !ops[control.OpRoomsDown] || !ops[control.OpDisconnect] {
+		t.Errorf("logout sent %v, want rooms down and disconnect", ops)
+	}
+}
+
+func TestLogoutLeavesAnIdleServiceAlone(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer srv.Close()
+	app, _, svc := newApp(t, Settings{})
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
+	eventually(t, func() bool { return app.State().Discord.Phase == control.PhaseIdle })
+	app.mu.Lock()
+	app.loggedIn, app.session = true, apiclient.Session{Server: srv.URL, Token: "gvs_ok"}
+	app.mu.Unlock()
+
+	if err := app.Logout(); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		select {
+		case req := <-svc.requests:
+			if req.Op == control.OpDisconnect {
+				t.Fatal("logout sent a disconnect with no tunnel up")
+			}
+		case <-time.After(2 * replayWait):
+			return
+		}
 	}
 }

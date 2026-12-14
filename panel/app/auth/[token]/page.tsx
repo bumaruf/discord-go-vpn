@@ -6,7 +6,7 @@ import { AuthorizeButton } from './authorize-button'
 
 export const dynamic = 'force-dynamic'
 
-export const metadata: Metadata = { title: 'Autorizar acesso ao Go VPN', robots: { index: false } }
+export const metadata: Metadata = { title: 'Autorizar acesso ao Shade', robots: { index: false } }
 
 export default async function AuthorizePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params
@@ -20,7 +20,7 @@ export default async function AuthorizePage({ params }: { params: Promise<{ toke
             <>
               <div className="flex flex-col gap-2">
                 <h1 className="text-2xl font-semibold tracking-tight text-balance">
-                  {link.data.signup ? 'Criar a sua conta' : 'Entrar no Go VPN'}
+                  {link.data.signup ? 'Criar a sua conta' : 'Entrar no Shade'}
                 </h1>
                 <p className="text-sm text-muted-foreground text-balance">
                   <span className="text-foreground">{link.data.email}</span> pediu acesso em{' '}
@@ -38,11 +38,15 @@ export default async function AuthorizePage({ params }: { params: Promise<{ toke
             </>
           ) : (
             <div className="flex flex-col gap-2 py-4">
-              <h1 className="text-xl font-semibold">Esse link não vale mais</h1>
+              <h1 className="text-xl font-semibold">
+                {link.status === 429 ? 'Tentativas demais' : 'Esse link não vale mais'}
+              </h1>
               <p className="text-sm text-muted-foreground text-balance">
-                {link.status === 0 || link.status >= 500
-                  ? 'O servidor não respondeu agora. Tente de novo em instantes.'
-                  : 'Ele expira em 10 minutos e só funciona uma vez. Peça outro no app.'}
+                {link.status === 429
+                  ? 'Espere um minuto e abra o link de novo.'
+                  : link.status === 0 || link.status >= 500
+                    ? 'O servidor não respondeu agora. Tente de novo em instantes.'
+                    : 'Ele expira em 10 minutos e só funciona uma vez. Peça outro no app.'}
               </p>
             </div>
           )}

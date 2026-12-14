@@ -61,7 +61,7 @@ export function AccountList({ accounts, selfId }: { accounts: AccountRow[]; self
     <>
       <PageHeader
         title={ROUTES.accounts.title}
-        description={`${accounts.length} ${accounts.length === 1 ? 'conta' : 'contas'}, ${online} no ar agora. Quem tem conta entra por e-mail em qualquer PC.`}
+        description={`${accounts.length} ${accounts.length === 1 ? 'conta' : 'contas'}, ${online} conectadas agora. Quem tem conta entra por e-mail em qualquer dispositivo.`}
       />
 
       {accounts.length === 0 ? (
@@ -86,7 +86,7 @@ export function AccountList({ accounts, selfId }: { accounts: AccountRow[]; self
                 <TableHead className="h-10 text-muted-foreground">Conta</TableHead>
                 <TableHead className="h-10 w-40 text-muted-foreground">Agora</TableHead>
                 <TableHead className="hidden h-10 w-44 text-muted-foreground md:table-cell">
-                  Convite
+                  Link de convite
                 </TableHead>
                 <TableHead className="hidden h-10 w-28 text-muted-foreground sm:table-cell">
                   Desde
@@ -109,7 +109,7 @@ export function AccountList({ accounts, selfId }: { accounts: AccountRow[]; self
                       <div className="flex min-w-0 flex-col">
                         <span className="flex items-center gap-2 truncate font-medium">
                           {account.nickname}
-                          {account.admin ? <Badge variant="secondary">admin</Badge> : null}
+                          {account.admin ? <Badge variant="secondary">administrador</Badge> : null}
                           {account.suspended ? <Badge variant="destructive">suspensa</Badge> : null}
                         </span>
                         <span className="truncate text-sm text-muted-foreground">
@@ -122,7 +122,7 @@ export function AccountList({ accounts, selfId }: { accounts: AccountRow[]; self
                         <span className="flex items-center gap-2">
                           <StatusDot tone={discord > 0 ? 'online' : 'offline'} />
                           {discord > 0
-                            ? `Discord em ${discord} PC${discord > 1 ? 's' : ''}`
+                            ? `Discord em ${discord} ${discord > 1 ? 'dispositivos' : 'dispositivo'}`
                             : 'Discord desligado'}
                         </span>
                         <span className="flex items-center gap-2">
@@ -132,7 +132,7 @@ export function AccountList({ accounts, selfId }: { accounts: AccountRow[]; self
                       </span>
                     </TableCell>
                     <TableCell className="hidden truncate text-sm text-muted-foreground md:table-cell">
-                      {account.invite ?? 'Sem convite (admin)'}
+                      {account.invite ?? 'Sem link (administrador)'}
                     </TableCell>
                     <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
                       {account.createdAt}

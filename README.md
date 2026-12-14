@@ -1,4 +1,4 @@
-# Go VPN
+# Shade
 
 Abre o Discord dentro de um túnel WireGuard **sem modificar o cliente** e sem
 instalar uma VPN para o sistema todo.
@@ -40,7 +40,7 @@ O projeto tem três partes, e o cliente tem uma versão para Android:
 
 | Parte | Onde roda | O que faz |
 |---|---|---|
-| **Cliente** (`cmd/govpn`) | no computador de quem usa | sobe o túnel, põe o Discord dentro dele e mostra o estado na tela |
+| **Cliente** (`cmd/shade`) | no computador de quem usa | sobe o túnel, põe o Discord dentro dele e mostra o estado na tela |
 | **App Android** (`android/`, `mobile/`) | no celular de quem usa | o mesmo cliente, com a VPN do Android restrita ao app do Discord |
 | **Servidor** (`server/`, `cmd/provisiond`) | numa VPS | o WireGuard e o `provisiond`, que entrega acessos temporários a quem roda o cliente |
 | **Painel** (`panel/`) | Cloudflare Workers + MongoDB Atlas | onde o administrador vê quem está conectado e derruba acessos, e gera os convites que viram tokens de conexão |
@@ -54,7 +54,7 @@ acesso a outras pessoas sem mandar arquivo nenhum.
 ```mermaid
 flowchart LR
     subgraph PC["💻 Computador de quem usa"]
-        CLI["govpn<br/>interface + supervisor"]
+        CLI["shade<br/>interface + supervisor"]
         subgraph ISO["Isolamento por processo<br/>Linux: namespace de rede<br/>Windows: filtro WFP (WireSock)"]
             DC["Discord<br/>gateway + voz + vídeo"]
         end
@@ -115,7 +115,7 @@ conecta no Atlas: convites, dispositivos e histórico também passam pelo
 sequenceDiagram
     autonumber
     actor U as Pessoa
-    participant C as govpn
+    participant C as shade
     participant P as provisiond
     participant W as wg0 no servidor
     participant D as Discord
@@ -151,7 +151,7 @@ convite.
 
 - **Linux:** instale uma vez e use pela bandeja (abaixo, em
   [Instalando no Linux](#instalando-no-linux)). Sem instalar, também dá para rodar
-  avulso: `sudo ./govpn`.
+  avulso: `sudo ./shade`.
 - **Windows:** duplo clique no `.exe` e aceite o aviso de administrador.
 
 Na primeira vez, o programa **pede o token** na própria tela de início:
@@ -165,16 +165,18 @@ Colou e deu Enter, e pronto: nas próximas vezes o programa entra direto. No
 Windows, cole o token na janela que abre depois do aviso de administrador.
 
 O token fica guardado no diretório de configuração de quem executa o programa:
-`%AppData%\govpn\token` no Windows e `~/.config/govpn/token`
+`%AppData%\shade\token` no Windows e `~/.config/shade/token`
 no Linux (com `sudo`, normalmente o do root; instalado, em
-`/var/lib/govpn/govpn/token`, só para o root). Não há `.conf` nem chave privada
+`/var/lib/shade/shade/token`, só para o root; uma pasta com nome antigo é
+movida na primeira vez). Não há `.conf` nem chave privada
 para guardar: as chaves são geradas a cada execução e descartadas ao sair. No
 painel, a máquina aparece pelo nome do computador e pelo usuário do sistema que
 abriu o programa.
 
-Para trocar de token, rode uma vez com `-token dgv1_…` — o novo substitui o
-guardado (instalado no Linux, cole o novo no campo do painel). Se o servidor não responder, o token continua guardado e o programa
-tenta de novo.
+Para trocar de token, rode uma vez com `-token dgv1_…`: o novo substitui o
+guardado, também no serviço instalado, que recebe o token e reconecta com ele.
+Se o servidor não responder, o token continua guardado e o programa tenta de
+novo.
 
 Se o convite for revogado, o programa avisa e pede outro token — na partida, no
 terminal, e também na tela do túnel, sem precisar fechar nada: aparece um campo
@@ -193,8 +195,8 @@ formato.
 Deixe o `.conf` na mesma pasta do programa e rode sem argumentos:
 
 ```sh
-make                 # ou: go build -o govpn ./cmd/govpn
-sudo ./govpn
+make                 # ou: go build -o shade ./cmd/shade
+sudo ./shade
 ```
 
 O programa procura perfis na pasta do executável e na pasta atual e usa o mais
@@ -226,27 +228,29 @@ A partir da v2, quem tem conta entra com o e-mail. O [app](#o-app) faz tudo
 pela janela; pelo terminal fica assim:
 
 ```sh
-govpn login voce@exemplo.com                     # entra; confira o código e clique em Autorizar no e-mail
-govpn login -invite k2m9pdq4 -nickname bia voce@exemplo.com  # cria a conta pelo convite
-govpn rooms                                      # suas salas, membros, IPs e quem está online
-govpn rooms create "Sexta do Valheim" -max 5
-govpn rooms join K7Q-4MX
-govpn rooms up                                   # liga a rede das salas neste PC
-govpn rooms down
-govpn logout
+shade login voce@exemplo.com                     # entra; confira o código e clique em Autorizar no e-mail
+shade login -invite k2m9pdq4 -nickname bia voce@exemplo.com  # cria a conta pelo convite
+shade rooms                                      # suas salas, membros, IPs e quem está online
+shade rooms create "Sexta do Valheim" -max 5
+shade rooms join K7Q-4MX
+shade rooms up                                   # liga a rede das salas neste PC
+shade rooms down
+shade logout
 ```
 
 A sessão fica em `session.json`, na pasta de configuração da pessoa. `-server`
-troca o servidor (o padrão é `vpn-api.bumaruf.dev`).
+troca o servidor (o padrão é `vpn-api.bumaruf.dev`). `rooms help`, `rooms down`
+e `rooms status` funcionam sem entrar na conta; `sudo ... rooms up` usa a sessão
+de quem chamou o `sudo` (em `~/.config`). Um comando que o programa não conhece
+é recusado com a lista de uso, em vez de ligar o túnel.
 
-`rooms up` cria a interface `govpn0` com wireguard-go dentro do próprio
+`rooms up` cria a interface `shade0` com wireguard-go dentro do próprio
 programa, com o endereço da pessoa em cada sala e o servidor como peer de todas
 elas. Com o serviço instalado no Linux, ele segura a interface depois que o
 comando termina; sem serviço, o comando fica aberto até o `Ctrl+C` e precisa de
-root (no Windows, pede administrador e precisa do `wintun.dll` ao lado do
-executável). Entrar ou sair de uma sala, aqui ou em outro PC, atualiza a
-interface sozinho: o servidor avisa pelo stream de eventos e o cliente renova a
-conexão na hora.
+root (no Windows, pede administrador). Entrar ou sair de uma sala, aqui ou em
+outro PC, atualiza a interface sozinho: o servidor avisa pelo stream de eventos
+e o cliente renova a conexão na hora.
 
 Para cada membro online, o cliente cria também um peer direto e tenta os
 endereços dele, 5 s cada: primeiro os da rede local, depois o IP:porta público
@@ -268,7 +272,7 @@ salas desliga.
 
 ### O app
 
-O Go VPN da v2 é um app de janela (`govpn-app`), feito com o Wails: o mesmo Go
+O Shade é um app de janela (`shade-app`), feito com o Wails: o mesmo Go
 do cliente por baixo e uma interface web por cima, no visual do painel. Ele
 mostra o túnel do Discord (conectar, RTT, download e upload), as salas com quem
 está online, o IP de cada um e se a conexão é direta ou via servidor, a
@@ -276,24 +280,25 @@ atividade das salas, a criação e a entrada por código, e as configurações. 
 na bandeja ao fechar a janela.
 
 Quem segura a rede é sempre o serviço (Linux ou Windows): o app só conversa com
-ele, como a bandeja e o `govpn`, e empresta a sessão da conta para a rede das
+ele, como a bandeja e o `shade`, e empresta a sessão da conta para a rede das
 salas subir. Depois do login, as salas sobem sozinhas; ao abrir, o túnel do
 Discord liga se a opção estiver marcada (padrão).
 
-- **Linux:** o instalador põe o app em `/opt/govpn/govpn-app` quando acha o
+- **Linux:** o instalador põe o app em `/opt/shade/shade-app` quando acha o
   WebKitGTK 6 (`libwebkitgtk-6.0-4` no Debian e no Ubuntu 24.04+, `webkitgtk6.0`
   no Fedora) em amd64. Sem ele, ou em arm64, fica a bandeja de sempre.
-- **Windows:** `govpn-app.exe` ao lado do `govpn.exe`, com o serviço instalado
-  (`govpn service install`). Precisa do WebView2, que já vem no Windows 10 e 11.
+- **Windows:** `shade-app.exe` ao lado do `shade.exe`, com o serviço instalado
+  (`shade service install`). Precisa do WebView2, que já vem no Windows 10 e 11.
 - **Links:** os links de convite e de sala do painel abrem o app
-  (`govpn://invite/<código>` e `govpn://room/<código>`); colar o link da página
+  (`govpn://invite/<código>` e `govpn://room/<código>`; o app também abre
+  `shade://`); colar o link da página
   também funciona.
 - **Atualização:** o serviço atualiza o app junto com ele; um app instalado
   numa pasta do próprio usuário também se atualiza sozinho ao abrir.
 
 ### Na tela
 
-Ao abrir, o Clyde (o bichinho do Discord) atravessa uma lista de etapas:
+Ao abrir, o mascote do Shade (uma sombrinha redonda) atravessa uma lista de etapas:
 **atualização**, **acesso** (token ou `.conf`), **túnel** e **Discord**. Cada
 uma mostra o que está fazendo; o download de uma versão nova ganha uma barra de
 progresso, que alguns terminais repetem na aba ou na barra de tarefas.
@@ -357,46 +362,60 @@ app próprio o usa (abaixo).
 curl -fsSL https://raw.githubusercontent.com/bumaruf/discord-go-vpn/main/install.sh | sudo sh
 ```
 
-O instalador (`install.sh`) põe o programa em `/opt/govpn` e cria três
-coisas:
+O instalador (`install.sh`) baixa a versão mais nova e a entrega ao próprio
+programa (`shade system install`), que se põe em `/opt/shade` e cria três
+coisas (uma release de antes do Shade ainda é instalada pelo script, em
+`/opt/govpn` e `govpn.service`):
 
-- **um serviço systemd** (`govpn.service`), que roda como root e é o
+- **um serviço systemd** (`shade.service`), que roda como root e é o
   único que mexe na rede. Ele fica parado até alguém pedir para conectar, e
-  então faz o que o `sudo ./govpn` fazia: atualização, acesso, túnel e
+  então faz o que o `sudo ./shade` faz avulso: atualização, acesso, túnel e
   Discord, aberto como o seu usuário, na sua sessão;
 - **o [app](#o-app)**, onde há WebKitGTK 6 em amd64, que abre na bandeja a
   cada login; em outros casos,
 - **um ícone na bandeja**, que abre sozinho a cada login e conecta o túnel. O
-  ícone é o Clyde, na cor do estado: azul conectado, amarelo reconectando,
+  ícone é o Eclipse, na cor do estado: azul conectado, amarelo reconectando,
   vermelho com o Discord na rede normal, cinza desconectado. O menu tem
-  conectar/desconectar, tentar agora, abrir o painel e sair;
-- **o painel**: `govpn` num terminal, sem `sudo`, mostra o túnel do
+  conectar/desconectar, tentar agora, abrir o painel e fechar o Shade;
+- **o painel**: `shade` num terminal, sem `sudo`, mostra o túnel do
   serviço. Fechar o painel não derruba nada.
 
 Sem token salvo, o serviço pede um e a bandeja abre o painel para colar. Um
-token salvo por um `sudo ./govpn` anterior é aproveitado. Com o serviço
-instalado, `-c` e `-token` ainda rodam um túnel avulso, como antes.
+token salvo por um `sudo ./govpn` ou `sudo ./shade` anterior é aproveitado.
+Com o serviço instalado, `-c` ainda roda um túnel avulso; `-token` entrega o
+token ao serviço.
 
 O ícone aparece em barras que seguem o StatusNotifierItem (Waybar, KDE, a
 extensão AppIndicator do GNOME). Para remover: `sudo sh install.sh --uninstall`
 (`--purge` apaga também o token).
 
-Quem instalou antes da troca de nome (`discord-go-vpn`) só precisa rodar o
-instalador de novo: ele remove a unidade antiga, instala a `govpn` e traz o
-token salvo. Enquanto isso, a instalação antiga continua funcionando com o
-binário atualizado ([nomes antigos](docs/legacy.md)).
+Quem instalou com um nome antigo (`govpn` ou `discord-go-vpn`) não precisa
+fazer nada: quando o update automático traz a versão do Shade, o serviço
+passa a instalação para `shade.service` sozinho, com o token, e só remove o
+antigo quando o novo responde; se algo falhar, o antigo segue rodando. Rodar o
+instalador de novo faz a mesma troca ([nomes antigos](docs/legacy.md)).
 
 ### Particularidades do Windows
 
-- **Duplo clique basta.** Sem o serviço instalado, o `.exe` pede elevação (o
-  UAC aparece antes de qualquer janela). Aceite, e ele instala o WireSock se
-  faltar, sobe o túnel e abre o Discord.
-- **O serviço do Windows** tira o UAC do dia a dia: `govpn service install`
-  (uma vez, como administrador) registra o serviço `govpn`, que roda como
-  SYSTEM, segura o túnel do Discord e a rede das salas e abre o Discord na sua
-  sessão. Com ele de pé, o `govpn` e o `govpn rooms up` não pedem elevação e
-  falam com ele pelo pipe `\\.\pipe\govpn`, que só aceita quem está logado no
-  computador. `govpn service uninstall` remove.
+- **Duplo clique basta.** Sem o serviço instalado, o `.exe` pede elevação: a
+  janela abre, o UAC aparece e a cópia elevada segue numa janela nova. Aceite,
+  e ele instala o WireSock se faltar, sobe o túnel e abre o Discord.
+- **O serviço do Windows** tira o UAC do dia a dia: `shade service install`
+  (uma vez, como administrador) copia o programa para
+  `C:\Program Files\Shade\shade.exe` e registra de lá o serviço `shade`,
+  que roda como SYSTEM: numa pasta sua, qualquer programa seu poderia trocar
+  o `.exe` e rodar como SYSTEM. O serviço segura o túnel do Discord e a rede
+  das salas e abre o Discord na sua sessão. Com ele de pé, o `shade` e o
+  `shade rooms up` não pedem elevação e falam com ele pelo pipe
+  `\\.\pipe\shade`, que só aceita quem está logado no computador.
+  `shade service uninstall` remove o serviço; a pasta no Program Files fica.
+  Quem tem o serviço `govpn` não precisa fazer nada: a versão do Shade, ao
+  subir, registra e sobe o serviço `shade` e só remove o `govpn` quando o
+  novo responde; se algo falhar, o `govpn` segue rodando
+  ([nomes antigos](docs/legacy.md)). O serviço da `v1.1.3` fica parado
+  depois dessa atualização até o próximo boot; o app mostra "Reiniciar
+  serviço" (pede o UAC) para a troca acontecer na hora, e `shade service
+  start` faz o mesmo pelo terminal.
 - **A rede das salas** usa o Wintun: o `.exe` oficial traz o `wintun.dll`
   embutido e o grava ao lado dele na primeira vez. A interface entra como rede
   Privada, com uma regra de firewall que libera só a faixa das salas.
@@ -425,12 +444,13 @@ Como instalar, usar e compilar: [`android/README.md`](android/README.md).
 make          # binário para este sistema
 make app      # o app de janela para este sistema (precisa de Node e, no Linux, de GTK 4 e WebKitGTK 6 de desenvolvimento)
 make dist     # Linux e Windows amd64/arm64, com SHA256SUMS (VERSION=v1.2.3 numa versão publicada)
-make test     # gofmt + go vet (Linux e Windows) + testes
+make test     # gofmt + go vet (Linux, Windows e Android) + gobind do mobile/ + testes
 make lint     # golangci-lint (Linux e Windows), configurado em .golangci.yml
+make e2e      # ponta a ponta: o cliente real contra um provisiond real (veja abaixo)
 make android  # APK do app Android em dist/ (precisa do Android SDK e do NDK)
 ```
 
-O CI (`.github/workflows/ci.yml`) roda `make test`, `make lint` e o lint,
+O CI (`.github/workflows/ci.yml`) roda `make test`, os testes Go no Windows, `make lint`, `make e2e` e o lint,
 typecheck, Prettier, Vitest e build do painel em todo pull request e em todo
 push no `main`. Os clientes, o app de janela e o APK só são compilados na
 release (tag `v*`) e nos builds de teste
@@ -438,11 +458,79 @@ release (tag `v*`) e nos builds de teste
 `test-build` ou em *Actions → Run workflow*): um erro que só aparece ao compilar
 o app ou o Kotlin surge ali.
 
+### Testes de ponta a ponta
+
+`make e2e` (pasta `e2e/`) compila o `shade` e o `provisiond` e sobe, na própria
+máquina, o que a VPS sobe: uma interface WireGuard (wireguard-go), o
+`provisiond` com um banco MongoDB e um servidor que faz o papel do Discord. Aí
+roda o `shade` como uma pessoa roda, com um token de conexão de um convite
+criado pela rota do painel. Um `Discord` falso, aberto pelo próprio cliente,
+confere que só alcança o servidor pelo túnel. Também confere que, ao sair, o
+lease é liberado, o namespace some e o Discord reabre fora do túnel. O
+cadastro por e-mail passa por um Resend falso (`RESEND_API_URL`) e por um proxy
+TLS no lugar do Caddy: o `shade login` pede o link, o teste "clica" nele, e a
+conta aparece no painel. O serviço do Linux (`shade service`) também é testado
+como a bandeja e o app o usam, pelo socket de controle: com token pedido pelo
+serviço, com a conta emprestada pelo app e no desligar.
+
+Com `E2E_UPGRADE=1`, numa máquina com systemd (o CI liga; fora dele o teste é
+pulado, porque ele instala e depois apaga com `--purge` qualquer instalação da
+máquina), o upgrade também roda: a última release com o nome antigo
+(`v1.1.3`, compilada da tag, que o CI baixa) é instalada pelo
+`install.sh` dela e se atualiza por uma release servida pelo próprio teste,
+assinada com uma chave só do teste (`publicKey` e `releasesURL` trocados por
+`-X`). Ele confere que, quando o `shade.service` não sobe, o `govpn.service`
+continua com o túnel, e que, no boot seguinte, a instalação vira `shade`
+com o token, os atalhos e o túnel, e o `shade.service` volta sozinho no boot
+depois desse. O boot é simulado: o teste para a unidade e sobe o
+`multi-user.target`, como o systemd faz ao ligar, sem reiniciar a máquina do
+CI.
+
+No Windows, o job de testes do CI roda `go test -tags e2e ./e2e/winservice/`:
+registra o serviço `govpn` como a `v1.1.3` fazia, da pasta onde a pessoa
+baixou o programa, e confere a troca pelo `shade` no gerenciador de serviços
+de verdade, também com o pipe novo ocupado por outro processo. A troca parte
+da mesma função do botão "Reiniciar serviço" do app
+(`servicemove.StartElevated`), e o `govpn.exe` baixado continua alcançando o
+serviço `shade` depois dela (`govpn.exe service start`). O `go test` do
+Windows também confere que o ícone de bandeja do console aparece na área de
+notificação e sai no `Close`.
+
+O CI não cobre (confira numa VM antes de uma release, nunca no PC de quem usa
+o cliente):
+
+- **O app de janela** (`shade-app`): o dono decidiu que o CI não compila o app,
+  então nem o WebView2 no Windows, nem o WebKitGTK no Linux, nem a bandeja do
+  app são exercitados. Use os binários do `test-build.yml`.
+- **A bandeja do Linux** (`shade tray`) e o clique em qualquer ícone de
+  bandeja.
+- **Um atalho de verdade:** ele abre o `govpn.exe` sem argumentos, ou seja, a
+  tela e o túnel; o teste só confere que o mesmo programa fala com o serviço.
+- **O prompt do UAC:** o runner já é administrador, então o teste não vê o
+  prompt nem a recusa, que deve manter o botão na tela.
+- **Um boot de verdade:** no Linux ele é simulado (sem a ordem do boot nem uma
+  sessão sem usuário); no Windows, o serviço da `v1.1.3` parado até o boot é
+  simulado parando o serviço à mão.
+
+O `make e2e` mexe na rede da máquina: rode só no CI ou numa máquina descartável, nunca
+no computador onde o cliente está em uso. Precisa de root, `ip`, `wg`
+(wireguard-tools), `curl` e um MongoDB:
+
+```sh
+docker run -d --rm -p 27017:27017 mongo:8   # ou E2E_MONGODB_URI=...
+sudo env "PATH=$PATH" "HOME=$HOME" make e2e
+```
+
+Cada execução usa um banco `e2e_<hora>` próprio e o apaga no fim. O deploy de
+produção ([`deploy.yml`](.github/workflows/deploy.yml), rodado à mão, em blocos de
+PRs: veja [`docs/process.md`](docs/process.md)) recusa um commit em que ele não
+passou.
+
 Para compilar para Windows a partir de outro sistema sem o Makefile:
 
 ```sh
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \
-  go build -trimpath -ldflags "-buildid=" -o govpn.exe ./cmd/govpn
+  go build -trimpath -ldflags "-buildid=" -o shade.exe ./cmd/shade
 ```
 
 O binário não embute servidor, token nem impressão digital: o mesmo executável
@@ -481,7 +569,7 @@ clientes: para isso precisaria da chave privada, que existe só como secret do C
   serviço, a cada conexão e antes do túnel subir; a bandeja vê a versão nova do
   serviço e se reabre nela.
 - **Windows:** um `.exe` em execução não pode ser sobrescrito, mas pode ser
-  renomeado: o antigo vira `govpn.exe.old`, que a próxima abertura
+  renomeado: o antigo vira `shade.exe.old`, que a próxima abertura
   apaga. A versão nova roda como processo filho na mesma janela.
 - **Android:** fica de fora por enquanto; o APK sai em cada release, mas se
   instala à mão.
@@ -539,7 +627,7 @@ disparam a heurística.
 **Não desligue o antivírus nem crie uma exclusão às cegas.** Confira o arquivo:
 
 ```powershell
-Get-FileHash .\govpn.exe -Algorithm SHA256
+Get-FileHash .\shade.exe -Algorithm SHA256
 ```
 
 O resultado tem de bater com a linha do `SHA256SUMS` publicado junto do binário.
@@ -567,8 +655,8 @@ acesso morre junto.
 ```
 android/               o app Android (Kotlin, Jetpack Compose)
 build/                 manifest, ícone e metadados do .exe (viram rsrc_windows_*.syso)
-cmd/govpn/             o cliente: opções e escolha do perfil
-cmd/govpn-app/         o app de janela (Wails, só com -tags app) e a sua interface em frontend/
+cmd/shade/             o cliente: opções e escolha do perfil
+cmd/shade-app/         o app de janela (Wails, só com -tags app) e a sua interface em frontend/
 cmd/provisiond/        o servidor de acessos: flags e a ligação dos pacotes de internal/provisiond/
 cmd/updatesign/        cria a chave de atualização e assina o update.json de uma release
 internal/apiclient/    fala com as rotas /v2 do servidor (login, salas, conexão de sala) e guarda a sessão
@@ -582,10 +670,11 @@ internal/connectiontoken/ lê, pede, valida e guarda o token de conexão
 internal/platform/     console, elevação e bandeja do Windows
 internal/profile/      de onde vem a configuração: .conf local ou acesso do servidor
 internal/provisiond/   o servidor de acessos por dentro: leases, convites, métricas, stream e ações do painel
-internal/rooms/        a interface das salas (govpn0) com wireguard-go
+internal/rooms/        a interface das salas (shade0) com wireguard-go
 internal/roomsupervisor/ mantém a conexão de sala de pé, segue as mudanças de sala e reconecta
 internal/routing/      os modos de rota (netns, wiresock)
 internal/service/      o serviço Linux: segura o túnel como root e atende a bandeja e o painel
+internal/sysinstall/   a instalação do Linux (unidade, /opt, menu) e a troca de uma instalação de nome antigo
 internal/supervisor/   mantém o túnel de pé, reconecta e faz o fallback
 internal/statustext/   os nomes dos estados e os textos que a tela, a bandeja e o app Android mostram
 internal/transport/    põe o Discord no túnel: netns no Linux, WireSock no Windows, VpnService no Android
@@ -599,7 +688,7 @@ panel/                 painel de administração (Next.js num Cloudflare Worker)
 server/                o que roda na VPS (Docker Compose, Caddy, scripts)
 testdata/contracts/    os formatos de rede que o Go e o painel conferem
 docs/                  glossário dos termos do domínio e notas de suporte
-install.sh             o instalador do Linux: serviço systemd, app (ou bandeja) e atalhos
+install.sh             o instalador do Linux: baixa a release e a entrega ao programa (internal/sysinstall)
 ```
 
 ## Limites conhecidos
@@ -626,6 +715,7 @@ install.sh             o instalador do Linux: serviço systemd, app (ou bandeja)
 | [`server/README.md`](server/README.md) | montar a VPS, subir o servidor, painel com Caddy, migração e referência de rotas e variáveis |
 | [`panel/README.md`](panel/README.md) | rodar e publicar o painel de administração |
 | [`android/README.md`](android/README.md) | instalar, usar e compilar o app Android |
+| [`docs/process.md`](docs/process.md) | a sequência de desenvolvimento: spec, tickets, TDD, revisão antes do PR, ponta a ponta com a `main` atual, preview e produção |
 | [`docs/glossary.md`](docs/glossary.md) | o nome em inglês de cada termo do domínio |
 | [`docs/discord-linux-h265.md`](docs/discord-linux-h265.md) | stream com "Error: 2012" no Discord Linux: o H265 e o hook de decodificação NVIDIA |
 

@@ -19,11 +19,17 @@ export function ownerKey(device: Owned): string {
   return device.inviteId ?? ''
 }
 
+/** A filter chip for an owner, saying whether it is an account or a v1 invite. */
+export function ownerChip(key: string, label: string): string {
+  if (key.startsWith('account:')) return `Conta: ${label}`
+  return key ? `Token v1: ${label}` : label
+}
+
 /** A missing label is an account or invite deleted from the database whose devices remain. */
 export function ownerLabel(device: Owned, labels: OwnerLabels): string {
   if (device.accountId) return labels.accounts[device.accountId] ?? 'Conta removida'
-  if (!device.inviteId) return 'Sem convite'
-  return labels.invites[device.inviteId] ?? 'Convite removido'
+  if (!device.inviteId) return 'Sem conta'
+  return labels.invites[device.inviteId] ?? 'Token v1 removido'
 }
 
 export function groupByOwner(devices: ListedDevice[], labels: OwnerLabels): DeviceGroup[] {

@@ -27,7 +27,8 @@ Autorizar abre `/auth/<token>` aqui no painel. O admin é uma conta como as
 outras, com papel `admin`, e entra no painel do mesmo jeito. Salas, contas e
 configurações têm telas próprias; os links de sala (`/s/<código>`) também abrem
 aqui. O que segue descreve os tokens `dgv1_` da v1, que continuam valendo até a
-data de corte do servidor (`LEGACY_CUTOFF`).
+data de corte do servidor (`LEGACY_CUTOFF`). A seção deles some quando não
+há nenhum, e depois do corte o painel para de criar tokens novos.
 
 **Quem usa a VPN recebe um token de conexão.** O executável é o mesmo para
 qualquer servidor; o token traz o endereço do servidor e o acesso, e a pessoa
@@ -148,8 +149,11 @@ Três armadilhas que custam uma tarde:
   app, com o nome "Painel de administração", e consulta o pedido a cada 2 s; só
   entra conta com papel `admin` (as do `ADMIN_EMAILS` do servidor sempre são).
   Sem o Resend configurado no servidor, o link sai só no log do `provisiond`.
-  O painel guarda a própria sessão (JWT) e fecha a sessão de conta na hora, então
-  suspender um admin só o tira do painel quando a sessão do painel expira.
+  O painel guarda a própria sessão (JWT) e fecha a sessão de conta na hora. A
+  cada 5 minutos ele pergunta de novo ao `provisiond` se a conta segue admin e
+  ativa, então suspender ou rebaixar um admin o tira do painel em até 5
+  minutos. Com o `provisiond` fora do ar, a sessão continua. Tirar o admin de
+  uma conta do `ADMIN_EMAILS` é recusado: o e-mail precisa sair de lá.
 - **A senha da v1 continua como reserva** enquanto `ADMIN_USERNAME` estiver
   definido: o login mostra "Entrar com usuário e senha". Ela não passa pelo
   banco, então entra mesmo com o Atlas ou o `provisiond` fora do ar. As
@@ -205,13 +209,16 @@ e configurado em [`wrangler.jsonc`](wrangler.jsonc), servindo **`vpn.bumaruf.dev
 (Custom Domain do Worker). Precisa do **Workers Paid**:
 o argon2 do login gasta ~150 ms de CPU, e o plano free para em 10 ms.
 
-A CI publica sozinha ([`deploy-panel.yml`](../.github/workflows/deploy-panel.yml)),
-sempre depois do job `Panel` passar e só quando `panel/` mudou:
+O workflow [`deploy-panel.yml`](../.github/workflows/deploy-panel.yml) publica:
 
-- **Pull request:** um Workers Preview `pr-<n>`, com a URL comentada no PR.
-  Fechar o PR apaga o Preview. Previews são **públicos** (o login do painel
-  continua valendo); para fechá-los, ponha o Cloudflare Access na frente.
-- **Push na `main`:** deploy de produção.
+- **Pull request** que muda `panel/`, depois do job `Panel` passar: um Workers
+  Preview `pr-<n>`, com a URL comentada no PR. Fechar o PR apaga o Preview.
+  Previews são **públicos** (o login do painel continua valendo); para fechá-los,
+  ponha o Cloudflare Access na frente.
+- **Produção:** um merge na `main` não publica nada. A produção sai em blocos de
+  PRs, quando o dono roda *Actions → Deploy → Run workflow*
+  ([`deploy.yml`](../.github/workflows/deploy.yml)), sempre depois do servidor
+  ([`docs/process.md`](../docs/process.md)).
 
 ### Montando do zero
 
@@ -309,7 +316,6 @@ lib/
   connection-token.ts     monta o token de conexão `dgv1_…` que o cliente decodifica
   usage.ts                repositório do histórico de consumo (diário e do mês)
   merge-devices.ts        junta os dispositivos repetidos de uma máquina, com o consumo
-  usage-days.ts           `USAGE_DAYS`, a janela do gráfico diário, importável do navegador
   live-snapshot.ts        formato do stream
   live-stream.ts          lê os eventos do stream
   indexes.ts              coleções e índices, usados pelo `npm run setup`

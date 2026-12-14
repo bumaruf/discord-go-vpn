@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"context"
+	"crypto/rand"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -128,8 +130,8 @@ func TestAdminAccounts(t *testing.T) {
 	if len(as.registry.Leases()) != 0 {
 		t.Error("the suspended account's tunnel stayed up")
 	}
-	if rec := as.serve(as.authed(t, http.MethodGet, "/v2/me", token, nil)); rec.Code != http.StatusUnauthorized {
-		t.Errorf("a suspended session = %d, want 401", rec.Code)
+	if rec := as.serve(as.authed(t, http.MethodGet, "/v2/me", token, nil)); rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), "suspensa") {
+		t.Errorf("a suspended session = %d %q, want 401 saying the account is suspended", rec.Code, rec.Body.String())
 	}
 	as.serve(panelRequest(t, http.MethodPost, "/admin/accounts/"+bia.ID+"/activate", nil))
 	if rec := as.serve(as.authed(t, http.MethodGet, "/v2/me", token, nil)); rec.Code != http.StatusOK {
@@ -177,15 +179,27 @@ func TestAdminRoomsSettingsOverview(t *testing.T) {
 	if len(list.Rooms) != 1 || list.Rooms[0].Members[0].Nickname != "bia" {
 		t.Errorf("admin rooms = %+v", list)
 	}
-	overview := decodeBody[overviewResponse](t, as.serve(panelRequest(t, http.MethodGet, "/admin/overview", nil)))
-	if overview.Accounts != 1 || overview.Rooms != 1 {
-		t.Errorf("overview = %+v", overview)
+	rec := as.serve(panelRequest(t, http.MethodGet, "/admin/overview", nil))
+	if !strings.Contains(rec.Body.String(), `"legacy_cutoff":null`) {
+		t.Errorf("overview = %s, want legacy_cutoff null without a cutoff", rec.Body.String())
+	}
+	overview := decodeBody[overviewResponse](t, rec)
+	if overview.Accounts != 1 || overview.Rooms != 1 || overview.LegacyCutoff != nil {
+		t.Errorf("overview = %+v, want no v1 cutoff", overview)
+	}
+	as.legacyCutoff = time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)
+	overview = decodeBody[overviewResponse](t, as.serve(panelRequest(t, http.MethodGet, "/admin/overview", nil)))
+	if overview.LegacyCutoff == nil || !overview.LegacyCutoff.Equal(as.legacyCutoff) {
+		t.Errorf("overview cutoff = %v, want %v", overview.LegacyCutoff, as.legacyCutoff)
 	}
 	if rec := as.serve(panelRequest(t, http.MethodDelete, "/admin/rooms/"+room.ID, nil)); rec.Code != http.StatusOK {
 		t.Errorf("delete room = %d", rec.Code)
 	}
 	if list := decodeBody[roomsResponse](t, as.serve(panelRequest(t, http.MethodGet, "/admin/rooms", nil))); len(list.Rooms) != 0 {
 		t.Errorf("rooms after delete = %+v", list)
+	}
+	if rec := as.serve(panelRequest(t, http.MethodDelete, "/admin/rooms/"+room.ID, nil)); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "não existe mais") {
+		t.Errorf("deleting it again = %d %q, want 404 saying it is gone", rec.Code, rec.Body.String())
 	}
 }
 
@@ -216,4 +230,24 @@ func TestAdminV2ContractFixtures(t *testing.T) {
 func withMethod(r *http.Request, method string) *http.Request {
 	r.Method = method
 	return r
+}
+
+// ADMIN_EMAILS keeps its accounts admins whatever role is stored, so demoting one would only
+// pretend to work.
+func TestDemotingAnAdminFromTheEnvironmentIsRefused(t *testing.T) {
+	as, _ := newAdminServer(t)
+	as.accounts = account.New(account.Options{
+		Store: as.store, Mail: as.outbox, Now: as.clock.now, Random: rand.Reader,
+		AppURL: "https://vpn.example.com", AdminEmails: []string{"otavio@exemplo.com"},
+	})
+	otavio := as.store.AddAccount(account.Account{Email: "otavio@exemplo.com"})
+	bia := as.store.AddAccount(account.Account{Email: "bia@exemplo.com", Role: account.RoleAdmin})
+
+	rec := as.serve(panelRequest(t, http.MethodPut, "/admin/accounts/"+otavio.ID+"/role", roleRequest{Role: account.RoleUser}))
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "ADMIN_EMAILS") {
+		t.Errorf("demoting an ADMIN_EMAILS account = %d %q, want 409 naming ADMIN_EMAILS", rec.Code, rec.Body.String())
+	}
+	if rec := as.serve(panelRequest(t, http.MethodPut, "/admin/accounts/"+bia.ID+"/role", roleRequest{Role: account.RoleUser})); rec.Code != http.StatusOK {
+		t.Errorf("demoting a stored admin = %d %q", rec.Code, rec.Body.String())
+	}
 }

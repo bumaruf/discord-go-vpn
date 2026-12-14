@@ -1,7 +1,7 @@
 name: Deploy panel
 
-# Called by CI once the panel job passes: a pull request gets a Workers Preview "pr-<n>" with its
-# URL commented, a push to main deploys production. Closing the pull request deletes its Preview.
+# Called by CI once the panel job passes, for a pull request's Workers Preview "pr-<n>" with its URL
+# commented, and by deploy.yml for production. Closing the pull request deletes its Preview.
 # Setup and secrets: panel/README.md, Publicando na Cloudflare.
 on:
   workflow_call:
@@ -10,6 +10,10 @@ on:
         description: preview or production
         type: string
         required: true
+      sha:
+        description: Commit to deploy to production; empty is the commit that triggered the run
+        type: string
+        required: false
   pull_request:
     types: [closed]
     paths: [panel/**]
@@ -122,6 +126,8 @@ jobs:
       url: https://vpn.bumaruf.dev
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha || github.sha }}
       - uses: actions/setup-node@v7
         with:
           node-version: 24

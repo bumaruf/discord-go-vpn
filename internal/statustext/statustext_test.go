@@ -13,7 +13,7 @@ func TestStateLabel(t *testing.T) {
 		supervisor.StateHealthy:  "conectado",
 		supervisor.StateDegraded: "reconectando",
 		supervisor.StateFallback: "sem túnel",
-		supervisor.StateStopped:  "parado",
+		supervisor.StateStopped:  "desligado",
 	} {
 		if got := StateLabel(state); got != want {
 			t.Errorf("StateLabel(%d) = %q, want %q", state, got, want)

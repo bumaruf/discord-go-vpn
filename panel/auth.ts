@@ -4,13 +4,10 @@ import { z } from 'zod'
 import { authConfig } from './auth.config'
 import { logoutSession, pollLogin } from './lib/account-api'
 import { verifyAdmin } from './lib/admin'
+import { recheckAdmin } from './lib/admin-recheck'
+import { clientAddress } from './lib/client-address'
 import { adminUsername } from './lib/env'
-import {
-  clearFailedLogins,
-  clientAddress,
-  loginBlocked,
-  recordFailedLogin,
-} from './lib/login-attempts'
+import { clearFailedLogins, loginBlocked, recordFailedLogin } from './lib/login-attempts'
 
 export class TooManyLoginAttempts extends CredentialsSignin {
   code = 'too_many_attempts'
@@ -82,7 +79,7 @@ const passwordLogin = Credentials({
   // Checked here rather than in the login form's action, since the credentials callback route
   // can be posted to directly.
   async authorize(raw, request) {
-    const address = clientAddress(request)
+    const address = clientAddress(request.headers)
     if (await loginBlocked(address)) throw new TooManyLoginAttempts()
 
     const parsed = passwordSchema.safeParse(raw)
@@ -103,5 +100,13 @@ export function passwordLoginEnabled(): boolean {
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
+  callbacks: {
+    ...authConfig.callbacks,
+    // Here and not in auth.config.ts: the proxy only reads the JWT, and must not call provisiond
+    // on every request.
+    async jwt(params) {
+      return recheckAdmin(authConfig.callbacks.jwt(params), Date.now())
+    },
+  },
   providers: passwordLoginEnabled() ? [emailLogin, passwordLogin] : [emailLogin],
 })

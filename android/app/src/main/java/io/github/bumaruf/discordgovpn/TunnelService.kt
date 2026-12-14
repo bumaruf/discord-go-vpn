@@ -158,7 +158,7 @@ class TunnelService : VpnService(), Host {
         }
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_shield)
+            .setSmallIcon(R.drawable.ic_eclipse)
             .setContentTitle(s.label)
             .setContentText(text)
             .setOngoing(true)

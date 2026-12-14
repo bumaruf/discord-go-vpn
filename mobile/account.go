@@ -121,9 +121,9 @@ func ConnectAccount(label string, host Host) (*Session, error) {
 	}
 	prov := profile.Provisioning{Server: sess.Server, Session: sess.Token, Label: label}
 	source, err := profile.Open("", prov)
-	if profile.IsRefusal(err) {
+	if why := profile.SessionRefusal(err); why != nil {
 		apiclient.ForgetSession()
-		return nil, errors.New("sua sessão expirou; entre de novo")
+		return nil, why
 	}
 	// Any other failure leaves the supervisor retrying, as with a token.
 	s := &Session{label: label, server: hostOf(sess.Server)}

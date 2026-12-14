@@ -21,7 +21,7 @@ export default async function RoomsPage() {
           <AlertTitle>Não consegui ler as salas</AlertTitle>
           <AlertDescription>
             O banco não respondeu, ou o servidor está sem a interface das salas (wg1). As salas que
-            já estão no ar continuam funcionando.
+            já estão conectadas continuam funcionando.
           </AlertDescription>
         </Alert>
       </>

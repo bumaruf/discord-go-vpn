@@ -25,7 +25,12 @@ const (
 	maxLANEndpoints    = 8
 )
 
-var ErrConnectionGone = errors.New("room connection gone")
+var (
+	ErrConnectionGone = errors.New("room connection gone")
+	// ErrKeyTaken refuses a public key another account's connection holds: room-mates see
+	// each other's keys, and taking one would move that peer's addresses or remove it.
+	ErrKeyTaken = errors.New("public key held by another account")
+)
 
 // Peers is what the connections need from wg1.
 type Peers interface {
@@ -87,6 +92,9 @@ type Connections struct {
 	source AddressSource
 	broker *Broker
 
+	// connecting serializes Connect, so a key checked as free is still free when it is set.
+	connecting sync.Mutex
+
 	mu        sync.Mutex
 	byID      map[string]*Connection
 	byAccount map[string]string // account id -> connection id
@@ -105,6 +113,20 @@ func (c *Connections) SetBroker(b *Broker) { c.broker = b }
 // Connect puts the device's peer on wg1 with the account's room addresses, replacing the
 // account's previous connection.
 func (c *Connections) Connect(ctx context.Context, req ConnectRequest) (Connection, error) {
+	conn, err := c.connect(ctx, req)
+	if err != nil {
+		return Connection{}, err
+	}
+	c.notifyMembers(ctx, conn.Memberships)
+	return conn, nil
+}
+
+func (c *Connections) connect(ctx context.Context, req ConnectRequest) (Connection, error) {
+	c.connecting.Lock()
+	defer c.connecting.Unlock()
+	if c.keyHeldByOther(req.PubKey, req.AccountID) {
+		return Connection{}, ErrKeyTaken
+	}
 	memberships, err := c.source.Addresses(ctx, req.AccountID)
 	if err != nil {
 		return Connection{}, err
@@ -126,7 +148,6 @@ func (c *Connections) Connect(ctx context.Context, req ConnectRequest) (Connecti
 	c.byID[req.ID] = conn
 	c.byAccount[req.AccountID] = req.ID
 	c.mu.Unlock()
-	c.notifyMembers(ctx, memberships)
 	return *conn, nil
 }
 
@@ -348,6 +369,22 @@ func (c *Connections) takeAccount(accountID string) (*Connection, bool) {
 	return conn, true
 }
 
+func (c *Connections) keyHeldByOther(pubKey, accountID string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.keyTaken(pubKey, accountID)
+}
+
+// keyTaken needs c.mu held.
+func (c *Connections) keyTaken(pubKey, accountID string) bool {
+	for _, conn := range c.byID {
+		if conn.PubKey == pubKey && conn.AccountID != accountID {
+			return true
+		}
+	}
+	return false
+}
+
 // notifyMembers tells every member of the rooms, connected or not, that who is online changed.
 func (c *Connections) notifyMembers(ctx context.Context, memberships []Membership) {
 	if c.broker == nil || len(memberships) == 0 {
@@ -464,6 +501,9 @@ func (c *Connections) Restore(path string) (int, error) {
 	n := 0
 	for _, conn := range saved {
 		if _, onInterface := peers[conn.PubKey]; !onInterface || !now.Before(conn.ExpiresAt) || conn.ExpiresAt.After(now.Add(ConnectionTTL)) {
+			continue
+		}
+		if c.keyTaken(conn.PubKey, conn.AccountID) {
 			continue
 		}
 		conn := conn

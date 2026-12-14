@@ -40,7 +40,7 @@ func (m Model) View() tea.View {
 	content, geom := m.screen()
 	v := tea.NewView(content)
 	v.AltScreen = true
-	v.WindowTitle = "Go VPN · " + m.stateWord()
+	v.WindowTitle = "Shade · " + m.stateWord()
 	v.ProgressBar = m.taskbar()
 	if m.phase == phaseDashboard && geom.w > 0 {
 		v.MouseMode = tea.MouseModeAllMotion
@@ -139,7 +139,7 @@ func (m Model) compactHeader(width int) string {
 }
 
 func (m Model) title() string {
-	return boldPaint(m.theme.brand, "Go VPN") + " " + paint(m.theme.dim, m.opts.Version)
+	return boldPaint(m.theme.brand, "Shade") + " " + paint(m.theme.dim, m.opts.Version)
 }
 
 // headerInfo is the mascot's mood and the lines beside it: the state, where
@@ -387,6 +387,9 @@ func (m Model) footer(width int) []string {
 	out = append(out, fit(keys, width))
 	if m.sess.TrayErr != nil {
 		out = append(out, paint(m.theme.warn, truncate("bandeja indisponível: "+errtext.Translate(m.sess.TrayErr), width)))
+	}
+	if m.sess.Notice != "" {
+		out = append(out, paint(m.theme.warn, truncate(m.sess.Notice, width)))
 	}
 	return out
 }

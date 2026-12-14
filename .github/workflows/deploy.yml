@@ -1,0 +1,101 @@
+name: Deploy
+
+# Production goes out in blocks: merges to main deploy nothing, and the owner runs this once a
+# block of merged pull requests has passed its end-to-end round (docs/process.md). The server
+# goes first and the panel only after it is healthy, since the panel calls provisiond's routes.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Commit to deploy (full SHA); empty deploys the head of the selected branch
+        required: false
+      server:
+        description: Deploy the server (provisiond)
+        type: boolean
+        default: true
+      panel:
+        description: Deploy the panel
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    name: CI passed on the commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          fetch-depth: 0
+      - id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      # A pull request's head has green checks too; only what was merged goes out.
+      - name: The commit is on main
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          git fetch --quiet origin main
+          if ! git merge-base --is-ancestor "$SHA" origin/main; then
+            echo "::error::$SHA is not on main"
+            exit 1
+          fi
+      # The names are ci.yml's job names.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100" \
+            --jq '.check_runs[] | "\(.name)=\(.conclusion)"')
+          failed=0
+          for check in "Go (make test)" "Go (go test, Windows)" "Go (make lint)" "Go (make e2e)" "Panel (lint, typecheck, format, test, build)"; do
+            if ! printf '%s\n' "$runs" | grep -qxF "$check=success"; then
+              echo "::error::$check did not pass on $SHA"
+              failed=1
+            fi
+          done
+          exit "$failed"
+
+  server:
+    name: Server
+    needs: checks
+    if: inputs.server
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/deploy-server.yml
+    with:
+      sha: ${{ needs.checks.outputs.sha }}
+    # Without it the called job's vps environment secrets arrive empty (actions/runner#4453).
+    secrets: inherit
+
+  panel:
+    name: Panel
+    needs: [checks, server]
+    # always() lets it run when the server block was left out; a failed server stops it.
+    if: >-
+      always() && inputs.panel &&
+      needs.checks.result == 'success' &&
+      (needs.server.result == 'success' || needs.server.result == 'skipped')
+    # GitHub checks every job of the called workflow against these, even the preview job this
+    # call skips, which comments on pull requests.
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/deploy-panel.yml
+    with:
+      target: production
+      sha: ${{ needs.checks.outputs.sha }}
+    secrets: inherit

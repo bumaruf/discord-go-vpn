@@ -150,12 +150,12 @@ func (s *server) handleCreateRoom(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) handleJoinRoom(w http.ResponseWriter, r *http.Request) {
 	var p joinRoomRequest
-	if !decodeRequest(w, r, &p) {
+	if !decodeRequest(w, r, &p) || !s.allowCodeAttempt(w, r, &s.guesses.roomCodes) {
 		return
 	}
 	room, err := s.rooms.Join(r.Context(), s.roomAccount(r), p.Code)
 	if errors.Is(err, rooms.ErrNotFound) {
-		s.failures.fail(clientAddr(r), s.now())
+		s.guesses.roomCodes.fail(s.visitorAddr(r), s.now())
 	}
 	if s.roomFailed(w, err) {
 		return
@@ -164,13 +164,12 @@ func (s *server) handleJoinRoom(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handlePreviewRoom(w http.ResponseWriter, r *http.Request) {
-	if s.failures.blocked(clientAddr(r), s.now()) {
-		http.Error(w, "tentativas demais com um código inválido; tente de novo em um minuto", http.StatusTooManyRequests)
+	if !s.allowCodeAttempt(w, r, &s.guesses.roomCodes) {
 		return
 	}
 	p, err := s.rooms.Preview(r.Context(), r.PathValue("code"))
 	if errors.Is(err, rooms.ErrNotFound) {
-		s.failures.fail(clientAddr(r), s.now())
+		s.guesses.roomCodes.fail(s.visitorAddr(r), s.now())
 	}
 	if s.roomFailed(w, err) {
 		return
@@ -253,6 +252,8 @@ func (s *server) respondRoom(w http.ResponseWriter, r *http.Request, accountID s
 	respond(w, s.toRoomJSON(room))
 }
 
+const keyTakenMessage = "essa chave pública já está em uso; conecte de novo"
+
 func (s *server) handleRoomConnect(w http.ResponseWriter, r *http.Request) {
 	var p roomConnectRequest
 	if !decodeRequest(w, r, &p) {
@@ -262,15 +263,29 @@ func (s *server) handleRoomConnect(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "chave pública inválida", http.StatusBadRequest)
 		return
 	}
+	if p.PubKey == s.roomsPublicKey {
+		http.Error(w, keyTakenMessage, http.StatusConflict)
+		return
+	}
+	accountID, label := s.roomAccount(r).ID, cleanLabel(p.Label)
+	if s.roomDeviceBlocked(r.Context(), accountID, label) {
+		// Not 401 or 403, which make the app sign out.
+		http.Error(w, deviceBlockedMessage, http.StatusLocked)
+		return
+	}
 	id, err := newID(s.random)
 	if err != nil {
 		http.Error(w, leaseFailedMessage, http.StatusInternalServerError)
 		return
 	}
 	conn, err := s.roomConns.Connect(r.Context(), rooms.ConnectRequest{
-		ID: id, AccountID: s.roomAccount(r).ID, Label: cleanLabel(p.Label), PubKey: p.PubKey,
+		ID: id, AccountID: accountID, Label: label, PubKey: p.PubKey,
 		P2P: p.P2P, LANEndpoints: p.LANEndpoints,
 	})
+	if errors.Is(err, rooms.ErrKeyTaken) {
+		http.Error(w, keyTakenMessage, http.StatusConflict)
+		return
+	}
 	if err != nil {
 		log.Printf("rooms: connecting %s: %v", wireguard.ShortKey(p.PubKey), err)
 		http.Error(w, "não consegui conectar às salas agora; tente de novo em instantes", http.StatusServiceUnavailable)
@@ -378,5 +393,14 @@ func (s *server) roomFailed(w http.ResponseWriter, err error) bool {
 		log.Printf("rooms: %v", err)
 	}
 	http.Error(w, message, status)
+	return true
+}
+
+// allowCodeAttempt answers 429 to an address that sent too many unknown codes of one kind.
+func (s *server) allowCodeAttempt(w http.ResponseWriter, r *http.Request, codes *failureLimiter) bool {
+	if codes.blocked(s.visitorAddr(r), s.now()) {
+		http.Error(w, "tentativas demais com um código inválido; tente de novo em um minuto", http.StatusTooManyRequests)
+		return false
+	}
 	return true
 }

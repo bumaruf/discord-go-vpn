@@ -1,5 +1,5 @@
 // Package desktop is what the window shows and does, apart from the window
-// itself (cmd/govpn-app): the account session, the rooms, and the service's
+// itself (cmd/shade-app): the account session, the rooms, and the service's
 // Discord tunnel and room interface. Its exported methods are what the
 // frontend calls; it reports changes through Emitter events.
 package desktop
@@ -29,7 +29,7 @@ const (
 	EventLogin = "login"
 	// EventRooms says the rooms or their members changed, so lists should reload.
 	EventRooms = "rooms"
-	// EventLink carries a Link opened from outside, such as a govpn:// URL.
+	// EventLink carries a Link opened from outside, such as a shade:// URL.
 	EventLink = "link"
 )
 
@@ -39,6 +39,9 @@ type App struct {
 	emit Emitter
 	// dial reaches the service; tests replace it.
 	dial func() (*control.Conn, error)
+	// registration is the service's entry in the system, where it can be restarted; nil
+	// where there is none to restart.
+	registration registration
 
 	mu          sync.Mutex
 	session     apiclient.Session
@@ -52,12 +55,22 @@ type App struct {
 	link        *Link
 	// autoDone says the Discord tunnel was already started once this run.
 	autoDone bool
+	// connecting says the app asked for the Discord tunnel and the service may still ask
+	// for a token, which the app can't type.
+	connecting bool
+	// needsAccount keeps the reason for the start the app cancelled at a token ask.
+	needsAccount bool
+	// serviceStopped says the service is installed but not running.
+	serviceStopped bool
 
 	ctx context.Context
 }
 
 func New(emit Emitter) *App {
-	a := &App{emit: emit, dial: control.Dial, ctx: context.Background(), settings: loadSettings()}
+	a := &App{
+		emit: emit, dial: control.Dial, registration: platformRegistration(),
+		ctx: context.Background(), settings: loadSettings(),
+	}
 	a.session, a.loggedIn = apiclient.LoadSession()
 	return a
 }
@@ -113,6 +126,8 @@ type State struct {
 	Pages string `json:"pages,omitempty"`
 	// HostName is what this PC answers to in its rooms' DNS.
 	HostName string `json:"host_name,omitempty"`
+	// ServiceStopped offers RestartService.
+	ServiceStopped bool `json:"service_stopped"`
 }
 
 func (a *App) State() State {
@@ -122,7 +137,7 @@ func (a *App) State() State {
 		LoggedIn: a.loggedIn, Account: a.session.Account, Server: a.session.Server,
 		DefaultServer: apiclient.DefaultServer, Network: a.network, Discord: a.discord,
 		Version: update.Version, Pages: apiclient.PagesFor(a.session.Server),
-		HostName: hostName(a.session.Account.Nickname),
+		HostName: hostName(a.session.Account.Nickname), ServiceStopped: a.serviceStopped,
 	}
 }
 

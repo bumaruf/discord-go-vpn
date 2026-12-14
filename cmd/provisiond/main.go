@@ -28,6 +28,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/settings"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/store"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/tlscert"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/transfers"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/wireguard"
 )
 
@@ -48,7 +49,7 @@ func main() {
 		maxActive = flag.Int("max", 50, "maximum simultaneous leases")
 		leases    = flag.String("leases", "/etc/wireguard/leases.json", "file that carries the leases across a restart")
 
-		roomsIface    = flag.String("rooms-interface", "wg1", "WireGuard interface of the rooms; rooms are off when it is missing")
+		roomsIface    = flag.String("rooms-interface", "wg1", "WireGuard interface of the rooms; rooms are off when it is empty or missing")
 		roomsEndpoint = flag.String("rooms-endpoint", "", "public address (ip:port) of the rooms interface")
 		roomsFile     = flag.String("rooms-connections", "/etc/wireguard/rooms.json", "file that carries the room connections across a restart")
 	)
@@ -125,8 +126,10 @@ func main() {
 	roomsService, roomConns, roomsPub := openRooms(db, limits, roomEvents, *roomsIface, *roomsEndpoint, *roomsFile)
 	background := []func(context.Context){collector.Run}
 	saveLeases := func() error { return registry.Save(*leases) }
+	var transferService *transfers.Service
 	if roomConns != nil {
-		background = append(background, roomConns.Run)
+		transferService = transfers.New(transfers.Options{Connections: roomConns, Broker: roomEvents, Now: time.Now, Random: rand.Reader})
+		background = append(background, roomConns.Run, transferService.Run)
 		saveLeases = func() error {
 			return errors.Join(registry.Save(*leases), roomConns.Save(*roomsFile))
 		}
@@ -151,6 +154,7 @@ func main() {
 			Rooms:           roomsService,
 			RoomConnections: roomConns,
 			RoomEvents:      roomEvents,
+			Transfers:       transferService,
 			AdminData:       adminData(db),
 			Settings:        limits,
 			RoomsEndpoint:   *roomsEndpoint,
@@ -180,9 +184,13 @@ func main() {
 	log.Print("provisiond stopped")
 }
 
-// openRooms wires the rooms on iface, or returns nils when the interface isn't up, so a server
+// openRooms wires the rooms on iface, or returns nils when it isn't set or isn't up, so a server
 // without wg1 keeps serving the Discord tunnel.
 func openRooms(db *store.Mongo, limits *settings.Service, events *rooms.Broker, iface, endpoint, file string) (*rooms.Service, *rooms.Connections, string) {
+	if iface == "" {
+		log.Print("rooms off: no -rooms-interface")
+		return nil, nil, ""
+	}
 	wg := wireguard.NewCLI(iface)
 	pub, err := wg.PublicKey()
 	if err != nil {
@@ -221,7 +229,7 @@ func mailSender(cfg config.Config) mail.Sender {
 	if cfg.MailFrom == "" || cfg.AppURL == "" {
 		log.Fatal("set MAIL_FROM and APP_URL: the login emails need a sender and the link's address")
 	}
-	return mail.Resend{APIKey: cfg.ResendAPIKey, From: cfg.MailFrom}
+	return mail.Resend{APIKey: cfg.ResendAPIKey, From: cfg.MailFrom, URL: cfg.ResendURL}
 }
 
 // service is what provisiond runs once it is wired.

@@ -87,3 +87,10 @@ func TestAddressDelta(t *testing.T) {
 		t.Fatalf("add %v remove %v", add, remove)
 	}
 }
+
+func TestRoutesNeverCarryPairAddresses(t *testing.T) {
+	got := Routes(prefixes("10.20.7.1/24", "10.20.0.2/24", "10.20.0.3/32"))
+	if len(got) != 1 || got[0] != netip.MustParsePrefix("10.20.7.0/24") {
+		t.Errorf("Routes = %v, want only the room's /24", got)
+	}
+}

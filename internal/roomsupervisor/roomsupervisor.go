@@ -10,10 +10,12 @@ import (
 	"errors"
 	"net/netip"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
+	"github.com/bumaruf/discord-go-vpn/internal/profile"
 	"github.com/bumaruf/discord-go-vpn/internal/rooms"
 	"github.com/bumaruf/discord-go-vpn/internal/wg"
 )
@@ -28,6 +30,9 @@ const (
 	// StateSignedOut: the session is no longer valid; only a new login helps.
 	StateSignedOut
 	StateStopped
+	// StateUnavailable: the server has the rooms off; retrying won't help. Last, so the
+	// numbers older clients and services read keep their meaning.
+	StateUnavailable
 )
 
 type Status struct {
@@ -35,10 +40,12 @@ type Status struct {
 	// Addresses are this device's addresses in its rooms, while connected.
 	Addresses []netip.Prefix
 	// Direct lists the accounts whose device is reached without the relay.
-	Direct    []string
-	Since     time.Time
-	Attempt   int
-	LastError error
+	Direct []string
+	// DirectPairs lists the transfers whose pair is reached directly, the only way it can be.
+	DirectPairs []string
+	Since       time.Time
+	Attempt     int
+	LastError   error
 }
 
 // API is what the supervisor needs from apiclient.Client.
@@ -70,8 +77,12 @@ type Options struct {
 	LANEndpoints func(port int) []string
 }
 
-// ErrSignedOut ends Run when the server no longer accepts the session.
-var ErrSignedOut = errors.New("sua sessão expirou; entre de novo")
+var (
+	// ErrSignedOut ends Run when the server no longer accepts the session.
+	ErrSignedOut = profile.ErrSignedOut
+	// ErrUnavailable ends Run when the server has the rooms turned off.
+	ErrUnavailable = errors.New("as salas ainda não estão ligadas neste servidor")
+)
 
 const (
 	backoffStart = 3 * time.Second
@@ -85,12 +96,42 @@ const (
 	requestTimeout = 20 * time.Second
 )
 
+// dropConnection clears what only a connected session has.
+func (st *Status) dropConnection() {
+	st.Addresses, st.Direct, st.DirectPairs = nil, nil, nil
+}
+
+// Pair is a file transfer's peer: the other device, reached only by a direct path.
+//
+// Its address goes on the interface as a /32, so pairs never share a subnet; the interface
+// routes PairRange, and a connection to the other device binds this pair address as its source.
+type Pair struct {
+	// ID is the transfer's id.
+	ID        string `json:"id"`
+	PublicKey string `json:"pubkey"`
+	// Endpoints are the candidates, LAN first, then the public one.
+	Endpoints []string `json:"endpoints"`
+	// Address is this device's pair address; PeerAddress the other device's.
+	Address     netip.Addr `json:"address"`
+	PeerAddress netip.Addr `json:"peer_address"`
+}
+
+// Valid says both addresses are pair addresses: one elsewhere would take that address's
+// traffic, a room-mate's for instance, to this peer.
+func (p Pair) Valid() bool {
+	return p.ID != "" && p.PublicKey != "" && p.Address != p.PeerAddress &&
+		rooms.PairRange.Contains(p.Address) && rooms.PairRange.Contains(p.PeerAddress)
+}
+
 type Supervisor struct {
 	opts    Options
 	updates chan Status
 
 	mu     sync.Mutex
 	status Status
+	pairs  map[string]Pair
+	// pairsChanged wakes the session when a pair comes or goes.
+	pairsChanged chan struct{}
 	// refresh asks for a renewal now, as when the server announces a room change.
 	refresh    chan struct{}
 	now        func() time.Time
@@ -106,11 +147,13 @@ func New(opts Options) *Supervisor {
 		opts.Open = func() (Interface, error) { return rooms.Open() }
 	}
 	return &Supervisor{
-		opts:    opts,
-		updates: make(chan Status, 8),
-		refresh: make(chan struct{}, 1),
-		now:     time.Now,
-		after:   time.After,
+		opts:         opts,
+		updates:      make(chan Status, 8),
+		refresh:      make(chan struct{}, 1),
+		pairs:        map[string]Pair{},
+		pairsChanged: make(chan struct{}, 1),
+		now:          time.Now,
+		after:        time.After,
 		pathTicker: func() (<-chan time.Time, func()) {
 			t := time.NewTicker(pathEvery)
 			return t.C, t.Stop
@@ -135,6 +178,51 @@ func (s *Supervisor) Refresh() {
 	}
 }
 
+// SetPair adds a transfer's pair, or replaces the one with its ID, in this connection and
+// in those that follow a reconnection.
+// A pair that isn't Valid, or that reuses another pair's address, is refused.
+func (s *Supervisor) SetPair(p Pair) bool {
+	if !p.Valid() {
+		return false
+	}
+	s.mu.Lock()
+	for id, other := range s.pairs {
+		if id != p.ID && (other.Address == p.Address || other.PeerAddress == p.PeerAddress) {
+			s.mu.Unlock()
+			return false
+		}
+	}
+	s.pairs[p.ID] = p
+	s.mu.Unlock()
+	s.wakePairs()
+	return true
+}
+
+func (s *Supervisor) RemovePair(id string) {
+	s.mu.Lock()
+	delete(s.pairs, id)
+	s.mu.Unlock()
+	s.wakePairs()
+}
+
+func (s *Supervisor) wakePairs() {
+	select {
+	case s.pairsChanged <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Supervisor) currentPairs() []Pair {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]Pair, 0, len(s.pairs))
+	for _, p := range s.pairs {
+		out = append(out, p)
+	}
+	slices.SortFunc(out, func(a, b Pair) int { return strings.Compare(a.ID, b.ID) })
+	return out
+}
+
 func (s *Supervisor) publish(update func(*Status)) {
 	s.mu.Lock()
 	update(&s.status)
@@ -147,22 +235,33 @@ func (s *Supervisor) publish(update func(*Status)) {
 }
 
 // Run keeps the room connection up until ctx ends, then closes it. It returns
-// ErrSignedOut when the session stops being accepted, and nil when ctx ends.
+// ErrSignedOut when the session stops being accepted, ErrUnavailable when the server has the
+// rooms off, and nil when ctx ends.
 func (s *Supervisor) Run(ctx context.Context) error {
 	defer close(s.updates)
 	backoff := backoffStart
 	for attempt := 1; ; attempt++ {
 		s.publish(func(st *Status) {
-			st.State, st.Attempt, st.Addresses, st.Direct = StateConnecting, attempt, nil, nil
+			st.State, st.Attempt = StateConnecting, attempt
+			st.dropConnection()
 		})
 		up, err := s.session(ctx)
 		switch {
 		case ctx.Err() != nil:
-			s.publish(func(st *Status) { st.State, st.Addresses, st.Direct, st.Since = StateStopped, nil, nil, s.now() })
+			s.publish(func(st *Status) {
+				st.State, st.Addresses, st.Direct, st.DirectPairs, st.Since = StateStopped, nil, nil, nil, s.now()
+			})
 			return nil
 		case errors.Is(err, ErrSignedOut):
 			s.publish(func(st *Status) {
-				st.State, st.Addresses, st.Direct, st.LastError, st.Since = StateSignedOut, nil, nil, err, s.now()
+				st.State, st.LastError, st.Since = StateSignedOut, err, s.now()
+				st.dropConnection()
+			})
+			return err
+		case errors.Is(err, ErrUnavailable):
+			s.publish(func(st *Status) {
+				st.State, st.LastError, st.Since = StateUnavailable, err, s.now()
+				st.dropConnection()
 			})
 			return err
 		}
@@ -170,7 +269,8 @@ func (s *Supervisor) Run(ctx context.Context) error {
 			attempt, backoff = 0, backoffStart
 		}
 		s.publish(func(st *Status) {
-			st.State, st.Addresses, st.Direct, st.LastError, st.Since = StateRetrying, nil, nil, err, s.now()
+			st.State, st.LastError, st.Since = StateRetrying, err, s.now()
+			st.dropConnection()
 		})
 		select {
 		case <-ctx.Done():
@@ -215,21 +315,39 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 	paths := rooms.NewPaths()
 	accounts := map[string]string{} // public key → account id
 	var addresses []netip.Prefix
+	var roomMates []apiclient.Peer
+	var pairs []Pair
+	setMembers := func() {
+		pairs = s.currentPairs()
+		paths.SetMembers(withPairs(members(roomMates), pairs), s.now())
+	}
 	apply := func() error {
 		relay.AllowedIPs = rooms.Routes(addresses)
 		peers := append([]rooms.Peer{relay}, paths.Peers()...)
-		if err := iface.Apply(rooms.Config{PrivateKey: priv, Addresses: addresses, Peers: peers}); err != nil {
+		all := slices.Clone(addresses)
+		for _, p := range pairs {
+			all = append(all, netip.PrefixFrom(p.Address, p.Address.BitLen()))
+		}
+		if err := iface.Apply(rooms.Config{PrivateKey: priv, Addresses: all, Peers: peers}); err != nil {
 			return err
 		}
-		var direct []string
-		for _, key := range paths.Direct() {
-			direct = append(direct, accounts[key])
+		reached := paths.Direct()
+		var direct, directPairs []string
+		for _, key := range reached {
+			if id, ok := accounts[key]; ok {
+				direct = append(direct, id)
+			}
+		}
+		for _, p := range pairs {
+			if slices.Contains(reached, p.PublicKey) {
+				directPairs = append(directPairs, p.ID)
+			}
 		}
 		s.publish(func(st *Status) {
 			if st.State != StateConnected {
 				st.Since = s.now()
 			}
-			st.State, st.Addresses, st.Direct, st.LastError = StateConnected, addresses, direct, nil
+			st.State, st.Addresses, st.Direct, st.DirectPairs, st.LastError = StateConnected, addresses, direct, directPairs, nil
 		})
 		return nil
 	}
@@ -250,6 +368,7 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 		}
 		return nil
 	}
+	setMembers()
 	if err := setNetworks(conn.Networks); err != nil {
 		return false, err
 	}
@@ -277,7 +396,14 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 			for _, p := range list {
 				accounts[p.PubKey] = p.AccountID
 			}
-			paths.SetMembers(members(list), s.now())
+			roomMates = list
+			setMembers()
+			if err := apply(); err != nil {
+				return true, err
+			}
+			continue
+		case <-s.pairsChanged:
+			setMembers()
 			if err := apply(); err != nil {
 				return true, err
 			}
@@ -307,7 +433,7 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 			if err := setNetworks(renewal.Networks); err != nil {
 				return true, err
 			}
-		case apiclient.IsGone(err), apiclient.IsSignedOut(err):
+		case apiclient.IsGone(err), apiclient.IsSignedOut(err), apiclient.IsNotFound(err):
 			return true, classify(err)
 		case ttl > 0 && s.now().Sub(lastRenewed) >= ttl:
 			// The server has dropped the connection by now; start over.
@@ -367,6 +493,28 @@ func members(peers []apiclient.Peer) []rooms.Member {
 	return out
 }
 
+// withPairs adds the pairs to the members: a pair whose device is also a room-mate's
+// shares its peer, since a key has one peer, and adds its address and candidates to it.
+// Both sides of a pair have direct connections on, so its candidates may serve the
+// room-mate's addresses too.
+func withPairs(members []rooms.Member, pairs []Pair) []rooms.Member {
+	for _, p := range pairs {
+		i := slices.IndexFunc(members, func(m rooms.Member) bool { return m.PublicKey == p.PublicKey })
+		if i < 0 {
+			members = append(members, rooms.Member{PublicKey: p.PublicKey})
+			i = len(members) - 1
+		}
+		m := &members[i]
+		m.Addresses = append(m.Addresses, p.PeerAddress)
+		for _, e := range p.Endpoints {
+			if e != "" && !slices.Contains(m.Endpoints, e) {
+				m.Endpoints = append(m.Endpoints, e)
+			}
+		}
+	}
+	return members
+}
+
 // directory lists the members of the rooms this device is connected to.
 func directory(list []apiclient.Room, addresses []netip.Prefix) rooms.Directory {
 	var d rooms.Directory
@@ -397,7 +545,13 @@ func directory(list []apiclient.Room, addresses []netip.Prefix) rooms.Directory 
 
 func classify(err error) error {
 	if apiclient.IsSignedOut(err) {
-		return ErrSignedOut
+		var e *apiclient.Error
+		errors.As(err, &e)
+		return profile.SignedOut(e.Message)
+	}
+	// The room routes answer 404 only while the server has the rooms off.
+	if apiclient.IsNotFound(err) {
+		return ErrUnavailable
 	}
 	return err
 }

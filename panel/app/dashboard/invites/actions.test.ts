@@ -38,6 +38,7 @@ function decode(token: string): unknown {
 }
 
 beforeEach(() => {
+  insertInvite.mockResolvedValue({ ok: true, message: 'Convite criado' })
   requireAdmin.mockResolvedValue({ ok: true, user: { id: 'admin', role: 'admin', name: 'Admin' } })
   revokeInviteOnServer.mockResolvedValue({ ok: true, message: 'ok', affected: 2 })
   reactivateInviteOnServer.mockResolvedValue({ ok: true, message: 'ok', affected: 0 })
@@ -56,7 +57,7 @@ describe('createInvite', () => {
   it('stores the invite with its kind and returns the connection token', async () => {
     const result = await createInvite(inviteForm())
 
-    expect(result).toMatchObject({ ok: true, message: 'Convite criado' })
+    expect(result).toMatchObject({ ok: true, message: 'Token v1 criado' })
     expect(insertInvite).toHaveBeenCalledWith(
       expect.objectContaining({ label: 'turma A', kind: 'global', createdBy: 'admin' }),
     )
@@ -100,7 +101,7 @@ describe('createInvite', () => {
   it.each([null, 'shared'])('refuses kind %j', async (kind) => {
     const result = await createInvite(inviteForm(kind))
 
-    expect(result).toEqual({ ok: false, error: 'Escolha se o convite é individual ou global.' })
+    expect(result).toEqual({ ok: false, error: 'Escolha se o token é individual ou de grupo.' })
     expect(insertInvite).not.toHaveBeenCalled()
   })
 
@@ -117,6 +118,16 @@ describe('createInvite', () => {
     },
   )
 
+  it("shows the server's refusal and records nothing", async () => {
+    insertInvite.mockResolvedValue({ ok: false, error: 'mande um link de cadastro' })
+
+    expect(await createInvite(inviteForm())).toEqual({
+      ok: false,
+      error: 'mande um link de cadastro',
+    })
+    expect(recordAudit).not.toHaveBeenCalled()
+  })
+
   it('answers "Sem permissão." to a caller who is not the admin', async () => {
     requireAdmin.mockResolvedValue({ ok: false, status: 401 })
 
@@ -129,12 +140,12 @@ describe('revokeInvite and reactivateInvite', () => {
   it('revokes an invite on provisiond', async () => {
     const result = await revokeInvite('invite-1')
 
-    expect(result).toEqual({ ok: true, message: 'Convite revogado — 2 acessos derrubados' })
+    expect(result).toEqual({ ok: true, message: 'Revogado — 2 acessos derrubados' })
     expect(revokeInviteOnServer).toHaveBeenCalledWith('invite-1')
   })
 
   it('reactivates an invite on provisiond', async () => {
-    expect(await reactivateInvite('invite-1')).toEqual({ ok: true, message: 'Convite reativado' })
+    expect(await reactivateInvite('invite-1')).toEqual({ ok: true, message: 'Reativado' })
     expect(reactivateInviteOnServer).toHaveBeenCalledWith('invite-1')
   })
 
@@ -173,7 +184,7 @@ describe('setInviteMaxLeases', () => {
 
     expect(await setInviteMaxLeases('invite-1', '3')).toEqual({
       ok: false,
-      error: 'Esse convite não existe mais.',
+      error: 'Esse token não existe mais.',
     })
   })
 
@@ -192,7 +203,7 @@ describe('deleteInvite', () => {
   it('revokes on provisiond before deleting the record', async () => {
     const result = await deleteInvite('invite-1')
 
-    expect(result).toEqual({ ok: true, message: 'Convite excluído — 2 acessos derrubados' })
+    expect(result).toEqual({ ok: true, message: 'Excluído — 2 acessos derrubados' })
     expect(revokeInviteOnServer).toHaveBeenCalledWith('invite-1')
     expect(deleteInviteRecord).toHaveBeenCalledWith('invite-1')
     expect(revokeInviteOnServer.mock.invocationCallOrder[0]).toBeLessThan(
@@ -222,7 +233,7 @@ describe('deleteInvite', () => {
 
     expect(await deleteInvite('invite-1')).toEqual({
       ok: false,
-      error: 'Esse convite já tinha sido excluído.',
+      error: 'Já tinha sido excluído.',
     })
   })
 

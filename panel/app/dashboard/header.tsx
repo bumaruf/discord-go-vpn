@@ -29,7 +29,7 @@ export function Header() {
           className="flex min-w-0 items-center gap-2.5 rounded-md text-sm font-medium"
         >
           <BrandMark />
-          <span>Painel VPN</span>
+          <span>Painel Shade</span>
         </Link>
 
         <div className="ml-auto flex items-center gap-2">

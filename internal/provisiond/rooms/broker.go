@@ -10,6 +10,8 @@ const (
 	SignalRooms Signal = 1 << iota
 	// SignalPeers: a room-mate connected, disconnected or moved to another endpoint.
 	SignalPeers
+	// SignalTransfers: one of the account's file transfers changed.
+	SignalTransfers
 )
 
 // Broker fans signals out to each account's open event streams. Signals that arrive while

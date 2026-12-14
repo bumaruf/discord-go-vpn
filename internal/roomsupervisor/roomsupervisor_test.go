@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"net/netip"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -168,9 +170,13 @@ func start(t *testing.T, api *fakeAPI) *harness {
 	return h
 }
 
+// waitState also polls Status, because Updates drops frames while its buffer is full: retries
+// that never wait can fill it and drop the frame of the state the test waits for.
 func (h *harness) waitState(t *testing.T, want State) Status {
 	t.Helper()
 	deadline := time.After(5 * time.Second)
+	poll := time.NewTicker(5 * time.Millisecond)
+	defer poll.Stop()
 	for {
 		select {
 		case st, ok := <-h.sup.Updates():
@@ -178,6 +184,10 @@ func (h *harness) waitState(t *testing.T, want State) Status {
 				t.Fatalf("updates closed before state %d", want)
 			}
 			if st.State == want {
+				return st
+			}
+		case <-poll.C:
+			if st := h.sup.Status(); st.State == want {
 				return st
 			}
 		case <-deadline:
@@ -268,6 +278,46 @@ func TestRejectedSessionStops(t *testing.T) {
 	}
 }
 
+func TestASuspendedAccountStopsWithTheServersReason(t *testing.T) {
+	api := newFakeAPI()
+	api.connErr = &apiclient.Error{Status: http.StatusUnauthorized, Message: "esta conta está suspensa"}
+	h := start(t, api)
+	if err := <-h.done; !errors.Is(err, ErrSignedOut) || err.Error() != "esta conta está suspensa" {
+		t.Fatalf("Run = %v, want ErrSignedOut saying the account is suspended", err)
+	}
+}
+
+func TestRoomsOffOnTheServerStops(t *testing.T) {
+	api := newFakeAPI()
+	api.connErr = &apiclient.Error{Status: http.StatusNotFound, Message: "salas não estão habilitadas neste servidor"}
+	h := start(t, api)
+	if err := <-h.done; !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("Run = %v, want ErrUnavailable", err)
+	}
+	if st := h.sup.Status(); st.State != StateUnavailable {
+		t.Fatalf("state = %d, want StateUnavailable", st.State)
+	}
+	if api.connects != 1 {
+		t.Errorf("connects = %d, want 1: rooms off isn't retried", api.connects)
+	}
+}
+
+// waitState falls back to Status, so this is the test that proves the frames reach Updates.
+func TestUpdatesCarriesTheConnection(t *testing.T) {
+	h := start(t, newFakeAPI())
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case st := <-h.sup.Updates():
+			if st.State == StateConnected {
+				return
+			}
+		case <-deadline:
+			t.Fatal("no Connected frame on Updates")
+		}
+	}
+}
+
 func TestFailedConnectRetries(t *testing.T) {
 	api := newFakeAPI()
 	api.connErr = errors.New("sem rede")
@@ -329,5 +379,150 @@ func waitFor(t *testing.T, cond func() bool) {
 			t.Fatal("condition never held")
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+const pairKey = "c3Yd8Ze0Ag2Bh4Ci6Dj8Ek0Fl2Gm4Hn6Io8Jp0Kq2L="
+
+func pairFor(key string) Pair {
+	return Pair{
+		ID: "t1", PublicKey: key, Endpoints: []string{"192.168.0.20:51900", "198.51.100.9:40000"},
+		Address: netip.MustParseAddr("10.20.0.2"), PeerAddress: netip.MustParseAddr("10.20.0.3"),
+	}
+}
+
+func peerOf(c rooms.Config, key string) (rooms.Peer, bool) {
+	for _, p := range c.Peers {
+		if p.PublicKey == key {
+			return p, true
+		}
+	}
+	return rooms.Peer{}, false
+}
+
+func TestPairIsReachedOnlyDirectlyAndNeverThroughTheRelay(t *testing.T) {
+	api := newFakeAPI()
+	h := start(t, api)
+	h.waitState(t, StateConnected)
+	iface := <-h.ifaces
+
+	h.sup.SetPair(pairFor(pairKey))
+	waitFor(t, func() bool { _, ok := peerOf(iface.last(), pairKey); return ok })
+	cfg := iface.last()
+	pair, _ := peerOf(cfg, pairKey)
+	if pair.Endpoint != "192.168.0.20:51900" || len(pair.AllowedIPs) != 0 {
+		t.Errorf("pair peer before a handshake = %+v, want its first candidate and no addresses", pair)
+	}
+	if !slices.Contains(cfg.Addresses, netip.MustParsePrefix("10.20.0.2/32")) {
+		t.Errorf("addresses = %v, want the pair address", cfg.Addresses)
+	}
+	relay, _ := peerOf(cfg, serverKey)
+	for _, ip := range relay.AllowedIPs {
+		if ip.Overlaps(netip.MustParsePrefix("10.20.0.0/24")) {
+			t.Errorf("the relay carries %s", ip)
+		}
+	}
+	if st := h.sup.Status(); len(st.Addresses) != 1 || len(st.DirectPairs) != 0 {
+		t.Errorf("status = %+v, want the room address alone and no direct pair", st)
+	}
+
+	iface.mu.Lock()
+	iface.handshakes = map[string]time.Time{pairKey: time.Now()}
+	iface.mu.Unlock()
+	h.ticks <- time.Now()
+	waitFor(t, func() bool { p, _ := peerOf(iface.last(), pairKey); return len(p.AllowedIPs) == 1 })
+	if p, _ := peerOf(iface.last(), pairKey); p.AllowedIPs[0] != netip.MustParsePrefix("10.20.0.3/32") {
+		t.Errorf("direct pair peer = %+v", p)
+	}
+	waitFor(t, func() bool { return slices.Equal(h.sup.Status().DirectPairs, []string{"t1"}) })
+
+	h.sup.RemovePair("t1")
+	waitFor(t, func() bool { _, ok := peerOf(iface.last(), pairKey); return !ok })
+	if slices.Contains(iface.last().Addresses, netip.MustParsePrefix("10.20.0.2/32")) {
+		t.Error("the pair address outlived the pair")
+	}
+	waitFor(t, func() bool { return len(h.sup.Status().DirectPairs) == 0 })
+}
+
+func TestPairWithARoomMatesKeySharesItsPeer(t *testing.T) {
+	api := newFakeAPI()
+	h := start(t, api)
+	h.waitState(t, StateConnected)
+	iface := <-h.ifaces
+	api.events <- event{name: apiclient.EventPeers, data: `{"peers":[{"account_id":"bia","pubkey":"` + biaKey + `","addresses":["10.20.7.3"],"endpoint":"198.51.100.7:40000"}]}`}
+	waitFor(t, func() bool { _, ok := peerOf(iface.last(), biaKey); return ok })
+
+	h.sup.SetPair(pairFor(biaKey))
+	iface.mu.Lock()
+	iface.handshakes = map[string]time.Time{biaKey: time.Now()}
+	iface.mu.Unlock()
+	h.ticks <- time.Now()
+	want := []netip.Prefix{netip.MustParsePrefix("10.20.7.3/32"), netip.MustParsePrefix("10.20.0.3/32")}
+	waitFor(t, func() bool {
+		p, _ := peerOf(iface.last(), biaKey)
+		return len(p.AllowedIPs) == 2 && slices.Contains(p.AllowedIPs, want[0]) && slices.Contains(p.AllowedIPs, want[1])
+	})
+	peers := 0
+	for _, p := range iface.last().Peers {
+		if p.PublicKey == biaKey {
+			peers++
+		}
+	}
+	if peers != 1 {
+		t.Errorf("%d peers for one key", peers)
+	}
+	if st := h.sup.Status(); !slices.Equal(st.DirectPairs, []string{"t1"}) || !slices.Equal(st.Direct, []string{"bia"}) {
+		t.Errorf("status = %+v", st)
+	}
+
+	h.sup.RemovePair("t1")
+	waitFor(t, func() bool {
+		p, _ := peerOf(iface.last(), biaKey)
+		return slices.Equal(p.AllowedIPs, want[:1])
+	})
+}
+
+func TestPairsOutliveAReconnection(t *testing.T) {
+	api := newFakeAPI()
+	h := start(t, api)
+	h.waitState(t, StateConnected)
+	<-h.ifaces
+	h.sup.SetPair(pairFor(pairKey))
+	api.mu.Lock()
+	api.renewErr = &apiclient.Error{Status: http.StatusGone}
+	api.mu.Unlock()
+	h.sup.Refresh()
+	h.waitState(t, StateRetrying)
+	api.mu.Lock()
+	api.renewErr = nil
+	api.mu.Unlock()
+	iface := <-h.ifaces
+	waitFor(t, func() bool {
+		iface.mu.Lock()
+		applied := len(iface.configs) > 0
+		iface.mu.Unlock()
+		if !applied {
+			return false
+		}
+		_, ok := peerOf(iface.last(), pairKey)
+		return ok
+	})
+}
+
+func TestPairsThatCouldStealAnAddressAreRefused(t *testing.T) {
+	h := start(t, newFakeAPI())
+	ok := pairFor(pairKey)
+	if !h.sup.SetPair(ok) {
+		t.Fatal("a valid pair was refused")
+	}
+	for name, p := range map[string]Pair{
+		"a room address as the peer's":  func() Pair { p := ok; p.ID, p.PeerAddress = "t2", netip.MustParseAddr("10.20.7.3"); return p }(),
+		"a room address as one's own":   func() Pair { p := ok; p.ID, p.Address = "t2", netip.MustParseAddr("10.20.7.1"); return p }(),
+		"another pair's peer address":   func() Pair { p := ok; p.ID, p.Address = "t2", netip.MustParseAddr("10.20.0.9"); return p }(),
+		"the same address on both ends": func() Pair { p := ok; p.ID, p.PeerAddress = "t2", p.Address; return p }(),
+	} {
+		if h.sup.SetPair(p) {
+			t.Errorf("a pair with %s was accepted", name)
+		}
 	}
 }

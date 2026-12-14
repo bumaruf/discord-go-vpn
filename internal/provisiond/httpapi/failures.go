@@ -22,9 +22,15 @@ type windowLimiter struct {
 	counts      map[string]int
 }
 
-// failureLimiter counts, per address, the tokens refused, so guessing invites costs at most
+// failureLimiter counts, per address, the secrets refused, so guessing one costs at most
 // maxFailures database lookups a minute per address.
 type failureLimiter = windowLimiter
+
+// guessLimits keeps one failureLimiter per kind of secret, so typos in one never lock the same
+// address out of another: wrong room codes leave the Discord tunnel's renewals alone.
+type guessLimits struct {
+	connectionTokens, accountSessions, loginLinks, roomCodes, signupCodes failureLimiter
+}
 
 func (l *windowLimiter) blocked(key string, now time.Time) bool {
 	l.mu.Lock()

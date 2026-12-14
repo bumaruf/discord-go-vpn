@@ -218,16 +218,18 @@ func TestEnabled(t *testing.T) {
 	}
 }
 
-func TestInstallBringsTheAppBesideAlong(t *testing.T) {
+// appRelease serves a v1.2.0 whose desktop app reads "new app".
+func appRelease(t *testing.T) (Manifest, string, string) {
+	t.Helper()
 	pub, priv := newKey(t)
 	dist := t.TempDir()
-	for name, data := range map[string]string{"govpn": "new cli", "govpn-app": "new app"} {
+	for name, data := range map[string]string{"shade": "new cli", "shade-app": "new app"} {
 		if err := os.WriteFile(filepath.Join(dist, name), []byte(data), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 	m, err := BuildManifest("v1.2.0", dist, map[string]string{
-		testPlatform: "govpn", AppPlatform(runtime.GOOS, runtime.GOARCH): "govpn-app",
+		testPlatform: "shade", AppPlatform(runtime.GOOS, runtime.GOARCH): "shade-app",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -236,18 +238,69 @@ func TestInstallBringsTheAppBesideAlong(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	url := serve(t, release{manifest, signature, map[string][]byte{"v1.2.0/govpn-app": []byte("new app")}})
+	return m, serve(t, release{manifest, signature, map[string][]byte{"v1.2.0/shade-app": []byte("new app")}}), pub
+}
 
+func TestInstallBringsEachAppBesideAlong(t *testing.T) {
+	cases := map[string][]string{
+		"current name": {"shade-app"},
+		"old name":     {"govpn-app"},
+		"both names":   {"shade-app", "govpn-app"},
+	}
+	for name, apps := range cases {
+		t.Run(name, func(t *testing.T) {
+			m, url, pub := appRelease(t)
+			dir := t.TempDir()
+			for _, app := range apps {
+				if err := os.WriteFile(filepath.Join(dir, app), []byte("old app"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			u := testUpdater(url, "v1.0.0", pub)
+			u.platform = Platform(runtime.GOOS, runtime.GOARCH)
+			u.installApp(context.Background(), m, filepath.Join(dir, "govpn"))
+
+			for _, app := range apps {
+				if got, _ := os.ReadFile(filepath.Join(dir, app)); string(got) != "new app" {
+					t.Errorf("%s = %q", app, got)
+				}
+			}
+			if _, err := os.Stat(filepath.Join(dir, "shade-app")); len(apps) == 1 && apps[0] == "govpn-app" && err == nil {
+				t.Error("wrote an app that wasn't installed")
+			}
+		})
+	}
+}
+
+func TestAnOldNameUpdatesInPlaceFromTheNewAsset(t *testing.T) {
+	pub, key := newKey(t)
 	dir := t.TempDir()
-	exe, app := filepath.Join(dir, "govpn"), filepath.Join(dir, "govpn-app")
-	if err := os.WriteFile(app, []byte("old app"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "shade"), []byte("new"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	u := testUpdater(url, "v1.0.0", pub)
-	u.platform = Platform(runtime.GOOS, runtime.GOARCH)
-	u.installApp(context.Background(), m, exe)
+	m, err := BuildManifest("v2.1.0", dir, map[string]string{testPlatform: "shade"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest, signature, err := Sign(m, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	url := serve(t, release{manifest, signature, map[string][]byte{"v2.1.0/shade": []byte("new")}})
 
-	if got, _ := os.ReadFile(app); string(got) != "new app" {
-		t.Fatalf("app = %q", got)
+	installDir := t.TempDir()
+	exe := filepath.Join(installDir, "govpn")
+	if err := os.WriteFile(exe, []byte("old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	installed, err := testUpdater(url, "v1.1.3", pub).installOver(context.Background(), exe, nil)
+	if err != nil || installed == nil || installed.Version != "v2.1.0" {
+		t.Fatalf("installOver = %+v, %v", installed, err)
+	}
+	if got, _ := os.ReadFile(exe); string(got) != "new" {
+		t.Errorf("govpn = %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(installDir, "shade")); !os.IsNotExist(err) {
+		t.Errorf("wrote a shade beside govpn: %v", err)
 	}
 }

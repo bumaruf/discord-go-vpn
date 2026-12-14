@@ -82,9 +82,9 @@ func Run(opts Options) int {
 		cancel()
 	}()
 
-	// With the Linux service installed, the screen follows its tunnel instead of
-	// raising one of its own; -c and -token ask for a run of their own.
-	if opts.ConfigPath == "" && opts.TokenFlag == "" {
+	// With the service installed, the screen follows its tunnel instead of raising one of its
+	// own, handing it a -token; only -c asks for a run of its own.
+	if opts.ConfigPath == "" {
 		if conn, err := control.Dial(); err == nil {
 			return attach(ctx, opts, conn)
 		}
@@ -220,7 +220,7 @@ func attach(ctx context.Context, opts Options, conn *control.Conn) int {
 		defer release()
 	}
 	boot := func(rep startup.Reporter) (ui.Session, error) {
-		rm, sess, err := control.Attach(conn, rep)
+		rm, sess, err := control.AttachWithToken(conn, rep, opts.TokenFlag)
 		switch {
 		case err != nil:
 			return ui.Session{}, err
@@ -228,6 +228,9 @@ func attach(ctx context.Context, opts Options, conn *control.Conn) int {
 			return ui.Session{Restart: sess.Restart}, nil
 		}
 		s := ui.Session{Tunnel: rm, Profile: sess.Profile}
+		if err := rm.TokenErr(); err != nil {
+			s.Notice = errtext.Translate(err)
+		}
 		if rm.Leasing() {
 			s.ApplyToken = rm.UseToken
 		}

@@ -4,6 +4,35 @@ Cada renomeação mantém o nome antigo funcionando até o dono do projeto decid
 que todo mundo migrou; aí os antigos saem de uma vez. Esta lista diz o que sai
 nesse dia.
 
+## Programa: `govpn` → `shade` (Shade)
+
+A troca vem da spec #47. O nome "Go VPN" saiu de todo texto que a pessoa lê;
+ele só continua no código onde abaixo diz (a pasta antiga do Program Files e as
+regras de firewall e NRPT), e a checagem `make check-names` (parte do `make lint`)
+recusa um "Go VPN" novo fora desses pontos.
+
+Não mudam de nome: o repositório, o módulo Go, a imagem no ghcr, o Worker, as
+coleções do Mongo, o `applicationId` do Android, o prefixo `dgv1_`, os domínios
+e os nomes internos que ninguém lê (variáveis `VPN_*`, arquivos de trava, a
+classe da janela e da bandeja, o namespace e o túnel do Discord, o arquivo
+temporário `govpn.conf` e o `ProgramName` do registro do app no Windows).
+
+| Antigo | Novo | Onde o antigo continua valendo |
+|---|---|---|
+| pasta de configuração `govpn` (token, sessão, ajustes do app) | `shade` | `appdir.Path` move para `shade` a pasta antiga mais nova que achar (`govpn`, depois `discord-go-vpn`) na primeira leitura; se não consegue mover, segue lendo a antiga. `appdir.Find` lê a pasta de outra pessoa (o `sudo ... rooms up`) pelo nome novo ou pelos antigos, sem mover. O `install.sh` ainda grava o token em `/var/lib/govpn/govpn` (o binário da release atual só lê ali) e não mexe nele se já existe `/var/lib/govpn/shade/token`. |
+| link do app `govpn://` | `shade://` | Os apps abrem os dois esquemas, registrados pelo próprio app no Windows e pela entrada de menu do `install.sh` no Linux. O painel e os e-mails continuam gerando `govpn://`, o único que os apps anteriores ao Shade conhecem, até a limpeza do legado. |
+| socket `/run/govpn/control.sock` | `/run/shade/control.sock` | `control.Dial` tenta o novo e depois os antigos. O serviço escuta em cada pasta que a unidade lista em `RuntimeDirectory`, e a `shade.service` lista `shade govpn`. |
+| unidade `govpn.service`, `/opt/govpn`, `/var/lib/govpn` | `shade.service`, `/opt/shade`, `/var/lib/shade` | O serviço de uma release instalado como `govpn` (ou `discord-go-vpn`), ao subir ocioso (no boot, não no relançamento de um update), grava a instalação nova ao lado e chama `shade system handoff` por `systemd-run`. O handoff para o serviço antigo, copia de novo o estado, sobe o novo e só remove o antigo quando o novo responde no socket. Se falhar, ele desfaz o novo, grava a versão em `shade-migration-failed` na pasta de estado antiga (para não tentar de novo nessa versão) e volta o antigo. Rodar o `install.sh` de novo faz o mesmo handoff. `/opt/govpn/govpn` e `/opt/govpn/govpn-app` ficam como links para os novos, para o início do app no login que cada pessoa ligou. |
+| comando `/usr/local/bin/govpn` | `/usr/local/bin/shade` | Fica como link para `/opt/shade/shade`, como o `discord-go-vpn`. |
+| entrada de menu, ícone e autostart `govpn*` | `shade*` | Removidos pela migração e pela instalação. |
+| serviço do Windows `govpn`, em `%ProgramFiles%\Go VPN\govpn.exe` | serviço `shade`, em `%ProgramFiles%\Shade\shade.exe` | Ao subir, antes de abrir o pipe, um serviço de release que não roda do binário do `shade` registra e sobe o serviço `shade` (`internal/servicemove`). Só quando o novo responde no pipe ele se apaga e para. Se falhar, ele desfaz o `shade`, grava a versão em `shade-migration-failed` ao lado do próprio binário e segue servindo. O `service install` também troca o `govpn`: para o antigo, que segura o pipe novo, e o volta se o novo não responder. Se o `shade` já estiver registrado (uma troca interrompida), o `govpn` só espera ele responder e se apaga. O serviço `shade` apaga a pasta `Go VPN` quando sobe e o `govpn` já não existe. O `govpn.exe` e o `govpn-app.exe` que a pessoa baixou continuam sendo atualizados sob esses nomes, sem repassar para o `shade.exe`. O serviço da `v1.1.3` não volta sozinho depois de se atualizar (falta o reinício após uma saída sem falha) e ficaria parado até o boot: o app novo mostra "Reiniciar serviço", que roda `service start` como administrador, e o `govpn.exe` aberto na mão faz o mesmo. |
+| `install.sh` instalando o programa em shell | `shade system install` (`internal/sysinstall`) | Quando o binário baixado é de antes do Shade, o `install.sh` o instala com a `legacy_install`, nos nomes `govpn`. O `--uninstall` também cai na `legacy_uninstall` quando não acha `/opt/shade/shade`. |
+| pipe `\\.\pipe\govpn` | `\\.\pipe\shade` | `control.Dial` tenta o novo e depois o antigo. O serviço escuta nos dois, e abre o antigo assim que o serviço anterior ao Shade o solta. |
+| interface das salas `govpn0` | `shade0` | No Linux, a interface some com o processo. No Windows, ao subir as salas, o programa remove um adaptador `govpn0` que um crash tenha deixado. |
+| regra de firewall e regra NRPT `Go VPN salas` (Windows) | `Shade salas` | Ao subir as salas, o programa remove as regras com os dois nomes. Ao descer, remove a NRPT com os dois nomes. |
+| app `govpn-app` ao lado do binário | `shade-app` | O atualizador atualiza cada um dos dois nomes que achar ao lado do binário. |
+| arquivos da release `govpn*` (`govpn`, `govpn.exe`, `govpn-app*`, `govpn.apk`) | `shade*` | O `update.json` é chaveado pela plataforma, então quem tem `govpn` atualiza a partir do `shade` e o arquivo no disco mantém o nome. O `install.sh` procura `shade` e, sem ele, `govpn`, para as releases antigas. |
+
 ## Programa: `discord-go-vpn` → `govpn` (v2.0)
 
 | Antigo | Novo | Onde o antigo continua valendo |

@@ -3,8 +3,10 @@ package rooms_test
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -198,6 +200,64 @@ func TestConnectionsFollowMemberships(t *testing.T) {
 	f.conns.ExpireStale()
 	if _, ok := f.wg.AllowedIPs("key-notebook"); ok || len(f.conns.All()) != 0 {
 		t.Error("an expired connection stayed")
+	}
+}
+
+func TestConnectRefusesAnotherAccountsKey(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	room, _ := f.svc.Create(ctx, otavio, "Sexta", 5)
+	if _, err := f.svc.Join(ctx, lucas, room.Code); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.conns.Connect(ctx, rooms.ConnectRequest{ID: "c1", AccountID: otavio.ID, PubKey: "key-otavio"}); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := f.wg.AllowedIPs("key-otavio")
+
+	// Room-mates see each other's public keys, so one could ask for the other's.
+	if _, err := f.conns.Connect(ctx, rooms.ConnectRequest{ID: "c2", AccountID: lucas.ID, PubKey: "key-otavio"}); !errors.Is(err, rooms.ErrKeyTaken) {
+		t.Fatalf("Connect with a room-mate's key = %v, want ErrKeyTaken", err)
+	}
+	if got, _ := f.wg.AllowedIPs("key-otavio"); !equal(got, before) {
+		t.Errorf("the owner's allowed IPs changed to %v, want %v", got, before)
+	}
+	if _, err := f.conns.Renew("c1", otavio.ID, nil); err != nil {
+		t.Errorf("the owner's connection was dropped: %v", err)
+	}
+	if conn, ok := f.conns.Get(lucas.ID); ok {
+		t.Errorf("the refused account got a connection: %+v", conn)
+	}
+
+	// The same account reconnecting with its own key is fine.
+	if _, err := f.conns.Connect(ctx, rooms.ConnectRequest{ID: "c3", AccountID: otavio.ID, PubKey: "key-otavio"}); err != nil {
+		t.Errorf("reconnecting with the account's own key = %v", err)
+	}
+}
+
+func TestRestoreSkipsAKeyAnotherAccountHolds(t *testing.T) {
+	f := newFixture(t)
+	// A snapshot written before keys were checked can hold one key twice.
+	saved := []rooms.Connection{
+		{ID: "c1", AccountID: otavio.ID, PubKey: "key-otavio", ExpiresAt: f.now.Add(time.Minute)},
+		{ID: "c2", AccountID: lucas.ID, PubKey: "key-otavio", ExpiresAt: f.now.Add(time.Minute)},
+	}
+	data, _ := json.Marshal(saved)
+	path := filepath.Join(t.TempDir(), "rooms.json")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.wg.Stats = map[string]wireguard.PeerStat{"key-otavio": {PubKey: "key-otavio"}}
+
+	restarted := rooms.NewConnections(f.wg, func() time.Time { return f.now })
+	if n, err := restarted.Restore(path); err != nil || n != 1 {
+		t.Fatalf("Restore = %d, %v, want 1", n, err)
+	}
+	if _, ok := restarted.Get(otavio.ID); !ok {
+		t.Error("the first holder of the key was not adopted")
+	}
+	if _, ok := restarted.Get(lucas.ID); ok {
+		t.Error("a second account with the same key was adopted")
 	}
 }
 
@@ -398,5 +458,12 @@ func TestBrokerMergesSignals(t *testing.T) {
 	late, _ := b.Subscribe("a")
 	if _, open := <-late.Ready; open {
 		t.Error("a subscription after Close is open")
+	}
+}
+
+func TestForceDeleteOfAMissingRoomSaysSo(t *testing.T) {
+	f := newFixture(t)
+	if err := f.svc.ForceDelete(context.Background(), "65f1a2b3c4d5e6f7a8b9c0d9"); !errors.Is(err, rooms.ErrNotFound) {
+		t.Errorf("ForceDelete of a missing room = %v, want ErrNotFound", err)
 	}
 }
