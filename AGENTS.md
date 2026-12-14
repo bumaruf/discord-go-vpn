@@ -15,6 +15,7 @@ The code grew faster than its conventions. Only the rules under **Decisions** we
 - **DRY and Clean Code** are the standards for architecture and code organization.
 - **Comments only where they are necessary.** A comment earns its place by saying what the code can't: why a surprising choice was made, a non-obvious constraint or gotcha, a contract with another component. Clear code stays uncommented. Keep each comment short and each fact in one place — not restated at every call site, in the package doc and in the README.
 - **Release tags are semver versions** (`v1.2.3`), never dates: clients update only to a higher semver, so a date tag would outrank every later version.
+- **Every change follows `docs/process.md`:** grill → spec → tickets → TDD → end-to-end → independent review → preview → production only with the owner's ok. The skills for each stage are in `.claude/skills/` (`grill`, `to-spec`, `to-tickets`, `implement`, `tdd`, `review`, `diagnose`): use them. Nothing reaches production without an end-to-end round whose result the owner has seen.
 - **Commits:** `type(scope): description`, in English. Scopes: `client`, `android`, `panel`, `provisiond`, `server`, `tray`, `docs`, `contracts` (Go and TypeScript changed together), `ci`.
 
 ## Where things are

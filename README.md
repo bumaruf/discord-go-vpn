@@ -626,6 +626,7 @@ install.sh             o instalador do Linux: serviço systemd, app (ou bandeja)
 | [`server/README.md`](server/README.md) | montar a VPS, subir o servidor, painel com Caddy, migração e referência de rotas e variáveis |
 | [`panel/README.md`](panel/README.md) | rodar e publicar o painel de administração |
 | [`android/README.md`](android/README.md) | instalar, usar e compilar o app Android |
+| [`docs/process.md`](docs/process.md) | a sequência de desenvolvimento: spec, tickets, TDD, ponta a ponta, revisão, preview e produção |
 | [`docs/glossary.md`](docs/glossary.md) | o nome em inglês de cada termo do domínio |
 | [`docs/discord-linux-h265.md`](docs/discord-linux-h265.md) | stream com "Error: 2012" no Discord Linux: o H265 e o hook de decodificação NVIDIA |
 
