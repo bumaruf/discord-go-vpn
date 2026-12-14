@@ -431,16 +431,44 @@ make app      # o app de janela para este sistema (precisa de Node e, no Linux, 
 make dist     # Linux e Windows amd64/arm64, com SHA256SUMS (VERSION=v1.2.3 numa versão publicada)
 make test     # gofmt + go vet (Linux e Windows) + testes
 make lint     # golangci-lint (Linux e Windows), configurado em .golangci.yml
+make e2e      # ponta a ponta: o cliente real contra um provisiond real (veja abaixo)
 make android  # APK do app Android em dist/ (precisa do Android SDK e do NDK)
 ```
 
-O CI (`.github/workflows/ci.yml`) roda `make test`, `make lint` e o lint,
+O CI (`.github/workflows/ci.yml`) roda `make test`, `make lint`, `make e2e` e o lint,
 typecheck, Prettier, Vitest e build do painel em todo pull request e em todo
 push no `main`. Os clientes, o app de janela e o APK só são compilados na
 release (tag `v*`) e nos builds de teste
 ([`test-build.yml`](.github/workflows/test-build.yml), por push na branch
 `test-build` ou em *Actions → Run workflow*): um erro que só aparece ao compilar
 o app ou o Kotlin surge ali.
+
+### Testes de ponta a ponta
+
+`make e2e` (pasta `e2e/`) compila o `govpn` e o `provisiond` e sobe, na própria
+máquina, o que a VPS sobe: uma interface WireGuard (wireguard-go), o
+`provisiond` com um banco MongoDB e um servidor que faz o papel do Discord. Aí
+roda o `govpn` como uma pessoa roda, com um token de conexão de um convite
+criado pela rota do painel. Um `Discord` falso, aberto pelo próprio cliente,
+confere que só alcança o servidor pelo túnel. Também confere que, ao sair, o
+lease é liberado, o namespace some e o Discord reabre fora do túnel. O
+cadastro por e-mail passa por um Resend falso (`RESEND_API_URL`) e por um proxy
+TLS no lugar do Caddy: o `govpn login` pede o link, o teste "clica" nele, e a
+conta aparece no painel.
+
+Ele mexe na rede da máquina: rode só no CI ou numa máquina descartável, nunca
+no computador onde o cliente está em uso. Precisa de root, `ip`, `wg`
+(wireguard-tools), `curl` e um MongoDB:
+
+```sh
+docker run -d --rm -p 27017:27017 mongo:8   # ou E2E_MONGODB_URI=...
+sudo env "PATH=$PATH" "HOME=$HOME" make e2e
+```
+
+Cada execução usa um banco `e2e_<hora>` próprio e o apaga no fim. O deploy de
+produção ([`deploy.yml`](.github/workflows/deploy.yml), rodado à mão, em blocos de
+PRs: veja [`docs/process.md`](docs/process.md)) recusa um commit em que ele não
+passou.
 
 Para compilar para Windows a partir de outro sistema sem o Makefile:
 
@@ -630,6 +658,7 @@ install.sh             o instalador do Linux: serviço systemd, app (ou bandeja)
 | [`server/README.md`](server/README.md) | montar a VPS, subir o servidor, painel com Caddy, migração e referência de rotas e variáveis |
 | [`panel/README.md`](panel/README.md) | rodar e publicar o painel de administração |
 | [`android/README.md`](android/README.md) | instalar, usar e compilar o app Android |
+| [`docs/process.md`](docs/process.md) | a sequência de desenvolvimento: spec, tickets, TDD, ponta a ponta, revisão, preview e produção |
 | [`docs/glossary.md`](docs/glossary.md) | o nome em inglês de cada termo do domínio |
 | [`docs/discord-linux-h265.md`](docs/discord-linux-h265.md) | stream com "Error: 2012" no Discord Linux: o H265 e o hook de decodificação NVIDIA |
 

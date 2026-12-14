@@ -1,7 +1,7 @@
 name: Deploy server
 
-# Called by CI after a push to main that changes provisiond's image; run by hand to redeploy
-# or roll back to an older commit. Setup and secrets: server/README.md, Deploy contínuo.
+# Called by deploy.yml for a block; run by hand to change only the settings or roll back to an
+# older commit. Setup and secrets: server/README.md, Deploy contínuo.
 on:
   workflow_call:
     inputs:
