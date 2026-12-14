@@ -31,11 +31,11 @@ func syncAddresses(name string, add, remove []netip.Prefix) error {
 	return nil
 }
 
-// routeSpecial sends the room DNS address and limited broadcasts into the
-// interface: neither is in a room's /24, and without the route a game's
-// 255.255.255.255 discovery leaves by the default route only.
+// routeSpecial sends the room DNS address, limited broadcasts and the pair
+// addresses into the interface: none is in a room's /24, and without the route
+// a game's 255.255.255.255 discovery leaves by the default route only.
 func routeSpecial(name string) error {
-	for _, dst := range []string{DNSAddress.String() + "/32", limitedBroadcast.String() + "/32"} {
+	for _, dst := range []string{DNSAddress.String() + "/32", limitedBroadcast.String() + "/32", PairRange.String()} {
 		if err := ip("route", "replace", dst, "dev", name); err != nil {
 			return err
 		}
