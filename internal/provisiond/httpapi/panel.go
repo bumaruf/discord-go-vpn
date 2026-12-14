@@ -265,6 +265,10 @@ func (s *server) handleCreateInvite(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "convite inválido", http.StatusBadRequest)
 		return
 	}
+	if s.legacyPassed() {
+		http.Error(w, "os tokens v1 não valem mais neste servidor; mande um link de cadastro", http.StatusConflict)
+		return
+	}
 	data, ok := s.panelData(w)
 	if !ok {
 		return

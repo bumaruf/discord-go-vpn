@@ -66,7 +66,8 @@ export function InviteTableRow({
   online: number
   pending: boolean
   onRevoke: () => void
-  onReactivate: () => void
+  /** Left out once the server refuses v1 tokens. */
+  onReactivate?: () => void
   onDelete: () => void
   onSetMaxLeases: (raw: string) => void
 }) {
@@ -125,12 +126,12 @@ export function InviteTableRow({
                 <Ban aria-hidden />
                 Revogar acesso
               </DropdownMenuItem>
-            ) : (
+            ) : onReactivate ? (
               <DropdownMenuItem onSelect={onReactivate}>
                 <RotateCcw aria-hidden />
                 Reativar
               </DropdownMenuItem>
-            )}
+            ) : null}
             <DropdownMenuItem onSelect={() => setEditingMaxLeases(true)}>
               <Gauge aria-hidden />
               Alterar limite

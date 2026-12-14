@@ -1,7 +1,8 @@
 import 'server-only'
 
 import { INVITE_KIND, INVITE_STATUS, type ValueOf } from './mongo-names'
-import { readProvisiond, writeProvisiond } from './provisiond'
+import type { ActionResult } from './action-result'
+import { actOnProvisiond, readProvisiond, writeProvisiond } from './provisiond'
 
 export type InviteKind = ValueOf<typeof INVITE_KIND>
 
@@ -102,7 +103,7 @@ export function setInviteMaxLeases(inviteId: string, maxLeases: number | null): 
 }
 
 /** Stores an active invite. */
-export async function insertInvite(invite: NewInvite): Promise<void> {
+export async function insertInvite(invite: NewInvite): Promise<ActionResult> {
   const body: CreateInviteRequest = {
     label: invite.label,
     kind: invite.kind,
@@ -111,7 +112,5 @@ export async function insertInvite(invite: NewInvite): Promise<void> {
     created_by: invite.createdBy,
     ...(invite.maxLeases === null ? {} : { max_leases: invite.maxLeases }),
   }
-  if (!(await writeProvisiond('POST', '/admin/invites', body))) {
-    throw new Error('provisiond answered 404 to POST /admin/invites')
-  }
+  return actOnProvisiond('POST', '/admin/invites', body)
 }

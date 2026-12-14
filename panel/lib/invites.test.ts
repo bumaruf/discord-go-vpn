@@ -1,13 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import invitesFixture from '../../testdata/contracts/panel-invites.json'
 import { deleteInvite, insertInvite, listRecentInvites, setInviteMaxLeases } from './invites'
-import { readProvisiond, writeProvisiond } from './provisiond'
+import { actOnProvisiond, readProvisiond, writeProvisiond } from './provisiond'
 
-vi.mock('./provisiond', () => ({ readProvisiond: vi.fn(), writeProvisiond: vi.fn() }))
+vi.mock('./provisiond', () => ({
+  actOnProvisiond: vi.fn(),
+  readProvisiond: vi.fn(),
+  writeProvisiond: vi.fn(),
+}))
 
 beforeEach(() => {
   vi.mocked(readProvisiond).mockReset()
   vi.mocked(writeProvisiond).mockReset().mockResolvedValue(true)
+  vi.mocked(actOnProvisiond)
+    .mockReset()
+    .mockResolvedValue({
+      ok: true,
+      message: 'Convite criado',
+      affected: 1,
+      response: { ok: true, message: 'Convite criado', affected: 1, executed_at: '' },
+    })
 })
 
 describe('listRecentInvites', () => {
@@ -82,7 +94,7 @@ describe('insertInvite', () => {
   it('sends the invite without a cap when it has none', async () => {
     await insertInvite({ ...invite, maxLeases: null })
 
-    expect(writeProvisiond).toHaveBeenCalledWith('POST', '/admin/invites', {
+    expect(actOnProvisiond).toHaveBeenCalledWith('POST', '/admin/invites', {
       label: 'Família',
       kind: 'global',
       token_hash: 'hash',
@@ -93,12 +105,15 @@ describe('insertInvite', () => {
 
   it('sends the cap when there is one', async () => {
     await insertInvite({ ...invite, maxLeases: 5 })
-    expect(vi.mocked(writeProvisiond).mock.calls[0][2]).toMatchObject({ max_leases: 5 })
+    expect(vi.mocked(actOnProvisiond).mock.calls[0][2]).toMatchObject({ max_leases: 5 })
   })
 
-  it('throws when the route is missing', async () => {
-    vi.mocked(writeProvisiond).mockResolvedValue(false)
-    await expect(insertInvite({ ...invite, maxLeases: null })).rejects.toThrow()
+  it("passes on the server's refusal", async () => {
+    vi.mocked(actOnProvisiond).mockResolvedValue({ ok: false, error: 'mande um link de cadastro' })
+    expect(await insertInvite({ ...invite, maxLeases: null })).toEqual({
+      ok: false,
+      error: 'mande um link de cadastro',
+    })
   })
 })
 

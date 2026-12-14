@@ -27,7 +27,8 @@ Autorizar abre `/auth/<token>` aqui no painel. O admin é uma conta como as
 outras, com papel `admin`, e entra no painel do mesmo jeito. Salas, contas e
 configurações têm telas próprias; os links de sala (`/s/<código>`) também abrem
 aqui. O que segue descreve os tokens `dgv1_` da v1, que continuam valendo até a
-data de corte do servidor (`LEGACY_CUTOFF`).
+data de corte do servidor (`LEGACY_CUTOFF`). A seção deles some quando não
+há nenhum, e depois do corte o painel para de criar tokens novos.
 
 **Quem usa a VPN recebe um token de conexão.** O executável é o mesmo para
 qualquer servidor; o token traz o endereço do servidor e o acesso, e a pessoa
