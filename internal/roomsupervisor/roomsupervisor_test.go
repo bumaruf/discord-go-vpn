@@ -413,7 +413,7 @@ func TestPairIsReachedOnlyDirectlyAndNeverThroughTheRelay(t *testing.T) {
 	if pair.Endpoint != "192.168.0.20:51900" || len(pair.AllowedIPs) != 0 {
 		t.Errorf("pair peer before a handshake = %+v, want its first candidate and no addresses", pair)
 	}
-	if !slices.Contains(cfg.Addresses, netip.MustParsePrefix("10.20.0.2/24")) {
+	if !slices.Contains(cfg.Addresses, netip.MustParsePrefix("10.20.0.2/32")) {
 		t.Errorf("addresses = %v, want the pair address", cfg.Addresses)
 	}
 	relay, _ := peerOf(cfg, serverKey)
@@ -438,7 +438,7 @@ func TestPairIsReachedOnlyDirectlyAndNeverThroughTheRelay(t *testing.T) {
 
 	h.sup.RemovePair("t1")
 	waitFor(t, func() bool { _, ok := peerOf(iface.last(), pairKey); return !ok })
-	if slices.Contains(iface.last().Addresses, netip.MustParsePrefix("10.20.0.2/24")) {
+	if slices.Contains(iface.last().Addresses, netip.MustParsePrefix("10.20.0.2/32")) {
 		t.Error("the pair address outlived the pair")
 	}
 	waitFor(t, func() bool { return len(h.sup.Status().DirectPairs) == 0 })
@@ -474,6 +474,12 @@ func TestPairWithARoomMatesKeySharesItsPeer(t *testing.T) {
 	if st := h.sup.Status(); !slices.Equal(st.DirectPairs, []string{"t1"}) || !slices.Equal(st.Direct, []string{"bia"}) {
 		t.Errorf("status = %+v", st)
 	}
+
+	h.sup.RemovePair("t1")
+	waitFor(t, func() bool {
+		p, _ := peerOf(iface.last(), biaKey)
+		return slices.Equal(p.AllowedIPs, want[:1])
+	})
 }
 
 func TestPairsOutliveAReconnection(t *testing.T) {
@@ -501,4 +507,22 @@ func TestPairsOutliveAReconnection(t *testing.T) {
 		_, ok := peerOf(iface.last(), pairKey)
 		return ok
 	})
+}
+
+func TestPairsThatCouldStealAnAddressAreRefused(t *testing.T) {
+	h := start(t, newFakeAPI())
+	ok := pairFor(pairKey)
+	if !h.sup.SetPair(ok) {
+		t.Fatal("a valid pair was refused")
+	}
+	for name, p := range map[string]Pair{
+		"a room address as the peer's":  func() Pair { p := ok; p.ID, p.PeerAddress = "t2", netip.MustParseAddr("10.20.7.3"); return p }(),
+		"a room address as one's own":   func() Pair { p := ok; p.ID, p.Address = "t2", netip.MustParseAddr("10.20.7.1"); return p }(),
+		"another pair's peer address":   func() Pair { p := ok; p.ID, p.Address = "t2", netip.MustParseAddr("10.20.0.9"); return p }(),
+		"the same address on both ends": func() Pair { p := ok; p.ID, p.PeerAddress = "t2", p.Address; return p }(),
+	} {
+		if h.sup.SetPair(p) {
+			t.Errorf("a pair with %s was accepted", name)
+		}
+	}
 }

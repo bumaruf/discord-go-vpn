@@ -233,7 +233,7 @@ func (s *Service) handle(cl *client, req control.Request) {
 	case control.OpPairSet:
 		s.setPair(cl, req.Pair)
 	case control.OpPairRemove:
-		s.removePair(req.PairID)
+		s.removePair(cl, req.PairID)
 	}
 }
 

@@ -96,9 +96,17 @@ const (
 	requestTimeout = 20 * time.Second
 )
 
+// dropConnection clears what only a connected session has.
+func (st *Status) dropConnection() {
+	st.Addresses, st.Direct, st.DirectPairs = nil, nil, nil
+}
+
 // Pair is a file transfer's peer: the other device, reached only by a direct path.
+//
+// Its address goes on the interface as a /32, so pairs never share a subnet; the interface
+// routes PairRange, and a connection to the other device binds this pair address as its source.
 type Pair struct {
-	// ID is the transfer's.
+	// ID is the transfer's id.
 	ID        string `json:"id"`
 	PublicKey string `json:"pubkey"`
 	// Endpoints are the candidates, LAN first, then the public one.
@@ -172,14 +180,22 @@ func (s *Supervisor) Refresh() {
 
 // SetPair adds a transfer's pair, or replaces the one with its ID, in this connection and
 // in those that follow a reconnection.
-func (s *Supervisor) SetPair(p Pair) {
+// A pair that isn't Valid, or that reuses another pair's address, is refused.
+func (s *Supervisor) SetPair(p Pair) bool {
 	if !p.Valid() {
-		return
+		return false
 	}
 	s.mu.Lock()
+	for id, other := range s.pairs {
+		if id != p.ID && (other.Address == p.Address || other.PeerAddress == p.PeerAddress) {
+			s.mu.Unlock()
+			return false
+		}
+	}
 	s.pairs[p.ID] = p
 	s.mu.Unlock()
 	s.wakePairs()
+	return true
 }
 
 func (s *Supervisor) RemovePair(id string) {
@@ -226,7 +242,8 @@ func (s *Supervisor) Run(ctx context.Context) error {
 	backoff := backoffStart
 	for attempt := 1; ; attempt++ {
 		s.publish(func(st *Status) {
-			st.State, st.Attempt, st.Addresses, st.Direct, st.DirectPairs = StateConnecting, attempt, nil, nil, nil
+			st.State, st.Attempt = StateConnecting, attempt
+			st.dropConnection()
 		})
 		up, err := s.session(ctx)
 		switch {
@@ -237,12 +254,14 @@ func (s *Supervisor) Run(ctx context.Context) error {
 			return nil
 		case errors.Is(err, ErrSignedOut):
 			s.publish(func(st *Status) {
-				st.State, st.Addresses, st.Direct, st.DirectPairs, st.LastError, st.Since = StateSignedOut, nil, nil, nil, err, s.now()
+				st.State, st.LastError, st.Since = StateSignedOut, err, s.now()
+				st.dropConnection()
 			})
 			return err
 		case errors.Is(err, ErrUnavailable):
 			s.publish(func(st *Status) {
-				st.State, st.Addresses, st.Direct, st.DirectPairs, st.LastError, st.Since = StateUnavailable, nil, nil, nil, err, s.now()
+				st.State, st.LastError, st.Since = StateUnavailable, err, s.now()
+				st.dropConnection()
 			})
 			return err
 		}
@@ -250,7 +269,8 @@ func (s *Supervisor) Run(ctx context.Context) error {
 			attempt, backoff = 0, backoffStart
 		}
 		s.publish(func(st *Status) {
-			st.State, st.Addresses, st.Direct, st.DirectPairs, st.LastError, st.Since = StateRetrying, nil, nil, nil, err, s.now()
+			st.State, st.LastError, st.Since = StateRetrying, err, s.now()
+			st.dropConnection()
 		})
 		select {
 		case <-ctx.Done():
@@ -306,7 +326,7 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 		peers := append([]rooms.Peer{relay}, paths.Peers()...)
 		all := slices.Clone(addresses)
 		for _, p := range pairs {
-			all = append(all, netip.PrefixFrom(p.Address, rooms.PairRange.Bits()))
+			all = append(all, netip.PrefixFrom(p.Address, p.Address.BitLen()))
 		}
 		if err := iface.Apply(rooms.Config{PrivateKey: priv, Addresses: all, Peers: peers}); err != nil {
 			return err
@@ -475,6 +495,8 @@ func members(peers []apiclient.Peer) []rooms.Member {
 
 // withPairs adds the pairs to the members: a pair whose device is also a room-mate's
 // shares its peer, since a key has one peer, and adds its address and candidates to it.
+// Both sides of a pair have direct connections on, so its candidates may serve the
+// room-mate's addresses too.
 func withPairs(members []rooms.Member, pairs []Pair) []rooms.Member {
 	for _, p := range pairs {
 		i := slices.IndexFunc(members, func(m rooms.Member) bool { return m.PublicKey == p.PublicKey })

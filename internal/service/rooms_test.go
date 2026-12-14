@@ -168,7 +168,7 @@ func TestPairsLastWhileTheClientThatSetThemStaysConnected(t *testing.T) {
 	pair := func(id, key, peer string) *roomsupervisor.Pair {
 		return &roomsupervisor.Pair{
 			ID: id, PublicKey: key, Endpoints: []string{"198.51.100.9:40000"},
-			Address: netip.MustParseAddr("10.20.0.2"), PeerAddress: netip.MustParseAddr(peer),
+			Address: netip.MustParseAddr(peer).Next(), PeerAddress: netip.MustParseAddr(peer),
 		}
 	}
 	sender := dialWhenUp(t, socket)
@@ -183,6 +183,23 @@ func TestPairsLastWhileTheClientThatSetThemStaysConnected(t *testing.T) {
 	if iface.hasPeer(other) {
 		t.Error("a pair outside the pair range was applied")
 	}
+
+	// Another client can't take the pair away.
+	if err := conn.Send(control.Request{Op: control.OpPairRemove, PairID: "t1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := sender.Send(control.Request{Op: control.OpPairSet, Pair: pair("t2", other, "10.20.0.13")}); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, func() bool { return iface.hasPeer(other) })
+	if !iface.hasPeer(key) {
+		t.Error("another client removed the pair")
+	}
+
+	if err := sender.Send(control.Request{Op: control.OpPairRemove, PairID: "t2"}); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, func() bool { return !iface.hasPeer(other) })
 
 	_ = sender.Close()
 	waitUntil(t, func() bool { return !iface.hasPeer(key) })

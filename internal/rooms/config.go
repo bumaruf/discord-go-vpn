@@ -62,8 +62,9 @@ func Addresses(addresses, routes []string) ([]netip.Prefix, error) {
 // only through its direct peer, so nothing of a transfer can go through the relay.
 var PairRange = netip.MustParsePrefix("10.20.0.0/24")
 
-// Routes returns the rooms' networks behind addresses, which the relay carries. Pair
-// addresses never get one.
+// Routes returns the rooms' networks behind addresses, which the relay carries. A pair
+// address never gets one, even when the server hands one out by mistake: a transfer must
+// fail rather than cross the relay.
 func Routes(addresses []netip.Prefix) []netip.Prefix {
 	out := make([]netip.Prefix, 0, len(addresses))
 	for _, a := range addresses {
