@@ -24,6 +24,19 @@ jobs:
           go-version-file: go.mod
       - run: make test
 
+  # The client's logic (service, named pipe, WireSock profile, Discord as SYSTEM) runs on Windows
+  # only here: make test on Linux just vets it.
+  go-test-windows:
+    name: Go (go test, Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test ./... -count=1
+
   go-lint:
     name: Go (make lint)
     runs-on: ubuntu-latest

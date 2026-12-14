@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -140,7 +141,8 @@ func TestTokenPersistence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("file was not created: %v", err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
+	// Windows has no POSIX modes: the config folder's ACL is what keeps the token private there.
+	if perm := info.Mode().Perm(); runtime.GOOS != "windows" && perm != 0o600 {
 		t.Errorf("permission %o, want 600", perm)
 	}
 

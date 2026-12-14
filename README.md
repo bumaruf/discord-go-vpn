@@ -429,13 +429,13 @@ Como instalar, usar e compilar: [`android/README.md`](android/README.md).
 make          # binário para este sistema
 make app      # o app de janela para este sistema (precisa de Node e, no Linux, de GTK 4 e WebKitGTK 6 de desenvolvimento)
 make dist     # Linux e Windows amd64/arm64, com SHA256SUMS (VERSION=v1.2.3 numa versão publicada)
-make test     # gofmt + go vet (Linux e Windows) + testes
+make test     # gofmt + go vet (Linux, Windows e Android) + gobind do mobile/ + testes
 make lint     # golangci-lint (Linux e Windows), configurado em .golangci.yml
 make e2e      # ponta a ponta: o cliente real contra um provisiond real (veja abaixo)
 make android  # APK do app Android em dist/ (precisa do Android SDK e do NDK)
 ```
 
-O CI (`.github/workflows/ci.yml`) roda `make test`, `make lint`, `make e2e` e o lint,
+O CI (`.github/workflows/ci.yml`) roda `make test`, os testes Go no Windows, `make lint`, `make e2e` e o lint,
 typecheck, Prettier, Vitest e build do painel em todo pull request e em todo
 push no `main`. Os clientes, o app de janela e o APK só são compilados na
 release (tag `v*`) e nos builds de teste

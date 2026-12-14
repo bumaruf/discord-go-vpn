@@ -3,6 +3,7 @@ package lease
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -234,7 +235,8 @@ func TestSaveWritesAPrivateFileAndNoLeftovers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
+	// provisiond runs on Linux; Windows has no POSIX modes to check.
+	if perm := info.Mode().Perm(); runtime.GOOS != "windows" && perm != 0o600 {
 		t.Errorf("file mode = %o, want 600", perm)
 	}
 	entries, err := os.ReadDir(dir)

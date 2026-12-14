@@ -5,7 +5,7 @@
 #   make sign      update.json and its signature for dist/ (needs VERSION and UPDATE_SIGNING_KEY)
 #   make icon      regenerate build/icon.ico from the panel favicon (panel/app/icon.svg)
 #   make syso      regenerate the Windows resources (manifest, version info, icon)
-#   make test      gofmt, go vet and the test suites
+#   make test      gofmt, go vet (Linux, Windows, Android), the gobind check and the test suites
 #   make e2e       the real client against a real provisiond (root, ip, wg, curl and a MongoDB)
 #   make lint      golangci-lint on Linux and Windows
 #   make android   Android APK (needs the Android SDK and NDK)
@@ -158,6 +158,9 @@ test:
 	go vet ./...
 	go vet -tags e2e ./e2e/
 	GOOS=windows GOARCH=amd64 go vet ./...
+	GOOS=android GOARCH=arm64 go vet ./mobile/...
+	@# What gomobile binds for the Android app; a signature it can't bind fails here, without the NDK.
+	go tool gobind -lang=java -outdir "$$(mktemp -d)" ./mobile
 	go test ./... -count=1
 	sh server/provisiond-up_test.sh
 	sh server/wg-up_test.sh

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -44,7 +45,7 @@ func TestTranslateUnreachableServer(t *testing.T) {
 	f.Close()
 
 	_, err := profile.Open("", profile.Provisioning{Server: f.URL, Token: "vpn_x", Fingerprint: f.Fingerprint()})
-	want := "não consegui obter um acesso: não consegui falar com o servidor de acesso: a conexão foi recusada (tcp " + addr + ")"
+	want := "não consegui obter um acesso: não consegui falar com o servidor de acesso: " + systemText(err, "a conexão foi recusada") + " (tcp " + addr + ")"
 	if got := Translate(err); got != want {
 		t.Errorf("Translate(%q) =\n%q\nwant\n%q", err, got, want)
 	}
@@ -87,7 +88,7 @@ func TestTranslateCommandFailures(t *testing.T) {
 		},
 		{
 			fmt.Errorf("abrindo /x/perfil.conf: %w", notExist),
-			"abrindo /x/perfil.conf: arquivo ou diretório não encontrado",
+			"abrindo /x/perfil.conf: " + systemText(notExist, "arquivo ou diretório não encontrado"),
 		},
 	}
 	for _, c := range cases {
@@ -111,4 +112,14 @@ func TestTranslateDNSAndJoinedErrors(t *testing.T) {
 	if got := Translate(joined); got != want {
 		t.Errorf("Translate(%q) = %q, want %q", joined, got, want)
 	}
+}
+
+// systemText is the cause's text as a person reads it: unixText, or on Windows the system's own
+// message, which comes in the language Windows is set to and is kept as is.
+func systemText(err error, unixText string) string {
+	var errno syscall.Errno
+	if runtime.GOOS == "windows" && errors.As(err, &errno) {
+		return errno.Error()
+	}
+	return unixText
 }
