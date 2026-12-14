@@ -119,45 +119,56 @@ func (handler) Execute(_ []string, requests <-chan svc.ChangeRequest, status cha
 // leaves its service stopped after updating until the next boot (docs/legacy.md).
 func startService() int {
 	console.EnsureElevated()
-	if !startStoppedService() {
-		return failWith(errors.New("o serviço do Shade não está instalado ou não respondeu"))
+	if conn, err := control.Dial(); err == nil {
+		// Already up, as after a second click.
+		_ = conn.Close()
+		return 0
+	}
+	if err := startStoppedService(); err != nil {
+		return failWith(err)
 	}
 	fmt.Println("Serviço do Shade rodando.")
 	return 0
 }
 
 // startStoppedService starts the registered service when it is stopped and waits until it
-// answers, which under the old name comes after its move to the new one. It reports whether
-// it started one that answers.
-func startStoppedService() bool {
+// answers, which under the old name comes after its move to the new one.
+func startStoppedService() error {
 	m, err := mgr.Connect()
 	if err != nil {
-		return false
+		return err
 	}
 	defer func() { _ = m.Disconnect() }()
-	started := false
-	for _, name := range servicemove.Names {
-		s, err := m.OpenService(name)
-		if err != nil {
-			continue
+	c := scm{m}
+	name := ""
+	for _, n := range servicemove.Names {
+		if c.Exists(n) {
+			name = n
+			break
 		}
-		if st, err := s.Query(); err == nil && st.State == svc.Stopped {
-			started = s.Start() == nil
+	}
+	if name == "" {
+		return errServiceMissing
+	}
+	if err := c.with(name, func(s *mgr.Service) error {
+		if st, err := s.Query(); err != nil || st.State != svc.Stopped {
+			return err
 		}
-		_ = s.Close()
-		break
+		return s.Start()
+	}); err != nil {
+		return err
 	}
-	if !started {
-		return false
-	}
+	fmt.Println("ligando o serviço do Shade…")
 	for deadline := time.Now().Add(90 * time.Second); time.Now().Before(deadline); time.Sleep(time.Second) {
 		if conn, err := control.Dial(); err == nil {
 			_ = conn.Close()
-			return true
+			return nil
 		}
 	}
-	return false
+	return errors.New("o serviço do Shade não respondeu")
 }
+
+var errServiceMissing = errors.New("o serviço do Shade não está instalado")
 
 func installService() int {
 	console.EnsureElevated()

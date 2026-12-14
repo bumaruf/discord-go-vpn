@@ -19,10 +19,15 @@ func (scmRegistration) Stopped() bool { return servicemove.Stopped() }
 func (scmRegistration) Restart() error {
 	exe, err := servicemove.Executable()
 	if err != nil {
-		return errNotStopped
+		return errors.New("não achei o programa do serviço do Shade; reinstale o app")
 	}
-	if err := console.RunElevated(exe, "service start", windows.SW_HIDE); err != nil {
-		return errors.New("o Windows não deixou reiniciar o serviço: " + err.Error())
+	err = console.RunElevated(exe, "service start", windows.SW_HIDE)
+	if errors.Is(err, windows.ERROR_CANCELLED) {
+		// The person said no at the UAC prompt: the button stays.
+		return nil
+	}
+	if err != nil {
+		return errors.New("o Windows não deixou reiniciar o serviço")
 	}
 	return nil
 }

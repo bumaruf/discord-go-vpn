@@ -92,6 +92,7 @@ var (
 
 // followService keeps a connection to the service, reconnecting until ctx ends.
 func (a *App) followService(ctx context.Context) {
+	stoppedBefore := false
 	for ctx.Err() == nil {
 		conn, err := a.dial()
 		if err == nil {
@@ -100,11 +101,13 @@ func (a *App) followService(ctx context.Context) {
 			stop()
 		}
 		// An update from a release that left its service stopped until the next boot
-		// (docs/legacy.md) is finished by a restart from here.
+		// (docs/legacy.md) is finished by a restart from here. Seen stopped twice in a row:
+		// a current service stops for a moment while the SCM restarts it into an update.
 		stopped := a.registration != nil && a.registration.Stopped()
 		a.mu.Lock()
 		a.service = nil
-		a.serviceStopped = stopped
+		a.serviceStopped = stopped && stoppedBefore
+		stoppedBefore = stopped
 		a.connecting = false
 		a.network = Network{State: NetworkNoService}
 		a.discord = Discord{Phase: control.PhaseIdle, Label: statustext.StateLabel(supervisor.StateStopped)}

@@ -25,7 +25,9 @@ func Executable() (string, error) {
 	}
 	defer func() { _ = windows.CloseServiceHandle(s) }()
 	var needed uint32
-	_ = windows.QueryServiceConfig(s, nil, 0, &needed)
+	if err := windows.QueryServiceConfig(s, nil, 0, &needed); needed == 0 {
+		return "", err
+	}
 	buf := make([]byte, needed)
 	cfg := (*windows.QUERY_SERVICE_CONFIG)(unsafe.Pointer(&buf[0]))
 	if err := windows.QueryServiceConfig(s, cfg, needed, &needed); err != nil {
