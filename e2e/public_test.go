@@ -1,0 +1,188 @@
+//go:build e2e
+
+package e2e
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"io"
+	"math/big"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// startPublicFront stands where Caddy stands on the VPS: TLS with a certificate the client
+// trusts through the system pool (SSL_CERT_FILE), proxying /v2 to provisiond without verifying
+// provisiond's self-signed one, as server/Caddyfile does.
+func startPublicFront() (func(), error) {
+	cert, caPEM, err := issueCertificate()
+	if err != nil {
+		return func() {}, err
+	}
+	env.publicCA = filepath.Join(env.work, "public-ca.pem")
+	if err := os.WriteFile(env.publicCA, caPEM, 0o644); err != nil {
+		return func() {}, err
+	}
+
+	upstream, _ := url.Parse("https://" + provisiondAPI)
+	proxy := httputil.NewSingleHostReverseProxy(upstream)
+	proxy.Transport = &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
+	mux := http.NewServeMux()
+	mux.Handle("/v2/", proxy)
+
+	listener, err := tls.Listen("tcp", publicAPI, &tls.Config{Certificates: []tls.Certificate{cert}})
+	if err != nil {
+		return func() {}, fmt.Errorf("public front: %w", err)
+	}
+	srv := &http.Server{Handler: mux}
+	go func() { _ = srv.Serve(listener) }()
+	return func() { _ = srv.Close() }, nil
+}
+
+// issueCertificate makes a CA and a certificate for publicAPI's address signed by it.
+func issueCertificate() (tls.Certificate, []byte, error) {
+	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return tls.Certificate{}, nil, err
+	}
+	ca := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "govpn e2e CA"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(24 * time.Hour),
+		IsCA:                  true,
+		KeyUsage:              x509.KeyUsageCertSign,
+		BasicConstraintsValid: true,
+	}
+	caDER, err := x509.CreateCertificate(rand.Reader, ca, ca, &caKey.PublicKey, caKey)
+	if err != nil {
+		return tls.Certificate{}, nil, err
+	}
+	ca, _ = x509.ParseCertificate(caDER)
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return tls.Certificate{}, nil, err
+	}
+	host, _, _ := net.SplitHostPort(publicAPI)
+	leaf := &x509.Certificate{
+		SerialNumber: big.NewInt(2),
+		Subject:      pkix.Name{CommonName: host},
+		IPAddresses:  []net.IP{net.ParseIP(host)},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(24 * time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	leafDER, err := x509.CreateCertificate(rand.Reader, leaf, ca, &key.PublicKey, caKey)
+	if err != nil {
+		return tls.Certificate{}, nil, err
+	}
+	caPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER})
+	return tls.Certificate{Certificate: [][]byte{leafDER, caDER}, PrivateKey: key}, caPEM, nil
+}
+
+// fakeResend takes the emails provisiond sends through the Resend API, in its request shape.
+type fakeResend struct {
+	url  string
+	srv  *http.Server
+	mu   sync.Mutex
+	sent []resendEmail
+}
+
+type resendEmail struct {
+	From    string   `json:"from"`
+	To      []string `json:"to"`
+	Subject string   `json:"subject"`
+	Text    string   `json:"text"`
+	HTML    string   `json:"html"`
+}
+
+func startFakeResend() *fakeResend {
+	r := &fakeResend{}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		panic(err)
+	}
+	r.url = "http://" + listener.Addr().String() + "/emails"
+	r.srv = &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		var m resendEmail
+		if req.Method != http.MethodPost || req.URL.Path != "/emails" ||
+			req.Header.Get("Authorization") != "Bearer re_e2e" || json.NewDecoder(req.Body).Decode(&m) != nil {
+			http.Error(w, "unexpected request", http.StatusBadRequest)
+			return
+		}
+		r.mu.Lock()
+		r.sent = append(r.sent, m)
+		r.mu.Unlock()
+		_, _ = io.WriteString(w, `{"id":"e2e"}`)
+	})}
+	go func() { _ = r.srv.Serve(listener) }()
+	return r
+}
+
+func (r *fakeResend) close() { _ = r.srv.Close() }
+
+// waitEmail returns the first email sent to addr.
+func (r *fakeResend) waitEmail(t *testing.T, addr string) resendEmail {
+	t.Helper()
+	var found *resendEmail
+	err := waitFor(func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		for i, m := range r.sent {
+			if len(m.To) == 1 && m.To[0] == addr {
+				found = &r.sent[i]
+				return true
+			}
+		}
+		return false
+	})
+	if err != nil {
+		t.Fatalf("no email to %s", addr)
+	}
+	return *found
+}
+
+// confirmLogin does what the page behind the email's button does when the person confirms.
+func confirmLogin(t *testing.T, email resendEmail) {
+	t.Helper()
+	prefix := appURL + "/auth/"
+	i := strings.Index(email.Text, prefix)
+	if i < 0 {
+		t.Fatalf("the email has no %s link:\n%s", prefix, email.Text)
+	}
+	token := strings.Fields(email.Text[i+len(prefix):])[0]
+
+	pool := x509.NewCertPool()
+	caPEM, err := os.ReadFile(env.publicCA)
+	if err != nil || !pool.AppendCertsFromPEM(caPEM) {
+		t.Fatalf("reading the public CA: %v", err)
+	}
+	client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
+	resp, err := client.Post("https://"+publicAPI+"/v2/auth/confirm", "application/json",
+		strings.NewReader(fmt.Sprintf(`{"token":%q}`, token)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		t.Fatalf("confirming the login: HTTP %d: %s", resp.StatusCode, body)
+	}
+}

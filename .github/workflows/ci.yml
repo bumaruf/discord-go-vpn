@@ -121,8 +121,18 @@ jobs:
 
   deploy-panel:
     name: Deploy panel
-    needs: [panel, panel-changed]
-    if: github.event_name == 'push' && needs.panel-changed.outputs.changed == 'true'
+    # After the server: a panel that calls routes provisiond doesn't serve yet breaks in production.
+    # always() lets it run when deploy-server is skipped because the server didn't change.
+    needs: [panel, panel-changed, go-test, go-lint, e2e, deploy-server]
+    if: >-
+      always() &&
+      github.event_name == 'push' &&
+      needs.panel-changed.outputs.changed == 'true' &&
+      needs.panel.result == 'success' &&
+      needs.go-test.result == 'success' &&
+      needs.go-lint.result == 'success' &&
+      needs.e2e.result == 'success' &&
+      (needs.deploy-server.result == 'success' || needs.deploy-server.result == 'skipped')
     # GitHub checks every job of the called workflow against these, even the preview job this
     # call skips, which comments on pull requests.
     permissions:
@@ -153,7 +163,8 @@ jobs:
           if git diff --quiet "$BEFORE" HEAD -- go.mod go.sum cmd/provisiond internal/provisiond \
             server/Dockerfile server/wg-up.sh server/provisiond-up.sh server/rooms-firewall.sh \
             server/deploy.sh server/docker-compose.host.yml server/Caddyfile \
-            panel/scripts/setup.ts panel/lib/indexes.ts panel/lib/mongo-names.ts; then
+            panel/scripts/setup.ts panel/lib/indexes.ts panel/lib/mongo-names.ts \
+            panel/lib/env.ts panel/package-lock.json .github/workflows/deploy-server.yml; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"

@@ -29,6 +29,7 @@ while :; do sleep 1; done
 // terminal, so it prints the plain screen.
 type client struct {
 	cmd     *exec.Cmd
+	home    string
 	out     *syncBuffer
 	discord string // where each Discord opened leaves its record
 	exited  chan struct{}
@@ -36,8 +37,20 @@ type client struct {
 
 func startClient(t *testing.T, token string) *client {
 	t.Helper()
-	dir := t.TempDir()
-	c := &client{out: &syncBuffer{}, discord: filepath.Join(dir, "discord"), exited: make(chan struct{})}
+	return startGovpn(t, t.TempDir(), "-token", token, "-no-update")
+}
+
+// next runs another govpn command as the same person, with the same config folder.
+func (c *client) next(t *testing.T, args ...string) *client {
+	t.Helper()
+	return startGovpn(t, c.home, args...)
+}
+
+// startGovpn runs govpn with args, home as its home and config folder, and a Discord stand-in.
+func startGovpn(t *testing.T, home string, args ...string) *client {
+	t.Helper()
+	dir := home
+	c := &client{home: home, out: &syncBuffer{}, discord: filepath.Join(dir, "discord"), exited: make(chan struct{})}
 	if err := os.MkdirAll(c.discord, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -46,13 +59,18 @@ func startClient(t *testing.T, token string) *client {
 		t.Fatal(err)
 	}
 
-	c.cmd = exec.Command(filepath.Join(env.bin, "govpn"), "-token", token, "-no-update", "-discord", stub)
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		args = append(args, "-discord", stub)
+	}
+	c.cmd = exec.Command(filepath.Join(env.bin, "govpn"), args...)
 	// A config folder of its own, so no saved token leaks between tests; no SUDO_USER, so
 	// Discord opens as root and can write its record.
 	c.cmd.Env = append(withoutSudo(os.Environ()),
 		"HOME="+dir,
 		"XDG_CONFIG_HOME="+filepath.Join(dir, "config"),
 		"E2E_DISCORD_DIR="+c.discord,
+		// The client trusts /v2's certificate through the system pool, as it trusts Caddy's.
+		"SSL_CERT_FILE="+env.publicCA,
 	)
 	c.cmd.Stdout, c.cmd.Stderr = c.out, c.out
 	if err := c.cmd.Start(); err != nil {

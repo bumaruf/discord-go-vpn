@@ -41,6 +41,8 @@ const (
 	tunnelPort    = "51820"
 	provisiondAPI = "127.0.0.1:51821"
 	gatewayPort   = "8080"
+	publicAPI     = "127.0.0.1:8443" // Caddy's place: /v2 with a certificate the client trusts
+	appURL        = "https://app.e2e.test"
 	panelSecret   = "e2e-panel-secret"
 	clientNetns   = "discord-vpn"
 
@@ -57,6 +59,8 @@ var env struct {
 	server      *exec.Cmd
 	serverLog   *syncBuffer
 	fingerprint string
+	resend      *fakeResend
+	publicCA    string // the CA file behind publicAPI's certificate, for SSL_CERT_FILE
 }
 
 func TestMain(m *testing.M) {
@@ -135,18 +139,10 @@ func startServer() (func(), error) {
 		}
 	}
 
-	wgGo := exec.Command(filepath.Join(env.bin, "wireguard-go"), "-f", serverIface)
-	wgGo.Env = append(os.Environ(), "WG_I_PREFER_BUGGY_USERSPACE_TO_POLISHED_KMOD=1")
-	if err := wgGo.Start(); err != nil {
-		return stop, fmt.Errorf("starting wireguard-go: %w", err)
-	}
-	undo = append(undo, func() {
-		_ = wgGo.Process.Kill()
-		_ = wgGo.Wait()
-		_ = exec.Command("ip", "link", "del", serverIface).Run()
-	})
-	if err := waitFor(func() bool { return exec.Command("wg", "show", serverIface).Run() == nil }); err != nil {
-		return stop, fmt.Errorf("%s never came up", serverIface)
+	closeIface, err := startServerInterface()
+	undo = append(undo, closeIface)
+	if err != nil {
+		return stop, err
 	}
 
 	keyFile := filepath.Join(env.work, "server.key")
@@ -181,6 +177,9 @@ func startServer() (func(), error) {
 	go func() { _ = gateway.Serve(listener) }()
 	undo = append(undo, func() { _ = gateway.Close() })
 
+	env.resend = startFakeResend()
+	undo = append(undo, env.resend.close)
+
 	state := filepath.Join(env.work, "server")
 	env.serverLog = &syncBuffer{}
 	env.server = exec.Command(filepath.Join(env.bin, "provisiond"),
@@ -197,6 +196,10 @@ func startServer() (func(), error) {
 		"MONGODB_URI="+env.mongoURI,
 		"MONGODB_DB="+env.database,
 		"VPN_PANEL_SECRET="+panelSecret,
+		"RESEND_API_KEY=re_e2e",
+		"RESEND_API_URL="+env.resend.url,
+		"MAIL_FROM=Go VPN <login@e2e.test>",
+		"APP_URL="+appURL,
 	)
 	env.server.Stdout, env.server.Stderr = env.serverLog, env.serverLog
 	if err := os.MkdirAll(state, 0o700); err != nil {
@@ -216,6 +219,35 @@ func startServer() (func(), error) {
 		return stop, fmt.Errorf("provisiond never came up:\n%s", env.serverLog.String())
 	}
 	env.fingerprint = fingerprint.FindStringSubmatch(env.serverLog.String())[1]
+
+	closeFront, err := startPublicFront()
+	undo = append(undo, closeFront)
+	return stop, err
+}
+
+// startServerInterface creates the server's WireGuard interface in the kernel, as the VPS does,
+// or with wireguard-go where the kernel has no WireGuard.
+func startServerInterface() (func(), error) {
+	removeIface := func() { _ = exec.Command("ip", "link", "del", serverIface).Run() }
+	if exec.Command("ip", "link", "add", serverIface, "type", "wireguard").Run() == nil {
+		return removeIface, nil
+	}
+
+	out := &syncBuffer{}
+	wgGo := exec.Command(filepath.Join(env.bin, "wireguard-go"), "-f", serverIface)
+	wgGo.Env = append(os.Environ(), "WG_I_PREFER_BUGGY_USERSPACE_TO_POLISHED_KMOD=1")
+	wgGo.Stdout, wgGo.Stderr = out, out
+	if err := wgGo.Start(); err != nil {
+		return func() {}, fmt.Errorf("starting wireguard-go: %w", err)
+	}
+	stop := func() {
+		_ = wgGo.Process.Kill()
+		_ = wgGo.Wait()
+		removeIface()
+	}
+	if err := waitFor(func() bool { return exec.Command("wg", "show", serverIface).Run() == nil }); err != nil {
+		return stop, fmt.Errorf("%s never came up; wireguard-go said:\n%s", serverIface, out.String())
+	}
 	return stop, nil
 }
 
@@ -306,6 +338,22 @@ func createInvite(t *testing.T) invite {
 	}
 	t.Fatalf("invite %q not listed", label)
 	return invite{}
+}
+
+// createSignupLink creates a v2 invite as the panel does and returns its code.
+func createSignupLink(t *testing.T) string {
+	t.Helper()
+	var out struct{ Code string }
+	admin(t, http.MethodPost, "/admin/signup-links", map[string]any{
+		"label":       t.Name(),
+		"kind":        "individual",
+		"max_signups": 1,
+		"created_by":  "e2e",
+	}, &out)
+	if out.Code == "" {
+		t.Fatal("the signup link came without a code")
+	}
+	return out.Code
 }
 
 func serverPeers(t *testing.T) []string {

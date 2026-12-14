@@ -419,6 +419,7 @@ Só o `MONGODB_URI` é obrigatório; o [`.env.example`](.env.example) é um mode
 | `ADMIN_EMAILS` | — | e-mails, separados por vírgula, que criam conta sem convite e sempre têm papel de admin |
 | `BETA_EMAILS` | — | e-mails, separados por vírgula: definida, só eles (e os do `ADMIN_EMAILS`) entram ou criam conta na v2 |
 | `RESEND_API_KEY` | — | envia os e-mails de login pelo [Resend](https://resend.com); sem ela, o link só aparece no log (serve para testes) |
+| `RESEND_API_URL` | API do Resend | outro endereço para a API do Resend; só os testes de ponta a ponta usam, apontando para um Resend falso |
 | `LEGACY_CUTOFF` | — | data (`AAAA-MM-DD`, meia-noite UTC) em que os tokens `dgv1_` da v1 deixam de valer; vazia, continuam valendo |
 | `MAIL_FROM` | — | remetente dos e-mails, ex.: `Go VPN <login@seudominio.com>`; obrigatório com `RESEND_API_KEY` |
 \* `PANEL=0` **não** desliga as rotas por completo: uma rota continua ativa se

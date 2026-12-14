@@ -447,7 +447,10 @@ máquina, o que a VPS sobe: uma interface WireGuard (wireguard-go), o
 roda o `govpn` como uma pessoa roda, com um token de conexão de um convite
 criado pela rota do painel. Um `Discord` falso, aberto pelo próprio cliente,
 confere que só alcança o servidor pelo túnel. Também confere que, ao sair, o
-lease é liberado, o namespace some e o Discord reabre fora do túnel.
+lease é liberado, o namespace some e o Discord reabre fora do túnel. O
+cadastro por e-mail passa por um Resend falso (`RESEND_API_URL`) e por um proxy
+TLS no lugar do Caddy: o `govpn login` pede o link, o teste "clica" nele, e a
+conta aparece no painel.
 
 Ele mexe na rede da máquina: rode só no CI ou numa máquina descartável, nunca
 no computador onde o cliente está em uso. Precisa de root, `ip`, `wg`
