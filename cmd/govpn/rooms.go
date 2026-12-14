@@ -189,12 +189,20 @@ func roomsUp(ctx context.Context, sess apiclient.Session) int {
 			}
 		}
 	}()
+	// The service first replays the last run's status; this request's run starts at Connecting.
+	started := false
 	for {
 		select {
 		case st, ok := <-events:
 			if !ok {
 				fmt.Fprintln(os.Stderr, "O serviço fechou a conexão.")
 				return 1
+			}
+			if st.State == roomsupervisor.StateConnecting {
+				started = true
+			}
+			if !started {
+				continue
 			}
 			switch st.State {
 			case roomsupervisor.StateConnected:

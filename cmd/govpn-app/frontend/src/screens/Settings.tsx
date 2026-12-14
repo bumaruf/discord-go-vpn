@@ -67,7 +67,7 @@ export function Settings({ state }: { state: State }) {
           <Toggle
             label="Rede das salas"
             checked={!['off', 'no_service', 'unavailable'].includes(state.network.state)}
-            disabled={state.network.state === 'no_service' || state.network.state === 'unavailable'}
+            disabled={state.network.state === 'no_service'}
             onChange={(on) => (on ? api.networkUp() : api.networkDown()).catch((err: unknown) => setError(errorText(err)))}
           />
         </Row>

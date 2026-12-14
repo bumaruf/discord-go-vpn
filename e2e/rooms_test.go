@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The harness's provisiond runs with the rooms off, as production does under ROOMS=0.
+// The harness's provisiond runs without a rooms interface, so with the rooms off.
 func TestRoomsOffOnTheServerEndRoomsUpWithTheReason(t *testing.T) {
 	const email = "salas@e2e.test"
 	login := startGovpn(t, t.TempDir(), "login", "-server", "https://"+publicAPI, "-invite", createSignupLink(t), "-nickname", "salas", email)

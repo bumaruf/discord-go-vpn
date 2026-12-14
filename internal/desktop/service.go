@@ -153,10 +153,10 @@ func (a *App) listen(conn *control.Conn) {
 }
 
 // bringRoomsUp starts the room interface for a signed-in account when the
-// service holds none, as after a reboot.
+// service holds none, as after a reboot, or when the server had the rooms off.
 func (a *App) bringRoomsUp() {
 	a.mu.Lock()
-	want := a.loggedIn && a.network.State == NetworkOff
+	want := a.loggedIn && (a.network.State == NetworkOff || a.network.State == NetworkUnavailable)
 	a.mu.Unlock()
 	if want {
 		_ = a.NetworkUp()

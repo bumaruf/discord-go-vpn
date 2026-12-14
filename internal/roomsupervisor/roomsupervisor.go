@@ -320,7 +320,7 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 			if err := setNetworks(renewal.Networks); err != nil {
 				return true, err
 			}
-		case apiclient.IsGone(err), apiclient.IsSignedOut(err):
+		case apiclient.IsGone(err), apiclient.IsSignedOut(err), apiclient.IsNotFound(err):
 			return true, classify(err)
 		case ttl > 0 && s.now().Sub(lastRenewed) >= ttl:
 			// The server has dropped the connection by now; start over.
