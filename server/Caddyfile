@@ -38,3 +38,17 @@
 		format console
 	}
 }
+
+# The preview server's API (server/README.md, Ambiente de preview), on its own domain so the
+# govpn:// links the preview panels make point at it.
+{$PREVIEW_DOMAIN} {
+	reverse_proxy https://localhost:51831 {
+		transport http {
+			tls
+			tls_insecure_skip_verify
+		}
+		flush_interval -1
+	}
+
+	encode zstd gzip
+}
