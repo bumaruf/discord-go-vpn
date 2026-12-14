@@ -30,13 +30,6 @@ export function age(iso: string, now = Date.now()): string {
   return new Date(iso).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })
 }
 
-export function greeting(date = new Date()): string {
-  const h = date.getHours()
-  if (h < 5 || h >= 18) return 'Boa noite'
-  if (h < 12) return 'Bom dia'
-  return 'Boa tarde'
-}
-
 /** Room codes are shown split in two halves, K7Q-4MX, and typed in any form. */
 export function showCode(code: string): string {
   const c = cleanCode(code)

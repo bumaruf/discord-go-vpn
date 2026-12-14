@@ -147,7 +147,7 @@ export function Aurora({ className }: { className?: string }) {
     <div
       aria-hidden
       className={cn(
-        'pointer-events-none absolute size-[560px] rounded-full bg-[radial-gradient(closest-side,var(--download),transparent)] opacity-20 blur-[40px] animate-gv-drift',
+        'pointer-events-none absolute size-[560px] rounded-full bg-[radial-gradient(closest-side,color-mix(in_srgb,var(--download)_70%,transparent),transparent)] opacity-20 animate-gv-drift',
         className,
       )}
     />

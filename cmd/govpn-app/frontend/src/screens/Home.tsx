@@ -5,7 +5,7 @@ import type { Screen } from '../App'
 import { DiscordCard } from '../components/DiscordCard'
 import { RoomCard } from '../components/RoomCard'
 import { Avatar, Button, Card } from '../components/ui'
-import { age, eventVerb, greeting } from '../format'
+import { age, eventVerb } from '../format'
 
 export function Home({ state, rooms, go }: { state: State; rooms: Room[] | null; go: (s: Screen) => void }) {
   const events = useActivity()
@@ -16,7 +16,7 @@ export function Home({ state, rooms, go }: { state: State; rooms: Room[] | null;
       <div className="flex items-end justify-between">
         <div className="flex flex-col gap-1">
           <h1 className="text-[28px] font-semibold leading-[34px] tracking-tight">
-            {greeting()}, {state.account.nickname}
+            Início
           </h1>
           <span className="text-muted-foreground">
             {rooms === null

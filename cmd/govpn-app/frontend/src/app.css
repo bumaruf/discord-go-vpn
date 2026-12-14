@@ -114,19 +114,25 @@
   }
 }
 
+/* will-change gives each moving element its own layer, so WebKitGTK moves it instead of
+   repainting what is under it every frame; blur and backdrop-filter stay off moving layers. */
 @utility animate-gv-drift {
+  will-change: transform;
   animation: gv-drift 16s ease-in-out infinite;
 }
 @utility animate-gv-rise {
   animation: gv-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 @utility animate-gv-ping {
+  will-change: transform, opacity;
   animation: gv-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
 @utility animate-gv-spin {
+  will-change: transform;
   animation: gv-spin 6s linear infinite;
 }
 @utility animate-gv-bar {
+  will-change: transform;
   transform-origin: bottom;
   animation: gv-bar 1.6s ease-in-out infinite;
 }
