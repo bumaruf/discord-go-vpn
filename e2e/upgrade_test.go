@@ -24,10 +24,9 @@ import (
 // The upgrade starts from the last release under the old name, installed by its own install.sh,
 // and updates it to this checkout through a release served here, as GitHub serves one.
 const (
-	oldRelease  = "v1.1.3"
-	newRelease  = "v9.9.9"
-	releaseAddr = "127.0.0.1:8099"
-	updatePkg   = "github.com/bumaruf/discord-go-vpn/internal/update"
+	oldRelease = "v1.1.3"
+	newRelease = "v9.9.9"
+	updatePkg  = "github.com/bumaruf/discord-go-vpn/internal/update"
 	// A handoff waits for services to stop and answer, longer than a tunnel takes.
 	handoffTimeout = 2 * time.Minute
 	failDropIn     = "/etc/systemd/system/shade.service.d/e2e-fail.conf"
@@ -37,7 +36,7 @@ const (
 // person who installed govpn gets it: the old service updates itself, and the new binary, at
 // the service's next idle start, moves the install, keeping it whole when the new service fails.
 func TestUpgradeFromAGovpnInstall(t *testing.T) {
-	requireSystemd(t)
+	requireUpgrade(t)
 	owner := addOwner(t)
 	release := startRelease(t)
 	old := buildOldRelease(t, release)
@@ -66,7 +65,7 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 		runCmd(t, "systemctl", "restart", "govpn.service")
 
 		marker := "/var/lib/govpn/shade-migration-failed"
-		if err := waitLong(func() bool { data, _ := os.ReadFile(marker); return strings.TrimSpace(string(data)) == newRelease }); err != nil {
+		if err := waitUntil(handoffTimeout, func() bool { data, _ := os.ReadFile(marker); return strings.TrimSpace(string(data)) == newRelease }); err != nil {
 			t.Fatalf("no %s naming %s: %v\n%s", marker, newRelease, err, journal("govpn.service", "shade.service", "shade-handoff.service"))
 		}
 		waitUnit(t, "govpn.service", "active")
@@ -76,6 +75,14 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 		waitHello(t, control.Dial, newRelease)
 		connectAndDisconnect(t, control.Dial)
 
+		// The marked version isn't tried again.
+		runCmd(t, "systemctl", "restart", "govpn.service")
+		waitHello(t, control.Dial, newRelease)
+		if unitExists("shade.service") || unitState("govpn.service") != "active" {
+			t.Errorf("after a restart with the marker: shade.service %v, govpn.service %s",
+				unitExists("shade.service"), unitState("govpn.service"))
+		}
+
 		_ = os.RemoveAll(filepath.Dir(failDropIn))
 		_ = os.Remove(marker)
 		runCmd(t, "systemctl", "daemon-reload")
@@ -83,36 +90,45 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 
 	t.Run("the next start moves the install", func(t *testing.T) {
 		runCmd(t, "systemctl", "restart", "govpn.service")
-		if err := waitLong(func() bool { return unitState("shade.service") == "active" && !unitExists("govpn.service") }); err != nil {
+		if err := waitUntil(handoffTimeout, func() bool { return unitState("shade.service") == "active" && !unitExists("govpn.service") }); err != nil {
 			t.Fatalf("shade.service %s, govpn.service still there: %v\n%s",
 				unitState("shade.service"), unitExists("govpn.service"),
 				journal("govpn.service", "shade.service", "shade-handoff.service"))
+		}
+		for _, gone := range []string{"/etc/systemd/system/govpn.service", "/var/lib/govpn"} {
+			if _, err := os.Stat(gone); !os.IsNotExist(err) {
+				t.Errorf("%s was not retired: %v", gone, err)
+			}
+		}
+		if unit, _ := os.ReadFile("/etc/systemd/system/shade.service"); !strings.Contains(string(unit), " -user "+owner) {
+			t.Errorf("shade.service lost whose Discord it carries:\n%s", unit)
 		}
 		for link, want := range map[string]string{"/usr/local/bin/govpn": "/opt/shade/shade", "/usr/local/bin/shade": "/opt/shade/shade"} {
 			if got, err := filepath.EvalSymlinks(link); err != nil || got != want {
 				t.Errorf("%s leads to %q (%v), want %s", link, got, err, want)
 			}
 		}
-		dialCurrent := func() (*control.Conn, error) { return control.DialPath(control.SocketPath) }
-		waitHello(t, dialCurrent, newRelease)
-		connectAndDisconnect(t, dialCurrent)
+		runCmd(t, "/usr/local/bin/govpn", "icon", filepath.Join(t.TempDir(), "icon.png"))
+		for _, path := range control.SocketPaths()[:2] {
+			waitHello(t, func() (*control.Conn, error) { return control.DialPath(path) }, newRelease)
+		}
+		connectAndDisconnect(t, func() (*control.Conn, error) { return control.DialPath(control.SocketPath) })
 		if token, _ := os.ReadFile("/var/lib/shade/shade/token"); strings.TrimSpace(string(token)) != inv.Token {
 			t.Errorf("the token did not come along: %q", token)
 		}
 	})
 }
 
-// requireSystemd skips where systemd isn't running, as in a container, unless the run asks for
-// the upgrade (CI sets E2E_UPGRADE=1), where missing it fails.
-func requireSystemd(t *testing.T) {
+// requireUpgrade runs the upgrade only when asked (CI sets E2E_UPGRADE=1): it installs and then
+// purges every install under every name, which on a developer's machine would be their own.
+func requireUpgrade(t *testing.T) {
 	t.Helper()
-	if _, err := os.Stat("/run/systemd/system"); err == nil {
-		return
+	if os.Getenv("E2E_UPGRADE") == "" {
+		t.Skip("the upgrade replaces this machine's install: it runs with E2E_UPGRADE=1, as in CI")
 	}
-	if os.Getenv("E2E_UPGRADE") != "" {
+	if _, err := os.Stat("/run/systemd/system"); err != nil {
 		t.Fatal("the upgrade needs a machine running systemd")
 	}
-	t.Skip("no systemd: the upgrade runs in CI (E2E_UPGRADE=1)")
 }
 
 // addOwner is the person whose Discord the install carries: install.sh refuses root.
@@ -139,11 +155,11 @@ func startRelease(t *testing.T) *release {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &release{url: "http://" + releaseAddr, key: key, public: base64.StdEncoding.EncodeToString(pub), dir: t.TempDir()}
-	listener, err := net.Listen("tcp", releaseAddr)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
+	r := &release{url: "http://" + listener.Addr().String(), key: key, public: base64.StdEncoding.EncodeToString(pub), dir: t.TempDir()}
 	// GitHub's layout: latest/download/<file> and download/<tag>/<file>.
 	mux := http.NewServeMux()
 	mux.HandleFunc("/latest/download/{file}", func(w http.ResponseWriter, req *http.Request) {
@@ -252,7 +268,7 @@ func goBuild(t *testing.T, dir, out, ldflags, pkg string) {
 func waitHello(t *testing.T, dial func() (*control.Conn, error), version string) {
 	t.Helper()
 	var seen string
-	err := waitLong(func() bool {
+	err := waitUntil(handoffTimeout, func() bool {
 		conn, err := dial()
 		if err != nil {
 			return false
@@ -310,7 +326,7 @@ func unitExists(unit string) bool {
 
 func waitUnit(t *testing.T, unit, state string) {
 	t.Helper()
-	if err := waitLong(func() bool { return unitState(unit) == state }); err != nil {
+	if err := waitUntil(handoffTimeout, func() bool { return unitState(unit) == state }); err != nil {
 		t.Fatalf("%s is %s, want %s: %v\n%s", unit, unitState(unit), state, err, journal(unit))
 	}
 }
@@ -324,20 +340,12 @@ func journal(units ...string) string {
 	return string(out)
 }
 
-func waitLong(cond func() bool) error {
-	deadline := time.Now().Add(handoffTimeout)
-	for time.Now().Before(deadline) {
-		if cond() {
-			return nil
-		}
-		time.Sleep(time.Second)
-	}
-	return os.ErrDeadlineExceeded
-}
-
 // uninstallEverything leaves the machine as before the upgrade, whichever names it reached.
 func uninstallEverything() {
-	_ = exec.Command("/opt/shade/shade", "system", "uninstall", "--purge").Run()
+	// The old name's binary is the new release once updated, and removes the menu entries too.
+	for _, bin := range []string{"/opt/shade/shade", "/opt/govpn/govpn"} {
+		_ = exec.Command(bin, "system", "uninstall", "--purge").Run()
+	}
 	for _, name := range []string{"shade", "govpn"} {
 		_ = exec.Command("systemctl", "disable", "--now", name+".service").Run()
 		_ = os.Remove("/etc/systemd/system/" + name + ".service")

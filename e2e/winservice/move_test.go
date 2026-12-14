@@ -27,9 +27,9 @@ const (
 	timeout   = 2 * time.Minute
 )
 
-// TestMoveFromGovpnToShade registers the service as the releases before Shade did, from
-// %ProgramFiles%\Go VPN, with this checkout's binary as an update leaves it, and checks the move
-// on the real SCM: first with the new service unable to serve, then working.
+// TestMoveFromGovpnToShade registers the service as v1.1.3 did, from the folder where the person
+// ran govpn.exe service install, with this checkout's binary as an update leaves it there, and
+// checks the move on the real SCM: first with the new service unable to serve, then working.
 func TestMoveFromGovpnToShade(t *testing.T) {
 	m, err := mgr.Connect()
 	if err != nil {
@@ -49,11 +49,17 @@ func TestMoveFromGovpnToShade(t *testing.T) {
 		_ = os.RemoveAll(newDir)
 	}
 	cleanup()
-	t.Cleanup(cleanup)
 
-	oldExe := filepath.Join(oldDir, "govpn.exe")
+	// Where a person downloaded it; the Go VPN folder stands for what an unreleased build left.
+	downloads := t.TempDir()
+	// Registered after TempDir, so it runs before TempDir's removal: the services hold files there.
+	t.Cleanup(cleanup)
+	oldExe := filepath.Join(downloads, "govpn.exe")
 	build(t, oldExe)
-	marker := filepath.Join(oldDir, "shade-migration-failed")
+	marker := filepath.Join(downloads, "shade-migration-failed")
+	if err := os.MkdirAll(oldDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 
 	t.Run("a new service that can't serve keeps the old one", func(t *testing.T) {
 		// Holding the new pipe, as any user could, and answering on it: the move must not take
@@ -94,7 +100,7 @@ func TestMoveFromGovpnToShade(t *testing.T) {
 			t.Errorf("shade runs %s", got)
 		}
 
-		// The old folder goes at shade's next start, govpn being gone.
+		// The old Program Files folder goes at shade's next start, govpn being gone.
 		restart(t, m, "shade")
 		waitFor(t, oldDir+" removed", func() bool { _, err := os.Stat(oldDir); return os.IsNotExist(err) })
 	})
@@ -111,7 +117,8 @@ func build(t *testing.T, out string) {
 	}
 }
 
-// install registers name as the releases before Shade did (cmd/govpn's service install).
+// install registers name as v1.1.3's service install did: no restart after a non-crash exit,
+// which the new binary turns on when it starts.
 func install(t *testing.T, m *mgr.Mgr, name, exe string) {
 	t.Helper()
 	s, err := m.CreateService(name, exe, mgr.Config{DisplayName: "Go VPN", StartType: mgr.StartAutomatic}, "service")
@@ -121,12 +128,9 @@ func install(t *testing.T, m *mgr.Mgr, name, exe string) {
 	defer s.Close()
 	if err := s.SetRecoveryActions([]mgr.RecoveryAction{
 		{Type: mgr.ServiceRestart, Delay: 2 * time.Second},
-		{Type: mgr.ServiceRestart, Delay: 2 * time.Second},
-		{Type: mgr.ServiceRestart, Delay: 2 * time.Second},
+		{Type: mgr.ServiceRestart, Delay: 10 * time.Second},
+		{Type: mgr.ServiceRestart, Delay: 30 * time.Second},
 	}, 86400); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.SetRecoveryActionsOnNonCrashFailures(true); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Start(); err != nil {
@@ -179,7 +183,7 @@ func exists(m *mgr.Mgr, name string) bool {
 		return false
 	}
 	defer s.Close()
-	// A deleted service lingers, marked for deletion, until its process ends.
+	// A deleted service may linger until its process ends; this errs toward "exists".
 	_, err = s.Query()
 	return !errors.Is(err, windows.ERROR_SERVICE_MARKED_FOR_DELETE)
 }

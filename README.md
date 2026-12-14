@@ -464,17 +464,19 @@ conta aparece no painel. O serviço do Linux (`shade service`) também é testad
 como a bandeja e o app o usam, pelo socket de controle: com token pedido pelo
 serviço, com a conta emprestada pelo app e no desligar.
 
-Numa máquina com systemd (o runner do CI, com `E2E_UPGRADE=1`; sem systemd o
-teste é pulado), o upgrade também roda: a última release com o nome antigo
-(`v1.1.3`, compilada da tag, por isso o CI baixa o histórico) é instalada pelo
+Com `E2E_UPGRADE=1`, numa máquina com systemd (o CI liga; fora dele o teste é
+pulado, porque ele instala e depois apaga com `--purge` qualquer instalação da
+máquina), o upgrade também roda: a última release com o nome antigo
+(`v1.1.3`, compilada da tag, que o CI baixa) é instalada pelo
 `install.sh` dela e se atualiza por uma release servida pelo próprio teste,
 assinada com uma chave só do teste (`publicKey` e `releasesURL` trocados por
 `-X`). Ele confere que, quando o `shade.service` não sobe, o `govpn.service`
 continua com o túnel, e que, no início seguinte, a instalação vira `shade`
 com o token, os atalhos e o túnel. No Windows, o job de testes do CI roda
-`go test -tags e2e ./e2e/winservice/`: registra o serviço `govpn` como as
-releases antigas e confere a troca pelo `shade` no gerenciador de serviços de
-verdade, também com o pipe novo ocupado por outro processo.
+`go test -tags e2e ./e2e/winservice/`: registra o serviço `govpn` como a
+`v1.1.3` fazia, da pasta onde a pessoa baixou o programa, e confere a troca
+pelo `shade` no gerenciador de serviços de verdade, também com o pipe novo
+ocupado por outro processo.
 
 Ele mexe na rede da máquina: rode só no CI ou numa máquina descartável, nunca
 no computador onde o cliente está em uso. Precisa de root, `ip`, `wg`

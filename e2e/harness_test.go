@@ -381,15 +381,17 @@ func netnsExists(name string) bool {
 	return false
 }
 
-func waitFor(cond func() bool) error {
-	deadline := time.Now().Add(waitTimeout)
+func waitFor(cond func() bool) error { return waitUntil(waitTimeout, cond) }
+
+func waitUntil(timeout time.Duration, cond func() bool) error {
+	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
 		if cond() {
 			return nil
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	return fmt.Errorf("timed out after %s", waitTimeout)
+	return fmt.Errorf("timed out after %s", timeout)
 }
 
 type syncBuffer struct {
