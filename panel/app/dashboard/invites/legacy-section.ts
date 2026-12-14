@@ -2,11 +2,12 @@
 const cutoffDate = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'UTC' })
 
 export interface LegacySection {
-  canCreate: boolean
+  /** False once the server refuses v1 tokens: nothing to create or reactivate. */
+  working: boolean
   note: string
 }
 
-/** The v1 tokens section; null hides it. `cutoff` is the server's LEGACY_CUTOFF, null when unset or unknown. */
+/** The v1 tokens section; null hides it. `cutoff` is the server's LEGACY_CUTOFF, null when unset or unknown (then the server's own refusal shows). */
 export function legacySection({
   count,
   cutoff,
@@ -19,19 +20,19 @@ export function legacySection({
   if (count === 0) return null
   if (!cutoff) {
     return {
-      canCreate: true,
+      working: true,
       note: 'Para quem ainda usa o app antigo. Valem até a data de corte do servidor; o app avisa para criar uma conta.',
     }
   }
   const at = new Date(cutoff)
   if (at.getTime() <= now.getTime()) {
     return {
-      canCreate: false,
+      working: false,
       note: `Não valem mais desde ${cutoffDate.format(at)}: o servidor recusa esses tokens. Exclua os que sobraram.`,
     }
   }
   return {
-    canCreate: true,
+    working: true,
     note: `Para quem ainda usa o app antigo. Valem até ${cutoffDate.format(at)}; o app avisa para criar uma conta.`,
   }
 }

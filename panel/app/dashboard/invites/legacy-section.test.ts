@@ -11,19 +11,19 @@ describe('legacySection', () => {
 
   it('keeps creating tokens while there is no cutoff', () => {
     const section = legacySection({ count: 2, cutoff: null, now })
-    expect(section?.canCreate).toBe(true)
+    expect(section?.working).toBe(true)
     expect(section?.note).toContain('data de corte')
   })
 
-  it('says until when the tokens work, in the date the server was given', () => {
+  it('says until when the tokens work, as a UTC date like LEGACY_CUTOFF', () => {
     const section = legacySection({ count: 2, cutoff: '2027-03-01T00:00:00Z', now })
-    expect(section?.canCreate).toBe(true)
+    expect(section?.working).toBe(true)
     expect(section?.note).toContain('até 01/03/2027')
   })
 
-  it('stops creating tokens the server refuses once the cutoff passed', () => {
+  it('stops creating and reactivating tokens the server refuses once the cutoff passed', () => {
     const section = legacySection({ count: 2, cutoff: '2027-02-01T12:00:00Z', now })
-    expect(section?.canCreate).toBe(false)
+    expect(section?.working).toBe(false)
     expect(section?.note).toContain('desde 01/02/2027')
   })
 })

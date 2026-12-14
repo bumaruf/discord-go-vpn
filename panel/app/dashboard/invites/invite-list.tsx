@@ -52,7 +52,9 @@ export function InviteList({ invites, section }: { invites: InviteRow[]; section
                 online={onlineByInvite.get(invite.id) ?? 0}
                 pending={pending}
                 onRevoke={() => run(() => revokeInvite(invite.id))}
-                onReactivate={() => run(() => reactivateInvite(invite.id))}
+                onReactivate={
+                  section.working ? () => run(() => reactivateInvite(invite.id)) : undefined
+                }
                 onDelete={() => run(() => deleteInvite(invite.id))}
                 onSetMaxLeases={(raw) => run(() => setInviteMaxLeases(invite.id, raw))}
               />
@@ -72,7 +74,7 @@ export function InviteList({ invites, section }: { invites: InviteRow[]; section
           </h2>
           <p className="text-sm text-muted-foreground">{section.note}</p>
         </div>
-        {section.canCreate ? <NewInviteDialog /> : null}
+        {section.working ? <NewInviteDialog /> : null}
       </div>
       <div className="flex flex-col gap-8">
         {active.length > 0 ? table(active) : null}
@@ -84,7 +86,9 @@ export function InviteList({ invites, section }: { invites: InviteRow[]; section
                 Revogados
               </h3>
               <p className="text-sm text-muted-foreground">
-                Sem acesso até serem reativados. Exclua os que não vão voltar.
+                {section.working
+                  ? 'Sem acesso até serem reativados. Exclua os que não vão voltar.'
+                  : 'Sem acesso. Exclua os que sobraram.'}
               </p>
             </div>
             {table(revoked)}
