@@ -39,6 +39,23 @@ jobs:
             Makefile
       - run: make lint
 
+  e2e:
+    name: Go (make e2e)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mongo:
+        image: mongo:8
+        ports: ["27017:27017"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: sudo apt-get update -q && sudo apt-get install -y -q wireguard-tools
+      # Root for the namespaces and interfaces, keeping the runner's Go and its caches.
+      - run: sudo env "PATH=$PATH" "HOME=$HOME" make e2e
+
   panel:
     name: Panel (lint, typecheck, format, test, build)
     runs-on: ubuntu-latest
@@ -139,7 +156,7 @@ jobs:
 
   deploy-server:
     name: Deploy server
-    needs: [go-test, go-lint, server-changed]
+    needs: [go-test, go-lint, e2e, server-changed]
     if: needs.server-changed.outputs.changed == 'true'
     permissions:
       contents: read

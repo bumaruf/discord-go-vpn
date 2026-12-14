@@ -1,0 +1,339 @@
+//go:build e2e
+
+package e2e
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
+
+	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
+)
+
+// The server side lives in the root namespace: its WireGuard interface holds the subnet's .1,
+// where a stand-in for Discord's servers answers. The client's namespace routes everything
+// through the tunnel, so that address answers there only through it.
+const (
+	serverIface   = "wge2e0"
+	serverAddr    = "10.9.0.1"
+	tunnelPort    = "51820"
+	provisiondAPI = "127.0.0.1:51821"
+	gatewayPort   = "8080"
+	gatewayBody   = "gateway-ok"
+	panelSecret   = "e2e-panel-secret"
+	clientNetns   = "discord-vpn"
+
+	waitTimeout = 30 * time.Second
+)
+
+var env struct {
+	bin        string // the built binaries
+	work       string
+	mongoURI   string
+	database   string
+	server     *exec.Cmd
+	serverLog  *syncBuffer
+	fingerprnt string
+}
+
+func TestMain(m *testing.M) {
+	code, err := run(m)
+	if err != nil {
+		log.Print(err)
+		code = 1
+	}
+	os.Exit(code)
+}
+
+// run fails instead of skipping when the machine can't host the test: make e2e is asked for
+// on purpose, and a skip would read as a pass.
+func run(m *testing.M) (int, error) {
+	if os.Geteuid() != 0 {
+		return 1, fmt.Errorf("e2e needs root: it creates network namespaces and WireGuard interfaces")
+	}
+	for _, tool := range []string{"ip", "wg", "curl", "pkill"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			return 1, fmt.Errorf("e2e needs %s on PATH", tool)
+		}
+	}
+	env.mongoURI = os.Getenv("E2E_MONGODB_URI")
+	if env.mongoURI == "" {
+		env.mongoURI = "mongodb://127.0.0.1:27017"
+	}
+	env.database = fmt.Sprintf("e2e_%d", time.Now().UnixNano())
+
+	work, err := os.MkdirTemp("", "govpn-e2e-")
+	if err != nil {
+		return 1, err
+	}
+	env.work = work
+	env.bin = filepath.Join(work, "bin")
+	defer os.RemoveAll(work)
+
+	if err := build(); err != nil {
+		return 1, err
+	}
+	stopServer, err := startServer()
+	defer stopServer()
+	if err != nil {
+		return 1, err
+	}
+	code := m.Run()
+	if code != 0 {
+		log.Printf("provisiond log:\n%s", env.serverLog.String())
+	}
+	return code, nil
+}
+
+func build() error {
+	for name, pkg := range map[string]string{
+		"govpn":        "./cmd/govpn",
+		"provisiond":   "./cmd/provisiond",
+		"wireguard-go": "golang.zx2c4.com/wireguard",
+	} {
+		cmd := exec.Command("go", "build", "-o", filepath.Join(env.bin, name), pkg)
+		cmd.Dir = ".."
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("building %s: %v\n%s", name, err, out)
+		}
+	}
+	return nil
+}
+
+// startServer brings up what server/ brings up on the VPS: the tunnel interface, provisiond and
+// the database; plus the stand-in gateway. The returned func undoes it all, even half done.
+func startServer() (func(), error) {
+	var undo []func()
+	stop := func() {
+		for i := len(undo) - 1; i >= 0; i-- {
+			undo[i]()
+		}
+	}
+
+	wgGo := exec.Command(filepath.Join(env.bin, "wireguard-go"), "-f", serverIface)
+	wgGo.Env = append(os.Environ(), "WG_I_PREFER_BUGGY_USERSPACE_TO_POLISHED_KMOD=1")
+	if err := wgGo.Start(); err != nil {
+		return stop, fmt.Errorf("starting wireguard-go: %w", err)
+	}
+	undo = append(undo, func() {
+		_ = wgGo.Process.Kill()
+		_ = wgGo.Wait()
+		_ = exec.Command("ip", "link", "del", serverIface).Run()
+	})
+	if err := waitFor(func() bool { return exec.Command("wg", "show", serverIface).Run() == nil }); err != nil {
+		return stop, fmt.Errorf("%s never came up", serverIface)
+	}
+
+	keyFile := filepath.Join(env.work, "server.key")
+	key, err := exec.Command("wg", "genkey").Output()
+	if err != nil {
+		return stop, fmt.Errorf("wg genkey: %w", err)
+	}
+	if err := os.WriteFile(keyFile, key, 0o600); err != nil {
+		return stop, err
+	}
+	for _, argv := range [][]string{
+		{"wg", "set", serverIface, "private-key", keyFile, "listen-port", tunnelPort},
+		{"ip", "addr", "add", serverAddr + "/24", "dev", serverIface},
+		{"ip", "link", "set", serverIface, "up"},
+	} {
+		if out, err := exec.Command(argv[0], argv[1:]...).CombinedOutput(); err != nil {
+			return stop, fmt.Errorf("%s: %v\n%s", strings.Join(argv, " "), err, out)
+		}
+	}
+
+	gateway := &http.Server{Addr: net.JoinHostPort(serverAddr, gatewayPort), Handler: http.HandlerFunc(
+		func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, gatewayBody) })}
+	listener, err := net.Listen("tcp", gateway.Addr)
+	if err != nil {
+		return stop, fmt.Errorf("gateway: %w", err)
+	}
+	go func() { _ = gateway.Serve(listener) }()
+	undo = append(undo, func() { _ = gateway.Close() })
+
+	state := filepath.Join(env.work, "server")
+	env.serverLog = &syncBuffer{}
+	env.server = exec.Command(filepath.Join(env.bin, "provisiond"),
+		"-listen", provisiondAPI,
+		"-interface", serverIface,
+		"-endpoint", "127.0.0.1:"+tunnelPort,
+		"-cert", filepath.Join(state, "provisiond.crt"),
+		"-key", filepath.Join(state, "provisiond.key"),
+		"-leases", filepath.Join(state, "leases.json"),
+		"-rooms-interface", "none",
+		"-rooms-connections", filepath.Join(state, "rooms.json"),
+	)
+	env.server.Env = append(os.Environ(),
+		"MONGODB_URI="+env.mongoURI,
+		"MONGODB_DB="+env.database,
+		"VPN_PANEL_SECRET="+panelSecret,
+	)
+	env.server.Stdout, env.server.Stderr = env.serverLog, env.serverLog
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		return stop, err
+	}
+	if err := env.server.Start(); err != nil {
+		return stop, fmt.Errorf("starting provisiond: %w", err)
+	}
+	undo = append(undo, func() {
+		_ = env.server.Process.Signal(syscall.SIGTERM)
+		_ = env.server.Wait()
+		dropDatabase()
+	})
+
+	fingerprint := regexp.MustCompile(`PROVISIOND_FINGERPRINT\):\s+(\S+)`)
+	if err := waitFor(func() bool { return fingerprint.MatchString(env.serverLog.String()) }); err != nil {
+		return stop, fmt.Errorf("provisiond never came up:\n%s", env.serverLog.String())
+	}
+	env.fingerprnt = fingerprint.FindStringSubmatch(env.serverLog.String())[1]
+	return stop, nil
+}
+
+func dropDatabase() {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	client, err := mongo.Connect(options.Client().ApplyURI(env.mongoURI))
+	if err != nil {
+		return
+	}
+	defer func() { _ = client.Disconnect(ctx) }()
+	_ = client.Database(env.database).Drop(ctx)
+}
+
+// admin calls provisiond's panel routes the way the panel does.
+func admin(t *testing.T, method, path string, body, out any) {
+	t.Helper()
+	var payload io.Reader
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		payload = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequest(method, "https://"+provisiondAPI+path, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+panelSecret)
+	// The panel pins the certificate through the token's fingerprint; here the token is not
+	// what is under test.
+	client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+	}}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("%s %s: %v", method, path, err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("%s %s: HTTP %d: %s", method, path, resp.StatusCode, raw)
+	}
+	if out != nil {
+		if err := json.Unmarshal(raw, out); err != nil {
+			t.Fatalf("%s %s: %v: %s", method, path, err, raw)
+		}
+	}
+}
+
+type invite struct {
+	ID    string
+	Token string
+}
+
+// createInvite creates an invite as the panel does and returns the connection token a person
+// would paste.
+func createInvite(t *testing.T) invite {
+	t.Helper()
+	code := fmt.Sprintf("vpn_e2e%d", time.Now().UnixNano())
+	sum := sha256.Sum256([]byte(code))
+	label := t.Name()
+	admin(t, http.MethodPost, "/admin/invites", map[string]any{
+		"label":      label,
+		"kind":       "individual",
+		"token_hash": hex.EncodeToString(sum[:]),
+		"prefix":     code[:8],
+		"created_by": "e2e",
+	}, nil)
+
+	var list struct {
+		Invites []struct{ ID, Label string }
+	}
+	admin(t, http.MethodGet, "/admin/invites", nil, &list)
+	for _, inv := range list.Invites {
+		if inv.Label == label {
+			token := connectiontoken.Token{Server: "https://" + provisiondAPI, Fingerprint: env.fingerprnt, Invite: code}
+			return invite{ID: inv.ID, Token: token.String()}
+		}
+	}
+	t.Fatalf("invite %q not listed", label)
+	return invite{}
+}
+
+func serverPeers(t *testing.T) []string {
+	t.Helper()
+	out, err := exec.Command("wg", "show", serverIface, "peers").Output()
+	if err != nil {
+		t.Fatalf("wg show peers: %v", err)
+	}
+	return strings.Fields(string(out))
+}
+
+func netnsExists(name string) bool {
+	out, _ := exec.Command("ip", "netns", "list").Output()
+	for _, line := range strings.Split(string(out), "\n") {
+		if fields := strings.Fields(line); len(fields) > 0 && fields[0] == name {
+			return true
+		}
+	}
+	return false
+}
+
+func waitFor(cond func() bool) error {
+	deadline := time.Now().Add(waitTimeout)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return nil
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	return fmt.Errorf("timed out after %s", waitTimeout)
+}
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
