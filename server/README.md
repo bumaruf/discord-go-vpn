@@ -476,7 +476,7 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `GET` | `/admin/accounts` | `Bearer VPN_PANEL_SECRET` | as contas, com papel, status e se o app está nas salas agora |
 | `POST` | `/admin/accounts/{id}/suspend`, `/activate` | `Bearer VPN_PANEL_SECRET` | suspender derruba na hora as sessões, os túneis e a conexão de sala; reativar devolve o acesso |
 | `PUT` | `/admin/accounts/{id}/role` | `Bearer VPN_PANEL_SECRET` | `{role}`: `user` ou `admin` (quem está em `ADMIN_EMAILS` é sempre admin) |
-| `GET`, `DELETE` | `/admin/rooms`, `/admin/rooms/{id}` | `Bearer VPN_PANEL_SECRET` | todas as salas com membros; apagar qualquer sala |
+| `GET`, `DELETE` | `/admin/rooms`, `/admin/rooms/{id}` | `Bearer VPN_PANEL_SECRET` | todas as salas com membros; apagar qualquer sala, `404` se ela não existe mais |
 | `GET`, `PUT` | `/admin/settings` | `Bearer VPN_PANEL_SECRET` | quem cria salas (`everyone`, `admins`), salas por conta, limite padrão de pessoas e túneis do Discord por conta; vale em até 30 s |
 | `GET` | `/admin/overview` | `Bearer VPN_PANEL_SECRET` | contas, salas, conexões de sala e caminhos diretos |
 | `POST` | `/v2/auth/login` | nenhuma | começa um login: `{email, device_name, invite_code?, nickname?}` → `request_id`, `poll_secret` e o código de 4 dígitos; manda o e-mail. `404` sem conta e sem convite, `410` convite inválido, `429` mais de 5 pedidos por e-mail ou 20 por endereço em 15 min |
@@ -495,7 +495,12 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `POST` | `/v2/rooms/connection/renew`, `/close` | `Bearer gvs_…` | `{id, direct}`; a renovação devolve os endereços atuais, então salas novas aparecem sem reconectar, e `direct` conta para o painel com quem o app fala direto |
 | `GET` | `/v2/rooms/peers` | `Bearer gvs_…` | quem das salas da conta está conectado, com endereços e, se os dois lados deixam, endpoints para a conexão direta |
 | `GET` | `/v2/activity?limit=` | `Bearer gvs_…` | o feed de atividade das salas da conta, mais novo primeiro (30 por padrão, até 100) |
-| `GET` | `/v2/events` | `Bearer gvs_…` | SSE: `peers` (a lista acima, a cada mudança e no início) e `rooms` (busque as salas de novo); fecha a cada 30 min com `end` |
+| `GET` | `/v2/events` | `Bearer gvs_…` | SSE: `peers` (a lista acima, a cada mudança e no início), `rooms` (busque as salas de novo) e `transfers` (busque as transferências de novo); fecha a cada 30 min com `end` |
+| `POST` | `/v2/transfers` | `Bearer gvs_…` | `{files, bytes}`: abre um envio e devolve o código de 4 dígitos; pede a conexão de sala com a conexão direta ligada (`409` sem ela, `429` com 3 envios abertos) |
+| `POST` | `/v2/transfers/claim` | `Bearer gvs_…` | `{code}`: quem recebe gasta o código e vê quem envia, quantos arquivos e o tamanho (`404` código errado ou vencido, `429` depois de 5 erros na hora) |
+| `GET` | `/v2/transfers`, `/v2/transfers/{id}` | `Bearer gvs_…` | as transferências da conta, abertas e terminadas há pouco; ler uma aceita a mantém viva |
+| `POST` | `/v2/transfers/{id}/accept` | `Bearer gvs_…` | quem pediu o código aceita; os dois lados passam a ver o par (`pairing`): chave e endpoints do outro, endereços de par e o segredo |
+| `POST` | `/v2/transfers/{id}/close` | `Bearer gvs_…` | `{outcome}`: `done`, `cancelled` (também recusar) ou `failed`, de qualquer lado |
 | `POST` | `/v2/lease` | `Bearer gvs_…` | o `/lease` de uma conta: `{pubkey, label, os_user}`; até 5 túneis do Discord ao mesmo tempo por conta |
 | `POST` | `/v2/renew`, `/v2/release` | `Bearer gvs_…` | `{id}`; como `/renew` e `/release`, só para os acessos da própria conta |
 
@@ -511,6 +516,8 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 
 **Conexão direta.** O servidor só apresenta os PCs: a cada 2 s ele lê na `wg1` de onde ouve cada um (o mapeamento do NAT dele) e manda esse endereço, mais os IPs da rede local que o app informou, para os colegas de sala conectados pelo `/v2/events`. Os apps então abrem o caminho direto entre si; enquanto ele não sai, o tráfego vai pela `wg1`. Quem desliga a conexão direta no app não tem os endereços mostrados nem recebe os dos outros.
 
+**Transferência de arquivos.** O servidor só faz o encontro, em memória: o código de 4 dígitos, quem envia e quem recebe, e o par. Nenhum arquivo passa por ele. Cada lado recebe um endereço de par em `10.20.0.0/24`, que nenhuma sala usa (o `10.20.0.1` é da própria `wg1` e fica de fora), e liga um peer direto ao outro PC só com esse endereço. Nenhum caminho pela `wg1` chega lá: o peer do relay no app só leva as `/24` das salas, os allowed IPs de cada peer na `wg1` não têm `10.20.0.0/24`, e o `rooms-firewall.sh` não encaminha essa faixa. Sem conexão direta, a transferência falha.
+
 ### Tempos e limites
 
 | O quê | Valor |
@@ -518,6 +525,10 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 | Duração de uma conexão de sala | 180 s, renovada pelo app a cada 60 s |
 | Salas por conta (como dona) | 10 |
 | Pessoas por sala | 8 por padrão, de 2 a 253 |
+| Código de transferência | 4 dígitos, 10 min, uso único |
+| Envios abertos por conta | 3 |
+| Códigos errados | 5 por conta por hora; um código aberto é anulado depois de 20 erros de quaisquer contas |
+| Transferência aceita sem ninguém ler | expira em 3 min (os apps leem a cada minuto enquanto ela corre) |
 | Leitura dos endpoints na `wg1` | a cada 2 s |
 | Feed de atividade (`room_events`) | apagado depois de 90 dias |
 | Validade de um pedido de login (link e código) | 10 min, uma vez só |
@@ -529,6 +540,7 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 | Conexões por convite | o limite do convite, definido no painel (sem limite quando vazio) — acima dele, `429`; baixar o limite não derruba quem já está conectado |
 | Dispositivo bloqueado | `423` no `/lease` e no `/v2/rooms/connection`, que não apaga o token guardado no cliente (um `401` ou `403` apagaria); ele segue tentando e volta sozinho ao ser desbloqueado. Com o banco fora do ar a checagem não acontece e o acesso é concedido |
 | Tokens recusados | 20 por minuto por IP em `/lease`, `/renew` e `/release`; depois disso, `429` sem consultar o banco até o minuto acabar. Um token fora do formato `vpn_…` é recusado sem consulta |
+| Segredos recusados na v2 | 20 por minuto por IP para cada tipo, contados à parte: sessões de conta, links de entrada, códigos de sala, códigos de convite. Errar um código de sala não trava o túnel, a entrada nem a página de convite. Nas rotas que o painel chama do Worker, o IP contado é o do visitante, que o painel manda em `X-Visitor-Addr` com uma assinatura feita com o `VPN_PANEL_SECRET` e válida por até 5 minutos (`X-Visitor-Signature`); sem assinatura válida, vale o endereço da conexão |
 | Faixa de endereços | `.10` a `.250` de `WG_SUBNET` (`10.9.0.10` a `10.9.0.250` no padrão) — esgotada, `503` |
 | Cache de convites | 60 s (revogar, apagar ou mudar o limite pelo painel limpa na hora; falha do banco não entra no cache) |
 | Métricas | leitura a cada 1 s; gravação no Mongo a cada 5 s (servidor) e 30 s (por máquina), em segundo plano |

@@ -22,6 +22,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/rooms"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/settings"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/store"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/transfers"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/wireguard"
 )
 
@@ -52,7 +53,7 @@ type server struct {
 	collector *metrics.Collector
 	hub       *live.Hub
 	auth      *auth.Authenticator
-	failures  failureLimiter
+	guesses   guessLimits
 
 	accounts     *account.Service // nil without a database
 	legacyCutoff time.Time        // zero keeps dgv1_ tokens working
@@ -60,7 +61,8 @@ type server struct {
 	admin    store.AdminData // nil without a database
 	settings *settings.Service
 
-	rooms           *rooms.Service // nil without rooms
+	rooms           *rooms.Service     // nil without rooms
+	transfers       *transfers.Service // nil without rooms
 	roomConns       *rooms.Connections
 	roomEvents      *rooms.Broker
 	roomsEndpoint   string
@@ -88,6 +90,7 @@ type Options struct {
 	Rooms           *rooms.Service
 	RoomConnections *rooms.Connections
 	RoomEvents      *rooms.Broker
+	Transfers       *transfers.Service // nil without rooms
 	RoomsEndpoint   string
 	RoomsPublicKey  string
 	Endpoint        string
@@ -120,6 +123,7 @@ func New(o Options) http.Handler {
 		rooms:          o.Rooms,
 		roomConns:      o.RoomConnections,
 		roomEvents:     o.RoomEvents,
+		transfers:      o.Transfers,
 		roomsEndpoint:  o.RoomsEndpoint,
 		roomsPublicKey: o.RoomsPublicKey,
 
@@ -319,7 +323,7 @@ func (s *server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 // 503 when the database couldn't answer, or 429 to an address refused too often.
 func (s *server) identifyInvite(w http.ResponseWriter, r *http.Request, token, refusal string) (invite auth.Invite, ok bool) {
 	addr := hostOf(r.RemoteAddr)
-	if s.failures.blocked(addr, s.now()) {
+	if s.guesses.connectionTokens.blocked(addr, s.now()) {
 		http.Error(w, "tentativas demais com um token inválido; tente de novo em um minuto", http.StatusTooManyRequests)
 		return auth.Invite{}, false
 	}
@@ -337,7 +341,7 @@ func (s *server) identifyInvite(w http.ResponseWriter, r *http.Request, token, r
 		return auth.Invite{}, false
 	}
 	if !ok {
-		s.failures.fail(addr, s.now())
+		s.guesses.connectionTokens.fail(addr, s.now())
 		http.Error(w, refusal, http.StatusUnauthorized)
 	}
 	return invite, ok

@@ -1,7 +1,8 @@
 #!/bin/sh
 #
 # rooms-firewall.sh up|down <iface>: the forwarding rules of the rooms interface. Room n is
-# 10.20.n.0/24, and a packet is forwarded only between two addresses of the same room.
+# 10.20.n.0/24, and a packet is forwarded only between two addresses of the same room. Room 0
+# doesn't exist: 10.20.0.0/24 holds file transfers' pair addresses, which never cross the relay.
 set -eu
 
 action=$1
