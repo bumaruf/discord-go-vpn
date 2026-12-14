@@ -351,7 +351,9 @@ próximo deploy):
   está em teste fechado.
 - **`ROOMS`**: no `docker-compose.host.yml` ela vem desligada (`0`). O
   `provisiond` sobe só com a `wg0`, e as salas ficam fora do ar, mesmo com a
-  `wg1` de pé, até você ligar a chave.
+  `wg1` de pé, até você ligar a chave. Para desligar de novo, volte a
+  variável para `0` (ou apague) e rode o *Deploy server*; os peers que já
+  estavam na `wg1` só saem com `sudo systemctl stop wg-quick@wg1`.
 
 Os clientes da v1 só mudam quando sai uma release: **não marque tag** enquanto
 a v2 estiver em teste. Quem testa usa os builds de teste (abaixo), que nunca se

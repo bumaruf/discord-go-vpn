@@ -180,7 +180,7 @@ func main() {
 	log.Print("provisiond stopped")
 }
 
-// openRooms wires the rooms on iface, or returns nils when the interface isn't up, so a server
+// openRooms wires the rooms on iface, or returns nils when it isn't set or isn't up, so a server
 // without wg1 keeps serving the Discord tunnel.
 func openRooms(db *store.Mongo, limits *settings.Service, events *rooms.Broker, iface, endpoint, file string) (*rooms.Service, *rooms.Connections, string) {
 	if iface == "" {
