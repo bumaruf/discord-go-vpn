@@ -221,7 +221,7 @@ func mailSender(cfg config.Config) mail.Sender {
 	if cfg.MailFrom == "" || cfg.AppURL == "" {
 		log.Fatal("set MAIL_FROM and APP_URL: the login emails need a sender and the link's address")
 	}
-	return mail.Resend{APIKey: cfg.ResendAPIKey, From: cfg.MailFrom}
+	return mail.Resend{APIKey: cfg.ResendAPIKey, From: cfg.MailFrom, URL: cfg.ResendURL}
 }
 
 // service is what provisiond runs once it is wired.

@@ -39,6 +39,28 @@ jobs:
             Makefile
       - run: make lint
 
+  e2e:
+    name: Go (make e2e)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mongo:
+        image: mongo:8
+        ports: ["27017:27017"]
+        # provisiond exits at startup without the database.
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ping: 1})'"
+          --health-interval 2s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: sudo apt-get update -q && sudo apt-get install -y -q wireguard-tools
+      # Root for the namespaces and interfaces, keeping the runner's Go and its caches.
+      - run: sudo env "PATH=$PATH" "HOME=$HOME" make e2e
+
   panel:
     name: Panel (lint, typecheck, format, test, build)
     runs-on: ubuntu-latest
@@ -95,57 +117,4 @@ jobs:
     uses: ./.github/workflows/deploy-panel.yml
     with:
       target: preview
-    secrets: inherit
-
-  deploy-panel:
-    name: Deploy panel
-    needs: [panel, panel-changed]
-    if: github.event_name == 'push' && needs.panel-changed.outputs.changed == 'true'
-    # GitHub checks every job of the called workflow against these, even the preview job this
-    # call skips, which comments on pull requests.
-    permissions:
-      contents: read
-      pull-requests: write
-    uses: ./.github/workflows/deploy-panel.yml
-    with:
-      target: production
-    secrets: inherit
-
-  server-changed:
-    name: Server image changed
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      changed: ${{ steps.diff.outputs.changed }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      # The paths server/Dockerfile builds from. A diff that fails (a before commit that is gone)
-      # counts as a change.
-      - id: diff
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          if git diff --quiet "$BEFORE" HEAD -- go.mod go.sum cmd/provisiond internal/provisiond \
-            server/Dockerfile server/wg-up.sh server/provisiond-up.sh server/rooms-firewall.sh \
-            server/deploy.sh server/docker-compose.host.yml server/Caddyfile \
-            panel/scripts/setup.ts panel/lib/indexes.ts panel/lib/mongo-names.ts; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
-
-  deploy-server:
-    name: Deploy server
-    needs: [go-test, go-lint, server-changed]
-    if: needs.server-changed.outputs.changed == 'true'
-    permissions:
-      contents: read
-      packages: write
-    uses: ./.github/workflows/deploy-server.yml
-    with:
-      sha: ${{ github.sha }}
-    # Without it the called job's vps environment secrets arrive empty (actions/runner#4453).
     secrets: inherit

@@ -205,13 +205,16 @@ e configurado em [`wrangler.jsonc`](wrangler.jsonc), servindo **`vpn.bumaruf.dev
 (Custom Domain do Worker). Precisa do **Workers Paid**:
 o argon2 do login gasta ~150 ms de CPU, e o plano free para em 10 ms.
 
-A CI publica sozinha ([`deploy-panel.yml`](../.github/workflows/deploy-panel.yml)),
-sempre depois do job `Panel` passar e só quando `panel/` mudou:
+O workflow [`deploy-panel.yml`](../.github/workflows/deploy-panel.yml) publica:
 
-- **Pull request:** um Workers Preview `pr-<n>`, com a URL comentada no PR.
-  Fechar o PR apaga o Preview. Previews são **públicos** (o login do painel
-  continua valendo); para fechá-los, ponha o Cloudflare Access na frente.
-- **Push na `main`:** deploy de produção.
+- **Pull request** que muda `panel/`, depois do job `Panel` passar: um Workers
+  Preview `pr-<n>`, com a URL comentada no PR. Fechar o PR apaga o Preview.
+  Previews são **públicos** (o login do painel continua valendo); para fechá-los,
+  ponha o Cloudflare Access na frente.
+- **Produção:** um merge na `main` não publica nada. A produção sai em blocos de
+  PRs, quando o dono roda *Actions → Deploy → Run workflow*
+  ([`deploy.yml`](../.github/workflows/deploy.yml)), sempre depois do servidor
+  ([`docs/process.md`](../docs/process.md)).
 
 ### Montando do zero
 

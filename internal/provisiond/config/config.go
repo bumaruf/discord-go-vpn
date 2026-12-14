@@ -27,7 +27,9 @@ type Config struct {
 
 	// ResendAPIKey sends the login emails; without it they only go to the log.
 	ResendAPIKey string
-	MailFrom     string
+	// ResendURL replaces the Resend API's address; the end-to-end tests point it at a fake.
+	ResendURL string
+	MailFrom  string
 	// AppURL is where the public pages live (invite, room and login links).
 	AppURL string
 	// AdminEmails may sign up without invite and always hold the admin role.
@@ -49,6 +51,7 @@ func Load() Config {
 		MongoDatabase: os.Getenv("MONGODB_DB"),
 		WGSubnet:      os.Getenv("WG_SUBNET"),
 		ResendAPIKey:  os.Getenv("RESEND_API_KEY"),
+		ResendURL:     os.Getenv("RESEND_API_URL"),
 		MailFrom:      os.Getenv("MAIL_FROM"),
 		AppURL:        os.Getenv("APP_URL"),
 		AdminEmails:   splitList(os.Getenv("ADMIN_EMAILS")),

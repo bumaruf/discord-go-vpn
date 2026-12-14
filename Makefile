@@ -6,6 +6,7 @@
 #   make icon      regenerate build/icon.ico from the panel favicon (panel/app/icon.svg)
 #   make syso      regenerate the Windows resources (manifest, version info, icon)
 #   make test      gofmt, go vet and the test suites
+#   make e2e       the real client against a real provisiond (root, ip, wg, curl and a MongoDB)
 #   make lint      golangci-lint on Linux and Windows
 #   make android   Android APK (needs the Android SDK and NDK)
 #
@@ -31,7 +32,7 @@ ifneq ($(PAGES),)
 LDFLAGS += -X github.com/bumaruf/discord-go-vpn/internal/apiclient.DefaultPages=$(PAGES)
 endif
 
-.PHONY: all app app-web dist wintun sign icon syso lint test clean provisiond android
+.PHONY: all app app-web dist wintun sign icon syso lint test e2e clean provisiond android
 
 all:
 	@echo "· $(BIN) (this system)"
@@ -129,7 +130,7 @@ GOLANGCI_LINT := github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.2
 
 # go run builds the tool for $GOOS, so the Windows target reaches only the linter, through -exec.
 lint:
-	GOOS= GOARCH= go run $(GOLANGCI_LINT) run ./...
+	GOOS= GOARCH= go run $(GOLANGCI_LINT) run --build-tags e2e ./...
 	GOOS= GOARCH= go run -exec 'env GOOS=windows GOARCH=amd64' $(GOLANGCI_LINT) run ./...
 
 provisiond:
@@ -155,6 +156,7 @@ test:
 	@unformatted="$$(find . -name '*.go' -not -path './.claude/worktrees/*' -not -path './panel/*' -exec gofmt -l {} +)" || exit 1; \
 	if [ -n "$$unformatted" ]; then echo "gofmt: unformatted files:"; echo "$$unformatted"; exit 1; fi
 	go vet ./...
+	go vet -tags e2e ./e2e/
 	GOOS=windows GOARCH=amd64 go vet ./...
 	go test ./... -count=1
 	sh server/provisiond-up_test.sh
@@ -162,6 +164,11 @@ test:
 	sh server/compose_test.sh
 	sh server/rooms-firewall_test.sh
 	sh server/deploy_test.sh
+
+# Rewrites the machine's network: run it only on a throwaway machine or CI. E2E_MONGODB_URI
+# defaults to mongodb://127.0.0.1:27017; each run uses and drops a database of its own.
+e2e:
+	go test -tags e2e -count=1 -v ./e2e/
 
 clean:
 	rm -f $(BIN) $(BIN).exe $(BIN)-arm64.exe $(APP)
