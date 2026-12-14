@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"time"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 
@@ -103,13 +104,21 @@ func installService() int {
 	defer func() { _ = m.Disconnect() }()
 
 	if s, err := m.OpenService(serviceName); err == nil {
-		// Already there: point it at this binary.
+		// Already there: stop it, so its binary can be replaced by this one.
 		_ = s.Close()
 		if code := uninstallService(); code != 0 {
 			return code
 		}
 	}
-	s, err := m.CreateService(serviceName, exe, mgr.Config{
+	programFiles, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
+	if err != nil {
+		return failWith(err)
+	}
+	installed, err := installBinary(exe, programFiles)
+	if err != nil {
+		return failWith(err)
+	}
+	s, err := m.CreateService(serviceName, installed, mgr.Config{
 		DisplayName: "Go VPN",
 		Description: "Segura o túnel do Discord e a rede das salas do Go VPN.",
 		StartType:   mgr.StartAutomatic,
@@ -123,10 +132,12 @@ func installService() int {
 		{Type: mgr.ServiceRestart, Delay: 10 * time.Second},
 		{Type: mgr.ServiceRestart, Delay: 30 * time.Second},
 	}, uint32((24 * time.Hour).Seconds()))
+	// An update exits with a nonzero code, which the SCM counts as a failure only with this.
+	_ = s.SetRecoveryActionsOnNonCrashFailures(true)
 	if err := s.Start(); err != nil {
 		return failWith(err)
 	}
-	fmt.Println("Serviço do Go VPN instalado e iniciado.")
+	fmt.Printf("Serviço do Go VPN instalado em %s e iniciado.\n", installed)
 	return 0
 }
 

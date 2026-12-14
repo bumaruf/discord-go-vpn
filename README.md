@@ -392,8 +392,10 @@ binário atualizado ([nomes antigos](docs/legacy.md)).
   UAC aparece antes de qualquer janela). Aceite, e ele instala o WireSock se
   faltar, sobe o túnel e abre o Discord.
 - **O serviço do Windows** tira o UAC do dia a dia: `govpn service install`
-  (uma vez, como administrador) registra o serviço `govpn`, que roda como
-  SYSTEM, segura o túnel do Discord e a rede das salas e abre o Discord na sua
+  (uma vez, como administrador) copia o programa para
+  `C:\Program Files\Go VPN\govpn.exe` e registra de lá o serviço `govpn`,
+  que roda como SYSTEM. Fora do Program Files, qualquer programa seu poderia
+  trocar o `.exe` e rodar como SYSTEM. O serviço segura o túnel do Discord e a rede das salas e abre o Discord na sua
   sessão. Com ele de pé, o `govpn` e o `govpn rooms up` não pedem elevação e
   falam com ele pelo pipe `\\.\pipe\govpn`, que só aceita quem está logado no
   computador. `govpn service uninstall` remove.
