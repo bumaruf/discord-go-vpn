@@ -291,14 +291,20 @@ Cada arquivo é conferido por SHA-256; uma queda no meio pausa por até 60
 segundos e então cancela, apagando o arquivo pela metade. Nome repetido vira
 `nome (1).ext`.
 
+No app, a aba **Transferências** faz o mesmo: arraste arquivos e pastas para a
+área de envio e passe o código que aparece; quem recebe digita o código, vê
+quem manda, quantos arquivos e o tamanho, e clica em **Receber**. Os dois lados
+acompanham o progresso e podem cancelar. Com a rede das salas desligada, o app
+pergunta antes de ligá-la.
+
 ### O app
 
 O Shade é um app de janela (`shade-app`), feito com o Wails: o mesmo Go
 do cliente por baixo e uma interface web por cima, no visual do painel. Ele
 mostra o túnel do Discord (conectar, RTT, download e upload), as salas com quem
 está online, o IP de cada um e se a conexão é direta ou via servidor, a
-atividade das salas, a criação e a entrada por código, e as configurações. Fica
-na bandeja ao fechar a janela.
+atividade das salas, a criação e a entrada por código, as transferências de
+arquivos e as configurações. Fica na bandeja ao fechar a janela.
 
 Quem segura a rede é sempre o serviço (Linux ou Windows): o app só conversa com
 ele, como a bandeja e o `shade`, e empresta a sessão da conta para a rede das

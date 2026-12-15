@@ -17,6 +17,12 @@ const (
 	TransferVoided    = "voided"
 )
 
+// Transfer roles, as the server names them.
+const (
+	TransferSender   = "sender"
+	TransferReceiver = "receiver"
+)
+
 // EventTransfers asks the client to read its transfers again.
 const EventTransfers = "transfers"
 

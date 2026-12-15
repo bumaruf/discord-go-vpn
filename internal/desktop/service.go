@@ -10,6 +10,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/statustext"
 	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
+	"github.com/bumaruf/discord-go-vpn/internal/transferflow"
 )
 
 const (
@@ -109,9 +110,11 @@ func (a *App) followService(ctx context.Context) {
 		a.serviceStopped = stopped && stoppedBefore
 		stoppedBefore = stopped
 		a.connecting = false
-		a.network = Network{State: NetworkNoService}
+		a.setNetwork(Network{State: NetworkNoService})
 		a.discord = Discord{Phase: control.PhaseIdle, Label: statustext.StateLabel(supervisor.StateStopped)}
+		a.pairs = nil
 		a.mu.Unlock()
+		a.endTransfers(transferflow.ErrServiceGone)
 		a.publish()
 		select {
 		case <-ctx.Done():
@@ -133,10 +136,12 @@ func (a *App) RestartService() error {
 
 func (a *App) listen(conn *control.Conn) {
 	defer conn.Close()
+	pairs := transferflow.NewServicePairs(func(r control.Request) error { return conn.Send(r) })
 	a.mu.Lock()
 	a.service = conn
 	a.serviceStopped = false
-	a.network = Network{State: NetworkOff}
+	a.setNetwork(Network{State: NetworkOff})
+	a.pairs = pairs
 	a.mu.Unlock()
 	var m meter
 	// The service replays the last room status right after Hello, so the first one may be
@@ -200,8 +205,9 @@ func (a *App) listen(conn *control.Conn) {
 				a.signedOut()
 			}
 			roomsSeen = true
+			pairs.Update(*ev.Rooms)
 			a.mu.Lock()
-			a.network = networkFrom(*ev.Rooms)
+			a.setNetwork(networkFrom(*ev.Rooms))
 			a.mu.Unlock()
 		default:
 			continue
@@ -267,6 +273,13 @@ func discordFrom(prev Discord, st control.Status) Discord {
 		d.Since = st.Since.Format(time.RFC3339)
 	}
 	return d
+}
+
+// setNetwork wakes whoever waits on the network. Callers hold mu.
+func (a *App) setNetwork(n Network) {
+	a.network = n
+	close(a.networkChanged)
+	a.networkChanged = make(chan struct{})
 }
 
 func networkFrom(st control.RoomsStatus) Network {

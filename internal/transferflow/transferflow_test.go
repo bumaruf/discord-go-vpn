@@ -3,11 +3,9 @@ package transferflow
 import (
 	"context"
 	"errors"
-	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
-	"sync"
 	"testing"
 	"time"
 
@@ -15,183 +13,35 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/transfer"
+	"github.com/bumaruf/discord-go-vpn/internal/transferflow/transferflowtest"
 )
-
-// fakeServer is /v2/transfers with one transfer, seen by the sender or the receiver.
-type fakeServer struct {
-	mu sync.Mutex
-	t  apiclient.Transfer
-}
-
-func newFakeServer() *fakeServer { return &fakeServer{} }
-
-type fakeAPI struct {
-	srv  *fakeServer
-	role string
-}
 
 const (
-	senderAddr   = "10.20.0.2"
-	receiverAddr = "10.20.0.3"
+	senderAddr   = transferflowtest.SenderAddr
+	receiverAddr = transferflowtest.ReceiverAddr
 )
 
-func (a fakeAPI) view() apiclient.Transfer {
-	t := a.srv.t
-	t.Role = a.role
-	if t.Pairing != nil {
-		p := *t.Pairing
-		p.Address, p.PeerAddress = senderAddr, receiverAddr
-		if a.role == "receiver" {
-			p.Address, p.PeerAddress = receiverAddr, senderAddr
-		}
-		t.Pairing = &p
-	}
-	return t
-}
-
-func (a fakeAPI) CreateTransfer(_ context.Context, files int, bytes int64) (apiclient.Transfer, error) {
-	a.srv.mu.Lock()
-	defer a.srv.mu.Unlock()
-	a.srv.t = apiclient.Transfer{ID: "t1", Code: "1234", State: apiclient.TransferOpen, Files: files, Bytes: bytes}
-	return a.view(), nil
-}
-
-func (a fakeAPI) ClaimTransfer(_ context.Context, code string) (apiclient.Transfer, error) {
-	a.srv.mu.Lock()
-	defer a.srv.mu.Unlock()
-	if code != a.srv.t.Code || a.srv.t.State != apiclient.TransferOpen {
-		return apiclient.Transfer{}, errors.New("código errado")
-	}
-	a.srv.t.State, a.srv.t.Code, a.srv.t.PeerNickname = apiclient.TransferClaimed, "", "bia"
-	return a.view(), nil
-}
-
-func (a fakeAPI) AcceptTransfer(_ context.Context, id string) (apiclient.Transfer, error) {
-	a.srv.mu.Lock()
-	defer a.srv.mu.Unlock()
-	if a.srv.t.State != apiclient.TransferClaimed {
-		return apiclient.Transfer{}, errors.New("not claimed")
-	}
-	a.srv.t.State = apiclient.TransferAccepted
-	a.srv.t.Pairing = &apiclient.Pairing{PubKey: "key", Endpoint: "198.51.100.1:51820", Secret: "segredo"}
-	return a.view(), nil
-}
-
-func (a fakeAPI) Transfer(context.Context, string) (apiclient.Transfer, error) {
-	a.srv.mu.Lock()
-	defer a.srv.mu.Unlock()
-	return a.view(), nil
-}
-
-func (a fakeAPI) CloseTransfer(_ context.Context, _, outcome string) (apiclient.Transfer, error) {
-	a.srv.mu.Lock()
-	defer a.srv.mu.Unlock()
-	if endedErr(a.srv.t.State) == nil {
-		a.srv.t.State, a.srv.t.Pairing = outcome, nil
-	}
-	return a.view(), nil
-}
-
-func (s *fakeServer) state() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.t.State
-}
-
-func (s *fakeServer) setState(state string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.t.State = state
-}
-
-// fakePairs is a room interface; blocked never reaches a pair directly.
-type fakePairs struct {
-	mu      sync.Mutex
-	set     map[string]roomsupervisor.Pair
-	blocked bool
-}
-
-func (p *fakePairs) Set(pair roomsupervisor.Pair) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.set == nil {
-		p.set = map[string]roomsupervisor.Pair{}
-	}
-	p.set[pair.ID] = pair
-	return nil
-}
-
-func (p *fakePairs) Remove(id string) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	delete(p.set, id)
-}
-
-func (p *fakePairs) WaitDirect(ctx context.Context, _ string) error {
-	if p.blocked {
-		<-ctx.Done()
-		return ctx.Err()
-	}
-	return nil
-}
-
-func (p *fakePairs) count() int {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return len(p.set)
-}
-
-// link stands in for the pair addresses with loopback: the sender's listener is what the
-// receiver dials, whatever addresses they ask for.
-type link struct {
-	addr chan string
-}
-
-func newLink() *link { return &link{addr: make(chan string, 1)} }
-
-func (l *link) listen(want netip.AddrPort) (net.Listener, error) {
-	if want.Addr().String() != senderAddr || want.Port() != transfer.Port {
-		return nil, errors.New("listening on " + want.String())
-	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err == nil {
-		l.addr <- ln.Addr().String()
-	}
-	return ln, err
-}
-
-func (l *link) dial(ctx context.Context, local, remote netip.AddrPort) (net.Conn, error) {
-	if local.Addr().String() != receiverAddr || remote.Addr().String() != senderAddr {
-		return nil, errors.New("dialing " + remote.String() + " from " + local.String())
-	}
-	select {
-	case addr := <-l.addr:
-		l.addr <- addr
-		var d net.Dialer
-		return d.DialContext(ctx, "tcp", addr)
-	default:
-		return nil, errors.New("connection refused")
-	}
-}
-
 type sides struct {
-	srv              *fakeServer
+	srv              *transferflowtest.Server
 	sender, receiver *Flow
-	senderPairs      *fakePairs
-	receiverPairs    *fakePairs
+	senderPairs      *transferflowtest.Pairs
+	receiverPairs    *transferflowtest.Pairs
+	link             *transferflowtest.Link
 }
 
 func newSides() *sides {
-	s := &sides{srv: newFakeServer(), senderPairs: &fakePairs{}, receiverPairs: &fakePairs{}}
-	l := newLink()
-	flow := func(role string, pairs *fakePairs) *Flow {
+	s := &sides{srv: transferflowtest.NewServer(), senderPairs: &transferflowtest.Pairs{}, receiverPairs: &transferflowtest.Pairs{}}
+	l := transferflowtest.NewLink()
+	s.link = l
+	flow := func(role string, pairs *transferflowtest.Pairs) *Flow {
 		return &Flow{
-			API: fakeAPI{srv: s.srv, role: role}, Pairs: pairs,
-			Poll: 5 * time.Millisecond, KeepAlive: 10 * time.Millisecond, DirectTimeout: 300 * time.Millisecond,
-			Listen: l.listen, Dial: l.dial,
+			API: s.srv.API(role), Pairs: pairs,
+			EventsRetry: 5 * time.Millisecond, KeepAlive: 10 * time.Millisecond, DirectTimeout: 300 * time.Millisecond,
+			Listen: l.Listen, Dial: l.Dial,
 		}
 	}
-	s.sender, s.receiver = flow("sender", s.senderPairs), flow("receiver", s.receiverPairs)
+	s.sender = flow(apiclient.TransferSender, s.senderPairs)
+	s.receiver = flow(apiclient.TransferReceiver, s.receiverPairs)
 	return s
 }
 
@@ -213,21 +63,16 @@ func bundleOf(t *testing.T, files map[string]string) transfer.Bundle {
 	return b
 }
 
-// offer starts Send and returns its result channel once the code is out.
+// offer opens the offer and starts Send, returning the code and Send's result channel.
 func (s *sides) offer(t *testing.T, ctx context.Context, b transfer.Bundle) (code string, result chan error) {
 	t.Helper()
-	offered := make(chan string, 1)
-	s.sender.Events.Offered = func(tr apiclient.Transfer) { offered <- tr.Code }
-	result = make(chan error, 1)
-	go func() { result <- s.sender.Send(ctx, b) }()
-	select {
-	case code = <-offered:
-	case err := <-result:
-		t.Fatalf("Send ended before offering: %v", err)
-	case <-time.After(5 * time.Second):
-		t.Fatal("no code offered")
+	offer, err := s.sender.Offer(ctx, b)
+	if err != nil {
+		t.Fatalf("Offer: %v", err)
 	}
-	return code, result
+	result = make(chan error, 1)
+	go func() { result <- s.sender.Send(ctx, offer, b) }()
+	return offer.Code, result
 }
 
 func wait(t *testing.T, result chan error) error {
@@ -273,10 +118,10 @@ func TestSendAndReceive(t *testing.T) {
 	if claimedBy != "bia" {
 		t.Errorf("Claimed told %q, want the receiver's nickname", claimedBy)
 	}
-	if st := s.srv.state(); st != apiclient.TransferDone {
+	if st := s.srv.State(); st != apiclient.TransferDone {
 		t.Errorf("server state %q, want done", st)
 	}
-	if n := s.senderPairs.count() + s.receiverPairs.count(); n != 0 {
+	if n := s.senderPairs.Count() + s.receiverPairs.Count(); n != 0 {
 		t.Errorf("%d pairs left on the room interfaces", n)
 	}
 	pair := pairOfTest(t, s)
@@ -287,7 +132,7 @@ func TestSendAndReceive(t *testing.T) {
 
 func pairOfTest(t *testing.T, s *sides) roomsupervisor.Pair {
 	t.Helper()
-	tr := fakeAPI{srv: s.srv, role: "receiver"}.view()
+	tr, _ := s.srv.API(apiclient.TransferReceiver).Transfer(context.Background(), "t1")
 	tr.Pairing = &apiclient.Pairing{PubKey: "key", Endpoint: "198.51.100.1:51820", Secret: "x", Address: receiverAddr, PeerAddress: senderAddr}
 	p, err := pairOf(tr)
 	if err != nil {
@@ -298,7 +143,7 @@ func pairOfTest(t *testing.T, s *sides) roomsupervisor.Pair {
 
 func TestNoDirectPathFailsBothSidesWithNothingSaved(t *testing.T) {
 	s := newSides()
-	s.senderPairs.blocked, s.receiverPairs.blocked = true, true
+	s.senderPairs.Blocked, s.receiverPairs.Blocked = true, true
 	ctx := context.Background()
 	code, result := s.offer(t, ctx, bundleOf(t, map[string]string{"a.txt": "um"}))
 	offer, err := s.receiver.Claim(ctx, code)
@@ -316,13 +161,13 @@ func TestNoDirectPathFailsBothSidesWithNothingSaved(t *testing.T) {
 	if err := wait(t, result); !errors.Is(err, ErrNoDirectPath) && !errors.Is(err, transfer.ErrPeerGone) {
 		t.Fatalf("Send = %v, want no direct path", err)
 	}
-	if st := s.srv.state(); st != apiclient.TransferFailed {
+	if st := s.srv.State(); st != apiclient.TransferFailed {
 		t.Errorf("server state %q, want failed", st)
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
 		t.Errorf("saved %d entries", len(entries))
 	}
-	if n := s.senderPairs.count() + s.receiverPairs.count(); n != 0 {
+	if n := s.senderPairs.Count() + s.receiverPairs.Count(); n != 0 {
 		t.Errorf("%d pairs left on the room interfaces", n)
 	}
 }
@@ -341,7 +186,7 @@ func TestDeclinedOfferEndsTheSender(t *testing.T) {
 	if err := wait(t, result); !errors.Is(err, ErrDeclined) {
 		t.Fatalf("Send = %v, want ErrDeclined", err)
 	}
-	if st := s.srv.state(); st != apiclient.TransferCancelled {
+	if st := s.srv.State(); st != apiclient.TransferCancelled {
 		t.Errorf("server state %q, want cancelled", st)
 	}
 }
@@ -354,7 +199,7 @@ func TestAnOfferEndedOnTheServerSaysWhy(t *testing.T) {
 	} {
 		s := newSides()
 		_, result := s.offer(t, context.Background(), bundleOf(t, map[string]string{"a.txt": "um"}))
-		s.srv.setState(state)
+		s.srv.SetState(state)
 		if err := wait(t, result); !errors.Is(err, want) {
 			t.Errorf("%s: Send = %v, want %v", state, err, want)
 		}
@@ -369,8 +214,224 @@ func TestCancellingTheSenderCancelsOnTheServer(t *testing.T) {
 	if err := wait(t, result); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Send = %v, want context.Canceled", err)
 	}
-	if st := s.srv.state(); st != apiclient.TransferCancelled {
+	if st := s.srv.State(); st != apiclient.TransferCancelled {
 		t.Errorf("server state %q, want cancelled", st)
+	}
+}
+
+// The sender reads the transfer when the server's event stream says it changed, not on a timer.
+func TestTheSenderHearsOfTheClaimFromTheEventStream(t *testing.T) {
+	s := newSides()
+	ctx := context.Background()
+	claimed := make(chan string, 1)
+	s.sender.Events.Claimed = func(tr apiclient.Transfer) { claimed <- tr.PeerNickname }
+	code, result := s.offer(t, ctx, bundleOf(t, map[string]string{"a.txt": "um"}))
+	for s.srv.Streams() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+
+	s.srv.Mute()
+	if _, err := s.receiver.Claim(ctx, code); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case peer := <-claimed:
+		t.Fatalf("the sender heard %q claim with no event", peer)
+	case <-time.After(100 * time.Millisecond):
+	}
+	s.srv.Unmute()
+	select {
+	case peer := <-claimed:
+		if peer != "bia" {
+			t.Errorf("Claimed told %q", peer)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the event never reached the sender")
+	}
+	if err := s.receiver.Decline(ctx, "t1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := wait(t, result); !errors.Is(err, ErrDeclined) {
+		t.Fatalf("Send = %v, want ErrDeclined", err)
+	}
+}
+
+// A change made while the stream was down shows up once it opens again.
+func TestTheSenderReadsTheTransferAgainWhenTheStreamReopens(t *testing.T) {
+	s := newSides()
+	ctx := context.Background()
+	claimed := make(chan struct{}, 1)
+	s.sender.Events.Claimed = func(apiclient.Transfer) { claimed <- struct{}{} }
+	code, result := s.offer(t, ctx, bundleOf(t, map[string]string{"a.txt": "um"}))
+
+	s.srv.Drop()
+	if _, err := s.receiver.Claim(ctx, code); err != nil {
+		t.Fatal(err)
+	}
+	s.srv.Resume()
+	select {
+	case <-claimed:
+	case err := <-result:
+		t.Fatalf("Send ended with %v when the stream dropped", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the claim made while the stream was down never reached the sender")
+	}
+	s.srv.SetState(apiclient.TransferExpired)
+	if err := wait(t, result); !errors.Is(err, ErrExpired) {
+		t.Fatalf("Send = %v, want ErrExpired", err)
+	}
+}
+
+// A stream that keeps failing still lets the sender see the transfer end.
+func TestTheSenderReadsTheTransferWhileTheStreamIsDown(t *testing.T) {
+	s := newSides()
+	_, result := s.offer(t, context.Background(), bundleOf(t, map[string]string{"a.txt": "um"}))
+	s.srv.Drop()
+	s.srv.SetState(apiclient.TransferExpired)
+	if err := wait(t, result); !errors.Is(err, ErrExpired) {
+		t.Fatalf("Send = %v, want ErrExpired", err)
+	}
+}
+
+// While the person decides, the receiver hears from the event stream that the offer ended.
+func TestTheReceiverHearsTheOfferEndWhileDeciding(t *testing.T) {
+	for name, tc := range map[string]struct {
+		end  func(s *sides)
+		want error
+	}{
+		"sender cancelled": {func(s *sides) {
+			_, _ = s.srv.API(apiclient.TransferSender).CloseTransfer(context.Background(), "t1", apiclient.TransferCancelled)
+		}, ErrOfferCancelled},
+		"expired": {func(s *sides) { s.srv.SetState(apiclient.TransferExpired) }, ErrOfferExpired},
+	} {
+		s := newSides()
+		ctx := context.Background()
+		b := bundleOf(t, map[string]string{"a.txt": "um"})
+		offer, err := s.sender.Offer(ctx, b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.receiver.Claim(ctx, offer.Code); err != nil {
+			t.Fatal(err)
+		}
+		watched := make(chan error, 1)
+		go func() { watched <- s.receiver.WatchOffer(ctx, offer.ID) }()
+		for s.srv.Streams() == 0 {
+			time.Sleep(time.Millisecond)
+		}
+		tc.end(s)
+		if err := wait(t, watched); !errors.Is(err, tc.want) {
+			t.Errorf("%s: WatchOffer = %v, want %v", name, err, tc.want)
+		}
+	}
+}
+
+// Accepting ends the watch without an error, and so does the person's own cancel.
+func TestWatchingAnOfferEndsQuietlyOnceAccepted(t *testing.T) {
+	s := newSides()
+	ctx := context.Background()
+	offer, err := s.sender.Offer(ctx, bundleOf(t, map[string]string{"a.txt": "um"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.receiver.Claim(ctx, offer.Code); err != nil {
+		t.Fatal(err)
+	}
+	watched := make(chan error, 1)
+	go func() { watched <- s.receiver.WatchOffer(ctx, offer.ID) }()
+	if _, err := s.srv.API(apiclient.TransferReceiver).AcceptTransfer(ctx, offer.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := wait(t, watched); err != nil {
+		t.Errorf("WatchOffer after the accept = %v", err)
+	}
+
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := s.receiver.WatchOffer(cancelled, offer.ID); !errors.Is(err, context.Canceled) {
+		t.Errorf("WatchOffer on a cancelled ctx = %v", err)
+	}
+}
+
+// Mid-transfer, the other side cancelling stops this one at once. Its failing does not: it
+// stops sending, and this side's own stall says what happened (as when the path is cut).
+func TestOnlyTheOtherSidesCancelStopsATransferUnderWay(t *testing.T) {
+	for state, want := range map[string]error{
+		apiclient.TransferCancelled: transfer.ErrPeerGone,
+		apiclient.TransferFailed:    nil,
+	} {
+		s := newSides()
+		ctx := context.Background()
+		code, result := s.offer(t, ctx, bundleOf(t, map[string]string{"a.txt": "um"}))
+		offer, err := s.receiver.Claim(ctx, code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		once := false
+		s.receiver.Events.Progress = func(transfer.Progress) {
+			if once {
+				return
+			}
+			once = true
+			// The server hears the other side end while this side is mid-file, then the
+			// watch, which reads every KeepAlive, gets its turn.
+			s.srv.SetState(state)
+			time.Sleep(10 * s.receiver.KeepAlive)
+		}
+		if _, err := s.receiver.Receive(ctx, offer.ID, t.TempDir()); !errors.Is(err, want) {
+			t.Errorf("the other side %s: Receive = %v, want %v", state, err, want)
+		}
+		_ = wait(t, result)
+	}
+}
+
+// A receiver that fails before it reaches the sender ends the sender, which would otherwise
+// wait for it forever.
+func TestTheReceiverFailingBeforeItConnectsEndsTheSender(t *testing.T) {
+	s := newSides()
+	ctx := context.Background()
+	code, result := s.offer(t, ctx, bundleOf(t, map[string]string{"a.txt": "um"}))
+	receiver := s.srv.API(apiclient.TransferReceiver)
+	claimed, err := receiver.ClaimTransfer(ctx, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := receiver.AcceptTransfer(ctx, claimed.ID); err != nil {
+		t.Fatal(err)
+	}
+	for !s.link.Listening() {
+		time.Sleep(time.Millisecond)
+	}
+	if _, err := receiver.CloseTransfer(ctx, claimed.ID, apiclient.TransferFailed); err != nil {
+		t.Fatal(err)
+	}
+	if err := wait(t, result); !errors.Is(err, transfer.ErrPeerGone) {
+		t.Fatalf("Send = %v, want ErrPeerGone", err)
+	}
+}
+
+// A read that fails on a network blip is tried again rather than ending the wait.
+func TestAWaitOutlastsAFailedRead(t *testing.T) {
+	s := newSides()
+	ctx := context.Background()
+	offer, err := s.sender.Offer(ctx, bundleOf(t, map[string]string{"a.txt": "um"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.receiver.Claim(ctx, offer.Code); err != nil {
+		t.Fatal(err)
+	}
+	watched := make(chan error, 1)
+	go func() { watched <- s.receiver.WatchOffer(ctx, offer.ID) }()
+	for s.srv.Streams() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	s.srv.FailReads(2)
+	if _, err := s.srv.API(apiclient.TransferSender).CloseTransfer(ctx, offer.ID, apiclient.TransferCancelled); err != nil {
+		t.Fatal(err)
+	}
+	if err := wait(t, watched); !errors.Is(err, ErrOfferCancelled) {
+		t.Fatalf("WatchOffer = %v, want ErrOfferCancelled", err)
 	}
 }
 
@@ -419,5 +480,11 @@ func TestServicePairsWaitsForTheServiceToReachThePairDirectly(t *testing.T) {
 	if len(sent) != 2 || sent[0].Op != control.OpPairSet || sent[0].Pair.ID != "t1" ||
 		sent[1].Op != control.OpPairRemove || sent[1].PairID != "t1" {
 		t.Errorf("sent %+v", sent)
+	}
+}
+
+func TestSaveDirIsDownloadsShade(t *testing.T) {
+	if got, want := SaveDir("/home/ana"), filepath.Join("/home/ana", "Downloads", "Shade"); got != want {
+		t.Errorf("SaveDir = %q, want %q", got, want)
 	}
 }

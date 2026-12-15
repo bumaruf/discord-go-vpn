@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, on, type Room, type State } from './api'
+import { api, on, type Room, type State, type Transfer } from './api'
 
 /** The frame's state, kept in step with the Go side's "state" events. */
 export function useAppState(): State | null {
@@ -35,4 +35,19 @@ export function useRooms(enabled: boolean): { rooms: Room[] | null; error: strin
     return on('rooms', reload)
   }, [enabled, reload])
   return { rooms, error, reload }
+}
+
+/** This run's file transfers, kept in step with the Go side's "transfers" events. */
+export function useTransfers(): Transfer[] {
+  const [transfers, setTransfers] = useState<Transfer[]>([])
+  useEffect(() => {
+    let alive = true
+    api.transfers().then((list) => alive && setTransfers(list))
+    const off = on<Transfer[] | null>('transfers', (list) => setTransfers(list ?? []))
+    return () => {
+      alive = false
+      off()
+    }
+  }, [])
+  return transfers
 }

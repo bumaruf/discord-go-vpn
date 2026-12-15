@@ -32,10 +32,7 @@ código de 4 dígitos para a outra pessoa usar em: shade receive CÓDIGO
 const receiveUsage = `Uso: shade receive [-y] [-dir PASTA] CÓDIGO
 `
 
-var (
-	errRoomsOff    = errors.New("a rede das salas está desligada neste PC, e a transferência passa por ela. Ligue com: shade rooms up")
-	errServiceGone = errors.New("o serviço do Shade fechou a conexão, e a transferência parou")
-)
+var errRoomsOff = errors.New("a rede das salas está desligada neste PC, e a transferência passa por ela. Ligue com: shade rooms up")
 
 // stdin is where receive reads the person's answer; tests replace it.
 var stdin io.Reader = os.Stdin
@@ -50,11 +47,13 @@ func runSend(args []string) int {
 		return fail(err)
 	}
 	return withFlow(func(ctx context.Context, flow *transferflow.Flow) error {
-		var peer string
-		flow.Events.Offered = func(t apiclient.Transfer) {
-			fmt.Printf("Código: %s. Passe para quem vai receber %s (%s)%s.\n",
-				t.Code, fileCount(t.Files), ui.FormatVolume(uint64(t.Bytes)), validFor(t.ExpiresAt, time.Now()))
+		offer, err := flow.Offer(ctx, bundle)
+		if err != nil {
+			return err
 		}
+		fmt.Printf("Código: %s. Passe para quem vai receber %s (%s)%s.\n",
+			offer.Code, fileCount(offer.Files), ui.FormatVolume(uint64(offer.Bytes)), validFor(offer.ExpiresAt, time.Now()))
+		var peer string
 		flow.Events.Claimed = func(t apiclient.Transfer) {
 			peer = t.PeerNickname
 			fmt.Printf("%s usou o código. Esperando aceitar…\n", peer)
@@ -62,7 +61,7 @@ func runSend(args []string) int {
 		flow.Events.Connecting = func() { fmt.Println("Aceito. Conectando direto com o outro PC…") }
 		flow.Events.Connected = func() { fmt.Println("Conectado direto. Enviando…") }
 		flow.Events.Progress = progressPrinter(os.Stdout)
-		if err := flow.Send(ctx, bundle); err != nil {
+		if err := flow.Send(ctx, offer, bundle); err != nil {
 			return err
 		}
 		sent := "enviados"
@@ -89,7 +88,7 @@ func runReceive(args []string) int {
 		if err != nil {
 			return fail(err)
 		}
-		*dir = saveDir(home)
+		*dir = transferflow.SaveDir(home)
 	}
 
 	return withFlow(func(ctx context.Context, flow *transferflow.Flow) error {
@@ -99,7 +98,11 @@ func runReceive(args []string) int {
 		}
 		fmt.Printf("%s quer te mandar %s (%s).\n", offer.PeerNickname, fileCount(offer.Files), ui.FormatVolume(uint64(offer.Bytes)))
 		if !*yes {
-			accepted, err := confirm(ctx, "Aceitar? [s/N] ")
+			accepted, err := confirmOffer(ctx, flow, offer.ID)
+			var ended offerEnded
+			if errors.As(err, &ended) {
+				return ended.error
+			}
 			if err != nil || !accepted {
 				// The claim spent the code: decline even after Ctrl+C, so the sender hears now.
 				declineCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -131,9 +134,6 @@ func runReceive(args []string) int {
 	})
 }
 
-// saveDir is where received files go by default.
-func saveDir(home string) string { return filepath.Join(home, "Downloads", "Shade") }
-
 // withFlow runs fn with a flow on the saved account and on the service's room interface,
 // which must already be up.
 func withFlow(fn func(context.Context, *transferflow.Flow) error) int {
@@ -156,8 +156,7 @@ func withFlow(fn func(context.Context, *transferflow.Flow) error) int {
 		for {
 			var ev control.Event
 			if conn.Receive(&ev) != nil {
-				// The service drops the pair with the connection: the transfer can't go on.
-				cancel(errServiceGone)
+				cancel(transferflow.ErrServiceGone)
 				return
 			}
 			if ev.Rooms != nil {
@@ -185,8 +184,8 @@ func withFlow(fn func(context.Context, *transferflow.Flow) error) int {
 	switch {
 	case err == nil:
 		return 0
-	case errors.Is(context.Cause(ctx), errServiceGone):
-		return fail(errServiceGone)
+	case errors.Is(context.Cause(ctx), transferflow.ErrServiceGone):
+		return fail(transferflow.ErrServiceGone)
 	case errors.Is(err, context.Canceled):
 		fmt.Fprintln(os.Stderr, "Transferência cancelada.")
 		return 1
@@ -212,6 +211,29 @@ func fileCount(n int) string {
 		return "1 arquivo"
 	}
 	return fmt.Sprintf("%d arquivos", n)
+}
+
+// offerEnded is why the server ended an offer while the person was asked about it.
+type offerEnded struct{ error }
+
+// confirmOffer asks whether to accept the claimed offer, and stops asking with offerEnded as
+// soon as the server ends it, such as when the sender cancels.
+func confirmOffer(ctx context.Context, flow *transferflow.Flow, id string) (bool, error) {
+	watchCtx, stopWatch := context.WithCancel(ctx)
+	askCtx, stopAsking := context.WithCancelCause(ctx)
+	defer stopAsking(nil)
+	go func() {
+		if err := flow.WatchOffer(watchCtx, id); err != nil && watchCtx.Err() == nil {
+			stopAsking(offerEnded{err})
+		}
+	}()
+	accepted, err := confirm(askCtx, "Aceitar? [s/N] ")
+	stopWatch()
+	var ended offerEnded
+	if cause := context.Cause(askCtx); errors.As(cause, &ended) {
+		return false, ended
+	}
+	return accepted, err
 }
 
 // confirm asks a yes or no question; Ctrl+C ends the wait with ctx's error.

@@ -7,6 +7,7 @@ import { NewRoom } from './screens/NewRoom'
 import { RoomView } from './screens/RoomView'
 import { Rooms } from './screens/Rooms'
 import { Settings } from './screens/Settings'
+import { Transfers } from './screens/Transfers'
 import { useAppState, useRooms } from './store'
 
 export type Screen =
@@ -14,6 +15,7 @@ export type Screen =
   | { name: 'rooms' }
   | { name: 'room'; id: string }
   | { name: 'new'; mode: 'create' | 'join'; link?: Link }
+  | { name: 'transfers' }
   | { name: 'settings' }
 
 export function App() {
@@ -53,7 +55,7 @@ export function App() {
     return <Login state={state} invite={invite} roomServer={roomServer} onDropInvite={() => setInvite(null)} />
 
   const section: Section =
-    screen.name === 'settings' ? 'settings' : screen.name === 'home' ? 'home' : 'rooms'
+    screen.name === 'settings' || screen.name === 'home' || screen.name === 'transfers' ? screen.name : 'rooms'
 
   return (
     <Shell state={state} section={section} go={setScreen}>
@@ -70,6 +72,7 @@ export function App() {
         />
       )}
       {screen.name === 'new' && <NewRoom key={screen.mode + (screen.link?.code ?? '')} initial={screen} state={state} go={setScreen} />}
+      {screen.name === 'transfers' && <Transfers state={state} />}
       {screen.name === 'settings' && <Settings state={state} />}
     </Shell>
   )

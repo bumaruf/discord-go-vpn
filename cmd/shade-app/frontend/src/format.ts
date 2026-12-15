@@ -8,6 +8,24 @@ export function formatRate(bytesPerSec: number): string {
   return `${Math.round(bits / 1e3)} kb/s`
 }
 
+const volumeUnits = ['B', 'kB', 'MB', 'GB', 'TB']
+
+/** A size in bytes as internal/ui's FormatVolume says it: "3,4 MB". */
+export function formatBytes(bytes: number): string {
+  let n = bytes
+  let unit = 0
+  while (unit < volumeUnits.length - 1 && n >= 1024) {
+    n /= 1024
+    unit++
+  }
+  const digits = unit === 0 ? 0 : n < 10 ? 2 : n < 100 ? 1 : 0
+  return `${n.toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${volumeUnits[unit]}`
+}
+
+export function fileCount(n: number): string {
+  return n === 1 ? '1 arquivo' : `${n} arquivos`
+}
+
 /** "há 42 min", for how long something has been up. */
 export function since(iso: string | undefined, now = Date.now()): string {
   if (!iso) return ''
