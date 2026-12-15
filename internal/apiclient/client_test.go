@@ -89,9 +89,24 @@ func TestEventsParsesTheStream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{`peers {"peers":[]}`, "rooms {}", `end {"reason":"reconnect"}`}
+	want := []string{"open ", `peers {"peers":[]}`, "rooms {}", `end {"reason":"reconnect"}`}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("events = %q, want %q", got, want)
+	}
+}
+
+func TestEventsOpensOnlyOnAnAcceptedStream(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "sessão expirada", http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+
+	opened := false
+	err := (&Client{Server: srv.URL, Session: "gvs_x"}).Events(context.Background(), func(name string, _ []byte) {
+		opened = opened || name == EventOpen
+	})
+	if !IsSignedOut(err) || opened {
+		t.Fatalf("Events = %v, opened %v; want signed out, never opened", err, opened)
 	}
 }
 

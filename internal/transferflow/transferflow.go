@@ -36,6 +36,8 @@ type API interface {
 	AcceptTransfer(ctx context.Context, id string) (apiclient.Transfer, error)
 	Transfer(ctx context.Context, id string) (apiclient.Transfer, error)
 	CloseTransfer(ctx context.Context, id, outcome string) (apiclient.Transfer, error)
+	// Events follows the account's GET /v2/events until it ends.
+	Events(ctx context.Context, fn func(name string, data []byte)) error
 }
 
 // Pairs is the room interface, held by the service.
@@ -48,7 +50,6 @@ type Pairs interface {
 
 // Events tells the person how the transfer goes; any of them may be nil.
 type Events struct {
-	Offered func(apiclient.Transfer)
 	Claimed func(apiclient.Transfer)
 	// Connecting: accepted, looking for the direct path.
 	Connecting func()
@@ -59,21 +60,22 @@ type Events struct {
 type Flow struct {
 	API   API
 	Pairs Pairs
-	// Poll is how often a waiting side asks the server; KeepAlive how often a side that is
-	// transferring does, which also keeps the transfer from idling out on the server.
-	Poll, KeepAlive time.Duration
-	DirectTimeout   time.Duration
-	StallTimeout    time.Duration
-	Events          Events
+	// EventsRetry is how long a waiting sender takes to reopen a dropped event stream;
+	// KeepAlive how often a side that is transferring asks the server, which also keeps the
+	// transfer from idling out there.
+	EventsRetry, KeepAlive time.Duration
+	DirectTimeout          time.Duration
+	StallTimeout           time.Duration
+	Events                 Events
 
 	// Listen and Dial reach the pair addresses; tests replace them.
 	Listen func(addr netip.AddrPort) (net.Listener, error)
 	Dial   func(ctx context.Context, local, remote netip.AddrPort) (net.Conn, error)
 }
 
-func (f *Flow) poll() time.Duration      { return orDefault(f.Poll, time.Second) }
-func (f *Flow) keepAlive() time.Duration { return orDefault(f.KeepAlive, 30*time.Second) }
-func (f *Flow) direct() time.Duration    { return orDefault(f.DirectTimeout, DirectTimeout) }
+func (f *Flow) eventsRetry() time.Duration { return orDefault(f.EventsRetry, 2*time.Second) }
+func (f *Flow) keepAlive() time.Duration   { return orDefault(f.KeepAlive, 30*time.Second) }
+func (f *Flow) direct() time.Duration      { return orDefault(f.DirectTimeout, DirectTimeout) }
 
 func orDefault(d, def time.Duration) time.Duration {
 	if d > 0 {
@@ -102,18 +104,19 @@ func (f *Flow) options() transfer.Options {
 	return transfer.Options{StallTimeout: f.StallTimeout, Progress: f.Events.Progress}
 }
 
-// Send offers bundle and sends it to whoever claims the code and accepts.
-func (f *Flow) Send(ctx context.Context, bundle transfer.Bundle) (err error) {
-	t, err := f.API.CreateTransfer(ctx, bundle.Files(), bundle.Bytes())
-	if err != nil {
-		return err
-	}
-	defer func() { f.close(t.ID, err) }()
-	emit(f.Events.Offered, t)
+// Offer opens the offer of bundle, whose code the receiver claims. Send must follow, as it
+// is what ends the offer.
+func (f *Flow) Offer(ctx context.Context, bundle transfer.Bundle) (apiclient.Transfer, error) {
+	return f.API.CreateTransfer(ctx, bundle.Files(), bundle.Bytes())
+}
 
-	// A quick receiver may claim and accept between two polls: Claimed still says who.
+// Send waits for the receiver to claim and accept the offer, and sends it bundle.
+func (f *Flow) Send(ctx context.Context, offer apiclient.Transfer, bundle transfer.Bundle) (err error) {
+	defer func() { f.close(offer.ID, err) }()
+
+	// A quick receiver may claim and accept before the sender reads: Claimed still says who.
 	claimed := false
-	t, err = f.await(ctx, t.ID, func(t apiclient.Transfer) bool {
+	t, err := f.await(ctx, offer.ID, func(t apiclient.Transfer) bool {
 		if (t.State == apiclient.TransferClaimed || t.State == apiclient.TransferAccepted) && !claimed {
 			claimed = true
 			emit(f.Events.Claimed, t)
@@ -233,28 +236,49 @@ func pairOf(t apiclient.Transfer) (roomsupervisor.Pair, error) {
 	return pair, nil
 }
 
-// await polls the transfer until done accepts it, failing once it ended.
+// await reads the transfer whenever the account's event stream opens or says the transfers
+// changed, until done accepts it, failing once it ended.
 func (f *Flow) await(ctx context.Context, id string, done func(apiclient.Transfer) bool) (apiclient.Transfer, error) {
-	tick := time.NewTicker(f.poll())
-	defer tick.Stop()
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	var t apiclient.Transfer
+	var result error
+	finished := false
+	read := func() {
+		var err error
+		t, err = f.API.Transfer(ctx, id)
+		switch {
+		case err != nil:
+			result = err
+		case done(t):
+		case t.State == apiclient.TransferCancelled:
+			result = ErrDeclined
+		default:
+			if result = endedErr(t.State); result == nil {
+				return
+			}
+		}
+		finished = true
+		stop()
+	}
 	for {
-		t, err := f.API.Transfer(ctx, id)
-		if err != nil {
-			return t, err
-		}
-		if done(t) {
-			return t, nil
-		}
-		if t.State == apiclient.TransferCancelled {
-			return t, ErrDeclined
-		}
-		if err := endedErr(t.State); err != nil {
+		err := f.API.Events(ctx, func(name string, _ []byte) {
+			if !finished && (name == apiclient.EventOpen || name == apiclient.EventTransfers) {
+				read()
+			}
+		})
+		switch {
+		case finished:
+			return t, result
+		case ctx.Err() != nil:
+			return t, ctx.Err()
+		case apiclient.IsSignedOut(err):
 			return t, err
 		}
 		select {
 		case <-ctx.Done():
 			return t, ctx.Err()
-		case <-tick.C:
+		case <-time.After(f.eventsRetry()):
 		}
 	}
 }

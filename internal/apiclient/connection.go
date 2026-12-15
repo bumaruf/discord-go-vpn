@@ -87,6 +87,9 @@ const (
 	EventRooms = "rooms"
 	// EventEnd asks the client to reconnect to the stream.
 	EventEnd = "end"
+	// EventOpen is Events' own, never the server's: the stream is open, so a change from
+	// now on comes as an event, and a reader that reads the state then misses none.
+	EventOpen = "open"
 )
 
 // Events follows /v2/events, calling fn with each event's name and data, until
@@ -107,6 +110,7 @@ func (c *Client) Events(ctx context.Context, fn func(name string, data []byte)) 
 	if err := checkStatus(resp); err != nil {
 		return err
 	}
+	fn(EventOpen, nil)
 
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 0, 64<<10), maxReplyBody)

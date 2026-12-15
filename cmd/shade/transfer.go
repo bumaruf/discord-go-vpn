@@ -50,11 +50,13 @@ func runSend(args []string) int {
 		return fail(err)
 	}
 	return withFlow(func(ctx context.Context, flow *transferflow.Flow) error {
-		var peer string
-		flow.Events.Offered = func(t apiclient.Transfer) {
-			fmt.Printf("Código: %s. Passe para quem vai receber %s (%s)%s.\n",
-				t.Code, fileCount(t.Files), ui.FormatVolume(uint64(t.Bytes)), validFor(t.ExpiresAt, time.Now()))
+		offer, err := flow.Offer(ctx, bundle)
+		if err != nil {
+			return err
 		}
+		fmt.Printf("Código: %s. Passe para quem vai receber %s (%s)%s.\n",
+			offer.Code, fileCount(offer.Files), ui.FormatVolume(uint64(offer.Bytes)), validFor(offer.ExpiresAt, time.Now()))
+		var peer string
 		flow.Events.Claimed = func(t apiclient.Transfer) {
 			peer = t.PeerNickname
 			fmt.Printf("%s usou o código. Esperando aceitar…\n", peer)
@@ -62,7 +64,7 @@ func runSend(args []string) int {
 		flow.Events.Connecting = func() { fmt.Println("Aceito. Conectando direto com o outro PC…") }
 		flow.Events.Connected = func() { fmt.Println("Conectado direto. Enviando…") }
 		flow.Events.Progress = progressPrinter(os.Stdout)
-		if err := flow.Send(ctx, bundle); err != nil {
+		if err := flow.Send(ctx, offer, bundle); err != nil {
 			return err
 		}
 		sent := "enviados"
