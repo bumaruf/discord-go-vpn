@@ -1,4 +1,4 @@
-import type { Db } from 'mongodb'
+import { type Db, MongoServerError } from 'mongodb'
 import { describe, expect, it, vi } from 'vitest'
 import { ensureIndexes } from './indexes'
 
@@ -8,14 +8,26 @@ type FakeCollection = {
   dropIndex: ReturnType<typeof vi.fn>
 }
 
-function fakeDb(samplesExist: boolean, oldDeviceIndex = false) {
+/** Like the driver, listing the indexes of a collection that doesn't exist yet fails. */
+function fakeDb(samplesExist: boolean, oldDeviceIndex = false, emptyDatabase = false) {
   const collections = new Map<string, FakeCollection>()
+  const existing = new Set<string>()
   const database = {
     collection: vi.fn((name: string) => {
       if (!collections.has(name)) {
+        if (!emptyDatabase) existing.add(name)
         collections.set(name, {
-          createIndex: vi.fn(),
-          indexExists: vi.fn(async () => oldDeviceIndex),
+          createIndex: vi.fn(async () => void existing.add(name)),
+          indexExists: vi.fn(async () => {
+            if (!existing.has(name)) {
+              throw new MongoServerError({
+                message: `ns does not exist: test.${name}`,
+                code: 26,
+                codeName: 'NamespaceNotFound',
+              })
+            }
+            return oldDeviceIndex
+          }),
           dropIndex: vi.fn(),
         })
       }
@@ -99,6 +111,28 @@ describe('ensureIndexes', () => {
     expect(indexes('audit_log')).toEqual([[{ at: -1 }]])
     expect(database.listCollections).toHaveBeenCalledWith({ name: 'samples' })
     expect(database.createCollection).not.toHaveBeenCalled()
+  })
+
+  it('sets up a database that has none of its collections yet', async () => {
+    const { database, indexes } = fakeDb(false, false, true)
+
+    const lines = await ensureIndexes(database as unknown as Db)
+
+    expect(lines).toHaveLength(13)
+    expect(indexes('invites')?.[0]?.[1]).toMatchObject({ name: 'tokenHash_unique_when_present' })
+    expect(database.collection('invites').dropIndex).not.toHaveBeenCalled()
+  })
+
+  it('drops the old tokenHash index before creating the one that allows signup links', async () => {
+    const { database } = fakeDb(true, true)
+    const invites = database.collection('invites')
+
+    await ensureIndexes(database as unknown as Db)
+
+    expect(invites.dropIndex).toHaveBeenCalledWith('tokenHash_1')
+    expect(invites.dropIndex.mock.invocationCallOrder[0]).toBeLessThan(
+      invites.createIndex.mock.invocationCallOrder[0],
+    )
   })
 
   it('drops the case-sensitive device index only after creating the case-insensitive one', async () => {

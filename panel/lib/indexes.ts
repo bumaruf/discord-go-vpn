@@ -1,7 +1,9 @@
-import type { CollationOptions, Db } from 'mongodb'
+import type { CollationOptions, Collection, Db } from 'mongodb'
 import { COLLECTION, FIELD } from './mongo-names'
 
 const SAMPLES_TTL_SECONDS = 48 * 60 * 60
+const DUPLICATE_KEY = 11000
+const NAMESPACE_NOT_FOUND = 26
 
 /** Case-insensitive, like the queries provisiond's `deviceCollation` sends. */
 const DEVICE_COLLATION: CollationOptions = { locale: 'en', strength: 2 }
@@ -116,15 +118,13 @@ async function ensureDeviceKeyIndex(db: Db): Promise<void> {
       { unique: true, collation: DEVICE_COLLATION, name: DEVICE_KEY_INDEX },
     )
   } catch (error) {
-    if (!isDuplicateKey(error)) throw error
+    if (!hasCode(error, DUPLICATE_KEY)) throw error
     throw new Error(
       'devices differing only in case share a key: run npm run merge-devices, then setup again',
     )
   }
 
-  for (const old of OLD_DEVICE_KEY_INDEXES) {
-    if (await devices.indexExists(old)) await devices.dropIndex(old)
-  }
+  for (const old of OLD_DEVICE_KEY_INDEXES) await dropIndexIfPresent(devices, old)
 }
 
 /**
@@ -133,7 +133,7 @@ async function ensureDeviceKeyIndex(db: Db): Promise<void> {
  */
 async function ensureTokenHashIndex(db: Db): Promise<void> {
   const invites = db.collection(COLLECTION.invites)
-  if (await invites.indexExists(OLD_TOKEN_HASH_INDEX)) await invites.dropIndex(OLD_TOKEN_HASH_INDEX)
+  await dropIndexIfPresent(invites, OLD_TOKEN_HASH_INDEX)
   await invites.createIndex(
     { [FIELD.tokenHash]: 1 },
     {
@@ -144,8 +144,19 @@ async function ensureTokenHashIndex(db: Db): Promise<void> {
   )
 }
 
-function isDuplicateKey(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 11000
+/** Listing the indexes of a collection that doesn't exist yet, as on a new database, fails. */
+async function dropIndexIfPresent(collection: Collection, name: string): Promise<void> {
+  try {
+    if (!(await collection.indexExists(name))) return
+  } catch (error) {
+    if (hasCode(error, NAMESPACE_NOT_FOUND)) return
+    throw error
+  }
+  await collection.dropIndex(name)
+}
+
+function hasCode(error: unknown, code: number): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === code
 }
 
 /**
