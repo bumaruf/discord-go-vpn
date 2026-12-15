@@ -44,6 +44,8 @@ type Options struct {
 	// StallTimeout defaults to DefaultStallTimeout.
 	StallTimeout time.Duration
 	Progress     func(Progress)
+	// Connected is Serve's: called once the receiver proved the secret, before the files move.
+	Connected func()
 }
 
 // Progress is reported after each chunk: File counts from 1.
@@ -155,6 +157,9 @@ func Serve(ctx context.Context, ln net.Listener, secret string, bundle Bundle, o
 	case conn = <-receiver:
 	}
 	ln.Close()
+	if opt.Connected != nil {
+		opt.Connected()
+	}
 	c := newStallConn(ctx, conn, opt.stall())
 	defer c.Close()
 	return send(c, bundle, opt)

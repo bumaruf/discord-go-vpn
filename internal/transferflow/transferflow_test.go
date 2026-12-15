@@ -26,11 +26,13 @@ type sides struct {
 	sender, receiver *Flow
 	senderPairs      *transferflowtest.Pairs
 	receiverPairs    *transferflowtest.Pairs
+	link             *transferflowtest.Link
 }
 
 func newSides() *sides {
 	s := &sides{srv: transferflowtest.NewServer(), senderPairs: &transferflowtest.Pairs{}, receiverPairs: &transferflowtest.Pairs{}}
 	l := transferflowtest.NewLink()
+	s.link = l
 	flow := func(role string, pairs *transferflowtest.Pairs) *Flow {
 		return &Flow{
 			API: s.srv.API(role), Pairs: pairs,
@@ -380,6 +382,56 @@ func TestOnlyTheOtherSidesCancelStopsATransferUnderWay(t *testing.T) {
 			t.Errorf("the other side %s: Receive = %v, want %v", state, err, want)
 		}
 		_ = wait(t, result)
+	}
+}
+
+// A receiver that fails before it reaches the sender ends the sender, which would otherwise
+// wait for it forever.
+func TestTheReceiverFailingBeforeItConnectsEndsTheSender(t *testing.T) {
+	s := newSides()
+	ctx := context.Background()
+	code, result := s.offer(t, ctx, bundleOf(t, map[string]string{"a.txt": "um"}))
+	receiver := s.srv.API(apiclient.TransferReceiver)
+	claimed, err := receiver.ClaimTransfer(ctx, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := receiver.AcceptTransfer(ctx, claimed.ID); err != nil {
+		t.Fatal(err)
+	}
+	for !s.link.Listening() {
+		time.Sleep(time.Millisecond)
+	}
+	if _, err := receiver.CloseTransfer(ctx, claimed.ID, apiclient.TransferFailed); err != nil {
+		t.Fatal(err)
+	}
+	if err := wait(t, result); !errors.Is(err, transfer.ErrPeerGone) {
+		t.Fatalf("Send = %v, want ErrPeerGone", err)
+	}
+}
+
+// A read that fails on a network blip is tried again rather than ending the wait.
+func TestAWaitOutlastsAFailedRead(t *testing.T) {
+	s := newSides()
+	ctx := context.Background()
+	offer, err := s.sender.Offer(ctx, bundleOf(t, map[string]string{"a.txt": "um"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.receiver.Claim(ctx, offer.Code); err != nil {
+		t.Fatal(err)
+	}
+	watched := make(chan error, 1)
+	go func() { watched <- s.receiver.WatchOffer(ctx, offer.ID) }()
+	for s.srv.Streams() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	s.srv.FailReads(2)
+	if _, err := s.srv.API(apiclient.TransferSender).CloseTransfer(ctx, offer.ID, apiclient.TransferCancelled); err != nil {
+		t.Fatal(err)
+	}
+	if err := wait(t, watched); !errors.Is(err, ErrOfferCancelled) {
+		t.Fatalf("WatchOffer = %v, want ErrOfferCancelled", err)
 	}
 }
 

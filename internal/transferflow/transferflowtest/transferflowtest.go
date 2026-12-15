@@ -29,6 +29,8 @@ type Server struct {
 	streams map[*stream]struct{}
 	// muted holds the events back until Unmute; down refuses streams until Resume.
 	muted, pending, down bool
+	// failReads is how many reads of the transfer fail next, as over a flaky network.
+	failReads int
 }
 
 type stream struct {
@@ -53,6 +55,13 @@ func (s *Server) SetState(state string) {
 	defer s.mu.Unlock()
 	s.t.State = state
 	s.notify()
+}
+
+// FailReads makes the next n reads of the transfer fail, as a network blip does.
+func (s *Server) FailReads(n int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failReads = n
 }
 
 // Streams is how many event streams are open and done with their EventOpen.
@@ -183,6 +192,10 @@ func (a *API) AcceptTransfer(_ context.Context, _ string) (apiclient.Transfer, e
 func (a *API) Transfer(context.Context, string) (apiclient.Transfer, error) {
 	a.srv.mu.Lock()
 	defer a.srv.mu.Unlock()
+	if a.srv.failReads > 0 {
+		a.srv.failReads--
+		return apiclient.Transfer{}, errors.New("connection reset by peer")
+	}
 	return a.view(), nil
 }
 
@@ -289,6 +302,9 @@ func (l *Link) Listen(want netip.AddrPort) (net.Listener, error) {
 	}
 	return ln, err
 }
+
+// Listening says the sender is waiting for the receiver.
+func (l *Link) Listening() bool { return len(l.addr) > 0 }
 
 func (l *Link) Dial(ctx context.Context, local, remote netip.AddrPort) (net.Conn, error) {
 	if local.Addr().String() != ReceiverAddr || remote.Addr().String() != SenderAddr {

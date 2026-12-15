@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/netip"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
@@ -109,8 +110,11 @@ func (f *Flow) dial(ctx context.Context, local, remote netip.AddrPort) (net.Conn
 	return d.DialContext(ctx, "tcp", remote.String())
 }
 
-func (f *Flow) options() transfer.Options {
-	return transfer.Options{StallTimeout: f.StallTimeout, Progress: f.Events.Progress}
+func (f *Flow) options(connected *atomic.Bool) transfer.Options {
+	return transfer.Options{
+		StallTimeout: f.StallTimeout, Progress: f.Events.Progress,
+		Connected: func() { connected.Store(true) },
+	}
 }
 
 // Offer opens the offer of bundle, whose code the receiver claims. Send must follow, as it
@@ -146,9 +150,10 @@ func (f *Flow) Send(ctx context.Context, offer apiclient.Transfer, bundle transf
 	if err != nil {
 		return err
 	}
-	ctx, stop := f.watch(ctx, t.ID)
+	var connected atomic.Bool
+	ctx, stop := f.watch(ctx, t.ID, &connected)
 	defer stop()
-	return f.peerGone(ctx, transfer.Serve(ctx, ln, t.Pairing.Secret, bundle, f.options()))
+	return f.peerGone(ctx, transfer.Serve(ctx, ln, t.Pairing.Secret, bundle, f.options(&connected)))
 }
 
 // Claim spends code, and returns the offer for the person to accept or decline.
@@ -185,7 +190,8 @@ func (f *Flow) Receive(ctx context.Context, id, dir string) (saved []string, err
 	}
 	defer f.Pairs.Remove(t.ID)
 
-	ctx, stop := f.watch(ctx, t.ID)
+	var connected atomic.Bool
+	ctx, stop := f.watch(ctx, t.ID, &connected)
 	defer stop()
 	// The sender may still be opening its listener: retry within what is left of the window.
 	dialCtx, cancel := context.WithTimeout(ctx, max(f.direct()-time.Since(start), time.Second))
@@ -206,7 +212,8 @@ func (f *Flow) Receive(ctx context.Context, id, dir string) (saved []string, err
 		case <-time.After(200 * time.Millisecond):
 		}
 	}
-	saved, err = transfer.Receive(ctx, conn, t.Pairing.Secret, dir, f.options())
+	connected.Store(true)
+	saved, err = transfer.Receive(ctx, conn, t.Pairing.Secret, dir, f.options(&connected))
 	return saved, f.peerGone(ctx, err)
 }
 
@@ -255,35 +262,38 @@ func pairOf(t apiclient.Transfer) (roomsupervisor.Pair, error) {
 }
 
 // await reads the transfer whenever the account's event stream opens or says the transfers
-// changed, and after each stream that failed, until done accepts it, failing with what ended
-// says once it ended.
+// changed, and after each stream that ended, until done accepts it, failing with what ended
+// says once it ended. A read that fails on the network ends the stream, to be tried again.
 func (f *Flow) await(ctx context.Context, id string, ended func(state string) error, done func(apiclient.Transfer) bool) (apiclient.Transfer, error) {
-	ctx, stop := context.WithCancel(ctx)
-	defer stop()
 	var t apiclient.Transfer
 	var result error
 	finished := false
-	read := func() {
-		var err error
-		t, err = f.API.Transfer(ctx, id)
+	read := func(ctx context.Context) bool {
+		got, err := f.API.Transfer(ctx, id)
 		switch {
+		case apiclient.IsSignedOut(err), apiclient.IsNotFound(err):
+			result, finished = err, true
 		case err != nil:
-			result = err
-		case done(t):
+			return false
+		case done(got):
+			t, finished = got, true
 		default:
-			if result = ended(t.State); result == nil {
-				return
-			}
+			t, result = got, ended(got.State)
+			finished = result != nil
 		}
-		finished = true
-		stop()
+		return true
 	}
 	for {
-		err := f.API.Events(ctx, func(name string, _ []byte) {
-			if !finished && (name == apiclient.EventOpen || name == apiclient.EventTransfers) {
-				read()
+		streamCtx, stopStream := context.WithCancel(ctx)
+		err := f.API.Events(streamCtx, func(name string, _ []byte) {
+			if finished || (name != apiclient.EventOpen && name != apiclient.EventTransfers) {
+				return
+			}
+			if !read(streamCtx) || finished {
+				stopStream()
 			}
 		})
+		stopStream()
 		switch {
 		case finished:
 			return t, result
@@ -293,7 +303,7 @@ func (f *Flow) await(ctx context.Context, id string, ended func(state string) er
 			return t, err
 		}
 		// A stream the server keeps refusing would hide the end, such as the code expiring.
-		if read(); finished {
+		if read(ctx); finished {
 			return t, result
 		}
 		select {
@@ -340,10 +350,10 @@ func endedErr(state string) error {
 var errPeerEnded = errors.New("peer ended the transfer")
 
 // watch asks the server every KeepAlive while the files move, and cancels the returned ctx
-// when the other side cancelled the transfer or the server dropped it. A side that failed
-// is left alone: it stops sending, and this side's own stall then says why, as when the
-// direct path is cut and either side may stall first.
-func (f *Flow) watch(ctx context.Context, id string) (context.Context, func()) {
+// when the other side cancelled the transfer or the server dropped it. Once connected, a
+// side that failed is left alone: it stops sending, and this side's own stall then says
+// why, as when the direct path is cut and either side may stall first.
+func (f *Flow) watch(ctx context.Context, id string, connected *atomic.Bool) (context.Context, func()) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	go func() {
 		tick := time.NewTicker(f.keepAlive())
@@ -355,7 +365,8 @@ func (f *Flow) watch(ctx context.Context, id string) (context.Context, func()) {
 			case <-tick.C:
 			}
 			t, err := f.API.Transfer(ctx, id)
-			if err == nil && (t.State == apiclient.TransferCancelled || t.State == apiclient.TransferExpired) {
+			failed := t.State == apiclient.TransferFailed && !connected.Load()
+			if err == nil && (t.State == apiclient.TransferCancelled || t.State == apiclient.TransferExpired || failed) {
 				cancel(errPeerEnded)
 				return
 			}

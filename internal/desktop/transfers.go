@@ -75,16 +75,16 @@ func (t Transfer) awaitingAccept() bool {
 	return t.Role == apiclient.TransferReceiver && t.Stage == StageClaimed
 }
 
-// run is a transfer this app holds; cancel is set while its flow runs, and stopWatch while a
+// transferRun is a transfer this app holds; cancel is set while its flow runs, and stopWatch while a
 // claimed offer waits for the person.
-type run struct {
+type transferRun struct {
 	Transfer
 	cancel       context.CancelCauseFunc
 	stopWatch    context.CancelFunc
 	lastProgress time.Time
 }
 
-// Transfers returns this run's transfers, oldest first.
+// Transfers returns the transfers since the app opened, oldest first.
 func (a *App) Transfers() []Transfer {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -112,15 +112,15 @@ func (a *App) publishTransfers() {
 	a.emit.Emit(EventTransfers, list)
 }
 
-func (a *App) update(r *run, change func(*run)) {
+func (a *App) updateTransfer(r *transferRun, change func(*transferRun)) {
 	a.mu.Lock()
 	change(r)
 	a.mu.Unlock()
 	a.publishTransfers()
 }
 
-// find returns the transfer by id. Callers hold mu.
-func (a *App) find(id string) *run {
+// findTransfer returns the transfer by id. Callers hold mu.
+func (a *App) findTransfer(id string) *transferRun {
 	for _, r := range a.transfers {
 		if r.ID == id {
 			return r
@@ -129,16 +129,16 @@ func (a *App) find(id string) *run {
 	return nil
 }
 
-func (a *App) add(r *run) {
+func (a *App) addTransfer(r *transferRun) {
 	a.mu.Lock()
 	a.transfers = append(a.transfers, r)
 	a.mu.Unlock()
 	a.publishTransfers()
 }
 
-func (a *App) forget(id string) {
+func (a *App) forgetTransfer(id string) {
 	a.mu.Lock()
-	a.transfers = slices.DeleteFunc(a.transfers, func(r *run) bool { return r.ID == id })
+	a.transfers = slices.DeleteFunc(a.transfers, func(r *transferRun) bool { return r.ID == id })
 	a.mu.Unlock()
 	a.publishTransfers()
 }
@@ -161,15 +161,15 @@ func (a *App) SendFiles(paths []string, turnOnRooms bool) (Transfer, error) {
 	if err != nil {
 		return Transfer{}, a.failed(err)
 	}
-	r := &run{Transfer: Transfer{
+	r := &transferRun{Transfer: Transfer{
 		ID: offer.ID, Role: apiclient.TransferSender, Stage: StageOffered, Code: offer.Code,
 		ExpiresAt: offer.ExpiresAt, Files: offer.Files, Bytes: offer.Bytes,
 	}}
-	ctx := a.running(r, flow)
-	a.add(r)
+	ctx := a.startTransfer(r, flow)
+	a.addTransfer(r)
 	go func() {
 		defer a.flows.Done()
-		a.finish(r, ctx, nil, flow.Send(ctx, offer, bundle))
+		a.finishTransfer(r, ctx, nil, flow.Send(ctx, offer, bundle))
 	}()
 	return r.Transfer, nil
 }
@@ -188,17 +188,17 @@ func (a *App) ClaimTransfer(code string, turnOnRooms bool) (Transfer, error) {
 		return Transfer{}, a.failed(err)
 	}
 	watchCtx, stopWatch := context.WithCancel(a.ctx)
-	r := &run{Transfer: Transfer{
+	r := &transferRun{Transfer: Transfer{
 		ID: offer.ID, Role: apiclient.TransferReceiver, Stage: StageClaimed, Peer: offer.PeerNickname,
 		Files: offer.Files, Bytes: offer.Bytes,
 	}, stopWatch: stopWatch}
-	a.add(r)
+	a.addTransfer(r)
 	go a.watchOffer(watchCtx, r)
 	return r.Transfer, nil
 }
 
 // watchOffer fails r's card as soon as the server ends the offer while the person decides.
-func (a *App) watchOffer(ctx context.Context, r *run) {
+func (a *App) watchOffer(ctx context.Context, r *transferRun) {
 	err := a.apiFlow().WatchOffer(ctx, r.ID)
 	if err == nil || ctx.Err() != nil {
 		return
@@ -234,13 +234,13 @@ func (a *App) AcceptTransfer(id string) error {
 	}
 	// Checked again with the stage change, so a second click doesn't receive twice.
 	a.mu.Lock()
-	r := a.find(id)
+	r := a.findTransfer(id)
 	accepted := r != nil && r.awaitingAccept()
 	var ctx context.Context
 	if accepted {
 		r.Stage, r.Dir = StageConnecting, dir
 		r.stopWatching()
-		ctx = a.runningLocked(r, flow)
+		ctx = a.startTransferLocked(r, flow)
 	}
 	a.mu.Unlock()
 	if !accepted {
@@ -250,7 +250,7 @@ func (a *App) AcceptTransfer(id string) error {
 	go func() {
 		defer a.flows.Done()
 		saved, err := flow.Receive(ctx, id, dir)
-		a.finish(r, ctx, saved, err)
+		a.finishTransfer(r, ctx, saved, err)
 	}()
 	return nil
 }
@@ -265,13 +265,13 @@ func (a *App) DeclineTransfer(id string) error {
 	if err := a.decline(reqCtx, id); err != nil {
 		return a.failed(err)
 	}
-	a.forget(id)
+	a.forgetTransfer(id)
 	return nil
 }
 
 func (a *App) decline(ctx context.Context, id string) error {
 	a.mu.Lock()
-	if r := a.find(id); r != nil {
+	if r := a.findTransfer(id); r != nil {
 		r.stopWatching()
 	}
 	a.mu.Unlock()
@@ -290,7 +290,7 @@ func (a *App) apiFlow() *transferflow.Flow {
 }
 
 // stopWatching ends the watch of a claimed offer. Callers hold mu.
-func (r *run) stopWatching() {
+func (r *transferRun) stopWatching() {
 	if r.stopWatch != nil {
 		r.stopWatch()
 		r.stopWatch = nil
@@ -304,7 +304,7 @@ func (a *App) CancelTransfer(id string) error {
 	}
 	a.mu.Lock()
 	var cancel context.CancelCauseFunc
-	if r := a.find(id); r != nil {
+	if r := a.findTransfer(id); r != nil {
 		cancel = r.cancel
 	}
 	a.mu.Unlock()
@@ -316,11 +316,11 @@ func (a *App) CancelTransfer(id string) error {
 
 func (a *App) DismissTransfer(id string) {
 	a.mu.Lock()
-	r := a.find(id)
+	r := a.findTransfer(id)
 	ended := r != nil && r.ended()
 	a.mu.Unlock()
 	if ended {
-		a.forget(id)
+		a.forgetTransfer(id)
 	}
 }
 
@@ -355,7 +355,7 @@ func (a *App) Stop() {
 func (a *App) awaitingAccept(id string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	r := a.find(id)
+	r := a.findTransfer(id)
 	return r != nil && r.awaitingAccept()
 }
 
@@ -417,31 +417,31 @@ func (a *App) roomsUp(turnOn bool) error {
 	}
 }
 
-// running readies r's flow to run, reporting into r, until CancelTransfer, Stop or a lost
-// service; the goroutine that runs it calls a.flows.Done when it ends.
-func (a *App) running(r *run, flow *transferflow.Flow) context.Context {
+// startTransfer readies r's flow to run: it reports into r and counts in flows, and
+// CancelTransfer, Stop or a lost service stop it. Its goroutine calls a.flows.Done.
+func (a *App) startTransfer(r *transferRun, flow *transferflow.Flow) context.Context {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.runningLocked(r, flow)
+	return a.startTransferLocked(r, flow)
 }
 
-// runningLocked is running for callers that hold mu.
-func (a *App) runningLocked(r *run, flow *transferflow.Flow) context.Context {
+// startTransferLocked is startTransfer for callers that hold mu.
+func (a *App) startTransferLocked(r *transferRun, flow *transferflow.Flow) context.Context {
 	ctx, cancel := context.WithCancelCause(a.ctx)
 	r.cancel = cancel
 	a.flows.Add(1)
 	flow.Events = transferflow.Events{
 		Claimed: func(t apiclient.Transfer) {
-			a.update(r, func(r *run) { r.Stage, r.Peer, r.Code = StageClaimed, t.PeerNickname, "" })
+			a.updateTransfer(r, func(r *transferRun) { r.Stage, r.Peer, r.Code = StageClaimed, t.PeerNickname, "" })
 		},
-		Connecting: func() { a.update(r, func(r *run) { r.Stage = StageConnecting }) },
-		Connected:  func() { a.update(r, func(r *run) { r.Stage = StageMoving }) },
-		Progress:   func(p transfer.Progress) { a.progress(r, p) },
+		Connecting: func() { a.updateTransfer(r, func(r *transferRun) { r.Stage = StageConnecting }) },
+		Connected:  func() { a.updateTransfer(r, func(r *transferRun) { r.Stage = StageMoving }) },
+		Progress:   func(p transfer.Progress) { a.reportProgress(r, p) },
 	}
 	return ctx
 }
 
-func (a *App) progress(r *run, p transfer.Progress) {
+func (a *App) reportProgress(r *transferRun, p transfer.Progress) {
 	a.mu.Lock()
 	r.Progress = &TransferProgress{Path: p.Path, File: p.File, Files: p.Files, Done: p.Done, Total: p.Total}
 	now := time.Now()
@@ -455,7 +455,7 @@ func (a *App) progress(r *run, p transfer.Progress) {
 	}
 }
 
-func (a *App) finish(r *run, ctx context.Context, saved []string, err error) {
+func (a *App) finishTransfer(r *transferRun, ctx context.Context, saved []string, err error) {
 	if cause := context.Cause(ctx); errors.Is(err, context.Canceled) && cause != nil && !errors.Is(cause, context.Canceled) {
 		err = cause
 	}
@@ -463,7 +463,7 @@ func (a *App) finish(r *run, ctx context.Context, saved []string, err error) {
 	if err != nil && !errors.Is(err, context.Canceled) {
 		text = a.failed(err).Error()
 	}
-	a.update(r, func(r *run) {
+	a.updateTransfer(r, func(r *transferRun) {
 		r.cancel = nil
 		switch {
 		case err == nil:

@@ -156,7 +156,6 @@ func withFlow(fn func(context.Context, *transferflow.Flow) error) int {
 		for {
 			var ev control.Event
 			if conn.Receive(&ev) != nil {
-				// The service drops the pair with the connection: the transfer can't go on.
 				cancel(transferflow.ErrServiceGone)
 				return
 			}

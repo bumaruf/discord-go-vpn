@@ -72,7 +72,7 @@ type App struct {
 	networkChanged chan struct{}
 	// pairs is the room interface over the service connection, for the transfers.
 	pairs     *transferflow.ServicePairs
-	transfers []*run
+	transfers []*transferRun
 	// flows counts the transfers running, which Stop waits for.
 	flows sync.WaitGroup
 	// flow is copied for each transfer; tests set its API, Listen, Dial and timeouts.
