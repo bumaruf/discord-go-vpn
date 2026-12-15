@@ -32,10 +32,7 @@ código de 4 dígitos para a outra pessoa usar em: shade receive CÓDIGO
 const receiveUsage = `Uso: shade receive [-y] [-dir PASTA] CÓDIGO
 `
 
-var (
-	errRoomsOff    = errors.New("a rede das salas está desligada neste PC, e a transferência passa por ela. Ligue com: shade rooms up")
-	errServiceGone = errors.New("o serviço do Shade fechou a conexão, e a transferência parou")
-)
+var errRoomsOff = errors.New("a rede das salas está desligada neste PC, e a transferência passa por ela. Ligue com: shade rooms up")
 
 // stdin is where receive reads the person's answer; tests replace it.
 var stdin io.Reader = os.Stdin
@@ -91,7 +88,7 @@ func runReceive(args []string) int {
 		if err != nil {
 			return fail(err)
 		}
-		*dir = saveDir(home)
+		*dir = transferflow.SaveDir(home)
 	}
 
 	return withFlow(func(ctx context.Context, flow *transferflow.Flow) error {
@@ -133,9 +130,6 @@ func runReceive(args []string) int {
 	})
 }
 
-// saveDir is where received files go by default.
-func saveDir(home string) string { return filepath.Join(home, "Downloads", "Shade") }
-
 // withFlow runs fn with a flow on the saved account and on the service's room interface,
 // which must already be up.
 func withFlow(fn func(context.Context, *transferflow.Flow) error) int {
@@ -159,7 +153,7 @@ func withFlow(fn func(context.Context, *transferflow.Flow) error) int {
 			var ev control.Event
 			if conn.Receive(&ev) != nil {
 				// The service drops the pair with the connection: the transfer can't go on.
-				cancel(errServiceGone)
+				cancel(transferflow.ErrServiceGone)
 				return
 			}
 			if ev.Rooms != nil {
@@ -187,8 +181,8 @@ func withFlow(fn func(context.Context, *transferflow.Flow) error) int {
 	switch {
 	case err == nil:
 		return 0
-	case errors.Is(context.Cause(ctx), errServiceGone):
-		return fail(errServiceGone)
+	case errors.Is(context.Cause(ctx), transferflow.ErrServiceGone):
+		return fail(transferflow.ErrServiceGone)
 	case errors.Is(err, context.Canceled):
 		fmt.Fprintln(os.Stderr, "Transferência cancelada.")
 		return 1

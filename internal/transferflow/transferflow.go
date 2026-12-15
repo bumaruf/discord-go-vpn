@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"path/filepath"
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
@@ -27,7 +28,12 @@ var (
 	ErrVoided       = errors.New("o código foi anulado depois de tentativas erradas demais. Gere outro e tente de novo")
 	ErrDeclined     = errors.New("quem ia receber recusou ou desistiu. Gere outro código para tentar de novo")
 	ErrNoPairing    = errors.New("o servidor não mandou como alcançar o outro PC")
+	// ErrServiceGone: the service drops the pairs with the connection that set them.
+	ErrServiceGone = errors.New("o serviço do Shade fechou a conexão, e a transferência parou")
 )
+
+// SaveDir is where a receiver saves by default, under home.
+func SaveDir(home string) string { return filepath.Join(home, "Downloads", "Shade") }
 
 // API is the server's side of a transfer, as apiclient.Client has it.
 type API interface {

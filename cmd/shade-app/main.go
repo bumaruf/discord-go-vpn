@@ -101,8 +101,12 @@ func main() {
 		BackgroundColour: application.NewRGB(0, 0, 0),
 		URL:              "/",
 		Hidden:           hasArg(os.Args[1:], hiddenFlag),
+		EnableFileDrop:   true,
 	})
 	sh.window = window
+	window.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
+		em.Emit(desktop.EventFilesDropped, e.Context().DroppedFiles())
+	})
 	// Closing the window leaves the app in the tray, like the tunnel it shows.
 	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		window.Hide()

@@ -327,3 +327,9 @@ func TestServicePairsWaitsForTheServiceToReachThePairDirectly(t *testing.T) {
 		t.Errorf("sent %+v", sent)
 	}
 }
+
+func TestSaveDirIsDownloadsShade(t *testing.T) {
+	if got, want := SaveDir("/home/ana"), filepath.Join("/home/ana", "Downloads", "Shade"); got != want {
+		t.Errorf("SaveDir = %q, want %q", got, want)
+	}
+}

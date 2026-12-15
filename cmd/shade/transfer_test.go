@@ -126,12 +126,6 @@ func TestReceiveDeclinedSavesNothingAndTellsTheServer(t *testing.T) {
 	}
 }
 
-func TestSaveDirIsDownloadsShade(t *testing.T) {
-	if got, want := saveDir("/home/ana"), filepath.Join("/home/ana", "Downloads", "Shade"); got != want {
-		t.Errorf("saveDir = %q, want %q", got, want)
-	}
-}
-
 func TestValidForReadsTheServersExpiry(t *testing.T) {
 	now := time.Date(2026, 12, 14, 3, 0, 0, 0, time.UTC)
 	for expires, want := range map[string]string{

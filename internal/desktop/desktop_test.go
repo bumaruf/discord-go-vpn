@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"sync"
 	"testing"
 	"time"
@@ -51,6 +52,7 @@ func newApp(t *testing.T, settings Settings) (*App, *recorder, *fakeService) {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("USERPROFILE", os.Getenv("HOME"))
 	ours, theirs := net.Pipe()
 	svc := &fakeService{conn: control.NewConn(theirs), requests: make(chan control.Request, 16)}
 	go func() {

@@ -89,6 +89,24 @@ export type LoginResult = { error?: string }
 export type Link = { kind: 'signup' | 'room'; code: string; server?: string; server_host?: string }
 export type Settings = { auto_discord: boolean; autostart_set: boolean }
 
+export type TransferStage = 'offered' | 'claimed' | 'connecting' | 'moving' | 'done' | 'failed' | 'cancelled'
+
+export type Transfer = {
+  id: string
+  role: 'sender' | 'receiver'
+  stage: TransferStage
+  code?: string
+  expires_at?: string
+  peer?: string
+  files: number
+  bytes: number
+  progress?: { path: string; file: number; files: number; done: number; total: number }
+  /** Where a receiver saves, and the names the dragged files and folders got there. */
+  dir?: string
+  saved?: string[]
+  error?: string
+}
+
 const core = (method: string, ...args: unknown[]) => Call.ByName(`main.service.${method}`, ...args)
 const shell = (method: string, ...args: unknown[]) => Call.ByName(`main.shell.${method}`, ...args)
 
@@ -117,6 +135,14 @@ export const api = {
   discordConnect: (): Promise<void> => core('DiscordConnect'),
   discordDisconnect: (): Promise<void> => core('DiscordDisconnect'),
   restartService: (): Promise<void> => core('RestartService'),
+  transfers: async (): Promise<Transfer[]> => (await core('Transfers')) ?? [],
+  /** With the room network off these fail unless turnOnRooms says the person agreed. */
+  sendFiles: (paths: string[], turnOnRooms: boolean): Promise<Transfer> => core('SendFiles', paths, turnOnRooms),
+  claimTransfer: (code: string, turnOnRooms: boolean): Promise<Transfer> => core('ClaimTransfer', code, turnOnRooms),
+  acceptTransfer: (id: string): Promise<void> => core('AcceptTransfer', id),
+  declineTransfer: (id: string): Promise<void> => core('DeclineTransfer', id),
+  cancelTransfer: (id: string): Promise<void> => core('CancelTransfer', id),
+  dismissTransfer: (id: string): Promise<void> => core('DismissTransfer', id),
   settings: (): Promise<Settings> => core('Settings'),
   saveSettings: (s: Settings): Promise<void> => core('SaveSettings', s),
   openURL: (url: string): Promise<void> => shell('OpenURL', url),
@@ -126,7 +152,10 @@ export const api = {
 }
 
 /** Listens to an event from internal/desktop; returns the unsubscribe. */
-export function on<T>(name: 'state' | 'login' | 'rooms' | 'link', fn: (data: T) => void): () => void {
+export function on<T>(
+  name: 'state' | 'login' | 'rooms' | 'link' | 'transfers' | 'files_dropped',
+  fn: (data: T) => void,
+): () => void {
   return Events.On(name, (ev: { data: unknown }) => {
     const data = Array.isArray(ev.data) && ev.data.length === 1 ? ev.data[0] : ev.data
     fn(data as T)

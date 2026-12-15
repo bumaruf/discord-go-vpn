@@ -3,11 +3,12 @@ import type { State } from '../api'
 import type { Screen } from '../App'
 import { Aurora, Avatar, BrandMark, cn, Grid } from './ui'
 
-export type Section = 'home' | 'rooms' | 'settings'
+export type Section = 'home' | 'rooms' | 'transfers' | 'settings'
 
 const sections: { id: Section; label: string; screen: Screen }[] = [
   { id: 'home', label: 'Início', screen: { name: 'home' } },
   { id: 'rooms', label: 'Salas', screen: { name: 'rooms' } },
+  { id: 'transfers', label: 'Transferências', screen: { name: 'transfers' } },
   { id: 'settings', label: 'Configurações', screen: { name: 'settings' } },
 ]
 

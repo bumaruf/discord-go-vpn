@@ -14,6 +14,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/rooms"
+	"github.com/bumaruf/discord-go-vpn/internal/transferflow"
 	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
 
@@ -31,6 +32,11 @@ const (
 	EventRooms = "rooms"
 	// EventLink carries a Link opened from outside, such as a shade:// URL.
 	EventLink = "link"
+	// EventTransfers carries every Transfer whenever one changes.
+	EventTransfers = "transfers"
+	// EventFilesDropped carries the paths of files and folders dropped on the window's drop
+	// target, which cmd/shade-app emits.
+	EventFilesDropped = "files_dropped"
 )
 
 const requestTimeout = 20 * time.Second
@@ -62,6 +68,13 @@ type App struct {
 	needsAccount bool
 	// serviceStopped says the service is installed but not running.
 	serviceStopped bool
+	// networkChanged is closed, and replaced, whenever network changes.
+	networkChanged chan struct{}
+	// pairs is the room interface over the service connection, for the transfers.
+	pairs     *transferflow.ServicePairs
+	transfers []*run
+	// flow is copied for each transfer; tests set its API, Listen, Dial and timeouts.
+	flow transferflow.Flow
 
 	ctx context.Context
 }
@@ -69,7 +82,7 @@ type App struct {
 func New(emit Emitter) *App {
 	a := &App{
 		emit: emit, dial: control.Dial, registration: platformRegistration(),
-		ctx: context.Background(), settings: loadSettings(),
+		ctx: context.Background(), settings: loadSettings(), networkChanged: make(chan struct{}),
 	}
 	a.session, a.loggedIn = apiclient.LoadSession()
 	return a
@@ -105,12 +118,18 @@ func call[T any](a *App, f func(ctx context.Context, c *apiclient.Client) (T, er
 	defer cancel()
 	out, err := f(ctx, a.client())
 	if err != nil {
-		if apiclient.IsSignedOut(err) {
-			a.signedOut()
-		}
-		return out, errors.New(errtext.Translate(err))
+		return out, a.failed(err)
 	}
 	return out, nil
+}
+
+// failed turns an account request's error into the text a person reads, and signs out when
+// the server no longer takes the session.
+func (a *App) failed(err error) error {
+	if apiclient.IsSignedOut(err) {
+		a.signedOut()
+	}
+	return errors.New(errtext.Translate(err))
 }
 
 // State is everything the window draws its frame from.
