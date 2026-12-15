@@ -8,8 +8,7 @@ type FakeCollection = {
   dropIndex: ReturnType<typeof vi.fn>
 }
 
-/** Like the driver, listing the indexes of a collection that doesn't exist yet fails. */
-function fakeDb(samplesExist: boolean, oldDeviceIndex = false, emptyDatabase = false) {
+function fakeDb({ samplesExist = true, oldIndexesExist = false, emptyDatabase = false } = {}) {
   const collections = new Map<string, FakeCollection>()
   const existing = new Set<string>()
   const database = {
@@ -26,7 +25,7 @@ function fakeDb(samplesExist: boolean, oldDeviceIndex = false, emptyDatabase = f
                 codeName: 'NamespaceNotFound',
               })
             }
-            return oldDeviceIndex
+            return oldIndexesExist
           }),
           dropIndex: vi.fn(),
         })
@@ -43,7 +42,7 @@ function fakeDb(samplesExist: boolean, oldDeviceIndex = false, emptyDatabase = f
 
 describe('ensureIndexes', () => {
   it('creates the same indexes on the same collections', async () => {
-    const { database, indexes } = fakeDb(true)
+    const { database, indexes } = fakeDb()
 
     const lines = await ensureIndexes(database as unknown as Db)
 
@@ -114,17 +113,28 @@ describe('ensureIndexes', () => {
   })
 
   it('sets up a database that has none of its collections yet', async () => {
-    const { database, indexes } = fakeDb(false, false, true)
+    const { database, indexes } = fakeDb({ samplesExist: false, emptyDatabase: true })
 
     const lines = await ensureIndexes(database as unknown as Db)
 
-    expect(lines).toHaveLength(13)
+    expect(lines.at(-1)).toBe('samples (time series, TTL 48h)')
     expect(indexes('invites')?.[0]?.[1]).toMatchObject({ name: 'tokenHash_unique_when_present' })
     expect(database.collection('invites').dropIndex).not.toHaveBeenCalled()
   })
 
+  it('still fails when listing the indexes fails for another reason', async () => {
+    const { database } = fakeDb()
+    database
+      .collection('invites')
+      .indexExists.mockRejectedValueOnce(
+        new MongoServerError({ message: 'not authorized', code: 13, codeName: 'Unauthorized' }),
+      )
+
+    await expect(ensureIndexes(database as unknown as Db)).rejects.toThrow(/not authorized/)
+  })
+
   it('drops the old tokenHash index before creating the one that allows signup links', async () => {
-    const { database } = fakeDb(true, true)
+    const { database } = fakeDb({ oldIndexesExist: true })
     const invites = database.collection('invites')
 
     await ensureIndexes(database as unknown as Db)
@@ -136,7 +146,7 @@ describe('ensureIndexes', () => {
   })
 
   it('drops the case-sensitive device index only after creating the case-insensitive one', async () => {
-    const { database, devices } = fakeDb(true, true)
+    const { database, devices } = fakeDb({ oldIndexesExist: true })
 
     await ensureIndexes(database as unknown as Db)
 
@@ -148,7 +158,7 @@ describe('ensureIndexes', () => {
   })
 
   it('keeps the case-sensitive index and asks for a merge when case variants collide', async () => {
-    const { database, devices } = fakeDb(true, true)
+    const { database, devices } = fakeDb({ oldIndexesExist: true })
     devices().createIndex.mockRejectedValueOnce(Object.assign(new Error('E11000'), { code: 11000 }))
 
     await expect(ensureIndexes(database as unknown as Db)).rejects.toThrow(/merge-devices/)
@@ -156,7 +166,7 @@ describe('ensureIndexes', () => {
   })
 
   it('creates the samples time series with a 48h TTL when it is missing', async () => {
-    const { database } = fakeDb(false)
+    const { database } = fakeDb({ samplesExist: false })
 
     const lines = await ensureIndexes(database as unknown as Db)
 
