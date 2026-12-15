@@ -98,7 +98,11 @@ func runReceive(args []string) int {
 		}
 		fmt.Printf("%s quer te mandar %s (%s).\n", offer.PeerNickname, fileCount(offer.Files), ui.FormatVolume(uint64(offer.Bytes)))
 		if !*yes {
-			accepted, err := confirm(ctx, "Aceitar? [s/N] ")
+			accepted, err := confirmOffer(ctx, flow, offer.ID)
+			var ended offerEnded
+			if errors.As(err, &ended) {
+				return ended.error
+			}
 			if err != nil || !accepted {
 				// The claim spent the code: decline even after Ctrl+C, so the sender hears now.
 				declineCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -208,6 +212,29 @@ func fileCount(n int) string {
 		return "1 arquivo"
 	}
 	return fmt.Sprintf("%d arquivos", n)
+}
+
+// offerEnded is why the server ended an offer while the person was asked about it.
+type offerEnded struct{ error }
+
+// confirmOffer asks whether to accept the claimed offer, and stops asking with offerEnded as
+// soon as the server ends it, such as when the sender cancels.
+func confirmOffer(ctx context.Context, flow *transferflow.Flow, id string) (bool, error) {
+	watchCtx, stopWatch := context.WithCancel(ctx)
+	askCtx, stopAsking := context.WithCancelCause(ctx)
+	defer stopAsking(nil)
+	go func() {
+		if err := flow.WatchOffer(watchCtx, id); err != nil && watchCtx.Err() == nil {
+			stopAsking(offerEnded{err})
+		}
+	}()
+	accepted, err := confirm(askCtx, "Aceitar? [s/N] ")
+	stopWatch()
+	var ended offerEnded
+	if cause := context.Cause(askCtx); errors.As(cause, &ended) {
+		return false, ended
+	}
+	return accepted, err
 }
 
 // confirm asks a yes or no question; Ctrl+C ends the wait with ctx's error.

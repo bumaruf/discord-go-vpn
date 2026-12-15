@@ -27,7 +27,10 @@ var (
 	ErrExpired      = errors.New("o código expirou sem ninguém usar. Gere outro e tente de novo")
 	ErrVoided       = errors.New("o código foi anulado depois de tentativas erradas demais. Gere outro e tente de novo")
 	ErrDeclined     = errors.New("quem ia receber recusou ou desistiu. Gere outro código para tentar de novo")
-	ErrNoPairing    = errors.New("o servidor não mandou como alcançar o outro PC")
+	// ErrOfferCancelled and ErrOfferExpired end a claimed offer while its receiver decides.
+	ErrOfferCancelled = errors.New("quem ia enviar cancelou antes de você aceitar")
+	ErrOfferExpired   = errors.New("a oferta expirou antes de você aceitar. Peça um código novo a quem envia")
+	ErrNoPairing      = errors.New("o servidor não mandou como alcançar o outro PC")
 	// ErrServiceGone: the service drops the pairs with the connection that set them.
 	ErrServiceGone = errors.New("o serviço do Shade fechou a conexão, e a transferência parou")
 )
@@ -122,7 +125,7 @@ func (f *Flow) Send(ctx context.Context, offer apiclient.Transfer, bundle transf
 
 	// A quick receiver may claim and accept before the sender reads: Claimed still says who.
 	claimed := false
-	t, err := f.await(ctx, offer.ID, func(t apiclient.Transfer) bool {
+	t, err := f.await(ctx, offer.ID, senderEnded, func(t apiclient.Transfer) bool {
 		if (t.State == apiclient.TransferClaimed || t.State == apiclient.TransferAccepted) && !claimed {
 			claimed = true
 			emit(f.Events.Claimed, t)
@@ -151,6 +154,15 @@ func (f *Flow) Send(ctx context.Context, offer apiclient.Transfer, bundle transf
 // Claim spends code, and returns the offer for the person to accept or decline.
 func (f *Flow) Claim(ctx context.Context, code string) (apiclient.Transfer, error) {
 	return f.API.ClaimTransfer(ctx, code)
+}
+
+// WatchOffer follows a claimed offer while the person decides: it returns nil once the offer
+// is accepted, or why the server ended it first.
+func (f *Flow) WatchOffer(ctx context.Context, id string) error {
+	_, err := f.await(ctx, id, receiverEnded, func(t apiclient.Transfer) bool {
+		return t.State == apiclient.TransferAccepted
+	})
+	return err
 }
 
 // Decline turns down a claimed offer.
@@ -243,8 +255,9 @@ func pairOf(t apiclient.Transfer) (roomsupervisor.Pair, error) {
 }
 
 // await reads the transfer whenever the account's event stream opens or says the transfers
-// changed, and after each stream that failed, until done accepts it, failing once it ended.
-func (f *Flow) await(ctx context.Context, id string, done func(apiclient.Transfer) bool) (apiclient.Transfer, error) {
+// changed, and after each stream that failed, until done accepts it, failing with what ended
+// says once it ended.
+func (f *Flow) await(ctx context.Context, id string, ended func(state string) error, done func(apiclient.Transfer) bool) (apiclient.Transfer, error) {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	var t apiclient.Transfer
@@ -257,10 +270,8 @@ func (f *Flow) await(ctx context.Context, id string, done func(apiclient.Transfe
 		case err != nil:
 			result = err
 		case done(t):
-		case t.State == apiclient.TransferCancelled:
-			result = ErrDeclined
 		default:
-			if result = endedErr(t.State); result == nil {
+			if result = ended(t.State); result == nil {
 				return
 			}
 		}
@@ -293,6 +304,24 @@ func (f *Flow) await(ctx context.Context, id string, done func(apiclient.Transfe
 	}
 }
 
+// senderEnded and receiverEnded say why an offer ended before the transfer began.
+func senderEnded(state string) error {
+	if state == apiclient.TransferCancelled {
+		return ErrDeclined
+	}
+	return endedErr(state)
+}
+
+func receiverEnded(state string) error {
+	switch state {
+	case apiclient.TransferCancelled, apiclient.TransferFailed:
+		return ErrOfferCancelled
+	case apiclient.TransferExpired, apiclient.TransferVoided:
+		return ErrOfferExpired
+	}
+	return endedErr(state)
+}
+
 func endedErr(state string) error {
 	switch state {
 	case apiclient.TransferExpired:
@@ -311,7 +340,9 @@ func endedErr(state string) error {
 var errPeerEnded = errors.New("peer ended the transfer")
 
 // watch asks the server every KeepAlive while the files move, and cancels the returned ctx
-// when the other side ended the transfer.
+// when the other side cancelled the transfer or the server dropped it. A side that failed
+// is left alone: it stops sending, and this side's own stall then says why, as when the
+// direct path is cut and either side may stall first.
 func (f *Flow) watch(ctx context.Context, id string) (context.Context, func()) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	go func() {
@@ -324,7 +355,7 @@ func (f *Flow) watch(ctx context.Context, id string) (context.Context, func()) {
 			case <-tick.C:
 			}
 			t, err := f.API.Transfer(ctx, id)
-			if err == nil && t.State != apiclient.TransferDone && endedErr(t.State) != nil {
+			if err == nil && (t.State == apiclient.TransferCancelled || t.State == apiclient.TransferExpired) {
 				cancel(errPeerEnded)
 				return
 			}

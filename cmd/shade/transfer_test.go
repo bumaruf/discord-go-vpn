@@ -3,11 +3,13 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -43,11 +45,13 @@ func fakeService(t *testing.T, rooms *control.RoomsStatus) {
 	t.Cleanup(func() { dialService = control.Dial })
 }
 
-// fakeTransfers is /v2/transfers, recording each request's path and close outcome.
+// fakeTransfers is /v2/transfers, recording each request's path and close outcome. Every
+// answer is a claimed transfer, but a read after the claim answers ended, when set.
 type fakeTransfers struct {
 	mu       sync.Mutex
 	paths    []string
 	outcomes []string
+	ended    string
 }
 
 func (f *fakeTransfers) start(t *testing.T) {
@@ -61,7 +65,11 @@ func (f *fakeTransfers) start(t *testing.T) {
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			f.outcomes = append(f.outcomes, body.Outcome)
 		}
-		_ = json.NewEncoder(w).Encode(apiclient.Transfer{ID: "t1", State: apiclient.TransferClaimed, PeerNickname: "ana", Files: 2, Bytes: 2048})
+		state := apiclient.TransferClaimed
+		if f.ended != "" && r.Method == http.MethodGet && r.URL.Path == "/v2/transfers/t1" {
+			state = f.ended
+		}
+		_ = json.NewEncoder(w).Encode(apiclient.Transfer{ID: "t1", State: state, PeerNickname: "ana", Files: 2, Bytes: 2048})
 	}))
 	t.Cleanup(srv.Close)
 	dir := t.TempDir()
@@ -115,6 +123,8 @@ func TestReceiveDeclinedSavesNothingAndTellsTheServer(t *testing.T) {
 		t.Fatalf("receive = %d", code)
 	}
 	paths, outcomes := api.seen()
+	// The reads of the watch over the offer while the person decides change nothing.
+	paths = slices.DeleteFunc(paths, func(p string) bool { return p == "/v2/events" || p == "/v2/transfers/t1" })
 	if len(paths) != 2 || paths[0] != "/v2/transfers/claim" || paths[1] != "/v2/transfers/t1/close" {
 		t.Errorf("server got %q, want the claim and the close", paths)
 	}
@@ -137,6 +147,30 @@ func TestValidForReadsTheServersExpiry(t *testing.T) {
 		if got := validFor(expires, now); got != want {
 			t.Errorf("validFor(%q) = %q, want %q", expires, got, want)
 		}
+	}
+}
+
+// An offer the sender cancels while the person reads the question ends the wait at once.
+func TestReceiveStopsAskingOnceTheOfferEnds(t *testing.T) {
+	api := &fakeTransfers{ended: apiclient.TransferCancelled}
+	api.start(t)
+	fakeService(t, &control.RoomsStatus{State: roomsupervisor.StateConnected})
+	unanswered, _ := io.Pipe()
+	stdin = unanswered
+	t.Cleanup(func() { stdin = os.Stdin })
+
+	code := make(chan int, 1)
+	go func() { code <- runReceive([]string{"-dir", t.TempDir(), "1234"}) }()
+	select {
+	case c := <-code:
+		if c != 1 {
+			t.Errorf("receive = %d, want 1", c)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("receive kept asking about an offer that ended")
+	}
+	if _, outcomes := api.seen(); len(outcomes) != 0 {
+		t.Errorf("closed an offer the server already ended: %q", outcomes)
 	}
 }
 

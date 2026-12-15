@@ -75,10 +75,12 @@ func (t Transfer) awaitingAccept() bool {
 	return t.Role == apiclient.TransferReceiver && t.Stage == StageClaimed
 }
 
-// run is a transfer this app holds; cancel is set while its flow runs.
+// run is a transfer this app holds; cancel is set while its flow runs, and stopWatch while a
+// claimed offer waits for the person.
 type run struct {
 	Transfer
 	cancel       context.CancelCauseFunc
+	stopWatch    context.CancelFunc
 	lastProgress time.Time
 }
 
@@ -185,12 +187,32 @@ func (a *App) ClaimTransfer(code string, turnOnRooms bool) (Transfer, error) {
 	if err != nil {
 		return Transfer{}, a.failed(err)
 	}
+	watchCtx, stopWatch := context.WithCancel(a.ctx)
 	r := &run{Transfer: Transfer{
 		ID: offer.ID, Role: apiclient.TransferReceiver, Stage: StageClaimed, Peer: offer.PeerNickname,
 		Files: offer.Files, Bytes: offer.Bytes,
-	}}
+	}, stopWatch: stopWatch}
 	a.add(r)
+	go a.watchOffer(watchCtx, r)
 	return r.Transfer, nil
+}
+
+// watchOffer fails r's card as soon as the server ends the offer while the person decides.
+func (a *App) watchOffer(ctx context.Context, r *run) {
+	err := a.apiFlow().WatchOffer(ctx, r.ID)
+	if err == nil || ctx.Err() != nil {
+		return
+	}
+	text := a.failed(err).Error()
+	a.mu.Lock()
+	ended := r.awaitingAccept()
+	if ended {
+		r.Stage, r.Error, r.stopWatch = StageFailed, text, nil
+	}
+	a.mu.Unlock()
+	if ended {
+		a.publishTransfers()
+	}
 }
 
 // AcceptTransfer receives a claimed offer into Downloads/Shade, reporting with EventTransfers.
@@ -217,6 +239,7 @@ func (a *App) AcceptTransfer(id string) error {
 	var ctx context.Context
 	if accepted {
 		r.Stage, r.Dir = StageConnecting, dir
+		r.stopWatching()
 		ctx = a.runningLocked(r, flow)
 	}
 	a.mu.Unlock()
@@ -248,12 +271,30 @@ func (a *App) DeclineTransfer(id string) error {
 
 func (a *App) decline(ctx context.Context, id string) error {
 	a.mu.Lock()
+	if r := a.find(id); r != nil {
+		r.stopWatching()
+	}
+	a.mu.Unlock()
+	return a.apiFlow().Decline(ctx, id)
+}
+
+// apiFlow is a flow for what needs only the server, apart from the service.
+func (a *App) apiFlow() *transferflow.Flow {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	flow := a.flow
 	if flow.API == nil {
 		flow.API = a.session.Client()
 	}
-	a.mu.Unlock()
-	return flow.Decline(ctx, id)
+	return &flow
+}
+
+// stopWatching ends the watch of a claimed offer. Callers hold mu.
+func (r *run) stopWatching() {
+	if r.stopWatch != nil {
+		r.stopWatch()
+		r.stopWatch = nil
+	}
 }
 
 // CancelTransfer stops a transfer from either side; an offer not accepted yet is declined.
@@ -327,17 +368,14 @@ func (a *App) startFlow(turnOnRooms bool) (*transferflow.Flow, error) {
 }
 
 func (a *App) newFlow() (*transferflow.Flow, error) {
+	flow := a.apiFlow()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.pairs == nil {
 		return nil, errNoService
 	}
-	flow := a.flow
 	flow.Pairs = a.pairs
-	if flow.API == nil {
-		flow.API = a.session.Client()
-	}
-	return &flow, nil
+	return flow, nil
 }
 
 func (a *App) roomsUp(turnOn bool) error {

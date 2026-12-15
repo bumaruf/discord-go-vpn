@@ -199,6 +199,9 @@ func (a *API) CloseTransfer(_ context.Context, _, outcome string) (apiclient.Tra
 // Events opens with apiclient.EventOpen, as apiclient.Client.Events does, then says
 // "transfers" on every change.
 func (a *API) Events(ctx context.Context, fn func(name string, data []byte)) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	a.srv.mu.Lock()
 	if a.srv.down {
 		a.srv.mu.Unlock()

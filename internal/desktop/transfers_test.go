@@ -375,3 +375,38 @@ func TestWithoutADirectPathTheReceiverSaysSo(t *testing.T) {
 		eventually(t, func() bool { return srv.State() == apiclient.TransferCancelled })
 	}
 }
+
+// The receiver's card hears that the offer ended while the person decides, without a click.
+func TestTheReceiversCardSaysWhenTheOfferEnds(t *testing.T) {
+	for name, tc := range map[string]struct {
+		end  func(srv *transferflowtest.Server)
+		want error
+	}{
+		"sender cancelled": {func(srv *transferflowtest.Server) {
+			_, _ = srv.API(apiclient.TransferSender).CloseTransfer(context.Background(), "t1", apiclient.TransferCancelled)
+		}, transferflow.ErrOfferCancelled},
+		"expired": {func(srv *transferflowtest.Server) { srv.SetState(apiclient.TransferExpired) }, transferflow.ErrOfferExpired},
+	} {
+		srv, link := transferflowtest.NewServer(), transferflowtest.NewLink()
+		app, _, _ := transferApp(t, srv, apiclient.TransferReceiver, link, true)
+		b, err := transfer.Collect(dragged(t, map[string]string{"a.jpg": "um"}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := counterpart(srv, apiclient.TransferSender, link).Offer(context.Background(), b); err != nil {
+			t.Fatal(err)
+		}
+		claimed, err := app.ClaimTransfer("1234", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		eventually(t, func() bool { return srv.Streams() > 0 })
+		tc.end(srv)
+		if tr := waitStage(t, app, claimed.ID, StageFailed); tr.Error != tc.want.Error() {
+			t.Errorf("%s: card = %+v", name, tr)
+		}
+		if err := app.AcceptTransfer(claimed.ID); !errors.Is(err, errTransferEnded) {
+			t.Errorf("%s: AcceptTransfer on an ended offer = %v", name, err)
+		}
+	}
+}

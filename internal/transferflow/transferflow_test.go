@@ -291,6 +291,98 @@ func TestTheSenderReadsTheTransferWhileTheStreamIsDown(t *testing.T) {
 	}
 }
 
+// While the person decides, the receiver hears from the event stream that the offer ended.
+func TestTheReceiverHearsTheOfferEndWhileDeciding(t *testing.T) {
+	for name, tc := range map[string]struct {
+		end  func(s *sides)
+		want error
+	}{
+		"sender cancelled": {func(s *sides) {
+			_, _ = s.srv.API(apiclient.TransferSender).CloseTransfer(context.Background(), "t1", apiclient.TransferCancelled)
+		}, ErrOfferCancelled},
+		"expired": {func(s *sides) { s.srv.SetState(apiclient.TransferExpired) }, ErrOfferExpired},
+	} {
+		s := newSides()
+		ctx := context.Background()
+		b := bundleOf(t, map[string]string{"a.txt": "um"})
+		offer, err := s.sender.Offer(ctx, b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.receiver.Claim(ctx, offer.Code); err != nil {
+			t.Fatal(err)
+		}
+		watched := make(chan error, 1)
+		go func() { watched <- s.receiver.WatchOffer(ctx, offer.ID) }()
+		for s.srv.Streams() == 0 {
+			time.Sleep(time.Millisecond)
+		}
+		tc.end(s)
+		if err := wait(t, watched); !errors.Is(err, tc.want) {
+			t.Errorf("%s: WatchOffer = %v, want %v", name, err, tc.want)
+		}
+	}
+}
+
+// Accepting ends the watch without an error, and so does the person's own cancel.
+func TestWatchingAnOfferEndsQuietlyOnceAccepted(t *testing.T) {
+	s := newSides()
+	ctx := context.Background()
+	offer, err := s.sender.Offer(ctx, bundleOf(t, map[string]string{"a.txt": "um"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.receiver.Claim(ctx, offer.Code); err != nil {
+		t.Fatal(err)
+	}
+	watched := make(chan error, 1)
+	go func() { watched <- s.receiver.WatchOffer(ctx, offer.ID) }()
+	if _, err := s.srv.API(apiclient.TransferReceiver).AcceptTransfer(ctx, offer.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := wait(t, watched); err != nil {
+		t.Errorf("WatchOffer after the accept = %v", err)
+	}
+
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := s.receiver.WatchOffer(cancelled, offer.ID); !errors.Is(err, context.Canceled) {
+		t.Errorf("WatchOffer on a cancelled ctx = %v", err)
+	}
+}
+
+// Mid-transfer, the other side cancelling stops this one at once. Its failing does not: it
+// stops sending, and this side's own stall says what happened (as when the path is cut).
+func TestOnlyTheOtherSidesCancelStopsATransferUnderWay(t *testing.T) {
+	for state, want := range map[string]error{
+		apiclient.TransferCancelled: transfer.ErrPeerGone,
+		apiclient.TransferFailed:    nil,
+	} {
+		s := newSides()
+		ctx := context.Background()
+		code, result := s.offer(t, ctx, bundleOf(t, map[string]string{"a.txt": "um"}))
+		offer, err := s.receiver.Claim(ctx, code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		once := false
+		s.receiver.Events.Progress = func(transfer.Progress) {
+			if once {
+				return
+			}
+			once = true
+			// The server hears the other side end while this side is mid-file, then the
+			// watch, which reads every KeepAlive, gets its turn.
+			s.srv.SetState(state)
+			time.Sleep(10 * s.receiver.KeepAlive)
+		}
+		if _, err := s.receiver.Receive(ctx, offer.ID, t.TempDir()); !errors.Is(err, want) {
+			t.Errorf("the other side %s: Receive = %v, want %v", state, err, want)
+		}
+		_ = wait(t, result)
+	}
+}
+
 func TestPairOfRefusesWhatIsNotAPair(t *testing.T) {
 	for name, p := range map[string]*apiclient.Pairing{
 		"none":         nil,
