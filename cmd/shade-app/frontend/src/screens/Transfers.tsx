@@ -14,7 +14,7 @@ type Pending = { kind: 'send'; paths: string[] } | { kind: 'claim'; code: string
 export function Transfers({ state }: { state: State }) {
   const transfers = useTransfers()
   const blocked = state.network.state === 'no_service' || state.network.state === 'unavailable'
-  // An action asked while the room network is off waits here for the person's yes.
+  // An action asked while the room interface is off waits here for the person's yes.
   const [asking, setAsking] = useState<Pending | null>(null)
   const [busy, setBusy] = useState<'' | Pending['kind']>('')
   const [turningOn, setTurningOn] = useState(false)

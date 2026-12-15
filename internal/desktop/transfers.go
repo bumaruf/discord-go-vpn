@@ -15,17 +15,11 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/transferflow"
 )
 
-// Roles, as the server names them.
-const (
-	RoleSender   = "sender"
-	RoleReceiver = "receiver"
-)
-
 // Transfer stages the window draws.
 const (
 	// StageOffered: the sender's code is out.
 	StageOffered = "offered"
-	// StageClaimed: someone typed the code; the receiver's offer waits for Receber.
+	// StageClaimed: someone typed the code; the receiver's offer waits to be accepted or declined.
 	StageClaimed    = "claimed"
 	StageConnecting = "connecting"
 	StageMoving     = "moving"
@@ -35,10 +29,11 @@ const (
 )
 
 const (
-	// roomsUpTimeout is how long a transfer waits for the room network the person turned on.
 	roomsUpTimeout = 30 * time.Second
 	// progressEvery keeps the progress from flooding the window.
 	progressEvery = 200 * time.Millisecond
+	// stopTimeout bounds how long closing the app waits for the server to hear the transfers end.
+	stopTimeout = 5 * time.Second
 )
 
 var (
@@ -55,7 +50,7 @@ type TransferProgress struct {
 	Total int64  `json:"total"`
 }
 
-// Transfer is a file transfer as the window draws it.
+// Transfer is a file transfer as the window draws it. Role is the server's.
 type Transfer struct {
 	ID        string            `json:"id"`
 	Role      string            `json:"role"`
@@ -74,6 +69,10 @@ type Transfer struct {
 
 func (t Transfer) ended() bool {
 	return t.Stage == StageDone || t.Stage == StageFailed || t.Stage == StageCancelled
+}
+
+func (t Transfer) awaitingAccept() bool {
+	return t.Role == apiclient.TransferReceiver && t.Stage == StageClaimed
 }
 
 // run is a transfer this app holds; cancel is set while its flow runs.
@@ -111,7 +110,6 @@ func (a *App) publishTransfers() {
 	a.emit.Emit(EventTransfers, list)
 }
 
-// update changes r and tells the window.
 func (a *App) update(r *run, change func(*run)) {
 	a.mu.Lock()
 	change(r)
@@ -119,6 +117,7 @@ func (a *App) update(r *run, change func(*run)) {
 	a.publishTransfers()
 }
 
+// find returns the transfer by id. Callers hold mu.
 func (a *App) find(id string) *run {
 	for _, r := range a.transfers {
 		if r.ID == id {
@@ -128,13 +127,11 @@ func (a *App) find(id string) *run {
 	return nil
 }
 
-func (a *App) add(t Transfer) *run {
-	r := &run{Transfer: t}
+func (a *App) add(r *run) {
 	a.mu.Lock()
 	a.transfers = append(a.transfers, r)
 	a.mu.Unlock()
 	a.publishTransfers()
-	return r
 }
 
 func (a *App) forget(id string) {
@@ -145,7 +142,7 @@ func (a *App) forget(id string) {
 }
 
 // SendFiles offers the dragged files and folders and sends them to whoever claims the code
-// and accepts, reporting with EventTransfers. With the room network off it fails with
+// and accepts, reporting with EventTransfers. With the room interface off it fails with
 // errRoomsOff, unless turnOnRooms says the person agreed to turn it on.
 func (a *App) SendFiles(paths []string, turnOnRooms bool) (Transfer, error) {
 	bundle, err := transfer.Collect(paths)
@@ -162,17 +159,21 @@ func (a *App) SendFiles(paths []string, turnOnRooms bool) (Transfer, error) {
 	if err != nil {
 		return Transfer{}, a.failed(err)
 	}
-	r := a.add(Transfer{
-		ID: offer.ID, Role: RoleSender, Stage: StageOffered, Code: offer.Code, ExpiresAt: offer.ExpiresAt,
-		Files: offer.Files, Bytes: offer.Bytes,
-	})
+	r := &run{Transfer: Transfer{
+		ID: offer.ID, Role: apiclient.TransferSender, Stage: StageOffered, Code: offer.Code,
+		ExpiresAt: offer.ExpiresAt, Files: offer.Files, Bytes: offer.Bytes,
+	}}
 	ctx := a.running(r, flow)
-	go func() { a.finish(r, ctx, nil, flow.Send(ctx, offer, bundle)) }()
+	a.add(r)
+	go func() {
+		defer a.flows.Done()
+		a.finish(r, ctx, nil, flow.Send(ctx, offer, bundle))
+	}()
 	return r.Transfer, nil
 }
 
 // ClaimTransfer spends the code and returns the offer for the person to accept or decline.
-// The room network is needed as for SendFiles.
+// The room interface is needed as for SendFiles.
 func (a *App) ClaimTransfer(code string, turnOnRooms bool) (Transfer, error) {
 	flow, err := a.startFlow(turnOnRooms)
 	if err != nil {
@@ -184,16 +185,17 @@ func (a *App) ClaimTransfer(code string, turnOnRooms bool) (Transfer, error) {
 	if err != nil {
 		return Transfer{}, a.failed(err)
 	}
-	r := a.add(Transfer{
-		ID: offer.ID, Role: RoleReceiver, Stage: StageClaimed, Peer: offer.PeerNickname,
+	r := &run{Transfer: Transfer{
+		ID: offer.ID, Role: apiclient.TransferReceiver, Stage: StageClaimed, Peer: offer.PeerNickname,
 		Files: offer.Files, Bytes: offer.Bytes,
-	})
+	}}
+	a.add(r)
 	return r.Transfer, nil
 }
 
 // AcceptTransfer receives a claimed offer into Downloads/Shade, reporting with EventTransfers.
 func (a *App) AcceptTransfer(id string) error {
-	if a.claimed(id) == nil {
+	if !a.awaitingAccept(id) {
 		return errTransferEnded
 	}
 	home, err := os.UserHomeDir()
@@ -211,17 +213,19 @@ func (a *App) AcceptTransfer(id string) error {
 	// Checked again with the stage change, so a second click doesn't receive twice.
 	a.mu.Lock()
 	r := a.find(id)
-	accepted := r != nil && r.Role == RoleReceiver && r.Stage == StageClaimed
+	accepted := r != nil && r.awaitingAccept()
+	var ctx context.Context
 	if accepted {
 		r.Stage, r.Dir = StageConnecting, dir
+		ctx = a.runningLocked(r, flow)
 	}
 	a.mu.Unlock()
 	if !accepted {
 		return errTransferEnded
 	}
-	ctx := a.running(r, flow)
 	a.publishTransfers()
 	go func() {
+		defer a.flows.Done()
 		saved, err := flow.Receive(ctx, id, dir)
 		a.finish(r, ctx, saved, err)
 	}()
@@ -230,25 +234,31 @@ func (a *App) AcceptTransfer(id string) error {
 
 // DeclineTransfer turns down a claimed offer and forgets it.
 func (a *App) DeclineTransfer(id string) error {
-	if a.claimed(id) == nil {
+	if !a.awaitingAccept(id) {
 		return errTransferEnded
-	}
-	flow, err := a.newFlow()
-	if err != nil {
-		return err
 	}
 	reqCtx, cancel := a.request()
 	defer cancel()
-	if err := flow.Decline(reqCtx, id); err != nil {
+	if err := a.decline(reqCtx, id); err != nil {
 		return a.failed(err)
 	}
 	a.forget(id)
 	return nil
 }
 
+func (a *App) decline(ctx context.Context, id string) error {
+	a.mu.Lock()
+	flow := a.flow
+	if flow.API == nil {
+		flow.API = a.session.Client()
+	}
+	a.mu.Unlock()
+	return flow.Decline(ctx, id)
+}
+
 // CancelTransfer stops a transfer from either side; an offer not accepted yet is declined.
 func (a *App) CancelTransfer(id string) error {
-	if a.claimed(id) != nil {
+	if a.awaitingAccept(id) {
 		return a.DeclineTransfer(id)
 	}
 	a.mu.Lock()
@@ -263,7 +273,6 @@ func (a *App) CancelTransfer(id string) error {
 	return nil
 }
 
-// DismissTransfer takes an ended transfer off the list.
 func (a *App) DismissTransfer(id string) {
 	a.mu.Lock()
 	r := a.find(id)
@@ -274,17 +283,42 @@ func (a *App) DismissTransfer(id string) {
 	}
 }
 
-// claimed returns the receiver's offer waiting for Receber or Recusar.
-func (a *App) claimed(id string) *run {
+// Stop ends every transfer as the app closes, so the server tells the other side now rather
+// than when the code expires.
+func (a *App) Stop() {
 	a.mu.Lock()
-	defer a.mu.Unlock()
-	if r := a.find(id); r != nil && r.Role == RoleReceiver && r.Stage == StageClaimed {
-		return r
+	var waiting []string
+	for _, r := range a.transfers {
+		if r.awaitingAccept() {
+			waiting = append(waiting, r.ID)
+		}
 	}
-	return nil
+	a.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), stopTimeout)
+	defer cancel()
+	for _, id := range waiting {
+		_ = a.decline(ctx, id)
+	}
+	a.endTransfers(context.Canceled)
+	done := make(chan struct{})
+	go func() {
+		a.flows.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
 }
 
-// startFlow makes sure the room network is up, turning it on only when the person agreed.
+func (a *App) awaitingAccept(id string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	r := a.find(id)
+	return r != nil && r.awaitingAccept()
+}
+
+// startFlow makes sure the room interface is up, turning it on only when the person agreed.
 func (a *App) startFlow(turnOnRooms bool) (*transferflow.Flow, error) {
 	if err := a.roomsUp(turnOnRooms); err != nil {
 		return nil, err
@@ -345,9 +379,19 @@ func (a *App) roomsUp(turnOn bool) error {
 	}
 }
 
-// running starts r's flow: it reports into r, and CancelTransfer or a lost service stops it.
+// running readies r's flow to run, reporting into r, until CancelTransfer, Stop or a lost
+// service; the goroutine that runs it calls a.flows.Done when it ends.
 func (a *App) running(r *run, flow *transferflow.Flow) context.Context {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.runningLocked(r, flow)
+}
+
+// runningLocked is running for callers that hold mu.
+func (a *App) runningLocked(r *run, flow *transferflow.Flow) context.Context {
 	ctx, cancel := context.WithCancelCause(a.ctx)
+	r.cancel = cancel
+	a.flows.Add(1)
 	flow.Events = transferflow.Events{
 		Claimed: func(t apiclient.Transfer) {
 			a.update(r, func(r *run) { r.Stage, r.Peer, r.Code = StageClaimed, t.PeerNickname, "" })
@@ -356,9 +400,6 @@ func (a *App) running(r *run, flow *transferflow.Flow) context.Context {
 		Connected:  func() { a.update(r, func(r *run) { r.Stage = StageMoving }) },
 		Progress:   func(p transfer.Progress) { a.progress(r, p) },
 	}
-	a.mu.Lock()
-	r.cancel = cancel
-	a.mu.Unlock()
 	return ctx
 }
 
@@ -376,7 +417,6 @@ func (a *App) progress(r *run, p transfer.Progress) {
 	}
 }
 
-// finish records how r's flow ended.
 func (a *App) finish(r *run, ctx context.Context, saved []string, err error) {
 	if cause := context.Cause(ctx); errors.Is(err, context.Canceled) && cause != nil && !errors.Is(cause, context.Canceled) {
 		err = cause

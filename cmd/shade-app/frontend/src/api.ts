@@ -136,7 +136,6 @@ export const api = {
   discordDisconnect: (): Promise<void> => core('DiscordDisconnect'),
   restartService: (): Promise<void> => core('RestartService'),
   transfers: async (): Promise<Transfer[]> => (await core('Transfers')) ?? [],
-  /** With the room network off these fail unless turnOnRooms says the person agreed. */
   sendFiles: (paths: string[], turnOnRooms: boolean): Promise<Transfer> => core('SendFiles', paths, turnOnRooms),
   claimTransfer: (code: string, turnOnRooms: boolean): Promise<Transfer> => core('ClaimTransfer', code, turnOnRooms),
   acceptTransfer: (id: string): Promise<void> => core('AcceptTransfer', id),

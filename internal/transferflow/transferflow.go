@@ -243,7 +243,7 @@ func pairOf(t apiclient.Transfer) (roomsupervisor.Pair, error) {
 }
 
 // await reads the transfer whenever the account's event stream opens or says the transfers
-// changed, until done accepts it, failing once it ended.
+// changed, and after each stream that failed, until done accepts it, failing once it ended.
 func (f *Flow) await(ctx context.Context, id string, done func(apiclient.Transfer) bool) (apiclient.Transfer, error) {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
@@ -280,6 +280,10 @@ func (f *Flow) await(ctx context.Context, id string, done func(apiclient.Transfe
 			return t, ctx.Err()
 		case apiclient.IsSignedOut(err):
 			return t, err
+		}
+		// A stream the server keeps refusing would hide the end, such as the code expiring.
+		if read(); finished {
+			return t, result
 		}
 		select {
 		case <-ctx.Done():

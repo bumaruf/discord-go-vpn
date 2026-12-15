@@ -38,8 +38,8 @@ func newSides() *sides {
 			Listen: l.Listen, Dial: l.Dial,
 		}
 	}
-	s.sender = flow(transferflowtest.Sender, s.senderPairs)
-	s.receiver = flow(transferflowtest.Receiver, s.receiverPairs)
+	s.sender = flow(apiclient.TransferSender, s.senderPairs)
+	s.receiver = flow(apiclient.TransferReceiver, s.receiverPairs)
 	return s
 }
 
@@ -130,7 +130,7 @@ func TestSendAndReceive(t *testing.T) {
 
 func pairOfTest(t *testing.T, s *sides) roomsupervisor.Pair {
 	t.Helper()
-	tr, _ := s.srv.API(transferflowtest.Receiver).Transfer(context.Background(), "t1")
+	tr, _ := s.srv.API(apiclient.TransferReceiver).Transfer(context.Background(), "t1")
 	tr.Pairing = &apiclient.Pairing{PubKey: "key", Endpoint: "198.51.100.1:51820", Secret: "x", Address: receiverAddr, PeerAddress: senderAddr}
 	p, err := pairOf(tr)
 	if err != nil {
@@ -274,6 +274,17 @@ func TestTheSenderReadsTheTransferAgainWhenTheStreamReopens(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the claim made while the stream was down never reached the sender")
 	}
+	s.srv.SetState(apiclient.TransferExpired)
+	if err := wait(t, result); !errors.Is(err, ErrExpired) {
+		t.Fatalf("Send = %v, want ErrExpired", err)
+	}
+}
+
+// A stream that keeps failing still lets the sender see the transfer end.
+func TestTheSenderReadsTheTransferWhileTheStreamIsDown(t *testing.T) {
+	s := newSides()
+	_, result := s.offer(t, context.Background(), bundleOf(t, map[string]string{"a.txt": "um"}))
+	s.srv.Drop()
 	s.srv.SetState(apiclient.TransferExpired)
 	if err := wait(t, result); !errors.Is(err, ErrExpired) {
 		t.Fatalf("Send = %v, want ErrExpired", err)

@@ -57,6 +57,11 @@ func (s *service) ServiceStartup(ctx context.Context, _ application.ServiceOptio
 	return nil
 }
 
+func (s *service) ServiceShutdown() error {
+	s.Stop()
+	return nil
+}
+
 func main() {
 	selfUpdate()
 

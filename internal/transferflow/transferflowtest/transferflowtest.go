@@ -15,12 +15,6 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/transfer"
 )
 
-// Roles, as the server names them.
-const (
-	Sender   = "sender"
-	Receiver = "receiver"
-)
-
 // The pair addresses the server hands out.
 const (
 	SenderAddr   = "10.20.0.2"
@@ -142,7 +136,7 @@ func (a *API) view() apiclient.Transfer {
 	if t.Pairing != nil {
 		p := *t.Pairing
 		p.Address, p.PeerAddress = SenderAddr, ReceiverAddr
-		if a.role == Receiver {
+		if a.role == apiclient.TransferReceiver {
 			p.Address, p.PeerAddress = ReceiverAddr, SenderAddr
 		}
 		t.Pairing = &p
