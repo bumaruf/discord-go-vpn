@@ -54,7 +54,6 @@ jobs:
             Makefile
       - run: make lint
 
-  # The desktop app's frontend without Wails or CGO: the app itself is built only for a release.
   app-web:
     name: App frontend (typecheck, test)
     runs-on: ubuntu-latest

@@ -2,6 +2,7 @@ import { Power, PowerOff } from 'lucide-react'
 import { useState } from 'react'
 import { api, errorText, type State } from '../api'
 import { formatRate, since } from '../format'
+import { discordLabel, tunnelPill } from '../summary'
 import { Aurora, Button, Dot, ErrorText } from './ui'
 
 /** The Discord tunnel: the v1 mode, still on its own. */
@@ -11,6 +12,7 @@ export function DiscordCard({ state }: { state: State }) {
   const noService = state.network.state === 'no_service'
   const idle = d.phase === 'idle'
   const up = d.healthy && d.tunneled
+  const pill = tunnelPill(state)
 
   async function toggle() {
     setError('')
@@ -21,7 +23,7 @@ export function DiscordCard({ state }: { state: State }) {
     }
   }
 
-  let status = idle ? 'Desligado' : d.label.charAt(0).toUpperCase() + d.label.slice(1)
+  let status = idle ? 'Desligado' : discordLabel(d)
   if (up) status = `Conectado ${since(d.since)}`
   if (noService) status = 'Serviço fora do ar'
 
@@ -37,7 +39,7 @@ export function DiscordCard({ state }: { state: State }) {
         <Aurora className="-left-20 -top-[120px] size-[320px] opacity-[0.18]" />
         <div className="relative flex w-[230px] flex-none flex-col gap-1.5">
           <span className={up ? 'inline-flex items-center gap-2 text-[13px] text-success' : 'inline-flex items-center gap-2 text-[13px] text-muted-foreground'}>
-            <Dot tone={up ? 'success' : idle ? 'muted' : 'warning'} live={up} />
+            <Dot tone={pill.tone} live={pill.live} />
             {status}
           </span>
           <span className="text-xl font-semibold tracking-tight">Discord no túnel</span>

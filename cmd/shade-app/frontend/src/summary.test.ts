@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Discord, NetworkState, Room, RoomEvent, State } from './api'
-import { homeRooms, liveRoomCount, recentActivity, tunnelPill } from './summary'
+import { homeRooms, onlineRoomCount, recentActivity, tunnelPill } from './summary'
 
 function state(discord: Partial<Discord> = {}, network: NetworkState = 'connected'): State {
   return {
@@ -47,10 +47,25 @@ describe('tunnelPill', () => {
     expect(tunnelPill(state(discord))).toEqual({ tone: 'warning', text, live: false })
   })
 
-  it('is red when the service is missing, whatever the last tunnel reading says', () => {
-    const s = state({ phase: 'running', label: 'conectado', healthy: true, tunneled: true }, 'no_service')
-    expect(tunnelPill(s)).toEqual({ tone: 'destructive', text: 'Serviço fora do ar', live: false })
-  })
+  it.each([{}, { phase: 'running', label: 'conectado', healthy: true, tunneled: true }] as const)(
+    'is red when the service is missing, whatever the last tunnel reading says (%o)',
+    (discord) => {
+      expect(tunnelPill(state(discord, 'no_service'))).toEqual({
+        tone: 'destructive',
+        text: 'Serviço fora do ar',
+        live: false,
+      })
+    },
+  )
+
+  it.each(['off', 'connecting', 'retrying', 'unavailable'] as const)(
+    'follows only the tunnel while the room network is %s',
+    (network) => {
+      const up = { phase: 'running', label: 'conectado', healthy: true, tunneled: true } as const
+      expect(tunnelPill(state(up, network)).tone).toBe('success')
+      expect(tunnelPill(state({}, network)).tone).toBe('muted')
+    },
+  )
 })
 
 /** A room where each name is a member, online when it starts with "+". */
@@ -73,20 +88,25 @@ function room(id: string, ...members: string[]): Room {
   }
 }
 
-describe('liveRoomCount', () => {
+describe('onlineRoomCount', () => {
   it('counts the rooms where someone besides me is online', () => {
     const rooms = [room('a', '+me', '+caio'), room('b', '+me', 'rafa'), room('c', 'me', '+duda'), room('d', 'me')]
-    expect(liveRoomCount(rooms, 'me')).toBe(2)
+    expect(onlineRoomCount(rooms, 'me')).toBe(2)
   })
 
   it('is zero with no rooms, or before they load', () => {
-    expect(liveRoomCount([], 'me')).toBe(0)
-    expect(liveRoomCount(null, 'me')).toBe(0)
+    expect(onlineRoomCount([], 'me')).toBe(0)
+    expect(onlineRoomCount(null, 'me')).toBe(0)
   })
 })
 
 describe('homeRooms', () => {
-  it('shows every room when there are three or fewer', () => {
+  it('shows exactly three rooms as they are', () => {
+    const rooms = [room('a', 'me'), room('b', 'me'), room('c', 'me')]
+    expect(homeRooms(rooms, 'me').map((r) => r.id)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('shows every room when there are fewer than three, the online one first', () => {
     const rooms = [room('a', 'me'), room('b', 'me', '+caio')]
     expect(homeRooms(rooms, 'me').map((r) => r.id)).toEqual(['b', 'a'])
   })
@@ -121,6 +141,11 @@ describe('recentActivity', () => {
       event('wed', '2026-12-16T10:00:00Z'),
     ]
     expect(recentActivity(events).map((e) => e.id)).toEqual(['thu', 'wed', 'tue'])
+  })
+
+  it('keeps exactly three, newest first', () => {
+    const events = [event('a', '2026-12-14T10:00:00Z'), event('c', '2026-12-16T10:00:00Z'), event('b', '2026-12-15T10:00:00Z')]
+    expect(recentActivity(events).map((e) => e.id)).toEqual(['c', 'b', 'a'])
   })
 
   it('keeps all of fewer than three, and none of none', () => {
