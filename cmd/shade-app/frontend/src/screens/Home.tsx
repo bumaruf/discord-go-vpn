@@ -7,11 +7,12 @@ import { NetworkBanner } from '../components/NetworkBanner'
 import { RoomCard } from '../components/RoomCard'
 import { Avatar, Button, Card } from '../components/ui'
 import { age, eventVerb } from '../format'
+import { onlineRoomCount } from '../summary'
 
 export function Home({ state, rooms, go }: { state: State; rooms: Room[] | null; go: (s: Screen) => void }) {
   const events = useActivity()
   const unavailable = state.network.state === 'unavailable'
-  const live = (rooms ?? []).filter((r) => r.members.some((m) => m.online && m.account_id !== state.account.id)).length
+  const live = onlineRoomCount(rooms, state.account.id)
 
   return (
     <div className="flex flex-col gap-[22px]">
