@@ -6,6 +6,7 @@
   --background: #000;
   --foreground: #ededed;
   --card: #0a0a0a;
+  --popover: #111111;
   --muted: #1a1a1a;
   --muted-foreground: #a1a1a1;
   --accent: #1f1f1f;
@@ -25,6 +26,7 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
+  --color-popover: var(--popover);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
@@ -64,8 +66,8 @@
   }
 }
 
-/* The live dot's pulse, the only motion left. will-change gives it its own layer, so
-   WebKitGTK moves it instead of repainting what is under it every frame. */
+/* The live dot's pulse. will-change gives it its own layer, so WebKitGTK moves it instead
+   of repainting what is under it every frame. */
 @keyframes gv-ping {
   75%,
   100% {

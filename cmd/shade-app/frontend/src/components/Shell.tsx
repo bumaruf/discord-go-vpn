@@ -14,7 +14,7 @@ const sections: { id: Section; label: string; screen: Screen }[] = [
   { id: 'settings', label: 'Configurações', screen: { name: 'settings' } },
 ]
 
-/** The frame of the signed-in screens, laid out like the panel's: header, tabs, the page. */
+/** The frame of the signed-in screens: header, tabs, the page. */
 export function Shell({
   state,
   rooms,
@@ -67,7 +67,12 @@ export function Shell({
             >
               <span className="flex items-center gap-2 rounded-md px-2 py-1.5 group-hover:bg-muted">
                 {s.label}
-                {s.id === 'rooms' && online > 0 && <Badge>{online}</Badge>}
+                {s.id === 'rooms' && online > 0 && (
+                  <Badge>
+                    {online}
+                    <span className="sr-only"> com gente online</span>
+                  </Badge>
+                )}
               </span>
             </button>
           ))}

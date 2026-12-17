@@ -42,16 +42,14 @@ const variants: Record<Variant, string> = {
 
 export function Button({
   variant = 'default',
-  size = 'default',
   className,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: 'default' | 'icon' }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
   return (
     <button
       type="button"
       className={cn(
-        'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border text-sm font-medium transition-colors focus-visible:outline-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4',
-        size === 'icon' ? 'w-8' : 'px-2.5',
+        'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-sm font-medium transition-colors focus-visible:outline-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4',
         variants[variant],
         className,
       )}
@@ -64,7 +62,7 @@ export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElem
   return (
     <input
       className={cn(
-        'h-9 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-ring focus:outline-none',
+        'h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-ring focus:outline-none',
         className,
       )}
       {...props}
@@ -119,7 +117,7 @@ export function Badge({ className, children }: { className?: string; children: R
   )
 }
 
-/** A notice in the page, like the panel's Alert: an icon, the text, and its action on the right. */
+/** A notice in the page: an icon, the text, and its action on the right. */
 export function Alert({
   icon,
   tone = 'default',
@@ -133,9 +131,9 @@ export function Alert({
 }) {
   return (
     <div
-      role="alert"
+      role="status"
       className={cn(
-        'flex items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2.5 text-sm [&>svg]:size-4 [&>svg]:shrink-0',
+        'flex items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2.5 text-sm',
         tone === 'destructive' ? 'text-destructive' : 'text-foreground',
       )}
     >

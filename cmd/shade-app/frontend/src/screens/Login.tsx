@@ -176,7 +176,6 @@ function Waiting({
           <span
             key={i}
             className="flex h-16 w-14 items-center justify-center rounded-xl border border-border bg-card font-mono text-3xl font-medium"
-            style={{ animationDelay: `${i * 80}ms` }}
           >
             {digit}
           </span>

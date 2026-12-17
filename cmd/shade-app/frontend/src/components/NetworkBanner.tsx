@@ -30,7 +30,7 @@ export function NetworkBanner({ state }: { state: State }) {
 
   return (
     <Alert
-      tone={n.state === 'no_service' || n.state === 'off' ? 'destructive' : 'default'}
+      tone={tone[n.state] === 'destructive' ? 'destructive' : 'default'}
       icon={<Dot tone={tone[n.state]} live={n.state === 'connecting' || n.state === 'retrying'} />}
       action={
         <>
