@@ -54,6 +54,25 @@ jobs:
             Makefile
       - run: make lint
 
+  # The desktop app's frontend without Wails or CGO: the app itself is built only for a release.
+  app-web:
+    name: App frontend (typecheck, test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: cmd/shade-app/frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: cmd/shade-app/frontend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
   e2e:
     name: Go (make e2e)
     runs-on: ubuntu-latest
