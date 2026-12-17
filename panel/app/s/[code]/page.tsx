@@ -34,7 +34,9 @@ export default async function RoomLinkPage({ params }: { params: Promise<{ code:
                   Abra o Shade para ver a sala e entrar. O código é:
                 </p>
               </div>
-              <p className="font-mono text-3xl font-semibold tracking-widest">{shown}</p>
+              <p className="w-full rounded-lg border bg-background py-3.5 font-mono text-3xl font-semibold tracking-widest">
+                {shown}
+              </p>
               <Button asChild size="lg" className="w-full">
                 <a href={appLink('room', shown)}>Abrir no Shade</a>
               </Button>

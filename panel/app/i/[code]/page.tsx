@@ -1,6 +1,7 @@
 import { Download } from 'lucide-react'
 import type { Metadata } from 'next'
 import { PublicShell } from '@/components/public/public-shell'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { readSignupLink } from '@/lib/account-api'
@@ -21,7 +22,9 @@ export default async function InvitePage({ params }: { params: Promise<{ code: s
           {link.ok ? (
             <>
               <div className="flex flex-col gap-2">
-                <p className="text-sm text-muted-foreground">{link.data.label}</p>
+                <Badge variant="secondary" className="self-center">
+                  {link.data.label}
+                </Badge>
                 <h1 className="text-2xl font-semibold tracking-tight text-balance">
                   Você foi convidado para o Shade
                 </h1>
