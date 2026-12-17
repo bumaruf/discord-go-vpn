@@ -1,9 +1,10 @@
 /** A login code in one box per digit, like the app shows it, so the two are compared at a glance. */
-export function CodeDigits({ code }: { code: string }) {
+export function LoginCode({ code }: { code: string }) {
+  const digits = code.split('')
   return (
     <p className="flex gap-2.5">
-      <span className="sr-only">Código {code.split('').join(' ')}</span>
-      {code.split('').map((digit, i) => (
+      <span className="sr-only">Código {digits.join(' ')}</span>
+      {digits.map((digit, i) => (
         <span
           key={i}
           aria-hidden
