@@ -1,7 +1,7 @@
 import { Network, RotateCw } from 'lucide-react'
 import { useState } from 'react'
 import { api, errorText, type State } from '../api'
-import { Button, Card, Dot, ErrorText } from './ui'
+import { Alert, Button, Dot, ErrorText } from './ui'
 
 const tone = {
   no_service: 'destructive',
@@ -29,32 +29,40 @@ export function NetworkBanner({ state }: { state: State }) {
   }[n.state]
 
   return (
-    <Card className="flex items-center gap-3 px-5 py-4">
-      <Dot tone={tone[n.state]} live={n.state === 'connecting' || n.state === 'retrying'} />
-      <span className="flex-1 text-[13px] text-muted-foreground">{text}</span>
+    <Alert
+      tone={n.state === 'no_service' || n.state === 'off' ? 'destructive' : 'default'}
+      icon={<Dot tone={tone[n.state]} live={n.state === 'connecting' || n.state === 'retrying'} />}
+      action={
+        <>
+          {n.state === 'off' && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                setError('')
+                api.networkUp().catch((err: unknown) => setError(errorText(err)))
+              }}
+            >
+              <Network />
+              Ligar
+            </Button>
+          )}
+          {stopped && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                setError('')
+                api.restartService().catch((err: unknown) => setError(errorText(err)))
+              }}
+            >
+              <RotateCw />
+              Reiniciar serviço
+            </Button>
+          )}
+        </>
+      }
+    >
+      {text}
       <ErrorText>{error}</ErrorText>
-      {n.state === 'off' && (
-        <Button
-          onClick={() => {
-            setError('')
-            api.networkUp().catch((err: unknown) => setError(errorText(err)))
-          }}
-        >
-          <Network />
-          Ligar
-        </Button>
-      )}
-      {stopped && (
-        <Button
-          onClick={() => {
-            setError('')
-            api.restartService().catch((err: unknown) => setError(errorText(err)))
-          }}
-        >
-          <RotateCw />
-          Reiniciar serviço
-        </Button>
-      )}
-    </Card>
+    </Alert>
   )
 }

@@ -43,7 +43,7 @@ export function Settings({ state }: { state: State }) {
           label={`${state.account.nickname} · ${state.account.email}`}
           hint={state.account.role === 'admin' ? 'Administrador' : 'Conectado neste PC'}
         >
-          <Button variant="danger" onClick={() => api.logout()}>
+          <Button variant="destructive" onClick={() => api.logout()}>
             <LogOut />
             Sair da conta
           </Button>

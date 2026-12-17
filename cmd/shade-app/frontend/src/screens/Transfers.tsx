@@ -67,7 +67,7 @@ export function Transfers({ state }: { state: State }) {
       {blocked && <NetworkBanner state={state} />}
 
       {asking && (
-        <Card className="flex items-center gap-3 px-5 py-4 animate-gv-rise">
+        <Card className="flex items-center gap-3 px-5 py-4">
           <Network className="size-4 text-muted-foreground" />
           <span className="flex-1 text-[13px] text-muted-foreground">
             A transferência passa pela rede das salas, que está desligada neste PC. Ligar agora?
@@ -75,14 +75,14 @@ export function Transfers({ state }: { state: State }) {
           <Button variant="ghost" onClick={() => setAsking(null)}>
             Agora não
           </Button>
-          <Button variant="primary" onClick={() => start(asking, true)}>
+          <Button onClick={() => start(asking, true)}>
             Ligar e continuar
           </Button>
         </Card>
       )}
 
       <div className={cn('grid grid-cols-2 gap-5', blocked && 'pointer-events-none opacity-50')}>
-        <Card className="flex flex-col gap-4 p-6 animate-gv-rise">
+        <Card className="flex flex-col gap-4 p-6">
           <div className="flex flex-col gap-1">
             <h2 className="text-xl font-semibold tracking-tight">Enviar</h2>
             <span className="text-muted-foreground">Você recebe um código de 4 dígitos para passar a quem recebe.</span>
@@ -105,7 +105,7 @@ export function Transfers({ state }: { state: State }) {
           <ErrorText>{error?.kind === 'send' && error.text}</ErrorText>
         </Card>
 
-        <Card className="flex flex-col gap-4 p-6 animate-gv-rise [animation-delay:80ms]">
+        <Card className="flex flex-col gap-4 p-6">
           <div className="flex flex-col gap-1">
             <h2 className="text-xl font-semibold tracking-tight">Receber</h2>
             <span className="text-muted-foreground">Digite o código que quem envia te passou.</span>
@@ -122,7 +122,7 @@ export function Transfers({ state }: { state: State }) {
             </Field>
             <ErrorText>{error?.kind === 'claim' && error.text}</ErrorText>
             <div className="flex justify-end">
-              <Button variant="primary" type="submit" disabled={busy !== '' || code.length !== codeLength}>
+              <Button type="submit" disabled={busy !== '' || code.length !== codeLength}>
                 <Download />
                 {busy !== 'claim' ? 'Continuar' : turningOn ? 'Ligando a rede das salas…' : 'Buscando…'}
               </Button>
@@ -198,7 +198,7 @@ function TransferCard({ transfer: t }: { transfer: Transfer }) {
   const progress = t.progress && t.progress.total > 0 ? t.progress.done / t.progress.total : t.stage === 'done' ? 1 : 0
 
   return (
-    <Card className="flex flex-col gap-3 px-5 py-4 animate-gv-rise">
+    <Card className="flex flex-col gap-3 px-5 py-4">
       <div className="flex items-center gap-3">
         {sending ? (
           <ArrowUpRight className="size-4 text-muted-foreground" />
@@ -246,7 +246,7 @@ function TransferCard({ transfer: t }: { transfer: Transfer }) {
             <Button variant="ghost" onClick={() => act(api.declineTransfer(t.id))}>
               Recusar
             </Button>
-            <Button variant="primary" onClick={() => act(api.acceptTransfer(t.id))}>
+            <Button onClick={() => act(api.acceptTransfer(t.id))}>
               <Download />
               Receber
             </Button>
@@ -257,7 +257,7 @@ function TransferCard({ transfer: t }: { transfer: Transfer }) {
             Fechar
           </Button>
         ) : (
-          <Button variant="danger" onClick={() => act(api.cancelTransfer(t.id))}>
+          <Button variant="destructive" onClick={() => act(api.cancelTransfer(t.id))}>
             Cancelar
           </Button>
         )}

@@ -128,7 +128,7 @@ export function Login({
             </Field>
           )}
           <ErrorText>{error}</ErrorText>
-          <Button variant="primary" type="submit" disabled={busy} className="h-10">
+          <Button type="submit" disabled={busy} className="h-10">
             <Mail />
             Enviar link de entrada
           </Button>
@@ -175,7 +175,7 @@ function Waiting({
         {started.code.split('').map((digit, i) => (
           <span
             key={i}
-            className="flex h-16 w-14 items-center justify-center rounded-xl border border-border bg-card font-mono text-3xl font-medium animate-gv-rise"
+            className="flex h-16 w-14 items-center justify-center rounded-xl border border-border bg-card font-mono text-3xl font-medium"
             style={{ animationDelay: `${i * 80}ms` }}
           >
             {digit}
@@ -186,7 +186,7 @@ function Waiting({
         {left > 0 ? `Esperando a confirmação · expira em ${clock(left)}` : 'O pedido expirou: peça um novo.'}
       </p>
       <div className="flex gap-2">
-        <Button onClick={onResend} disabled={busy}>
+        <Button variant="outline" onClick={onResend} disabled={busy}>
           <RotateCw />
           Reenviar
         </Button>

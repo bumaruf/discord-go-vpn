@@ -92,18 +92,18 @@ export function RoomView({
         </div>
         <div className="flex gap-2">
           {owner && (
-            <Button onClick={() => setManaging(!managing)}>
+            <Button variant="outline" onClick={() => setManaging(!managing)}>
               <Settings2 />
               Gerenciar
             </Button>
           )}
           {canLeave && (
-            <Button variant="danger" onClick={() => run(() => api.leaveRoom(id), () => go({ name: 'rooms' }))}>
+            <Button variant="destructive" onClick={() => run(() => api.leaveRoom(id), () => go({ name: 'rooms' }))}>
               <LogOut />
               Sair da sala
             </Button>
           )}
-          <Button variant="primary" onClick={() => copy('invite', invite)}>
+          <Button onClick={() => copy('invite', invite)}>
             {copied === 'invite' ? <Check /> : <Link2 />}
             {copied === 'invite' ? 'Convite copiado' : 'Convidar'}
           </Button>
@@ -169,7 +169,7 @@ export function RoomView({
           <Card className="flex flex-col gap-3 p-5">
             <span className="text-[13px] text-muted-foreground">Código da sala</span>
             <span className="selectable font-mono text-3xl font-semibold tracking-widest">{showCode(room.code)}</span>
-            <Button onClick={() => copy('link', link || showCode(room.code))}>
+            <Button variant="outline" onClick={() => copy('link', link || showCode(room.code))}>
               {copied === 'link' ? <Check /> : <Link2 />}
               {link ? 'Copiar link' : 'Copiar código'}
             </Button>
@@ -233,7 +233,7 @@ function MemberRow({
         {confirm !== '' && (
           <>
             <Button
-              variant={confirm === 'kick' ? 'danger' : 'primary'}
+              variant={confirm === 'kick' ? 'destructive' : 'default'}
               className="h-8"
               onClick={() => {
                 setConfirm('')
@@ -268,7 +268,7 @@ function Manage({
   const changed = name.trim() !== room.name || max !== room.max_members
 
   return (
-    <Card className="flex flex-col gap-4 p-5 animate-gv-rise">
+    <Card className="flex flex-col gap-4 p-5">
       <div className="grid grid-cols-[1fr_auto] items-end gap-4">
         <Field label="Nome da sala">
           <Input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
@@ -278,10 +278,10 @@ function Manage({
         </Field>
       </div>
       <div className="flex items-center gap-2">
-        <Button variant="primary" disabled={!changed || !name.trim()} onClick={() => run(() => api.updateRoom(room.id, name.trim(), max))}>
+        <Button disabled={!changed || !name.trim()} onClick={() => run(() => api.updateRoom(room.id, name.trim(), max))}>
           Salvar
         </Button>
-        <Button onClick={() => run(() => api.rotateCode(room.id))}>
+        <Button variant="outline" onClick={() => run(() => api.rotateCode(room.id))}>
           <RefreshCw />
           Trocar o código
         </Button>
@@ -289,7 +289,7 @@ function Manage({
         {deleting ? (
           <>
             <span className="text-[13px] text-muted-foreground">Apagar a sala para todos?</span>
-            <Button variant="danger" onClick={() => run(() => api.deleteRoom(room.id), onDeleted)}>
+            <Button variant="destructive" onClick={() => run(() => api.deleteRoom(room.id), onDeleted)}>
               Apagar
             </Button>
             <Button variant="ghost" onClick={() => setDeleting(false)}>
@@ -297,7 +297,7 @@ function Manage({
             </Button>
           </>
         ) : (
-          <Button variant="danger" onClick={() => setDeleting(true)}>
+          <Button variant="destructive" onClick={() => setDeleting(true)}>
             <Trash2 />
             Apagar sala
           </Button>

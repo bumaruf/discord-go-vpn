@@ -30,11 +30,11 @@ export function Home({ state, rooms, go }: { state: State; rooms: Room[] | null;
           </span>
         </div>
         <div className={unavailable ? 'hidden' : 'flex gap-2'}>
-          <Button onClick={() => go({ name: 'new', mode: 'join' })}>
+          <Button variant="outline" onClick={() => go({ name: 'new', mode: 'join' })}>
             <KeyRound />
             Entrar com código
           </Button>
-          <Button variant="primary" onClick={() => go({ name: 'new', mode: 'create' })}>
+          <Button onClick={() => go({ name: 'new', mode: 'create' })}>
             <Plus />
             Criar sala
           </Button>

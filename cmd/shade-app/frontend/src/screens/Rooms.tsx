@@ -25,11 +25,11 @@ export function Rooms({
           <span className="text-muted-foreground">Uma rede local com a galera, para jogar como se estivessem na mesma casa.</span>
         </div>
         <div className={unavailable ? 'hidden' : 'flex gap-2'}>
-          <Button onClick={() => go({ name: 'new', mode: 'join' })}>
+          <Button variant="outline" onClick={() => go({ name: 'new', mode: 'join' })}>
             <KeyRound />
             Entrar com código
           </Button>
-          <Button variant="primary" onClick={() => go({ name: 'new', mode: 'create' })}>
+          <Button onClick={() => go({ name: 'new', mode: 'create' })}>
             <Plus />
             Criar sala
           </Button>

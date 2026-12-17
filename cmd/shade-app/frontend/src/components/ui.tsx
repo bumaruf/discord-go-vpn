@@ -1,5 +1,8 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
 
+// Sizes and variants follow the panel's components (panel/components/ui), so the app and the
+// panel read as one product.
+
 export function cn(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(' ')
 }
@@ -28,25 +31,27 @@ export function BrandMark({ className }: { className?: string }) {
   )
 }
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
+type Variant = 'default' | 'outline' | 'ghost' | 'destructive'
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-foreground text-background border-foreground hover:bg-foreground/90',
-  secondary: 'bg-card text-foreground border-border hover:bg-accent',
-  ghost: 'bg-transparent text-muted-foreground border-transparent hover:text-foreground hover:bg-accent',
-  danger: 'bg-transparent text-destructive border-border hover:bg-destructive/10',
+  default: 'border-foreground bg-foreground text-background hover:bg-foreground/85',
+  outline: 'border-border bg-background text-foreground hover:bg-muted',
+  ghost: 'border-transparent bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground',
+  destructive: 'border-transparent bg-destructive/10 text-destructive hover:bg-destructive/20',
 }
 
 export function Button({
-  variant = 'secondary',
+  variant = 'default',
+  size = 'default',
   className,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: 'default' | 'icon' }) {
   return (
     <button
       type="button"
       className={cn(
-        'inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-lg border px-3.5 text-sm font-medium transition-colors focus-visible:outline-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4',
+        'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border text-sm font-medium transition-colors focus-visible:outline-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4',
+        size === 'icon' ? 'w-8' : 'px-2.5',
         variants[variant],
         className,
       )}
@@ -59,7 +64,7 @@ export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElem
   return (
     <input
       className={cn(
-        'h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-ring focus:outline-none',
+        'h-9 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-ring focus:outline-none',
         className,
       )}
       {...props}
@@ -78,7 +83,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 }
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn('rounded-2xl border border-border bg-card', className)}>{children}</div>
+  return <div className={cn('rounded-xl border border-border bg-card', className)}>{children}</div>
 }
 
 export type Tone = 'success' | 'warning' | 'muted' | 'download' | 'destructive'
@@ -101,12 +106,52 @@ export function Dot({ tone, live }: { tone: Tone; live?: boolean }) {
   )
 }
 
+export function Badge({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-muted px-2 text-xs font-medium tabular-nums whitespace-nowrap',
+        className,
+      )}
+    >
+      {children}
+    </span>
+  )
+}
+
+/** A notice in the page, like the panel's Alert: an icon, the text, and its action on the right. */
+export function Alert({
+  icon,
+  tone = 'default',
+  action,
+  children,
+}: {
+  icon: ReactNode
+  tone?: 'default' | 'destructive'
+  action?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <div
+      role="alert"
+      className={cn(
+        'flex items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2.5 text-sm [&>svg]:size-4 [&>svg]:shrink-0',
+        tone === 'destructive' ? 'text-destructive' : 'text-foreground',
+      )}
+    >
+      {icon}
+      <div className={cn('flex-1', tone === 'default' && 'text-muted-foreground')}>{children}</div>
+      {action}
+    </div>
+  )
+}
+
 export function Avatar({ name, dim, className }: { name: string; dim?: boolean; className?: string }) {
   return (
     <span
       aria-hidden
       className={cn(
-        'inline-flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold shadow-[0_0_0_2px_#000]',
+        'inline-flex size-6 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold shadow-[0_0_0_2px_var(--card)]',
         dim ? 'bg-muted text-muted-foreground' : 'bg-foreground text-background',
         className,
       )}
@@ -147,29 +192,6 @@ export function Toggle({
         )}
       />
     </button>
-  )
-}
-
-/** The blue glow drifting behind the screens. */
-export function Aurora({ className }: { className?: string }) {
-  return (
-    <div
-      aria-hidden
-      className={cn(
-        'pointer-events-none absolute size-[560px] rounded-full bg-[radial-gradient(closest-side,var(--download),transparent)] opacity-20 animate-gv-drift',
-        className,
-      )}
-    />
-  )
-}
-
-/** The faint grid at the top of every screen. */
-export function Grid() {
-  return (
-    <div
-      aria-hidden
-      className="pointer-events-none absolute inset-0 opacity-50 [background-image:linear-gradient(rgba(255,255,255,.035)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.035)_1px,transparent_1px)] [background-size:48px_48px] [mask-image:radial-gradient(ellipse_at_50%_0%,#000_30%,transparent_75%)]"
-    />
   )
 }
 

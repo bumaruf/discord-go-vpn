@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react'
-import type { State } from '../api'
+import type { Room, State } from '../api'
 import type { Screen } from '../App'
-import { Aurora, Avatar, BrandMark, cn, Grid } from './ui'
+import { onlineRoomCount, tunnelPill } from '../summary'
+import { AccountMenu } from './AccountMenu'
+import { Badge, BrandMark, cn, Dot } from './ui'
 
 export type Section = 'home' | 'rooms' | 'transfers' | 'settings'
 
@@ -12,32 +14,45 @@ const sections: { id: Section; label: string; screen: Screen }[] = [
   { id: 'settings', label: 'Configurações', screen: { name: 'settings' } },
 ]
 
-/** The frame of the signed-in screens: header with the tunnel's pill, the tabs, the page. */
+/** The frame of the signed-in screens, laid out like the panel's: header, tabs, the page. */
 export function Shell({
   state,
+  rooms,
   section,
   go,
   children,
 }: {
   state: State
+  rooms: Room[] | null
   section: Section
   go: (s: Screen) => void
   children: ReactNode
 }) {
+  const pill = tunnelPill(state)
+  const online = onlineRoomCount(rooms, state.account.id)
+
   return (
-    <div className="relative flex h-full flex-col overflow-hidden">
-      <Grid />
-      <Aurora className="-top-[260px] left-[62%]" />
-      <header className="relative z-10 flex-none border-b border-border bg-black/85">
-        <div className="flex h-14 items-center gap-3 px-7">
-          <button type="button" onClick={() => go({ name: 'home' })} className="flex items-center gap-2.5 font-semibold">
+    <div className="flex h-full flex-col">
+      <header className="flex-none border-b border-border bg-background">
+        <div className="mx-auto flex h-[52px] max-w-[960px] items-center gap-3 px-5">
+          <button type="button" onClick={() => go({ name: 'home' })} className="flex items-center gap-2.5 font-medium">
             <BrandMark />
             Shade
           </button>
-          <div className="flex-1" />
-          <Avatar name={state.account.nickname} />
+          <div className="ml-auto flex items-center gap-2">
+            <span
+              className={cn(
+                'flex h-7 items-center gap-2 rounded-full border border-border px-2.5 text-xs',
+                pill.tone === 'success' ? 'text-foreground' : 'text-muted-foreground',
+              )}
+            >
+              <Dot tone={pill.tone} live={pill.live} />
+              {pill.text}
+            </span>
+            <AccountMenu account={state.account} />
+          </div>
         </div>
-        <nav aria-label="Seções" className="flex px-[18px]">
+        <nav aria-label="Seções" className="mx-auto -mb-px flex h-10 max-w-[960px] px-3">
           {sections.map((s) => (
             <button
               key={s.id}
@@ -45,17 +60,22 @@ export function Shell({
               onClick={() => go(s.screen)}
               aria-current={section === s.id ? 'page' : undefined}
               className={cn(
-                'relative flex h-11 items-center px-2.5 transition-colors',
-                section === s.id ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
+                'group relative flex items-center px-1 transition-colors',
+                'after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-foreground after:opacity-0',
+                section === s.id ? 'text-foreground after:opacity-100' : 'text-muted-foreground hover:text-foreground',
               )}
             >
-              {s.label}
-              {section === s.id && <span className="absolute inset-x-2.5 bottom-0 h-0.5 rounded bg-foreground" />}
+              <span className="flex items-center gap-2 rounded-md px-2 py-1.5 group-hover:bg-muted">
+                {s.label}
+                {s.id === 'rooms' && online > 0 && <Badge>{online}</Badge>}
+              </span>
             </button>
           ))}
         </nav>
       </header>
-      <main className="relative z-[1] min-h-0 flex-1 overflow-y-auto px-8 py-7">{children}</main>
+      <main className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex max-w-[960px] flex-col gap-4 px-6 pt-4 pb-5">{children}</div>
+      </main>
     </div>
   )
 }

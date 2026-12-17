@@ -63,7 +63,7 @@ function Create({ go, focus }: { go: (s: Screen) => void; focus: boolean }) {
   }
 
   return (
-    <Card className="flex flex-col gap-5 p-6 animate-gv-rise">
+    <Card className="flex flex-col gap-5 p-6">
       <div className="flex flex-col gap-1">
         <h1 className="text-xl font-semibold tracking-tight">Criar sala</h1>
         <span className="text-muted-foreground">Você vira o dono e recebe o código para convidar.</span>
@@ -87,7 +87,7 @@ function Create({ go, focus }: { go: (s: Screen) => void; focus: boolean }) {
           <Button variant="ghost" onClick={() => go({ name: 'rooms' })}>
             Cancelar
           </Button>
-          <Button variant="primary" type="submit" disabled={busy || !name.trim()}>
+          <Button type="submit" disabled={busy || !name.trim()}>
             <Plus />
             Criar e copiar convite
           </Button>
@@ -155,7 +155,7 @@ function Join({
   const full = preview !== null && preview.members >= preview.max_members
 
   return (
-    <Card className="flex flex-col gap-5 p-6 animate-gv-rise [animation-delay:80ms]">
+    <Card className="flex flex-col gap-5 p-6">
       <div className="flex flex-col gap-1">
         <h1 className="text-xl font-semibold tracking-tight">Entrar com código</h1>
         <span className="text-muted-foreground">Ou só abra o link que te mandaram.</span>
@@ -171,7 +171,7 @@ function Join({
           />
         </Field>
         {preview && (
-          <div className="flex items-center gap-3 rounded-xl border border-border px-4 py-3 animate-gv-rise">
+          <div className="flex items-center gap-3 rounded-xl border border-border px-4 py-3">
             <Avatar name={preview.owner_nickname} />
             <div className="flex flex-col">
               <span className="font-medium">{preview.name}</span>
@@ -190,7 +190,7 @@ function Join({
         )}
         <ErrorText>{error}</ErrorText>
         <div className="flex justify-end">
-          <Button variant="primary" type="submit" disabled={busy || !preview || full}>
+          <Button type="submit" disabled={busy || !preview || full}>
             <LogIn />
             Entrar na sala
           </Button>
