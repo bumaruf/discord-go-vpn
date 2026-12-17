@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { CodeDigits } from '@/components/public/code-digits'
 import { PublicShell } from '@/components/public/public-shell'
 import { Card, CardContent } from '@/components/ui/card'
 import { readLoginLink } from '@/lib/account-api'
@@ -28,9 +29,7 @@ export default async function AuthorizePage({ params }: { params: Promise<{ toke
                   código na tela for este:
                 </p>
               </div>
-              <p className="font-mono text-4xl font-semibold tracking-[0.3em] tabular-nums">
-                {link.data.code}
-              </p>
+              <CodeDigits code={link.data.code} />
               <AuthorizeButton token={token} signup={link.data.signup} />
               <p className="text-xs text-muted-foreground">
                 Não foi você? Ignore este e-mail: sem o clique, ninguém entra.
