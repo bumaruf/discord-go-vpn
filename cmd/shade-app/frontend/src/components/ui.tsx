@@ -81,7 +81,7 @@ export function Card({ className, children }: { className?: string; children: Re
   return <div className={cn('rounded-2xl border border-border bg-card', className)}>{children}</div>
 }
 
-type Tone = 'success' | 'warning' | 'muted' | 'download' | 'destructive'
+export type Tone = 'success' | 'warning' | 'muted' | 'download' | 'destructive'
 
 const tones: Record<Tone, string> = {
   success: 'bg-success',
