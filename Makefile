@@ -1,5 +1,6 @@
-#   make           client for this system
+#   make           client for this system; on Linux amd64 it carries the window, built first
 #   make app       desktop app for this system (needs Node, and GTK 4 + WebKitGTK 6 on Linux)
+#   make window    the Linux window (as make app) where shade embeds it
 #   make dist      Linux and Windows (amd64 and arm64), with SHA256SUMS; VERSION=v1.2.3 for a release
 #   make wintun    download wintun.dll (pinned) for the Windows build to embed; dist runs it
 #   make sign      update.json and its signature for dist/ (needs VERSION and UPDATE_SIGNING_KEY)
@@ -19,6 +20,7 @@ PKG     := ./cmd/shade
 APP     := shade-app
 APP_PKG := ./cmd/shade-app
 APP_WEB := cmd/shade-app/frontend
+WINDOW  := internal/window/embedded/bin/window
 DIST    := dist
 
 # Reproducible build: unsigned binaries are verified by hash (README.md). A build
@@ -33,8 +35,11 @@ ifneq ($(PAGES),)
 LDFLAGS += -X github.com/bumaruf/discord-go-vpn/internal/apiclient.DefaultPages=$(PAGES)
 endif
 
-.PHONY: all app app-web dist wintun sign icon syso lint check-names test e2e clean provisiond android
+.PHONY: all app app-web window dist wintun sign icon syso lint check-names test e2e clean provisiond android
 
+ifeq ($(shell go env GOOS)/$(shell go env GOARCH),linux/amd64)
+all: window
+endif
 all:
 	@echo "· $(BIN) (this system)"
 	@go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN) $(PKG)
@@ -46,6 +51,12 @@ app-web:
 app: app-web
 	@echo "· $(APP) (this system)"
 	@go build -tags app $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(APP) $(APP_PKG)
+
+# The Linux window links WebKitGTK through CGO; shade carries it and runs it only
+# where the library exists (internal/window), so shade itself stays CGO-free.
+window: app-web
+	@echo "· window linux/amd64"
+	@GOOS=linux GOARCH=amd64 CGO_ENABLED=1 go build -tags app $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(WINDOW) $(APP_PKG)
 
 # Wintun's prebuilt DLLs, signed by WireGuard LLC and free to ship with an app.
 WINTUN_VERSION := 0.14.1
@@ -64,9 +75,9 @@ $(WINTUN_DIR)/%.dll: $(WINTUN_ZIP)
 	@unzip -p $< wintun/bin/$*/wintun.dll > $@
 	@echo "· wintun $(WINTUN_VERSION) ($*)"
 
-# The Linux app links WebKitGTK through CGO, so dist builds it only for the
+# The Linux window links WebKitGTK through CGO, so dist builds it only for the
 # machine it runs on (amd64 in release.yml); Windows' needs no CGO.
-dist: wintun app-web
+dist: wintun window
 	@mkdir -p $(DIST)
 	@echo "· linux/amd64"
 	@GOOS=linux   GOARCH=amd64 CGO_ENABLED=0 go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(DIST)/$(BIN)           $(PKG)
@@ -77,7 +88,7 @@ dist: wintun app-web
 	@echo "· windows/arm64"
 	@GOOS=windows GOARCH=arm64 CGO_ENABLED=0 go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(DIST)/$(BIN)-arm64.exe $(PKG)
 	@echo "· app linux/amd64"
-	@GOOS=linux   GOARCH=amd64 CGO_ENABLED=1 go build -tags app $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(DIST)/$(APP)       $(APP_PKG)
+	@cp $(WINDOW) $(DIST)/$(APP)
 	@echo "· app windows/amd64"
 	@GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags app $(GOFLAGS) -ldflags "$(LDFLAGS) -H windowsgui" -o $(DIST)/$(APP).exe       $(APP_PKG)
 	@echo "· app windows/arm64"
@@ -185,5 +196,5 @@ e2e:
 	go test -tags e2e -count=1 -v ./e2e/
 
 clean:
-	rm -f $(BIN) $(BIN).exe $(BIN)-arm64.exe $(APP)
+	rm -f $(BIN) $(BIN).exe $(BIN)-arm64.exe $(APP) $(WINDOW)
 	rm -rf $(DIST) android/build android/app/build android/app/libs

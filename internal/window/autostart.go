@@ -1,0 +1,70 @@
+package window
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// Autostart starts the shade file with the session, in the window's place:
+// Wails' own autostart names the running executable, a memfd here. Its entry
+// has the file name Wails gives the app ("Shade"), so either replaces the other.
+type Autostart struct {
+	Dir        string // $XDG_CONFIG_HOME/autostart
+	Executable string
+}
+
+// AutostartDir is the session's XDG autostart folder.
+func AutostartDir() (string, error) {
+	if cfg := os.Getenv("XDG_CONFIG_HOME"); cfg != "" {
+		return filepath.Join(cfg, "autostart"), nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".config", "autostart"), nil
+}
+
+func (a Autostart) path() string { return filepath.Join(a.Dir, "shade.desktop") }
+
+func (a Autostart) execLine() string { return "Exec=" + quoteExec(a.Executable) + " " + HiddenFlag }
+
+// Enabled reports whether the session starts this shade file.
+func (a Autostart) Enabled() bool {
+	data, err := os.ReadFile(a.path())
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.TrimSpace(line) == a.execLine() {
+			return true
+		}
+	}
+	return false
+}
+
+func (a Autostart) Set(on bool) error {
+	if !on {
+		if err := os.Remove(a.path()); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	if err := os.MkdirAll(a.Dir, 0o755); err != nil {
+		return err
+	}
+	entry := "[Desktop Entry]\nType=Application\nName=Shade\n" + a.execLine() +
+		"\nX-GNOME-Autostart-enabled=true\nTerminal=false\n"
+	return os.WriteFile(a.path(), []byte(entry), 0o644)
+}
+
+// quoteExec quotes one argument of a desktop entry's Exec key.
+func quoteExec(arg string) string {
+	if !strings.ContainsAny(arg, " \t\"`$\\") {
+		return arg
+	}
+	r := strings.NewReplacer(`"`, `\"`, "`", "\\`", `$`, `\$`, `\`, `\\`)
+	return `"` + r.Replace(arg) + `"`
+}
