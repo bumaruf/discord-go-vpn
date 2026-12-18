@@ -17,11 +17,8 @@ import (
 
 // Open is Opener.Open with the window's executable in memory.
 func Open(windowExe []byte, args []string) int {
-	osRelease, err := os.ReadFile("/etc/os-release")
-	if err != nil {
-		osRelease, _ = os.ReadFile("/usr/lib/os-release")
-	}
-	o := Opener{Env: os.Environ(), OSRelease: string(osRelease), Notify: notify, Stderr: os.Stderr}
+	o := Opener{Env: os.Environ(), OSRelease: osRelease(), Notify: notify, Stderr: os.Stderr}
+	var err error
 	if o.Executable, err = os.Executable(); err != nil {
 		return o.fail(err)
 	}
@@ -29,6 +26,24 @@ func Open(windowExe []byte, args []string) int {
 		return o.fail(err)
 	}
 	return o.Open(args)
+}
+
+// InstallHintFor is InstallHint for the window's executable on this machine.
+func InstallHintFor(windowExe []byte) (string, bool) {
+	l, err := load(windowExe)
+	if err != nil {
+		return "", false
+	}
+	defer l.file.Close()
+	return InstallHint(l, osRelease())
+}
+
+func osRelease() string {
+	data, err := os.ReadFile("/etc/os-release")
+	if err != nil {
+		data, _ = os.ReadFile("/usr/lib/os-release")
+	}
+	return string(data)
 }
 
 // memLoader is the window's executable in a memfd, which no disk or noexec
@@ -49,14 +64,14 @@ func load(exe []byte) (*memLoader, error) {
 	}
 	// MFD_EXEC keeps the memfd executable where vm.memfd_noexec=1 seals the
 	// others; kernels before 6.3 refuse the flag.
-	fd, err := unix.MemfdCreate("shade", unix.MFD_CLOEXEC|unix.MFD_EXEC)
+	fd, err := unix.MemfdCreate(processName, unix.MFD_CLOEXEC|unix.MFD_EXEC)
 	if errors.Is(err, unix.EINVAL) {
-		fd, err = unix.MemfdCreate("shade", unix.MFD_CLOEXEC)
+		fd, err = unix.MemfdCreate(processName, unix.MFD_CLOEXEC)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("memfd_create: %w", err)
 	}
-	f := os.NewFile(uintptr(fd), "shade")
+	f := os.NewFile(uintptr(fd), processName)
 	if _, err := f.Write(exe); err != nil {
 		f.Close()
 		return nil, err

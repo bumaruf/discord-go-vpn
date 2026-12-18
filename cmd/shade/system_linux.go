@@ -13,11 +13,13 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/servicemode"
 	"github.com/bumaruf/discord-go-vpn/internal/sysinstall"
+	"github.com/bumaruf/discord-go-vpn/internal/window"
+	"github.com/bumaruf/discord-go-vpn/internal/window/embedded"
 )
 
 // install.sh tells a release that installs itself by this text: keep
 // "shade system install" in it.
-const systemUsage = `Uso: shade system install -user NOME [-binary CAMINHO] [-app CAMINHO]
+const systemUsage = `Uso: shade system install -user NOME [-binary CAMINHO]
        shade system uninstall [-purge]`
 
 // runSystem is the Linux install, which install.sh hands over to.
@@ -44,7 +46,7 @@ func runSystem(args []string) int {
 		if err == nil && *purge {
 			say("removido, inclusive o token salvo.")
 		} else if err == nil {
-			say("removido. O token salvo ficou em " + sysinstall.Current().State + "; -purge apaga.")
+			say("removido. A sua conta e as configurações do app ficaram; o token salvo ficou em " + sysinstall.Current().State + " (-purge apaga).")
 		}
 	case "handoff":
 		err = systemHandoff(in, args[1:])
@@ -63,7 +65,6 @@ func systemInstall(in *sysinstall.Installer, args []string) error {
 	fs := flag.NewFlagSet("install", flag.ExitOnError)
 	owner := fs.String("user", "", "de quem é o Discord que o túnel leva")
 	binary := fs.String("binary", "", "o programa a instalar (o padrão é este)")
-	app := fs.String("app", "", "o app de desktop a instalar ao lado; sem ele, a bandeja")
 	_ = fs.Parse(args)
 	u, err := user.Lookup(*owner)
 	if *owner == "" || *owner == "root" || err != nil {
@@ -74,28 +75,27 @@ func systemInstall(in *sysinstall.Installer, args []string) error {
 			return err
 		}
 	}
-	if err := in.Install(sysinstall.Options{Owner: *owner, Binary: *binary, App: *app, Homes: []string{"/root", u.HomeDir}}); err != nil {
+	if err := in.Install(sysinstall.Options{Owner: *owner, Binary: *binary, Homes: []string{"/root", u.HomeDir}}); err != nil {
 		return err
 	}
 	cur := sysinstall.Current()
 	say("serviço ativo (systemctl status " + cur.UnitName() + ")")
-	session := []string{cur.Link, "tray"}
-	if *app != "" {
-		session = []string{cur.App, "--hidden"}
+	// What runs in the session is the previous version's, from memory or an old install.
+	stopSessionClients()
+	exe := embedded.Window()
+	if hint, lacking := window.InstallHintFor(exe); lacking {
+		say(hint)
+		say("o serviço já funciona; com o pacote instalado, abra o Shade pelo menu de aplicativos.")
+		return nil
 	}
-	// The app and the tray belong to the desktop session; its systemd user
-	// manager has the session's environment when the compositor exported it.
-	run := append([]string{"--user", "--machine=" + *owner + "@", "--collect", "--quiet"}, session...)
-	if _, err := os.Stat(filepath.Join("/run/user", u.Uid, "bus")); err == nil && exec.Command("systemd-run", run...).Run() == nil {
+	// The window belongs to the desktop session, whose systemd user manager has
+	// the session's environment when the compositor exported it. Opened once,
+	// it turns its own start at login on.
+	run := []string{"--user", "--machine=" + *owner + "@", "--collect", "--quiet", cur.Bin, window.HiddenFlag}
+	if _, err := os.Stat(filepath.Join("/run/user", u.Uid, "bus")); err == nil && exe != nil && exec.Command("systemd-run", run...).Run() == nil {
 		say("aberto na bandeja")
-	} else {
-		say("abre no próximo login")
 	}
-	if *app != "" {
-		say("pronto. Abra o Shade pelo menu de aplicativos e entre com o seu e-mail.")
-	} else {
-		say("pronto. A bandeja conecta o túnel; o painel abre por ela, ou com: shade")
-	}
+	say("pronto. Abra o Shade pelo menu de aplicativos e entre com o seu e-mail.")
 	return nil
 }
 
@@ -113,9 +113,11 @@ func systemHandoff(in *sysinstall.Installer, args []string) error {
 	return fmt.Errorf("instalação desconhecida: %q", *from)
 }
 
-// stopSessionClients closes the tray and the app of every install, which run
-// in the desktop session, outside the service's unit.
+// stopSessionClients closes the window, and the tray and the app of the
+// installs from before v2, which run in the desktop session, outside the
+// service's unit.
 func stopSessionClients() {
+	window.StopAll()
 	for _, l := range sysinstall.All() {
 		for _, pattern := range []string{l.Bin + " tray", l.Link + " tray", "^" + l.App} {
 			_ = exec.Command("pkill", "-f", pattern).Run()

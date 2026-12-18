@@ -1,6 +1,7 @@
 #!/bin/sh
-# Checks install.sh's choice of release files and its handover to a program
-# that installs itself, by loading its functions without running it.
+# Checks install.sh's choice of release files, its handover to a program that
+# installs itself and what it says without a build, by loading its functions
+# without running it.
 #
 #   sh install_test.sh
 set -eu
@@ -27,10 +28,11 @@ sums() { for n in "$@"; do echo "0000  $n"; done > "$tmp/SHA256SUMS"; }
 
 sums govpn govpn-app govpn.exe SHA256SUMS
 check "a govpn release gives govpn" "$(pick_asset "$tmp/SHA256SUMS" shade govpn)" govpn
-check "and its app" "$(pick_asset "$tmp/SHA256SUMS" shade-app govpn-app)" govpn-app
+check "and its v1 app" "$(pick_asset "$tmp/SHA256SUMS" govpn-app)" govpn-app
 
-sums shade shade-app shade-arm64 govpn-like
+sums shade shade.exe govpn-like
 check "a shade release gives shade" "$(pick_asset "$tmp/SHA256SUMS" shade govpn)" shade
+check "and no arm64 build" "$(pick_asset "$tmp/SHA256SUMS" govpn-arm64 || echo none)" none
 check "a name only as a prefix doesn't count" "$(pick_asset "$tmp/SHA256SUMS" govpn || echo none)" none
 
 sums discord-go-vpn discord-go-vpn.exe
@@ -40,5 +42,11 @@ printf 'header\nUso: shade system install -user NOME\n' > "$tmp/new"
 printf 'Uso de govpn:\n' > "$tmp/old"
 check "a Shade binary installs itself" "$(installs_itself "$tmp/new" && echo yes || echo no)" yes
 check "an older one doesn't" "$(installs_itself "$tmp/old" && echo yes || echo no)" no
+
+case $(no_build aarch64) in
+*"v2 não tem versão para Linux arm64"*) echo "ok: arm64 learns v2 isn't there" ;;
+*) echo "FAIL: arm64 is told: $(no_build aarch64)"; failed=1 ;;
+esac
+check "another machine is named" "$(no_build riscv64)" "a release mais nova não tem build para riscv64"
 
 exit $failed

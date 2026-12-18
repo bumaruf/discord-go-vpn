@@ -53,6 +53,17 @@ func (o Opener) Open(args []string) int {
 	return 0
 }
 
+// InstallHint says what to install when l can't start for want of a library
+// it links: the install tells it, since the service starts without the window.
+func InstallHint(l Loader, osRelease string) (string, bool) {
+	var missing *MissingLibraryError
+	if !errors.As(l.Check(), &missing) {
+		return "", false
+	}
+	n := webkitNotice(osRelease)
+	return n.summary + ". " + n.terminal, true
+}
+
 // fail tells why the window didn't open, also in a notification: opened from
 // the menu, nobody sees the terminal.
 func (o Opener) fail(err error) int {

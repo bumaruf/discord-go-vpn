@@ -50,7 +50,6 @@ type Installer struct {
 type Options struct {
 	Owner  string
 	Binary string // the program to install
-	App    string // the desktop app to install beside it; empty puts the tray in its place
 	// Homes are where a token saved by a run with sudo may be.
 	Homes []string
 }
@@ -125,9 +124,6 @@ func (in *Installer) prepare(from Layout, exe string) error {
 	opts := Options{Owner: ownerFromUnit(string(unit)), Binary: exe}
 	if opts.Owner == "" {
 		return fmt.Errorf("a unidade %s não diz de quem é o Discord (-user)", from.Unit)
-	}
-	if _, err := os.Stat(in.at(from.App)); err == nil {
-		opts.App = in.at(from.App)
 	}
 	if err := in.writeFiles(Current(), opts); err != nil {
 		return err
@@ -258,7 +254,7 @@ func (in *Installer) newestPresent() (Layout, bool) {
 
 // retire takes an old install down once the current one runs, keeping its
 // paths as links to the current program for what still points there: the
-// person's command, and the app's own start at login.
+// person's command, and the old app's start at login, which opens the window.
 func (in *Installer) retire(old Layout) {
 	cur := Current()
 	in.remove(old.Unit, old.AppEntry, old.Autostart, old.Icon)
@@ -266,18 +262,16 @@ func (in *Installer) retire(old Layout) {
 	in.link(cur.Bin, old.Link)
 	if _, err := os.Lstat(in.at(old.Prefix)); err == nil {
 		in.link(cur.Bin, old.Bin)
-		if _, err := os.Stat(in.at(cur.App)); err == nil {
-			in.link(cur.App, old.App)
-		} else {
-			in.remove(old.App)
-		}
+	}
+	if _, err := os.Lstat(in.at(old.App)); err == nil {
+		in.link(cur.Bin, old.App)
 	}
 }
 
 // undo removes what prepare wrote, leaving the old install as it was.
 func (in *Installer) undo(from Layout) {
 	cur := Current()
-	in.remove(cur.Unit, cur.AppEntry, cur.Autostart, cur.Icon, cur.Link)
+	in.remove(cur.Unit, cur.AppEntry, cur.Icon, cur.Link)
 	_ = os.RemoveAll(in.at(cur.Prefix))
 	if _, err := os.Stat(in.at(from.State)); err == nil {
 		_ = os.RemoveAll(in.at(cur.State))
@@ -301,28 +295,17 @@ func (in *Installer) link(target, path string) {
 	_ = os.Symlink(target, in.at(path))
 }
 
+// writeFiles puts the one file in place, with the unit and the menu entry
+// that run it, and takes out what a build from before v2 put beside it.
 func (in *Installer) writeFiles(cur Layout, opts Options) error {
 	if err := copyFile(opts.Binary, in.at(cur.Bin), 0o755); err != nil {
 		return err
 	}
-	if opts.App != "" {
-		if err := copyFile(opts.App, in.at(cur.App), 0o755); err != nil {
-			return err
-		}
-	} else {
-		in.remove(cur.App)
-	}
+	in.remove(cur.App, cur.Autostart)
 	for _, l := range All() {
 		in.link(cur.Bin, l.Link)
 	}
-	files := map[string]string{cur.Unit: unitFile(cur, opts.Owner)}
-	if opts.App != "" {
-		files[cur.AppEntry] = appEntry(cur)
-		in.remove(cur.Autostart)
-	} else {
-		files[cur.AppEntry] = trayEntry(cur)
-		files[cur.Autostart] = trayAutostart(cur)
-	}
+	files := map[string]string{cur.Unit: unitFile(cur, opts.Owner), cur.AppEntry: menuEntry(cur)}
 	for path, content := range files {
 		if err := writeFile(in.at(path), []byte(content), 0o644); err != nil {
 			return err
