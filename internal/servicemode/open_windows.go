@@ -14,8 +14,8 @@ import (
 )
 
 // OpenFromInstall runs before the window opens. Opened from anywhere but the install, it
-// installs (behind the UAC prompt) and reopens the install with args: false means this
-// process exits with code.
+// installs (behind the UAC prompt) and reopens the install with args; when this process
+// doesn't open the window, it exits with code.
 func OpenFromInstall(args []string) (bool, int) {
 	exe, err := os.Executable()
 	if err != nil {

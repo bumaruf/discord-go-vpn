@@ -69,7 +69,7 @@ func main() {
 	if args, ok := servicemode.Args(os.Args[1:]); ok {
 		os.Exit(servicemode.Run(args))
 	}
-	if ok, code := servicemode.OpenFromInstall(os.Args[1:]); !ok {
+	if here, code := servicemode.OpenFromInstall(os.Args[1:]); !here {
 		os.Exit(code)
 	}
 	selfUpdate()

@@ -71,7 +71,6 @@ func openRegistered() (windows.Handle, bool) {
 	return 0, false
 }
 
-// open opens a service with the rights any user has.
 func open(name string) (windows.Handle, bool) {
 	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
 	if err != nil {

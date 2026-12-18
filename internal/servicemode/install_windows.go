@@ -22,7 +22,6 @@ import (
 // uninstall".
 const uninstallKey = `Software\Microsoft\Windows\CurrentVersion\Uninstall\Shade`
 
-// installedExe is the install's executable.
 func installedExe() (string, error) {
 	dir, err := programFiles("Shade")
 	return filepath.Join(dir, "shade.exe"), err
@@ -210,9 +209,8 @@ func removeFolder(dir string) {
 			return nil
 		}
 		if aside := path + ".old"; os.Rename(path, aside) == nil {
-			path = aside
+			deleteAtBoot(aside)
 		}
-		deleteAtBoot(path)
 		return nil
 	})
 	deleteAtBoot(dir)
