@@ -37,9 +37,7 @@ type Opener struct {
 // Open runs the window with args in this process's place.
 func (o Opener) Open(args []string) int {
 	err := o.Loader.Check()
-	var missing *MissingLibraryError
-	if errors.As(err, &missing) {
-		n := webkitNotice(o.OSRelease)
+	if n, missing, ok := lacking(err, o.OSRelease); ok {
 		fmt.Fprintf(o.Stderr, "%s\n%s\n(%s)\n", n.summary, n.terminal, missing)
 		_ = o.Notify(n.summary, n.body)
 		return 1
@@ -51,6 +49,25 @@ func (o Opener) Open(args []string) int {
 		return o.fail(err)
 	}
 	return 0
+}
+
+// InstallHint says what to install when l can't start for want of a library
+// it links: the install tells it, since the service starts without the window.
+func InstallHint(l Loader, osRelease string) (string, bool) {
+	n, _, ok := lacking(l.Check(), osRelease)
+	if !ok {
+		return "", false
+	}
+	return n.summary + ". " + n.terminal, true
+}
+
+// lacking is the notice for a check that failed for want of a library.
+func lacking(checkErr error, osRelease string) (notice, *MissingLibraryError, bool) {
+	var missing *MissingLibraryError
+	if !errors.As(checkErr, &missing) {
+		return notice{}, nil, false
+	}
+	return webkitNotice(osRelease), missing, true
 }
 
 // fail tells why the window didn't open, also in a notification: opened from
