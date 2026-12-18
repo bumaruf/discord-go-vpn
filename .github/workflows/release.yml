@@ -66,11 +66,11 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
       - run: cd dist && sha256sum shade.apk >> SHA256SUMS
       # update.json names the files, so clients from before the rename update
-      # to these and keep their own file name (docs/legacy.md).
+      # to these and keep their own file name (docs/legacy.md). The names never
+      # change (README.md, Arquivos da release).
       - run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
-            dist/shade dist/shade-arm64 dist/shade.exe dist/shade-arm64.exe \
-            dist/shade-app \
+            dist/shade-linux-amd64 dist/shade-windows-amd64.exe dist/shade-windows-arm64.exe \
             dist/shade.apk dist/SHA256SUMS dist/update.json dist/update.json.sig
         env:
           GH_TOKEN: ${{ github.token }}

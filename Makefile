@@ -1,7 +1,7 @@
 #   make           client for this system; on Linux amd64 it carries the window, built first
 #   make app       desktop app for this system (needs Node, and GTK 4 + WebKitGTK 6 on Linux)
 #   make window    the Linux window (as make app) where shade embeds it
-#   make dist      Linux and Windows (amd64 and arm64; one shade.exe per arch), with SHA256SUMS; VERSION=v1.2.3 for a release
+#   make dist      the release's executables (update.ReleaseFiles: Linux amd64, Windows amd64 and arm64), with SHA256SUMS; VERSION=v1.2.3 for a release
 #   make wintun    download wintun.dll (pinned) for the Windows build to embed; dist runs it
 #   make sign      update.json and its signature for dist/ (needs VERSION and UPDATE_SIGNING_KEY)
 #   make icon      regenerate build/icon.ico from build/brand/shade-icon.svg
@@ -77,22 +77,20 @@ $(WINTUN_DIR)/%.dll: $(WINTUN_ZIP)
 
 # The Linux window links WebKitGTK through CGO, so dist builds it only for the
 # machine it runs on (amd64 in release.yml). Windows' shade.exe is the app's
-# package, without CGO.
+# package, without CGO. The names are update.ReleaseFiles' (README.md, Arquivos da
+# release); Linux arm64 stays on v1.
 WINDOWS_APP := GOOS=windows CGO_ENABLED=0 go build -tags app $(GOFLAGS) -ldflags "$(LDFLAGS) -H windowsgui"
+RELEASE     := $(BIN)-linux-amd64 $(BIN)-windows-amd64.exe $(BIN)-windows-arm64.exe
 
 dist: wintun window
 	@mkdir -p $(DIST)
 	@echo "· linux/amd64"
-	@GOOS=linux   GOARCH=amd64 CGO_ENABLED=0 go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(DIST)/$(BIN)           $(PKG)
-	@echo "· linux/arm64"
-	@GOOS=linux   GOARCH=arm64 CGO_ENABLED=0 go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(DIST)/$(BIN)-arm64     $(PKG)
+	@GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(DIST)/$(BIN)-linux-amd64 $(PKG)
 	@echo "· windows/amd64"
-	@GOARCH=amd64 $(WINDOWS_APP) -o $(DIST)/$(BIN).exe       $(APP_PKG)
+	@GOARCH=amd64 $(WINDOWS_APP) -o $(DIST)/$(BIN)-windows-amd64.exe $(APP_PKG)
 	@echo "· windows/arm64"
-	@GOARCH=arm64 $(WINDOWS_APP) -o $(DIST)/$(BIN)-arm64.exe $(APP_PKG)
-	@echo "· app linux/amd64"
-	@cp $(WINDOW) $(DIST)/$(APP)
-	@cd $(DIST) && sha256sum $(BIN) $(BIN)-arm64 $(BIN).exe $(BIN)-arm64.exe $(APP) > SHA256SUMS
+	@GOARCH=arm64 $(WINDOWS_APP) -o $(DIST)/$(BIN)-windows-arm64.exe $(APP_PKG)
+	@cd $(DIST) && sha256sum $(RELEASE) > SHA256SUMS
 	@ls -lh $(DIST)
 	@echo
 	@echo "publish SHA256SUMS with the binaries -- it is how anyone"
@@ -100,9 +98,7 @@ dist: wintun window
 	@cat $(DIST)/SHA256SUMS
 
 sign:
-	@go run ./cmd/updatesign sign -version $(VERSION) -dir $(DIST) \
-	  linux/amd64=$(BIN) linux/arm64=$(BIN)-arm64 windows/amd64=$(BIN).exe windows/arm64=$(BIN)-arm64.exe \
-	  linux/amd64/app=$(APP) windows/amd64/app=$(BIN).exe windows/arm64/app=$(BIN)-arm64.exe
+	@go run ./cmd/updatesign sign -version $(VERSION) -dir $(DIST)
 	@echo "· $(DIST)/update.json, $(DIST)/update.json.sig"
 
 # Needs ImageMagick; build/icon.ico is committed. The source is the
@@ -190,5 +186,5 @@ e2e:
 	go test -tags e2e -count=1 -v ./e2e/
 
 clean:
-	rm -f $(BIN) $(BIN).exe $(BIN)-arm64.exe $(APP) $(WINDOW)
+	rm -f $(BIN) $(BIN).exe $(APP) $(WINDOW)
 	rm -rf $(DIST) android/build android/app/build android/app/libs
