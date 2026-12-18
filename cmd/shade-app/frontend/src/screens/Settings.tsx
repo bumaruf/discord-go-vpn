@@ -1,13 +1,15 @@
-import { LogOut } from 'lucide-react'
+import { LogOut, QrCode } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, errorText, type Settings as Prefs, type State } from '../api'
 import { PageHeader } from '../components/PageHeader'
+import { PhoneLogin } from '../components/PhoneLogin'
 import { Button, Card, ErrorText, Toggle } from '../components/ui'
 
 export function Settings({ state }: { state: State }) {
   const [prefs, setPrefs] = useState<Prefs | null>(null)
   const [autostart, setAutostart] = useState<boolean | null>(null)
   const [error, setError] = useState('')
+  const [phoneLogin, setPhoneLogin] = useState(false)
 
   useEffect(() => {
     api.settings().then(setPrefs)
@@ -77,20 +79,33 @@ export function Settings({ state }: { state: State }) {
           </Group>
         </div>
 
-        <Group title="Sistema">
-          <Row label="Iniciar com o sistema" hint="Abre na bandeja ao fazer login">
-            {autostart !== null && (
-              <Toggle label="Iniciar com o sistema" checked={autostart} onChange={toggleAutostart} />
-            )}
-          </Row>
-          <Row label="Servidor" hint="Vem do convite">
-            <span className="font-mono text-xs text-muted-foreground">{state.server_host}</span>
-          </Row>
-          <Row label="Versão" hint="Atualização automática assinada">
-            <span className="font-mono text-xs text-muted-foreground">{state.version}</span>
-          </Row>
-        </Group>
+        <div className="flex min-w-0 flex-col gap-4">
+          <Group title="Sistema">
+            <Row label="Iniciar com o sistema" hint="Abre na bandeja ao fazer login">
+              {autostart !== null && (
+                <Toggle label="Iniciar com o sistema" checked={autostart} onChange={toggleAutostart} />
+              )}
+            </Row>
+            <Row label="Servidor" hint="Vem do convite">
+              <span className="font-mono text-xs text-muted-foreground">{state.server_host}</span>
+            </Row>
+            <Row label="Versão" hint="Atualização automática assinada">
+              <span className="font-mono text-xs text-muted-foreground">{state.version}</span>
+            </Row>
+          </Group>
+
+          <Group title="Celular">
+            <Row label="Entrar no celular" hint="O app Android lê um QR e entra nesta conta, sem e-mail">
+              <Button variant="outline" onClick={() => setPhoneLogin(true)}>
+                <QrCode />
+                Mostrar QR
+              </Button>
+            </Row>
+          </Group>
+        </div>
       </div>
+
+      {phoneLogin && <PhoneLogin server={state.server} onClose={() => setPhoneLogin(false)} />}
     </>
   )
 }
