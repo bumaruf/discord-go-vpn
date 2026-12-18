@@ -324,7 +324,7 @@ func (c scm) Exists(name string) bool {
 func (c scm) Create(sv servicemove.Service) error {
 	s, err := c.m.CreateService(sv.Name, sv.Exe, mgr.Config{
 		DisplayName: sv.DisplayName, Description: sv.Description, StartType: mgr.StartAutomatic,
-	}, "service")
+	}, Command)
 	if err != nil {
 		return err
 	}

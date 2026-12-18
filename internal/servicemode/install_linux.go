@@ -27,7 +27,7 @@ func Installer() *sysinstall.Installer {
 //go:embed icon.png
 var menuIconPNG []byte
 
-// MenuIcon is the menu entry's icon, so the installer ships no image.
+// MenuIcon is the menu entry's icon.
 func MenuIcon() []byte { return menuIconPNG }
 
 // refreshDesktop rebuilds the caches menus read, so the entries' link schemes

@@ -12,10 +12,10 @@ func TestTheServiceModeIsChosenByTheFirstArgument(t *testing.T) {
 		wantService bool
 		wantArgs    []string
 	}{
-		{"no arguments open the window", nil, false, nil},
-		{"autostart opens the window", []string{"--hidden"}, false, nil},
-		{"a link opens the window", []string{"shade://join/abc"}, false, nil},
-		{"service only counts first", []string{"--hidden", "service"}, false, nil},
+		{"no arguments", nil, false, nil},
+		{"a flag", []string{"--hidden"}, false, nil},
+		{"a link", []string{"shade://join/abc"}, false, nil},
+		{"service after another argument", []string{"--hidden", "service"}, false, nil},
 		{"the Linux unit", []string{"service", "-user", "ana", "-discord", "/opt/discord/Discord"}, true, []string{"-user", "ana", "-discord", "/opt/discord/Discord"}},
 		{"the SCM", []string{"service"}, true, []string{}},
 		{"the Windows install", []string{"service", "install"}, true, []string{"install"}},

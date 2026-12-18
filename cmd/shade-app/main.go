@@ -1,9 +1,9 @@
 //go:build app
 
-// Command shade-app is the desktop window and tray over internal/desktop, and
-// with "service" first runs as the service, like shade. It needs CGO and
-// WebKitGTK on Linux, so it builds only with -tags app, apart from the static
-// shade binary; the frontend in frontend/ is built first (make app).
+// Command shade-app is the desktop window and tray over internal/desktop. It
+// needs CGO and WebKitGTK on Linux, so it builds only with -tags app, apart
+// from the static shade binary; the frontend in frontend/ is built first
+// (make app).
 package main
 
 import (

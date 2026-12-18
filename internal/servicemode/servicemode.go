@@ -1,6 +1,7 @@
 // Package servicemode is the service's entry point, shared by every executable
 // that runs as the service: the arguments systemd or the Windows Service
-// Control Manager start it with, and the Windows service's registration.
+// Control Manager start it with, the Windows service's registration, and the
+// Linux install, which the service migrates at its start.
 package servicemode
 
 // Command is the first argument that runs an executable as the service.
