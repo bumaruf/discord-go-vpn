@@ -287,3 +287,35 @@ func (m *Mongo) FindSession(ctx context.Context, tokenHash string) (*account.Ses
 func (m *Mongo) RevokeSession(ctx context.Context, tokenHash string, at time.Time) error {
 	return m.updateExisting(ctx, accountSessionsCollection, bson.M{"_id": tokenHash}, bson.M{"$set": bson.M{fieldRevokedAt: at}})
 }
+
+// loginQRDoc is keyed by the code's hash, like a session by its token's.
+type loginQRDoc struct {
+	CodeHash  string    `bson:"_id"`
+	AccountID string    `bson:"accountId"`
+	CreatedAt time.Time `bson:"createdAt"`
+	ExpiresAt time.Time `bson:"expiresAt"`
+}
+
+func (m *Mongo) InsertLoginQR(ctx context.Context, q account.LoginQR) error {
+	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
+	defer cancel()
+
+	_, err := m.db.Collection(loginQRsCollection).InsertOne(ctx, loginQRDoc(q))
+	return err
+}
+
+func (m *Mongo) TakeLoginQR(ctx context.Context, codeHash string, now time.Time) (*account.LoginQR, error) {
+	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
+	defer cancel()
+
+	var doc loginQRDoc
+	err := m.db.Collection(loginQRsCollection).FindOneAndDelete(ctx, bson.M{"_id": codeHash, fieldExpiresAt: bson.M{"$gt": now}}).Decode(&doc)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	q := account.LoginQR(doc)
+	return &q, nil
+}
