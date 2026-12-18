@@ -47,5 +47,4 @@ jobs:
             dist/shade
             dist/shade.exe
             dist/shade-app
-            dist/shade-app.exe
             dist/shade.apk

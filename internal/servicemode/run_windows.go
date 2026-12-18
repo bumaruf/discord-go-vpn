@@ -32,22 +32,20 @@ const (
 
 // Run is what the Service Control Manager runs ("shade service"); from a
 // console it serves in the foreground, for debugging. "install" and
-// "uninstall" register it.
+// "uninstall" register it. The executable is a window program (-H windowsgui), so nothing
+// here may count on a console.
 func Run(args []string) int {
-	if len(args) > 0 {
-		switch args[0] {
-		// Elevated, these run in a console of their own, which would close before the result
-		// could be read.
-		case "install":
-			return holdWindow(installService())
-		case "uninstall":
-			return holdWindow(uninstallService())
-		case "start":
-			return startService()
-		}
-	}
-	isService, err := svc.IsWindowsService()
-	if err != nil || !isService {
+	switch serviceMode(args, underSCM) {
+	// Elevated, these run in a console of their own, which would close before the result
+	// could be read.
+	case Install:
+		return holdWindow(installService())
+	case Uninstall:
+		return holdWindow(uninstallService())
+	case Start:
+		return startService()
+	case Foreground:
+		console.AttachParentConsole()
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
 		return serve(ctx)
@@ -68,12 +66,17 @@ func Run(args []string) int {
 	return 0
 }
 
+func underSCM() bool {
+	isService, err := svc.IsWindowsService()
+	return err == nil && isService
+}
+
 func serve(ctx context.Context) int {
 	restart, err := service.Run(ctx, service.Options{
 		Mode: routing.ModeWiresock, Version: update.Version, CheckUpdate: true,
 	})
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "service:", errtext.Translate(err))
+		log.Printf("service: %v", err)
 		return 1
 	}
 	if restart != nil {
@@ -134,7 +137,6 @@ func startService() int {
 	if err := StartStoppedService(); err != nil {
 		return failWith(err)
 	}
-	fmt.Println("Serviço do Shade rodando.")
 	return 0
 }
 
@@ -191,7 +193,7 @@ func installService() int {
 	if err := mover.Install(plan); err != nil {
 		return failWith(err)
 	}
-	fmt.Printf("Serviço do Shade instalado em %s e iniciado.\n", plan.To.Exe)
+	console.Report(fmt.Sprintf("Serviço do Shade instalado em %s e iniciado.", plan.To.Exe), false)
 	return 0
 }
 
@@ -302,10 +304,10 @@ func uninstallService() int {
 		}
 	}
 	if !found {
-		fmt.Println("O serviço do Shade não está instalado.")
+		console.Report("O serviço do Shade não está instalado.", false)
 		return 0
 	}
-	fmt.Println("Serviço do Shade removido.")
+	console.Report("Serviço do Shade removido.", false)
 	return 0
 }
 
@@ -386,6 +388,6 @@ func restartAfterUpdates(s *mgr.Service) {
 }
 
 func failWith(err error) int {
-	fmt.Fprintln(os.Stderr, errtext.Translate(err))
+	console.Report(errtext.Translate(err), true)
 	return 1
 }

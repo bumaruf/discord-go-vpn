@@ -16,8 +16,8 @@ func EnsureElevated() {
 	if Elevate() {
 		os.Exit(0)
 	}
-	fmt.Fprint(os.Stderr, "\nnão consegui pedir a elevação automaticamente.\n"+
-		"  clique com o botão direito no programa e escolha \"Executar como administrador\"\n")
+	Report("não consegui pedir a elevação automaticamente.\n"+
+		"  clique com o botão direito no programa e escolha \"Executar como administrador\"", true)
 	HoldWindow()
 	os.Exit(1)
 }
