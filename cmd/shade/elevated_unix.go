@@ -12,9 +12,6 @@ import (
 
 func canHoldInterface() bool { return os.Geteuid() == 0 }
 
-// startStoppedService: only Windows has a service an update may leave stopped.
-func startStoppedService() error { return nil }
-
 var (
 	defaultAsRoot     = func() bool { return os.Geteuid() == 0 }
 	defaultLookupHome = func(name string) (string, error) {

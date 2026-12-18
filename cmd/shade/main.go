@@ -15,15 +15,17 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/platform/console"
 	"github.com/bumaruf/discord-go-vpn/internal/profile"
 	"github.com/bumaruf/discord-go-vpn/internal/routing"
+	"github.com/bumaruf/discord-go-vpn/internal/servicemode"
 )
 
 func main() {
 	// The Linux install's two halves, the root service and the session's tray,
 	// and the account and room commands.
+	if args, ok := servicemode.Args(os.Args[1:]); ok {
+		os.Exit(servicemode.Run(args))
+	}
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
-		case "service":
-			os.Exit(runService(os.Args[2:]))
 		case "tray":
 			os.Exit(runTray())
 		case "icon":
@@ -81,7 +83,7 @@ func main() {
 		if profilePath == "" {
 			// A service an update left stopped holds the tunnel once started; without one,
 			// this process raises its own.
-			_ = startStoppedService()
+			_ = servicemode.StartStoppedService()
 		}
 	}
 
