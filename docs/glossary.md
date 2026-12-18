@@ -2,7 +2,7 @@
 
 Cada termo do domínio tem **uma** tradução em inglês, e ela vale igual em Go, TypeScript, MongoDB, rotas HTTP e env vars. Para nomear algo novo, procure o termo aqui primeiro. Um nome novo é combinado com o dono. Um conceito que não está na tabela entra como uma linha nova.
 
-O texto que o usuário final lê continua em pt-BR (TUI, CLI, painel). O glossário vale só para os nomes no código e nos dados.
+O texto que o usuário final lê continua em pt-BR (app de PC, app Android, painel). O glossário vale só para os nomes no código e nos dados.
 
 | pt-BR | English | O que é neste projeto |
 |---|---|---|
@@ -10,7 +10,7 @@ O texto que o usuário final lê continua em pt-BR (TUI, CLI, painel). O glossá
 | individual | individual invite | Token v1 ou link de convite de uma pessoa. Tipo `individual`, o padrão de um convite sem tipo gravado. |
 | grupo | global invite | Token v1 ou link de convite compartilhado por várias pessoas. Tipo `global`; o painel diz "Grupo". A diferença para o individual é só de organização. |
 | link de convite | signup link | O link `/i/<código>` que o admin cria no painel para alguém criar uma conta. Individual ou de grupo, revogável; excluir o link não afeta as contas já criadas por ele. |
-| token de conexão | connection token | O que quem usa recebe e cola no cliente: `dgv1_` + base64url de `{server, fingerprint, invite}`. Leva o endereço do `provisiond`, a impressão digital do certificado e o convite. |
+| token de conexão | connection token | O que quem usa a v1 recebe e cola no cliente (a v2 de PC não pede token; o app Android ainda aceita): `dgv1_` + base64url de `{server, fingerprint, invite}`. Leva o endereço do `provisiond`, a impressão digital do certificado e o convite. |
 | dispositivo | device | Uma máquina e quem a usa (o painel diz "dispositivo", nunca "PC"): o nome do computador que o cliente envia mais o usuário do sistema, sem diferenciar maiúsculas. Fica dentro do último token v1 ou conta pela qual a máquina entrou. |
 | usuário do sistema | os user | A conta do sistema operacional que roda o Discord: `SUDO_USER` no Linux, o usuário da sessão da área de trabalho no Windows. |
 | aluguel, acesso | lease | Peer WireGuard temporário que o `provisiond` concede a uma execução do cliente. Tem prazo de validade e é renovado enquanto o cliente roda. |
@@ -40,11 +40,11 @@ O texto que o usuário final lê continua em pt-BR (TUI, CLI, painel). O glossá
 | bloquear, desbloquear | block, unblock | Derrubar os leases e a conexão de sala de um dispositivo e recusar os próximos (`423`) até o admin desfazer. Campo `blockedAt` no dispositivo. O convite e os outros dispositivos dele não mudam. |
 | período | period | O intervalo de consumo escolhido no painel: hoje, 7 dias, 30 dias ou desde o início. Vai na URL como `?period=`. |
 | túnel | tunnel | O túnel WireGuard por onde passa o Discord, levantado pelo transporte do cliente. |
-| perfil | profile | Configuração WireGuard que o cliente usa: um `.conf` na pasta ou a que vem de um lease. |
+| perfil | profile | Configuração WireGuard que o cliente usa: a que vem de um lease ou, no app Android, um `.conf`. |
 | app | desktop app | O programa de janela (`shade-app`; no Windows, o próprio `shade.exe`): túnel do Discord, salas e conta, falando com o serviço. Fica na bandeja ao fechar. |
 | janela | window | O app aberto na tela. No Linux, o `shade` leva a janela dentro e a carrega da memória só quando o WebKitGTK 6 existe (`internal/window`). |
-| bandeja | tray | Ícone do cliente na área de notificação: no Windows junto do programa, no Linux um processo da sessão (`shade tray`) que controla o serviço. |
-| serviço | service | O processo com privilégio que segura o túnel do Discord e a rede das salas e atende a bandeja, o painel e o app: no Linux, root sob o systemd, pelo socket de controle; no Windows, o serviço `shade` como SYSTEM, pelo pipe `\\.\pipe\shade`. |
+| bandeja | tray | Ícone do app na área de notificação, onde ele fica ao fechar a janela. |
+| serviço | service | O processo com privilégio que segura o túnel do Discord e a rede das salas e atende o app: no Linux, root sob o systemd, pelo socket de controle; no Windows, o serviço `shade` como SYSTEM, pelo pipe `\\.\pipe\shade`. |
 | atualização automática | update | O cliente de Linux e Windows trocando o próprio executável pela versão mais nova das Releases do GitHub, ao abrir e antes de conectar. Pacote `internal/update`. |
 | manifesto de atualização | update manifest | O `update.json` de cada release: versão e SHA-256 de cada binário, assinado com ed25519 no `update.json.sig`. |
 | bloco rápido | tile | Botão do app Android nas configurações rápidas, que liga e desliga o túnel. |
@@ -67,7 +67,7 @@ O texto que o usuário final lê continua em pt-BR (TUI, CLI, painel). O glossá
 | configurações | settings | Os limites que o painel muda sem reiniciar o servidor: quem cria salas, salas por conta, pessoas por sala e túneis do Discord por conta. |
 | configurações do app | app settings | As preferências locais da aba Configurações do app: ligar o túnel ao abrir, iniciar com o sistema. Não confundir com as configurações do servidor. |
 | suspender (conta) | suspend | Bloquear uma conta: sessões, túneis e conexão de sala caem na hora, e ela não entra de novo até ser reativada. |
-| rede das salas, interface das salas | room interface | A interface `shade0` que o cliente cria com wireguard-go: um endereço por sala e o servidor como peer de todas. `rooms up` liga, `rooms down` desliga. |
+| rede das salas, interface das salas | room interface | A interface `shade0` que o serviço cria com wireguard-go: um endereço por sala e o servidor como peer de todas. O app a liga com `OpRoomsUp` e desliga com `OpRoomsDown`. |
 | nome na sala | room name | `apelido.sala`: o nome DNS de um membro, respondido pelo próprio cliente em `10.20.255.53`. |
 | transferência | transfer | Arquivos que um PC manda para outro, sempre por conexão direta e nunca pelo relay. |
 | oferta, envio | offer | Uma transferência que quem envia abriu e que ainda espera o código. |

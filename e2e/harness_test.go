@@ -190,6 +190,7 @@ func build() error {
 		"provisiond":   "./cmd/provisiond",
 		"wireguard-go": "golang.zx2c4.com/wireguard",
 		"probe":        "./e2e/probe",
+		"appdriver":    "./e2e/appdriver",
 	} {
 		// Without VCS stamping: under sudo, git would refuse a checkout another user owns.
 		cmd := exec.Command("go", "build", "-buildvcs=false", "-o", filepath.Join(env.bin, name), pkg)

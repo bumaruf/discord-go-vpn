@@ -19,9 +19,10 @@ import (
 )
 
 // service is the Linux service as install.sh's unit runs it: root, owning the tunnel, idle until
-// a client (the tray, the app, the screen) connects over the control socket.
+// a client, the app, connects over the control socket.
 type service struct {
 	cmd     *exec.Cmd
+	home    string
 	out     *syncBuffer
 	discord discordStub
 	exited  chan struct{}
@@ -35,7 +36,7 @@ func startService(t *testing.T) *service {
 	}
 
 	home := t.TempDir()
-	s := &service{out: &syncBuffer{}, discord: newDiscordStub(t, home), exited: make(chan struct{})}
+	s := &service{home: home, out: &syncBuffer{}, discord: newDiscordStub(t, home), exited: make(chan struct{})}
 	s.cmd = exec.Command(filepath.Join(env.bin, "shade"), "service", "-user", "root", "-discord", s.discord.path)
 	s.cmd.Env = append(withoutSudo(os.Environ()),
 		"HOME="+home,
@@ -66,7 +67,15 @@ func startService(t *testing.T) *service {
 	return s
 }
 
-// controlClient is what the tray and the app are to the service.
+// saveToken leaves a connection token where a v1 install saved it for the service.
+func (s *service) saveToken(t *testing.T, token string) string {
+	t.Helper()
+	path := filepath.Join(s.home, "config", "shade", "token")
+	writeFile(t, path, token+"\n", 0o600)
+	return path
+}
+
+// controlClient is what the app is to the service.
 type controlClient struct {
 	conn   *control.Conn
 	events chan control.Event
@@ -150,53 +159,19 @@ func connected(e control.Event) bool {
 	return e.Status != nil && e.Status.State == supervisor.StateHealthy && e.Status.DiscordTunneled
 }
 
-func TestServiceAsksForTheTokenAndCarriesDiscord(t *testing.T) {
+// The token a v1 install saved keeps carrying Discord until the legacy cutoff.
+func TestServiceCarriesDiscordWithTheSavedToken(t *testing.T) {
 	inv := createInvite(t)
 	s := startService(t)
-	tray := dialService(t)
-	tray.waitEvent(t, "its hello", func(e control.Event) bool { return e.Hello != nil })
-
-	tray.send(t, control.Request{Op: control.OpConnect})
-	tray.waitEvent(t, "the token question", func(e control.Event) bool { return e.Ask })
-	tray.send(t, control.Request{Op: control.OpToken, Token: inv.Token})
-	tray.waitEvent(t, "a healthy tunnel with Discord in it", connected)
-
-	inside := s.discord.waitRuns(t, 1)[0]
-	assertTunneled(t, inside)
-	if peers := serverPeers(t); len(peers) != 1 {
-		t.Fatalf("server peers while connected = %q, want the service's lease", peers)
-	}
-
-	tray.send(t, control.Request{Op: control.OpDisconnect})
-
-	if err := waitFor(func() bool { return len(serverPeers(t)) == 0 && !netnsExists(clientNetns) }); err != nil {
-		t.Fatalf("after disconnect: server peers %q, namespace left: %v", serverPeers(t), netnsExists(clientNetns))
-	}
-	if err := waitFor(func() bool { return !inside.alive() }); err != nil {
-		t.Fatal("the Discord inside the tunnel is still running after disconnect")
-	}
-	assertOutside(t, s.discord.waitRuns(t, 2)[1])
-}
-
-func TestServiceLeasesWithTheAccount(t *testing.T) {
-	session := signUp(t, "conta@e2e.test").sessionToken(t)
-	s := startService(t)
+	s.saveToken(t, inv.Token)
 	app := dialService(t)
 	app.waitEvent(t, "its hello", func(e control.Event) bool { return e.Hello != nil })
 
-	// What the desktop app sends: the account it holds, lent to the service.
-	app.send(t, control.Request{Op: control.OpConnect, Account: &control.AccountSession{
-		Server: "https://" + publicAPI, Session: session, Label: "e2e-pc",
-	}})
-	app.waitEvent(t, "a healthy tunnel with Discord in it", func(e control.Event) bool {
-		if e.Ask {
-			t.Fatal("the service asked for a token although an account was lent")
-		}
-		return connected(e)
-	})
+	app.send(t, control.Request{Op: control.OpConnect})
+	app.waitEvent(t, "a healthy tunnel with Discord in it", connected)
 	assertTunneled(t, s.discord.waitRuns(t, 1)[0])
 	if peers := serverPeers(t); len(peers) != 1 {
-		t.Fatalf("server peers while connected = %q, want the account's lease", peers)
+		t.Fatalf("server peers while connected = %q, want the token's lease", peers)
 	}
 }
 
@@ -220,9 +195,6 @@ func TestServiceSaysASuspendedAccountIsSuspended(t *testing.T) {
 		Server: "https://" + publicAPI, Session: session, Label: "e2e-pc",
 	}})
 	ended := app.waitEvent(t, "the start ending with the reason", func(e control.Event) bool {
-		if e.Ask {
-			t.Fatal("the service asked for a token for a refused account")
-		}
 		return e.Session != nil && e.Session.Error != ""
 	})
 	if !strings.Contains(ended.Session.Error, "suspensa") {

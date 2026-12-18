@@ -7,55 +7,41 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
 
-// client is one run of the real shade, as a person starts it with a pasted token, without a
-// terminal, so it prints the plain screen.
+// client is one click of a person in the window, run by appdriver over the app's own code,
+// with home as their home and config folder.
 type client struct {
-	cmd     *exec.Cmd
-	home    string
-	out     *syncBuffer
-	discord discordStub
-	exited  chan struct{}
+	cmd    *exec.Cmd
+	home   string
+	out    *syncBuffer
+	exited chan struct{}
 }
 
-func startClient(t *testing.T, token string) *client {
-	t.Helper()
-	return startShade(t, t.TempDir(), "-token", token, "-no-update")
-}
-
-// next runs another shade command as the same person, with the same config folder.
+// next runs another click as the same person, with the same config folder.
 func (c *client) next(t *testing.T, args ...string) *client {
 	t.Helper()
-	return startShade(t, c.home, args...)
+	return startApp(t, c.home, args...)
 }
 
-// startShade runs shade with args, home as its home and config folder, and a Discord stand-in.
-func startShade(t *testing.T, home string, args ...string) *client {
+func startApp(t *testing.T, home string, args ...string) *client {
 	t.Helper()
-	return startShadeVia(t, home, nil, args...)
+	return startAppVia(t, home, nil, args...)
 }
 
-// startShadeVia runs shade as startShade does, through the command line in via, such as a
-// pc's namespace.
-func startShadeVia(t *testing.T, home string, via []string, args ...string) *client {
+// startAppVia runs appdriver as startApp does, through the command line in via, such as a pc's
+// namespace.
+func startAppVia(t *testing.T, home string, via []string, args ...string) *client {
 	t.Helper()
-	c := &client{home: home, out: &syncBuffer{}, discord: newDiscordStub(t, home), exited: make(chan struct{})}
-
-	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
-		args = append(args, "-discord", c.discord.path)
-	}
-	argv := append(append(via[:len(via):len(via)], filepath.Join(env.bin, "shade")), args...)
+	c := &client{home: home, out: &syncBuffer{}, exited: make(chan struct{})}
+	argv := append(append(via[:len(via):len(via)], filepath.Join(env.bin, "appdriver")), args...)
 	c.cmd = exec.Command(argv[0], argv[1:]...)
-	// A config folder of its own, so no saved token leaks between tests; no SUDO_USER, so
-	// Discord opens as root and can write its record.
 	c.cmd.Env = append(withoutSudo(os.Environ()),
 		"HOME="+home,
 		"XDG_CONFIG_HOME="+filepath.Join(home, "config"),
-		// The client trusts /v2's certificate through the system pool, as it trusts Caddy's.
+		// The app trusts /v2's certificate through the system pool, as it trusts Caddy's.
 		"SSL_CERT_FILE="+env.publicCA,
 	)
 	c.cmd.Stdout, c.cmd.Stderr = c.out, c.out
@@ -66,9 +52,8 @@ func startShadeVia(t *testing.T, home string, via []string, args ...string) *cli
 	t.Cleanup(func() {
 		_ = c.cmd.Process.Kill()
 		<-c.exited
-		_ = exec.Command("pkill", "-9", "-x", "Discord").Run()
 		if t.Failed() {
-			t.Logf("shade output:\n%s", c.out.String())
+			t.Logf("appdriver %s output:\n%s", args[0], c.out.String())
 		}
 	})
 	return c
@@ -87,20 +72,7 @@ func withoutSudo(environ []string) []string {
 func (c *client) waitOutput(t *testing.T, want string) {
 	t.Helper()
 	if err := waitFor(func() bool { return strings.Contains(c.out.String(), want) }); err != nil {
-		t.Fatalf("shade never printed %q", want)
-	}
-}
-
-// stop is the person closing shade (Ctrl+C or closing the terminal).
-func (c *client) stop(t *testing.T) {
-	t.Helper()
-	if err := c.cmd.Process.Signal(syscall.SIGTERM); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case <-c.exited:
-	case <-time.After(waitTimeout):
-		t.Fatal("shade did not exit after SIGTERM")
+		t.Fatalf("appdriver never printed %q", want)
 	}
 }
 
@@ -115,7 +87,7 @@ func (c *client) exitCodeWithin(t *testing.T, timeout time.Duration) int {
 	case <-c.exited:
 		return c.cmd.ProcessState.ExitCode()
 	case <-time.After(timeout):
-		t.Fatal("shade did not exit")
+		t.Fatal("appdriver did not exit")
 		return 0
 	}
 }

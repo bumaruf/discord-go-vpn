@@ -378,9 +378,8 @@ func TestRoomsTurnedOffStayOffAcrossHellos(t *testing.T) {
 	}
 }
 
-// Without an account or a saved token the service asks for a token, which the app can't
-// answer: the connect stops with the reason instead of starting forever.
-func TestTokenAskStopsTheAppsConnect(t *testing.T) {
+// A start the service refuses, such as without an account, leaves the tunnel off with why.
+func TestARefusedStartKeepsItsReason(t *testing.T) {
 	app, _, svc := newApp(t, Settings{})
 	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
 	if err := app.DiscordConnect(); err != nil {
@@ -389,17 +388,13 @@ func TestTokenAskStopsTheAppsConnect(t *testing.T) {
 	if req := svc.next(t); req.Op != control.OpConnect {
 		t.Fatalf("request = %+v, want connect", req)
 	}
+	const why = "entre na sua conta para ligar o túnel do Discord"
 	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseStarting}})
-	svc.send(t, control.Event{Ask: true})
-	if req := svc.next(t); req.Op != control.OpDisconnect {
-		t.Fatalf("request = %+v, want disconnect", req)
-	}
-	// What the service sends as the cancelled start ends.
-	svc.send(t, control.Event{Session: &control.Session{Error: "conexão cancelada"}})
+	svc.send(t, control.Event{Session: &control.Session{Error: why}})
 	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
 	eventually(t, func() bool {
 		d := app.State().Discord
-		return d.Phase == control.PhaseIdle && d.Error == errNeedsAccount.Error()
+		return d.Phase == control.PhaseIdle && d.Error == why
 	})
 }
 

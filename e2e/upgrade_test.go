@@ -106,7 +106,6 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 				t.Errorf("%s leads to %q (%v), want %s", link, got, err, want)
 			}
 		}
-		runCmd(t, "/usr/local/bin/govpn", "icon", filepath.Join(t.TempDir(), "icon.png"))
 		for _, path := range control.SocketPaths()[:2] {
 			waitHello(t, func() (*control.Conn, error) { return control.DialPath(path) }, newRelease)
 		}
@@ -336,9 +335,6 @@ func connectAndDisconnect(t *testing.T, dial func() (*control.Conn, error)) {
 	c.waitEvent(t, "its hello", func(e control.Event) bool { return e.Hello != nil })
 	c.send(t, control.Request{Op: control.OpConnect})
 	c.waitEvent(t, "a healthy tunnel", func(e control.Event) bool {
-		if e.Ask {
-			t.Fatal("the service asked for the token it should have kept")
-		}
 		return e.Status != nil && e.Status.State == supervisor.StateHealthy
 	})
 	if peers := serverPeers(t); len(peers) != 1 {

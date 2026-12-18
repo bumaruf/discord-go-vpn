@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-var transferCode = regexp.MustCompile(`Código: (\d{4})\.`)
+var transferCode = regexp.MustCompile(`code (\d{4})`)
 
 // The transfer moves files between two accounts with no room in common, each on a pc with
 // its room network up.
@@ -29,11 +29,9 @@ type transferRig struct {
 
 func newTransferRig(t *testing.T, sender, receiver string, before func(sendPC, receivePC *pc)) *transferRig {
 	t.Helper()
-	r := &transferRig{
-		sender:   signUpOn(t, roomsAPI, sender),
-		receiver: signUpOn(t, roomsAPI, receiver),
-		savedDir: t.TempDir(),
-	}
+	r := &transferRig{sender: signUpOn(t, roomsAPI, sender), receiver: signUpOn(t, roomsAPI, receiver)}
+	// Where the app saves what it receives.
+	r.savedDir = filepath.Join(r.receiver.home, "Downloads", "Shade")
 	r.sendPC, r.receivePC = startPC(t, 1), startPC(t, 2)
 	if before != nil {
 		before(r.sendPC, r.receivePC)
@@ -62,15 +60,16 @@ func (r *transferRig) folder(t *testing.T, files map[string]int) string {
 	return root
 }
 
-// start runs shade send with paths and shade receive with its code; it returns both runs.
+// start sends paths from the sender's app and receives them in the receiver's with the code,
+// accepting; it returns both runs.
 func (r *transferRig) start(t *testing.T, paths ...string) (send, receive *client) {
 	t.Helper()
-	send = r.sendPC.shade(t, r.sender, append([]string{"send"}, paths...)...)
+	send = r.sendPC.app(t, r.sender, append([]string{"send"}, paths...)...)
 	if err := waitFor(func() bool { return transferCode.MatchString(send.out.String()) }); err != nil {
-		t.Fatalf("shade send printed no code:\n%s", send.out.String())
+		t.Fatalf("the sender's app printed no code:\n%s", send.out.String())
 	}
 	code := transferCode.FindStringSubmatch(send.out.String())[1]
-	receive = r.receivePC.shade(t, r.receiver, "receive", "-y", "-dir", r.savedDir, code)
+	receive = r.receivePC.app(t, r.receiver, "receive", code)
 	return send, receive
 }
 
@@ -105,10 +104,10 @@ func TestTransferMovesAFolderDirectly(t *testing.T) {
 	before := relayBytes(t)
 	send, receive := r.start(t, folder)
 	if code := receive.exitCodeWithin(t, 2*waitTimeout); code != 0 {
-		t.Fatalf("shade receive exited %d", code)
+		t.Fatalf("the receive exited %d", code)
 	}
 	if code := send.exitCode(t); code != 0 {
-		t.Fatalf("shade send exited %d", code)
+		t.Fatalf("the send exited %d", code)
 	}
 
 	if got, want := hashes(t, filepath.Join(r.savedDir, "fotos")), hashes(t, folder); !maps.Equal(got, want) {
@@ -122,12 +121,12 @@ func TestTransferMovesAFolderDirectly(t *testing.T) {
 		c    *client
 		want string
 	}{
-		{"receive", receive, "envia quer te mandar 3 arquivos ("},
-		{"send", send, "recebe usou o código."},
-		{"send", send, "Pronto: 3 arquivos enviados para recebe."},
+		{"receive", receive, "offer from envia: 3 files"},
+		{"send", send, "claimed by recebe"},
+		{"send", send, "sent 3 files to recebe"},
 	} {
 		if !strings.Contains(said.c.out.String(), said.want) {
-			t.Errorf("shade %s never said %q:\n%s", said.name, said.want, said.c.out.String())
+			t.Errorf("the %s never said %q:\n%s", said.name, said.want, said.c.out.String())
 		}
 	}
 }
@@ -140,16 +139,16 @@ func TestTransferFailsWithoutADirectPath(t *testing.T) {
 	started := time.Now()
 	send, receive := r.start(t, folder)
 	if code := receive.exitCodeWithin(t, 2*waitTimeout); code == 0 {
-		t.Fatal("shade receive succeeded with the UDP between the pcs blocked")
+		t.Fatal("the receive succeeded with the UDP between the pcs blocked")
 	}
 	if took := time.Since(started); took > 40*time.Second {
-		t.Errorf("shade receive took %v to give up", took)
+		t.Errorf("the receive took %v to give up", took)
 	}
 	if !strings.Contains(receive.out.String(), "não deu para conectar direto com o outro PC em 30 segundos") {
-		t.Errorf("shade receive did not say there was no direct path")
+		t.Errorf("the receive did not say there was no direct path")
 	}
 	if code := send.exitCode(t); code == 0 {
-		t.Error("shade send succeeded with the UDP between the pcs blocked")
+		t.Error("the send succeeded with the UDP between the pcs blocked")
 	}
 	if entries, _ := os.ReadDir(r.savedDir); len(entries) != 0 {
 		t.Errorf("saved %d entries", len(entries))
@@ -171,13 +170,13 @@ func TestTransferCutMidwayIsCancelledWithNothingLeft(t *testing.T) {
 	blockDirect(t, r.receivePC)
 
 	if code := receive.exitCodeWithin(t, 3*waitTimeout); code == 0 {
-		t.Fatal("shade receive succeeded with the path cut")
+		t.Fatal("the receive succeeded with the path cut")
 	}
 	if !strings.Contains(receive.out.String(), "ficou parada tempo demais") {
-		t.Errorf("shade receive did not say the transfer stalled")
+		t.Errorf("the receive did not say the transfer stalled")
 	}
 	if code := send.exitCodeWithin(t, 3*waitTimeout); code == 0 {
-		t.Error("shade send succeeded with the path cut")
+		t.Error("the send succeeded with the path cut")
 	}
 	var left []string
 	_ = filepath.WalkDir(r.savedDir, func(path string, d fs.DirEntry, err error) error {

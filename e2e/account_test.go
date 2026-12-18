@@ -12,8 +12,8 @@ import (
 	"testing"
 )
 
-// signUp creates an account with a signup link the way a person does, with shade login and the
-// emailed link, and returns the finished login run.
+// signUp creates an account with a signup link the way a person does, in the app and with the
+// emailed link, and returns the finished login.
 func signUp(t *testing.T, email string) *client {
 	t.Helper()
 	return signUpOn(t, publicAPI, email)
@@ -24,9 +24,9 @@ func signUpOn(t *testing.T, api, email string) *client {
 	t.Helper()
 	code := createSignupLink(t)
 	nickname, _, _ := strings.Cut(email, "@")
-	login := startShade(t, t.TempDir(), "login", "-server", "https://"+api, "-invite", code, "-nickname", nickname, email)
+	login := startApp(t, t.TempDir(), "login", "-server", "https://"+api, "-invite", code, "-nickname", nickname, email)
 
-	login.waitOutput(t, "Mandamos um e-mail para "+email)
+	login.waitOutput(t, "email sent to "+email)
 	sent := env.resend.waitEmail(t, email)
 	if !strings.Contains(sent.From, "login@e2e.test") {
 		t.Errorf("email from %q, want MAIL_FROM", sent.From)
@@ -34,18 +34,18 @@ func signUpOn(t *testing.T, api, email string) *client {
 	confirmLogin(t, sent)
 
 	if code := login.exitCode(t); code != 0 {
-		t.Fatalf("shade login exited %d:\n%s", code, login.out.String())
+		t.Fatalf("the login exited %d:\n%s", code, login.out.String())
 	}
-	if !strings.Contains(login.out.String(), "Pronto, você entrou como "+nickname+".") {
-		t.Fatalf("shade login did not confirm the account:\n%s", login.out.String())
+	if !strings.Contains(login.out.String(), "signed in as "+nickname) {
+		t.Fatalf("the login did not confirm the account:\n%s", login.out.String())
 	}
 	return login
 }
 
-// sessionToken is the account session shade login saved, which the app lends to the service.
+// sessionToken is the account session the login saved, which the app lends to the service.
 func (c *client) sessionToken(t *testing.T) string {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(c.home, "config", "shade", "session.json"))
+	raw, err := os.ReadFile(c.sessionFile())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,14 @@ func TestSignupByEmailLink(t *testing.T) {
 	}
 
 	logout := login.next(t, "logout")
-	if code := logout.exitCode(t); code != 0 || !strings.Contains(logout.out.String(), "Você saiu da conta.") {
-		t.Fatalf("shade logout with the saved session exited %d:\n%s", code, logout.out.String())
+	if code := logout.exitCode(t); code != 0 {
+		t.Fatalf("the logout exited %d:\n%s", code, logout.out.String())
 	}
+	if _, err := os.Stat(login.sessionFile()); !os.IsNotExist(err) {
+		t.Fatalf("the session outlived the logout: %v", err)
+	}
+}
+
+func (c *client) sessionFile() string {
+	return filepath.Join(c.home, "config", "shade", "session.json")
 }

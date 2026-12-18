@@ -86,9 +86,8 @@ type registration interface {
 }
 
 var (
-	errNoService    = errors.New("o serviço do Shade não está rodando; reinstale o app")
-	errNotStopped   = errors.New("o serviço não está parado")
-	errNeedsAccount = errors.New("entre na sua conta para ligar o túnel do Discord")
+	errNoService  = errors.New("o serviço do Shade não está rodando; reinstale o app")
+	errNotStopped = errors.New("o serviço não está parado")
 )
 
 // followService keeps a connection to the service, reconnecting until ctx ends.
@@ -109,7 +108,6 @@ func (a *App) followService(ctx context.Context) {
 		a.service = nil
 		a.serviceStopped = stopped && stoppedBefore
 		stoppedBefore = stopped
-		a.connecting = false
 		a.setNetwork(Network{State: NetworkNoService})
 		a.discord = Discord{Phase: control.PhaseIdle, Label: statustext.StateLabel(supervisor.StateStopped)}
 		a.pairs = nil
@@ -172,29 +170,10 @@ func (a *App) listen(conn *control.Conn) {
 			a.mu.Lock()
 			m.read(&a.discord, *ev.Reading, time.Now())
 			a.mu.Unlock()
-		case ev.Ask:
-			a.mu.Lock()
-			ours := a.connecting
-			a.connecting, a.needsAccount = false, ours
-			a.mu.Unlock()
-			if !ours {
-				continue
-			}
-			// Asked for a token, which only a terminal can type: the app's way in is the account.
-			_ = a.DiscordDisconnect()
-			a.mu.Lock()
-			a.discord = idleDiscord(errNeedsAccount.Error())
-			a.mu.Unlock()
 		case ev.Session != nil:
 			a.mu.Lock()
-			a.connecting = false
 			if ev.Session.Error != "" {
-				reason := ev.Session.Error
-				if a.needsAccount {
-					// The start failed because the app cancelled it at the token ask.
-					reason, a.needsAccount = errNeedsAccount.Error(), false
-				}
-				a.discord = idleDiscord(reason)
+				a.discord = idleDiscord(ev.Session.Error)
 			} else {
 				a.discord.Phase = control.PhaseRunning
 			}
@@ -326,17 +305,6 @@ func (a *App) NetworkDown() error { return a.send(control.Request{Op: control.Op
 
 func (a *App) refreshNetwork() { _ = a.send(control.Request{Op: control.OpRoomsRefresh}) }
 
-func (a *App) DiscordConnect() error {
-	a.mu.Lock()
-	a.connecting = true
-	a.mu.Unlock()
-	err := a.send(control.ConnectRequest())
-	if err != nil {
-		a.mu.Lock()
-		a.connecting = false
-		a.mu.Unlock()
-	}
-	return err
-}
+func (a *App) DiscordConnect() error { return a.send(control.ConnectRequest()) }
 
 func (a *App) DiscordDisconnect() error { return a.send(control.Request{Op: control.OpDisconnect}) }
