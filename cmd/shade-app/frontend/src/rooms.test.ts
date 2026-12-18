@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Member, Room, RoomPreview } from './api'
-import { canLeave, inviteText, memberConnection, roomBadge, roomLink, roomMeta, roomPresence, roomReach, seats } from './rooms'
+import { canLeave, invitationText, memberConnection, roomBadge, roomLink, people, roomMeta, roomPresence, roomReach, seats } from './rooms'
 
 function member(account_id: string, online: boolean, owner = false): Member {
   return { account_id, nickname: account_id, address: '10.20.1.1', owner, online }
@@ -30,6 +30,15 @@ describe('roomBadge', () => {
     expect(roomBadge(room([member('me', false, true), member('teo', false)], { max_members: 16 }))).toBe(
       '0/2 online · máx. 16',
     )
+  })
+})
+
+describe('people', () => {
+  it('maps members to the avatars, offline ones included', () => {
+    expect(people(room([member('me', true, true), member('duda', false)]))).toEqual([
+      { id: 'me', name: 'me', online: true },
+      { id: 'duda', name: 'duda', online: false },
+    ])
   })
 })
 
@@ -110,7 +119,7 @@ describe('canLeave', () => {
   })
 })
 
-describe('roomLink and inviteText', () => {
+describe('roomLink and invitationText', () => {
   it('builds the room link on the public pages', () => {
     expect(roomLink('https://vpn.bumaruf.dev', 'K7Q4MX')).toBe('https://vpn.bumaruf.dev/s/K7Q4MX')
   })
@@ -120,13 +129,13 @@ describe('roomLink and inviteText', () => {
   })
 
   it('invites with the link when there is one', () => {
-    expect(inviteText(room([]), 'https://vpn.bumaruf.dev')).toBe(
+    expect(invitationText(room([]), 'https://vpn.bumaruf.dev')).toBe(
       'Entra na minha sala "Sexta do Valheim" no Shade: https://vpn.bumaruf.dev/s/K7Q4MX',
     )
   })
 
   it('invites with the code otherwise', () => {
-    expect(inviteText(room([]), undefined)).toBe('Entra na minha sala "Sexta do Valheim" no Shade com o código K7Q-4MX')
+    expect(invitationText(room([]), undefined)).toBe('Entra na minha sala "Sexta do Valheim" no Shade com o código K7Q-4MX')
   })
 })
 

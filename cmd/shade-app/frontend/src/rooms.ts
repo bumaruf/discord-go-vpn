@@ -8,6 +8,11 @@ export function roomBadge(room: Room): string {
   return `${onlineCount(room)}/${room.members.length} online · máx. ${room.max_members}`
 }
 
+/** A room's members as its avatars show them. */
+export function people(room: Room): { id: string; name: string; online: boolean }[] {
+  return room.members.map((m) => ({ id: m.account_id, name: m.nickname, online: m.online }))
+}
+
 /** A room's row on the home screen: "3 de 8 online". */
 export function roomPresence(room: Room): string {
   const online = onlineCount(room)
@@ -52,7 +57,7 @@ export function roomLink(pages: string | undefined, code: string): string {
 }
 
 /** The invitation the app copies: the room link, or the code without one. */
-export function inviteText(room: Pick<Room, 'name' | 'code'>, pages: string | undefined): string {
+export function invitationText(room: Pick<Room, 'name' | 'code'>, pages: string | undefined): string {
   const link = roomLink(pages, room.code)
   return link
     ? `Entra na minha sala "${room.name}" no Shade: ${link}`

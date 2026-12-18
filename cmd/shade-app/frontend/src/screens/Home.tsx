@@ -6,10 +6,10 @@ import { DiscordCard } from '../components/DiscordCard'
 import { NetworkBanner } from '../components/NetworkBanner'
 import { PageHeader } from '../components/PageHeader'
 import { RoomActions } from '../components/RoomActions'
-import { Avatar, Card, CardHeader } from '../components/ui'
+import { Avatar, AvatarStack, Card, CardHeader } from '../components/ui'
 import { age, eventVerb } from '../format'
 import { onlineSummary } from '../home'
-import { roomPresence } from '../rooms'
+import { people, roomPresence } from '../rooms'
 import { homeRooms, onlineRoomCount, recentActivity } from '../summary'
 
 export function Home({ state, rooms, go }: { state: State; rooms: Room[] | null; go: (s: Screen) => void }) {
@@ -103,11 +103,7 @@ function RoomRow({ room, open }: { room: Room; open: () => void }) {
         <span className="truncate font-medium">{room.name}</span>
         <span className="text-[13px] text-muted-foreground">{roomPresence(room)}</span>
       </span>
-      <span className="flex pl-1.5">
-        {room.members.slice(0, 6).map((m) => (
-          <Avatar key={m.account_id} name={m.nickname} dim={!m.online} className="-ml-1.5" />
-        ))}
-      </span>
+      <AvatarStack people={people(room)} />
       <ChevronRight className="size-4 text-muted-foreground" />
     </button>
   )

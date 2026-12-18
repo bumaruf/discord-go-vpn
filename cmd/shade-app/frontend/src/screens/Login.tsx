@@ -183,7 +183,7 @@ function Waiting({
           <span
             key={i}
             aria-hidden
-            className="flex h-15 w-13 items-center justify-center rounded-xl border border-border bg-card font-mono text-[28px] font-medium tabular-nums"
+            className="flex h-15 w-13 items-center justify-center rounded-xl border border-border bg-background font-mono text-3xl font-medium tabular-nums"
           >
             {digit}
           </span>
@@ -204,7 +204,6 @@ function Waiting({
   )
 }
 
-/** The current time, ticking every second. */
 function useNow(): number {
   const [now, setNow] = useState(Date.now())
   useEffect(() => {

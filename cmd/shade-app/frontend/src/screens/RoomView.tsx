@@ -6,13 +6,12 @@ import { Limits } from '../components/Limits'
 import { NetworkBanner } from '../components/NetworkBanner'
 import { PageHeader } from '../components/PageHeader'
 import { useCopy } from '../components/useCopy'
-import { Avatar, Button, Card, CardHeader, cn, Dot, ErrorText, Field, Input } from '../components/ui'
+import { Avatar, Button, Card, CardHeader, CodeText, cn, Dot, ErrorText, Field, Input } from '../components/ui'
 import { showCode } from '../format'
-import { canLeave, inviteText, memberConnection, roomLink, roomMeta, type Connection } from '../rooms'
+import { canLeave, invitationText, memberConnection, roomLink, roomMeta, roomPresence, type Connection } from '../rooms'
 
 type Run = (action: () => Promise<unknown>, after?: () => void) => Promise<void>
 
-// The member table's columns: name, address, connection, the owner's actions.
 const columns = 'grid grid-cols-[minmax(0,1fr)_96px_104px_64px] items-center gap-x-3 px-4'
 
 export function RoomView({
@@ -33,12 +32,11 @@ export function RoomView({
   const { copied, copy } = useCopy()
   const back = { label: 'Salas', onClick: () => go({ name: 'rooms' }) }
 
-  if (!room) return <PageHeader back={back} title={loaded ? 'Você não está mais nesta sala.' : ''} />
+  if (!room) return loaded ? <PageHeader back={back} title="Você não está mais nesta sala." /> : null
 
   const me = state.account.id
   const owner = room.owner_id === me
   const mine = room.members.find((m) => m.account_id === me)
-  const online = room.members.filter((m) => m.online).length
   const direct = state.network.direct ?? []
   const id = room.id
   const link = roomLink(state.pages, room.code)
@@ -74,9 +72,9 @@ export function RoomView({
                 Sair da sala
               </Button>
             )}
-            <Button onClick={() => copy('invite', inviteText(room, state.pages))}>
-              {copied === 'invite' ? <Check /> : <Link2 />}
-              {copied === 'invite' ? 'Convite copiado' : 'Convidar'}
+            <Button onClick={() => copy('invitation', invitationText(room, state.pages))}>
+              {copied === 'invitation' ? <Check /> : <Link2 />}
+              {copied === 'invitation' ? 'Convite copiado' : 'Convidar'}
             </Button>
           </>
         }
@@ -89,7 +87,7 @@ export function RoomView({
       <div className="grid grid-cols-[minmax(0,1fr)_232px] items-start gap-4">
         <Card className="overflow-hidden">
           <CardHeader
-            title={`Membros · ${online} de ${room.max_members} online`}
+            title={`Membros · ${roomPresence(room)}`}
             action={
               <span className="flex items-center gap-3 text-xs text-muted-foreground">
                 <span className="flex items-center gap-1.5">
@@ -145,9 +143,7 @@ export function RoomView({
           </Card>
           <Card className="flex flex-col gap-2 px-4 py-3.5">
             <span className="text-[13px] leading-[18px] text-muted-foreground">Código da sala</span>
-            <span className="selectable font-mono text-[26px] leading-8 font-semibold tracking-[0.12em]">
-              {showCode(room.code)}
-            </span>
+            <CodeText>{showCode(room.code)}</CodeText>
             <Button variant="outline" onClick={() => copy('link', link || showCode(room.code))}>
               {copied === 'link' ? <Check /> : <Link2 />}
               {link ? 'Copiar link' : 'Copiar código'}

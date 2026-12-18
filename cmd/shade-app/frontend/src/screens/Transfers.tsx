@@ -1,10 +1,10 @@
 import { ArrowDownLeft, ArrowUpRight, Check, Copy, Download, Network, Upload, X } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, errorText, on, type State, type Transfer } from '../api'
 import { NetworkBanner } from '../components/NetworkBanner'
 import { PageHeader } from '../components/PageHeader'
 import { ProgressBar } from '../components/ProgressBar'
-import { Alert, Button, Card, cn, Dot, ErrorText, Field, Input } from '../components/ui'
+import { Alert, Button, Card, CodeInput, CodeText, cn, Dot, ErrorText, Field, FormCard } from '../components/ui'
 import { useCopy } from '../components/useCopy'
 import { useTransfers } from '../store'
 import { transferView } from '../transfer'
@@ -105,12 +105,11 @@ export function Transfers({ state }: { state: State }) {
           <form onSubmit={claim} className="mt-auto flex items-end gap-2">
             <div className="min-w-0 flex-1">
               <Field label="Código de transferência">
-                <Input
+                <CodeInput
                   inputMode="numeric"
                   value={code}
                   onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, codeLength))}
                   placeholder="0000"
-                  className="h-11 text-center font-mono text-xl tracking-[0.3em]"
                 />
               </Field>
             </div>
@@ -134,18 +133,6 @@ export function Transfers({ state }: { state: State }) {
         </ul>
       )}
     </>
-  )
-}
-
-function FormCard({ title, description, children }: { title: string; description: string; children: ReactNode }) {
-  return (
-    <Card className="flex flex-col gap-4 p-4">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-base leading-5 font-medium">{title}</h2>
-        <p className="text-muted-foreground">{description}</p>
-      </div>
-      {children}
-    </Card>
   )
 }
 
@@ -186,7 +173,7 @@ function TransferCard({ transfer: t }: { transfer: Transfer }) {
       </div>
 
       {v.code && (
-        <span className="selectable flex-none font-mono text-2xl font-semibold tracking-[0.12em]">{v.code}</span>
+        <CodeText>{v.code}</CodeText>
       )}
 
       <div className="flex flex-none gap-2">

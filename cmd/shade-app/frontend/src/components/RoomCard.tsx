@@ -1,9 +1,8 @@
 import type { Room, State } from '../api'
 import { showCode } from '../format'
-import { roomBadge, roomReach } from '../rooms'
-import { Avatar, Badge, Card, cn } from './ui'
+import { people, roomBadge, roomReach } from '../rooms'
+import { AvatarStack, Badge, Card, cn } from './ui'
 
-const shownAvatars = 6
 
 /** A room in the list: its code and subnet, who is online and whether this PC reaches them directly. */
 export function RoomCard({ room, state, open }: { room: Room; state: State; open: () => void }) {
@@ -22,11 +21,7 @@ export function RoomCard({ room, state, open }: { room: Room; state: State; open
           <Badge>{roomBadge(room)}</Badge>
         </div>
         <div className="flex items-center gap-3">
-          <div className="flex -space-x-1.5">
-            {room.members.slice(0, shownAvatars).map((m) => (
-              <Avatar key={m.account_id} name={m.nickname} dim={!m.online} />
-            ))}
-          </div>
+          <AvatarStack people={people(room)} />
           {reach && (
             <span className={cn('text-xs', reach.direct ? 'text-success' : 'text-muted-foreground')}>{reach.text}</span>
           )}

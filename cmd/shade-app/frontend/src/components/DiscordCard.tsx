@@ -2,15 +2,7 @@ import { Activity, ArrowDown, ArrowUp, Power } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { api, errorText, type State } from '../api'
 import { discordStats, discordStatus, type DiscordStat } from '../home'
-import { Button, Card, cn, type Tone } from './ui'
-
-const badgeTones: Record<Tone, string> = {
-  success: 'bg-success/12 text-success',
-  warning: 'bg-warning/12 text-warning',
-  muted: 'bg-muted text-muted-foreground',
-  download: 'bg-download/12 text-download',
-  destructive: 'bg-destructive/12 text-destructive',
-}
+import { Badge, Button, Card } from './ui'
 
 const statIcons: Record<DiscordStat['label'], ReactNode> = {
   RTT: <Activity className="text-muted-foreground" />,
@@ -40,15 +32,10 @@ export function DiscordCard({ state }: { state: State }) {
           <div className="flex min-w-0 flex-col gap-1">
             <div className="flex items-center gap-2.5">
               <h2 className="text-base leading-5 font-medium">Discord no túnel</h2>
-              <span
-                className={cn(
-                  'inline-flex h-5 items-center gap-1.5 rounded-full px-2 text-xs font-medium whitespace-nowrap',
-                  badgeTones[status.tone],
-                )}
-              >
+              <Badge tone={status.tone}>
                 <span className="size-1.5 rounded-full bg-current" />
                 {status.text}
-              </span>
+              </Badge>
             </div>
             <p
               role={status.failed ? 'alert' : undefined}

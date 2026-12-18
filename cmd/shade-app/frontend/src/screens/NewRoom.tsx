@@ -1,12 +1,12 @@
 import { LogIn, Plus } from 'lucide-react'
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { api, errorText, type Link, type RoomPreview, type State } from '../api'
 import type { Screen } from '../App'
 import { Limits, serverDefaultLimit } from '../components/Limits'
 import { PageHeader } from '../components/PageHeader'
-import { Avatar, Button, Card, ErrorText, Field, Input } from '../components/ui'
+import { Avatar, Button, CodeInput, ErrorText, Field, FormCard, Input } from '../components/ui'
 import { cleanCode, showCode } from '../format'
-import { inviteText, seats } from '../rooms'
+import { invitationText, seats } from '../rooms'
 
 const codeLength = 6
 
@@ -31,30 +31,6 @@ export function NewRoom({
   )
 }
 
-function FormCard({
-  title,
-  description,
-  onSubmit,
-  children,
-}: {
-  title: string
-  description: string
-  onSubmit: (e: FormEvent) => void
-  children: ReactNode
-}) {
-  return (
-    <Card className="p-4">
-      <form onSubmit={onSubmit} className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-base leading-5 font-medium">{title}</h2>
-          <p className="text-muted-foreground">{description}</p>
-        </div>
-        {children}
-      </form>
-    </Card>
-  )
-}
-
 function Create({ go, focus }: { go: (s: Screen) => void; focus: boolean }) {
   const [name, setName] = useState('')
   const [max, setMax] = useState(serverDefaultLimit)
@@ -68,7 +44,7 @@ function Create({ go, focus }: { go: (s: Screen) => void; focus: boolean }) {
     try {
       const room = await api.createRoom(name.trim(), max)
       const state = await api.state()
-      await api.copyText(inviteText(room, state.pages))
+      await api.copyText(invitationText(room, state.pages))
       go({ name: 'room', id: room.id })
     } catch (err) {
       setError(errorText(err))
@@ -163,12 +139,12 @@ function Join({
   return (
     <FormCard title="Entrar com código" description="Ou só abra o link que te mandaram." onSubmit={join}>
       <Field label="Código da sala">
-        <Input
+        <CodeInput
           autoFocus={focus}
           value={showCode(code)}
           onChange={(e) => type(e.target.value)}
           placeholder="K7Q-4MX"
-          className="h-11 text-center font-mono text-xl tracking-[0.3em] uppercase"
+          className="uppercase"
         />
       </Field>
       {preview && seat && (

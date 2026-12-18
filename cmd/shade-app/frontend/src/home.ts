@@ -1,15 +1,11 @@
 import type { Discord, State } from './api'
 import type { Tone } from './components/ui'
 import { formatRate, since } from './format'
-import { tunnelPill } from './summary'
+import { tunnelPill, tunnelUp } from './summary'
 
 export type DiscordStatus = { tone: Tone; text: string; description: string; failed: boolean }
 
 const intro = 'Só o Discord sai pela VPN. O resto do PC segue na rede normal.'
-
-function isUp(d: Discord): boolean {
-  return d.healthy && d.tunneled
-}
 
 /**
  * The Discord card's badge and the line under its title: the header's pill in the card's words,
@@ -23,7 +19,7 @@ export function discordStatus(state: State, now = Date.now(), callError = ''): D
   if (pill.tone === 'success') text = ['Conectado', since(d.since, now)].filter(Boolean).join(' ')
   const failure = callError || d.error
   if (failure) return { tone: pill.tone, text, description: failure, failed: true }
-  return { tone: pill.tone, text, description: d.progress && !isUp(d) ? d.progress : intro, failed: false }
+  return { tone: pill.tone, text, description: d.progress && !tunnelUp(d) ? d.progress : intro, failed: false }
 }
 
 export type DiscordStat = { label: 'RTT' | 'Download' | 'Upload'; value: string; unit: string }
@@ -38,7 +34,7 @@ function rate(bytesPerSec: number) {
 
 /** The card's readings; download and upload only from a transport that meters traffic. */
 export function discordStats(d: Discord): DiscordStat[] {
-  const up = isUp(d)
+  const up = tunnelUp(d)
   const stats: DiscordStat[] = [
     { label: 'RTT', ...(up && d.rtt_ms ? { value: String(d.rtt_ms), unit: 'ms' } : none) },
   ]
