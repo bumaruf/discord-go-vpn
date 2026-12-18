@@ -51,6 +51,24 @@ func (f *fixture) link(t *testing.T) string {
 	return match[1]
 }
 
+// sessionFor logs an existing account in by email and returns its session token.
+func (f *fixture) sessionFor(t *testing.T, email string) string {
+	t.Helper()
+	ctx := context.Background()
+	started, err := f.svc.StartLogin(ctx, account.LoginInput{Email: email})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.Confirm(ctx, f.link(t)); err != nil {
+		t.Fatal(err)
+	}
+	res, err := f.svc.Poll(ctx, started.RequestID, started.PollSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.Token
+}
+
 func TestSignupThroughInvite(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
@@ -246,22 +264,7 @@ func TestLogoutAndSuspension(t *testing.T) {
 	f := newFixture(t)
 	a := f.store.AddAccount(account.Account{Email: "bia@exemplo.com"})
 
-	login := func() string {
-		started, err := f.svc.StartLogin(ctx, account.LoginInput{Email: "bia@exemplo.com"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := f.svc.Confirm(ctx, f.link(t)); err != nil {
-			t.Fatal(err)
-		}
-		res, err := f.svc.Poll(ctx, started.RequestID, started.PollSecret)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return res.Token
-	}
-
-	token := login()
+	token := f.sessionFor(t, "bia@exemplo.com")
 	if err := f.svc.Logout(ctx, token); err != nil {
 		t.Fatal(err)
 	}
@@ -269,7 +272,7 @@ func TestLogoutAndSuspension(t *testing.T) {
 		t.Error("session works after logout")
 	}
 
-	token = login()
+	token = f.sessionFor(t, "bia@exemplo.com")
 	if _, ok, _ := f.svc.Authenticate(ctx, token); !ok {
 		t.Fatal("fresh session refused")
 	}

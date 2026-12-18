@@ -42,6 +42,14 @@ type PollResponse struct {
 
 const statusApproved = "approved"
 
+// session is the session an approved answer carries.
+func (r PollResponse) session() (string, Account, bool) {
+	if r.Status != statusApproved || r.SessionToken == "" || r.Account == nil {
+		return "", Account{}, false
+	}
+	return r.SessionToken, *r.Account, true
+}
+
 // PollInterval is how often WaitApproval asks; the server expects about this pace.
 const PollInterval = 2 * time.Second
 
@@ -68,8 +76,8 @@ func (c *Client) WaitApproval(ctx context.Context, login LoginResponse) (string,
 			return "", Account{}, errors.New("o pedido de entrada expirou; peça um novo")
 		}
 		// Anything else, such as a dropped connection, is retried at the next tick.
-		if err == nil && res.Status == statusApproved && res.SessionToken != "" && res.Account != nil {
-			return res.SessionToken, *res.Account, nil
+		if token, account, ok := res.session(); err == nil && ok {
+			return token, account, nil
 		}
 		select {
 		case <-ctx.Done():

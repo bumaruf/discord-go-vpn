@@ -97,6 +97,7 @@ func (s *server) accountRoutes(mux *http.ServeMux) {
 		// The invite page reads it, before anyone has a session.
 		"GET /v2/signup-links/{code}": http.HandlerFunc(s.handleSignupLink),
 	}
+	maps.Copy(routes, s.loginQRRoutes())
 	maps.Copy(routes, s.accountLeaseRoutes())
 	maps.Copy(routes, s.roomRoutes())
 	maps.Copy(routes, s.transferRoutes())

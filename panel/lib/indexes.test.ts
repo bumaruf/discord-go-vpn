@@ -55,6 +55,7 @@ describe('ensureIndexes', () => {
       'accounts.email (unique, case-insensitive)',
       'login_requests.expiresAt (TTL), login_requests.linkHash (unique)',
       'account_sessions.accountId',
+      'login_qrs.expiresAt (TTL)',
       'invites.code (unique where present)',
       'rooms.index (unique), rooms.code (unique)',
       'room_members.roomId+host (unique), room_members.roomId+accountId (unique), room_members.accountId',
@@ -81,6 +82,7 @@ describe('ensureIndexes', () => {
       [{ linkHash: 1 }, { unique: true }],
     ])
     expect(indexes('account_sessions')).toEqual([[{ accountId: 1 }]])
+    expect(indexes('login_qrs')).toEqual([[{ expiresAt: 1 }, { expireAfterSeconds: 0 }]])
     expect(indexes('rooms')).toEqual([
       [{ index: 1 }, { unique: true }],
       [{ code: 1 }, { unique: true }],
