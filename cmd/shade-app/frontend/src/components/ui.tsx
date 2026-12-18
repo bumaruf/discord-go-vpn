@@ -84,7 +84,17 @@ export function Card({ className, children }: { className?: string; children: Re
   return <div className={cn('rounded-xl border border-border bg-card', className)}>{children}</div>
 }
 
-export type Tone = 'success' | 'warning' | 'muted' | 'download' | 'destructive'
+/** The strip at the top of a card: its title and, on the right, its action. */
+export function CardHeader({ title, action }: { title: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="flex h-11 flex-none items-center justify-between gap-3 border-b border-border px-4">
+      <h2 className="text-sm font-medium">{title}</h2>
+      {action}
+    </div>
+  )
+}
+
+export type Tone ='success' | 'warning' | 'muted' | 'download' | 'destructive'
 
 const tones: Record<Tone, string> = {
   success: 'bg-success',
