@@ -65,8 +65,8 @@ $(WINTUN_DIR)/%.dll: $(WINTUN_ZIP)
 	@echo "· wintun $(WINTUN_VERSION) ($*)"
 
 # The Linux app links WebKitGTK through CGO, so dist builds it only for the
-# machine it runs on (amd64 in release.yml). On Windows the app's package is the
-# whole client: one shade.exe, a window program the SCM also runs as the service.
+# machine it runs on (amd64 in release.yml). Windows' shade.exe is the app's
+# package, without CGO.
 WINDOWS_APP := GOOS=windows CGO_ENABLED=0 go build -tags app $(GOFLAGS) -ldflags "$(LDFLAGS) -H windowsgui"
 
 dist: wintun app-web

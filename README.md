@@ -523,8 +523,8 @@ depois desse. O boot é simulado: o teste para a unidade e sobe o
 `multi-user.target`, como o systemd faz ao ligar, sem reiniciar a máquina do
 CI.
 
-No Windows, o job de testes do CI roda `go test -tags e2e ./e2e/winservice/`:
-registra o serviço `govpn` como a `v1.1.3` fazia, da pasta onde a pessoa
+No Windows, o job de testes do CI roda `go test -tags e2e ./e2e/winservice/`,
+com o `shade.exe` de janela que a release publica: registra o serviço `govpn` como a `v1.1.3` fazia, da pasta onde a pessoa
 baixou o programa, e confere a troca pelo `shade` no gerenciador de serviços
 de verdade, também com o pipe novo ocupado por outro processo. A troca parte
 da mesma função do botão "Reiniciar serviço" do app

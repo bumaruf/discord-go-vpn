@@ -32,17 +32,14 @@ func TestTheServiceModeIsChosenByTheFirstArgument(t *testing.T) {
 	}
 }
 
-// The Windows executable is a window program; the SCM starts it as "shade.exe service".
-func TestTheWindowsModeIsChosenByTheArgumentsAndTheSCM(t *testing.T) {
+// The Windows executable is a window program that the SCM starts as "shade.exe service".
+func TestTheWindowsServiceModeIsChosenByTheArgumentsAndTheSCM(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		args     []string
 		underSCM bool
 		want     Mode
 	}{
-		{"opened", nil, false, Window},
-		{"opened by a link", []string{"shade://join/abc"}, false, Window},
-		{"started at login", []string{"--hidden"}, false, Window},
 		{"started by the SCM", []string{"service"}, true, UnderSCM},
 		{"run from a console", []string{"service"}, false, Foreground},
 		{"install", []string{"service", "install"}, false, Install},
@@ -51,13 +48,17 @@ func TestTheWindowsModeIsChosenByTheArgumentsAndTheSCM(t *testing.T) {
 		{"a command the SCM never sends", []string{"service", "install"}, true, Install},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			args, ok := Args(tc.args)
+			if !ok {
+				t.Fatalf("Args(%q) opened the window", tc.args)
+			}
 			asked := false
 			scm := func() bool { asked = true; return tc.underSCM }
-			if got := WindowsMode(tc.args, scm); got != tc.want {
-				t.Errorf("WindowsMode(%q) = %v, want %v", tc.args, got, tc.want)
+			if got := ServiceMode(args, scm); got != tc.want {
+				t.Errorf("ServiceMode(%q) = %d, want %d", args, got, tc.want)
 			}
 			if asked && tc.want != UnderSCM && tc.want != Foreground {
-				t.Errorf("WindowsMode(%q) asked the SCM, which only tells the service from its console run", tc.args)
+				t.Errorf("ServiceMode(%q) asked the SCM, which only tells the service from its console run", args)
 			}
 		})
 	}

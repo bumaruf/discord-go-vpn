@@ -21,3 +21,11 @@ func EnsureElevated() {
 	HoldWindow()
 	os.Exit(1)
 }
+
+func printResult(text string, failed bool) {
+	out := os.Stdout
+	if failed {
+		out = os.Stderr
+	}
+	fmt.Fprintln(out, text)
+}

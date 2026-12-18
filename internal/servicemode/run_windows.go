@@ -32,12 +32,11 @@ const (
 
 // Run is what the Service Control Manager runs ("shade service"); from a
 // console it serves in the foreground, for debugging. "install" and
-// "uninstall" register it. The executable is a window program (-H windowsgui), so nothing
-// here may count on a console.
+// "uninstall" register it.
 func Run(args []string) int {
-	switch serviceMode(args, underSCM) {
-	// Elevated, these run in a console of their own, which would close before the result
-	// could be read.
+	switch ServiceMode(args, underSCM) {
+	// In a console build, elevated, these run in a console of their own, which would close
+	// before the result could be read.
 	case Install:
 		return holdWindow(installService())
 	case Uninstall:
