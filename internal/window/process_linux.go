@@ -16,8 +16,8 @@ import (
 // processName names the window's memfd and its process.
 const processName = "shade"
 
-// NameProcess names the window run from memory "shade" in ps and the system
-// monitor, where the kernel named it after the memfd's descriptor number.
+// NameProcess names the window run from memory in ps and the system monitor,
+// where the kernel named it after the memfd's descriptor number.
 func NameProcess() {
 	name := []byte(processName + "\x00")
 	_ = unix.Prctl(unix.PR_SET_NAME, uintptr(unsafe.Pointer(&name[0])), 0, 0, 0)

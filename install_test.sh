@@ -30,9 +30,17 @@ sums govpn govpn-app govpn.exe SHA256SUMS
 check "a govpn release gives govpn" "$(pick_asset "$tmp/SHA256SUMS" shade govpn)" govpn
 check "and its v1 app" "$(pick_asset "$tmp/SHA256SUMS" govpn-app)" govpn-app
 
+release_files x86_64
+check "amd64 looks for v2, then v1" "$assets / $app_assets" "shade govpn / govpn-app"
+release_files aarch64
+check "arm64 looks only for v1" "$assets / ${app_assets:-}" "govpn-arm64 / "
+check "another machine has no files" "$(release_files riscv64 && echo some || echo none)" none
+
 sums shade shade.exe govpn-like
 check "a shade release gives shade" "$(pick_asset "$tmp/SHA256SUMS" shade govpn)" shade
-check "and no arm64 build" "$(pick_asset "$tmp/SHA256SUMS" govpn-arm64 || echo none)" none
+release_files aarch64
+# shellcheck disable=SC2086
+check "and nothing for arm64" "$(pick_asset "$tmp/SHA256SUMS" $assets || echo none)" none
 check "a name only as a prefix doesn't count" "$(pick_asset "$tmp/SHA256SUMS" govpn || echo none)" none
 
 sums discord-go-vpn discord-go-vpn.exe

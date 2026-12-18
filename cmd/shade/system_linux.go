@@ -39,7 +39,7 @@ func runSystem(args []string) int {
 		err = systemInstall(in, args[1:])
 	case "uninstall":
 		fs := flag.NewFlagSet("uninstall", flag.ExitOnError)
-		purge := fs.Bool("purge", false, "apaga também o token e a sessão salvos")
+		purge := fs.Bool("purge", false, "apaga também o token salvo pelo serviço")
 		_ = fs.Parse(args[1:])
 		stopSessionClients()
 		err = in.Uninstall(*purge)
@@ -93,9 +93,11 @@ func systemInstall(in *sysinstall.Installer, args []string) error {
 	// it turns its own start at login on.
 	run := []string{"--user", "--machine=" + *owner + "@", "--collect", "--quiet", cur.Bin, window.HiddenFlag}
 	if _, err := os.Stat(filepath.Join("/run/user", u.Uid, "bus")); err == nil && exe != nil && exec.Command("systemd-run", run...).Run() == nil {
-		say("aberto na bandeja")
+		say("aberto na bandeja; daqui em diante abre sozinho a cada login")
+		say("pronto. Entre com o seu e-mail pelo ícone do Shade na bandeja.")
+	} else {
+		say("pronto. Abra o Shade pelo menu de aplicativos e entre com o seu e-mail; depois disso ele abre sozinho a cada login.")
 	}
-	say("pronto. Abra o Shade pelo menu de aplicativos e entre com o seu e-mail.")
 	return nil
 }
 

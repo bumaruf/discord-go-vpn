@@ -167,10 +167,9 @@ func (w *world) checkShadeInstalled() {
 	entry := w.read("/usr/share/applications/shade.desktop")
 	for _, want := range []string{"Exec=/opt/shade/shade %u\n", "MimeType=x-scheme-handler/shade;x-scheme-handler/govpn;\n"} {
 		if !strings.Contains(entry, want) {
-			w.t.Errorf("menu entry lacks %q:\n%s", want, entry)
+			w.t.Errorf("desktop entry lacks %q:\n%s", want, entry)
 		}
 	}
-	// The window turns on its own start with the session, per person.
 	if w.exists("/etc/xdg/autostart/shade-tray.desktop") {
 		w.t.Error("a session tray starts beside the window")
 	}
@@ -219,9 +218,8 @@ func TestMigrationMovesAGovpnInstall(t *testing.T) {
 			}
 			w.checkShadeInstalled()
 			w.checkGovpnRetired()
-			// The person's start at login names the old app, which now opens the window.
-			if withApp != w.linksTo("/opt/govpn/govpn-app", "/opt/shade/shade") {
-				t.Errorf("app: /opt/govpn/govpn-app leads to shade = %v", !withApp)
+			if w.exists("/opt/govpn/govpn-app") {
+				t.Error("the old app beside the one file")
 			}
 			want := []string{"stop govpn.service", "daemon-reload", "enable shade.service", "start shade.service", "disable govpn.service", "daemon-reload"}
 			if !slices.Equal(w.systemd.calls, want) {
@@ -481,6 +479,7 @@ func TestUninstallRemovesEveryName(t *testing.T) {
 		w.govpnInstall(true)
 		w.write("/tmp/dl/shade", "new binary", 0o755)
 		w.write("/var/lib/discord-go-vpn/govpn/token", "dgv1_v1", 0o600)
+		w.write("/home/bia/.config/shade/session.json", "{}", 0o600)
 		if err := w.in.Install(Options{Owner: "bia", Binary: w.path("/tmp/dl/shade")}); err != nil {
 			t.Fatal(err)
 		}
@@ -497,6 +496,9 @@ func TestUninstallRemovesEveryName(t *testing.T) {
 		}
 		if purge && w.exists("/var/lib/discord-go-vpn") {
 			t.Error("purge left the v1 state")
+		}
+		if !w.exists("/home/bia/.config/shade/session.json") {
+			t.Errorf("purge=%v: the person's account session went", purge)
 		}
 	}
 }

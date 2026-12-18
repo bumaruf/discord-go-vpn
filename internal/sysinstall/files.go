@@ -36,9 +36,8 @@ WantedBy=multi-user.target
 // before the rename dial.
 func runtimeDirs(l Layout) string { return l.Name + " " + legacyNames[0] }
 
-// menuEntry opens the window from the menu, and the app's links; the window
-// turns its own start at login on, per person, so each can turn it off.
-func menuEntry(l Layout) string {
+// desktopEntry opens the window from the menu, and the app's links.
+func desktopEntry(l Layout) string {
 	return fmt.Sprintf(`[Desktop Entry]
 Type=Application
 Name=Shade

@@ -12,7 +12,9 @@ import (
 
 // fakeProc lays out the /proc files the uninstall reads, which any user can:
 // a process' name and its NUL-separated arguments.
-func fakeProc(t *testing.T, procs map[int][2]string) string {
+type process struct{ comm, cmdline string }
+
+func fakeProc(t *testing.T, procs map[int]process) string {
 	t.Helper()
 	dir := t.TempDir()
 	for pid, p := range procs {
@@ -20,10 +22,10 @@ func fakeProc(t *testing.T, procs map[int][2]string) string {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(d, "comm"), []byte(p[0]+"\n"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(d, "comm"), []byte(p.comm+"\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(d, "cmdline"), []byte(p[1]), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(d, "cmdline"), []byte(p.cmdline), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -33,7 +35,7 @@ func fakeProc(t *testing.T, procs map[int][2]string) string {
 // The window runs from memory, so no file of it shows in /proc; it names itself
 // shade (NameProcess) and keeps the arguments that opened it.
 func TestStopAllStopsTheWindowsAndSparesTheRest(t *testing.T) {
-	proc := fakeProc(t, map[int][2]string{
+	proc := fakeProc(t, map[int]process{
 		101: {"shade", "/opt/shade/shade\x00--hidden\x00"},
 		102: {"shade", "/opt/shade/shade\x00shade://room/K7Q4MX\x00"},
 		103: {"shade", "shade\x00"},

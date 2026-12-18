@@ -254,17 +254,14 @@ func (in *Installer) newestPresent() (Layout, bool) {
 
 // retire takes an old install down once the current one runs, keeping its
 // paths as links to the current program for what still points there: the
-// person's command, and the old app's start at login, which opens the window.
+// person's command.
 func (in *Installer) retire(old Layout) {
 	cur := Current()
-	in.remove(old.Unit, old.AppEntry, old.Autostart, old.Icon)
+	in.remove(old.Unit, old.AppEntry, old.Autostart, old.Icon, old.App)
 	_ = os.RemoveAll(in.at(old.State))
 	in.link(cur.Bin, old.Link)
 	if _, err := os.Lstat(in.at(old.Prefix)); err == nil {
 		in.link(cur.Bin, old.Bin)
-	}
-	if _, err := os.Lstat(in.at(old.App)); err == nil {
-		in.link(cur.Bin, old.App)
 	}
 }
 
@@ -305,7 +302,7 @@ func (in *Installer) writeFiles(cur Layout, opts Options) error {
 	for _, l := range All() {
 		in.link(cur.Bin, l.Link)
 	}
-	files := map[string]string{cur.Unit: unitFile(cur, opts.Owner), cur.AppEntry: menuEntry(cur)}
+	files := map[string]string{cur.Unit: unitFile(cur, opts.Owner), cur.AppEntry: desktopEntry(cur)}
 	for path, content := range files {
 		if err := writeFile(in.at(path), []byte(content), 0o644); err != nil {
 			return err

@@ -85,6 +85,16 @@ no_build() {
 	esac
 }
 
+# release_files MACHINE sets the release files to look for: a v2 release has
+# only shade; the names after it are v1's, for legacy_install.
+release_files() {
+	case $1 in
+	x86_64 | amd64) assets="shade govpn" app_assets=govpn-app ;;
+	aarch64 | arm64) assets=govpn-arm64 app_assets= ;;
+	*) return 1 ;;
+	esac
+}
+
 # fetch NAME downloads a release file into $tmp and checks it against SHA256SUMS.
 fetch() {
 	curl -fsSL -o "$tmp/$1" "$base/$1" || die "não consegui baixar $base/$1"
@@ -271,12 +281,7 @@ for cmd in ip sudo; do
 	command -v "$cmd" >/dev/null || die "falta o comando $cmd (pacotes iproute2 e sudo)"
 done
 
-# A v2 release has only shade; the names after it are v1's, for legacy_install.
-case $(uname -m) in
-x86_64 | amd64) assets="shade govpn" app_assets=govpn-app ;;
-aarch64 | arm64) assets=govpn-arm64 app_assets= ;;
-*) die "$(no_build "$(uname -m)")" ;;
-esac
+release_files "$(uname -m)" || die "$(no_build "$(uname -m)")"
 
 echo
 tmp=$(mktemp -d)

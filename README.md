@@ -404,8 +404,9 @@ arquivo só (uma release de antes do Shade ainda é instalada pelo script, em
 - **uma entrada no menu de aplicativos**, que abre o [app](#o-app) e também os
   links `shade://` e `govpn://`.
 
-Ao terminar, o instalador abre o app na bandeja da sua sessão; aberto uma vez,
-o app liga o próprio início no login (dá para desligar nas configurações).
+Ao terminar, o instalador abre o app na bandeja da sua sessão (instalando por
+SSH, sem sessão aberta, abra pelo menu); aberto uma vez, o app liga o próprio
+início no login (dá para desligar nas configurações).
 Sem o WebKitGTK 6, o serviço é instalado assim mesmo e o instalador diz qual
 pacote instalar para a janela abrir. Em Linux arm64 ele avisa que a v2 não
 existe para essa plataforma.
