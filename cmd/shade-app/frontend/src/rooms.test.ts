@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Member, Room, RoomPreview } from './api'
-import { canLeave, inviteText, memberConnection, roomBadge, roomLink, roomMeta, roomReach, seats } from './rooms'
+import { canLeave, inviteText, memberConnection, roomBadge, roomLink, roomMeta, roomPresence, roomReach, seats } from './rooms'
 
 function member(account_id: string, online: boolean, owner = false): Member {
   return { account_id, nickname: account_id, address: '10.20.1.1', owner, online }
@@ -30,6 +30,17 @@ describe('roomBadge', () => {
     expect(roomBadge(room([member('me', false, true), member('teo', false)], { max_members: 16 }))).toBe(
       '0/2 online · máx. 16',
     )
+  })
+})
+
+describe('roomPresence', () => {
+  it('counts the members online, me included, against the limit', () => {
+    const r = room([member('me', true, true), member('caio', true), member('rafa', true), member('duda', false)])
+    expect(roomPresence(r)).toBe('3 de 8 online')
+  })
+
+  it('says nobody is online', () => {
+    expect(roomPresence(room([member('me', false, true), member('teo', false)]))).toBe('ninguém online')
   })
 })
 

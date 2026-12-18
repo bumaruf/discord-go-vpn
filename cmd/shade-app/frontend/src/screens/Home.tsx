@@ -8,7 +8,8 @@ import { PageHeader } from '../components/PageHeader'
 import { RoomActions } from '../components/RoomActions'
 import { Avatar, Card, CardHeader } from '../components/ui'
 import { age, eventVerb } from '../format'
-import { onlineSummary, roomPresence } from '../home'
+import { onlineSummary } from '../home'
+import { roomPresence } from '../rooms'
 import { homeRooms, onlineRoomCount, recentActivity } from '../summary'
 
 export function Home({ state, rooms, go }: { state: State; rooms: Room[] | null; go: (s: Screen) => void }) {
@@ -30,7 +31,7 @@ export function Home({ state, rooms, go }: { state: State; rooms: Room[] | null;
       {unavailable ? (
         <NetworkBanner state={state} />
       ) : (
-        <div className="grid grid-cols-[minmax(0,1fr)_248px] gap-4">
+        <div className="grid flex-1 grid-cols-[minmax(0,1fr)_248px] gap-4">
           <Section label="Suas salas">
             <CardHeader
               title="Suas salas"

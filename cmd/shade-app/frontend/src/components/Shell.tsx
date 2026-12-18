@@ -79,7 +79,7 @@ export function Shell({
         </nav>
       </header>
       <main className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex max-w-[960px] flex-col gap-4 px-6 pt-4 pb-5">{children}</div>
+        <div className="mx-auto flex min-h-full max-w-[960px] flex-col gap-4 px-6 pt-4 pb-5">{children}</div>
       </main>
     </div>
   )

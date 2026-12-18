@@ -8,6 +8,12 @@ export function roomBadge(room: Room): string {
   return `${onlineCount(room)}/${room.members.length} online · máx. ${room.max_members}`
 }
 
+/** A room's row on the home screen: "3 de 8 online". */
+export function roomPresence(room: Room): string {
+  const online = onlineCount(room)
+  return online === 0 ? 'ninguém online' : `${online} de ${room.max_members} online`
+}
+
 /** The line under the room's title: its subnet, who owns it and its limit. */
 export function roomMeta(room: Room, me: string): string {
   const owner =

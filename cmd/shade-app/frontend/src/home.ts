@@ -1,4 +1,4 @@
-import type { Discord, Room, State } from './api'
+import type { Discord, State } from './api'
 import type { Tone } from './components/ui'
 import { formatRate, since } from './format'
 import { tunnelPill } from './summary'
@@ -54,9 +54,4 @@ export function onlineSummary(rooms: number): string {
   if (rooms === 0) return 'Ninguém online nas suas salas agora'
   if (rooms === 1) return '1 sala com gente online agora'
   return `${rooms} salas com gente online agora`
-}
-
-export function roomPresence(room: Room): string {
-  const online = room.members.filter((m) => m.online).length
-  return online === 0 ? 'ninguém online' : `${online} de ${room.max_members} online`
 }

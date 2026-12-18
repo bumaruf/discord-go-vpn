@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Discord, NetworkState, Room, State } from './api'
-import { discordStats, discordStatus, onlineSummary, roomPresence } from './home'
+import type { Discord, NetworkState, State } from './api'
+import { discordStats, discordStatus, onlineSummary } from './home'
 
 function discord(d: Partial<Discord> = {}): Discord {
   return {
@@ -122,34 +122,5 @@ describe('onlineSummary', () => {
     [2, '2 salas com gente online agora'],
   ])('says %i rooms with someone online', (count, text) => {
     expect(onlineSummary(count)).toBe(text)
-  })
-})
-
-function room(max: number, ...online: boolean[]): Room {
-  return {
-    id: 'r',
-    name: 'Sexta do Valheim',
-    code: 'K7Q4MX',
-    owner_id: 'm0',
-    max_members: max,
-    subnet: '10.20.1.0/24',
-    created_at: '2026-12-01T12:00:00Z',
-    members: online.map((on, i) => ({
-      account_id: `m${i}`,
-      nickname: `m${i}`,
-      address: `10.20.1.${i + 1}`,
-      owner: i === 0,
-      online: on,
-    })),
-  }
-}
-
-describe('roomPresence', () => {
-  it('counts the members online, me included, against the limit', () => {
-    expect(roomPresence(room(8, true, true, true, false))).toBe('3 de 8 online')
-  })
-
-  it('says nobody is online', () => {
-    expect(roomPresence(room(5, false, false))).toBe('ninguém online')
   })
 })
