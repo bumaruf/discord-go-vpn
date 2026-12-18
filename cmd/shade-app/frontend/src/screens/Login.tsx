@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { api, errorText, on, type Link, type LoginResult, type LoginStarted, type State } from '../api'
 import { Centered } from '../components/Centered'
 import { BrandMark, Button, Card, ErrorText, Field, Input } from '../components/ui'
+import { useNow } from '../components/useNow'
 import { codeBoxes, codeLabel, countdownText, serverLabel } from '../login'
 
 /** Email login, or signup when an invite link opened the app. */
@@ -202,13 +203,4 @@ function Waiting({
       </div>
     </Centered>
   )
-}
-
-function useNow(): number {
-  const [now, setNow] = useState(Date.now())
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(id)
-  }, [])
-  return now
 }

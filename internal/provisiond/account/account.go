@@ -1,5 +1,5 @@
-// Package account holds the accounts of v2: passwordless login by email link, signup through
-// an invite link, and the sessions the app and the panel keep afterwards.
+// Package account holds the accounts of v2: passwordless login by email link or login QR,
+// signup through an invite link, and the sessions the app and the panel keep afterwards.
 package account
 
 import (
@@ -138,6 +138,11 @@ type Store interface {
 	// FindSession returns nil, nil for an unknown or revoked session.
 	FindSession(ctx context.Context, tokenHash string) (*Session, error)
 	RevokeSession(ctx context.Context, tokenHash string, at time.Time) error
+
+	InsertLoginQR(ctx context.Context, q LoginQR) error
+	// TakeLoginQR deletes and returns the login QR with this hash unless it expired by now, or
+	// returns nil, nil: of two calls at once, only one gets it.
+	TakeLoginQR(ctx context.Context, codeHash string, now time.Time) (*LoginQR, error)
 }
 
 type Options struct {
@@ -451,17 +456,20 @@ func (s *Service) Poll(ctx context.Context, requestID, pollSecret string) (PollR
 	if !ok {
 		return PollResult{}, ErrRequestGone
 	}
+	return s.newSession(ctx, *a, r.DeviceName)
+}
 
+func (s *Service) newSession(ctx context.Context, a Account, deviceName string) (PollResult, error) {
 	secret, err := s.secret(secretBytes)
 	if err != nil {
 		return PollResult{}, err
 	}
 	token := SessionPrefix + secret
-	if err := s.store.InsertSession(ctx, Session{TokenHash: Hash(token), AccountID: a.ID, DeviceName: r.DeviceName, CreatedAt: s.now()}); err != nil {
+	if err := s.store.InsertSession(ctx, Session{TokenHash: Hash(token), AccountID: a.ID, DeviceName: deviceName, CreatedAt: s.now()}); err != nil {
 		return PollResult{}, err
 	}
-	a.Role = s.effectiveRole(*a)
-	return PollResult{Token: token, Account: *a}, nil
+	a.Role = s.effectiveRole(a)
+	return PollResult{Token: token, Account: a}, nil
 }
 
 // Identity is who a session token belongs to.

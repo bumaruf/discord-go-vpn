@@ -122,6 +122,11 @@ func (a *App) signedOut() {
 	a.publish()
 }
 
+// CreateLoginQR asks for a login QR, which the phone reads to sign into this account.
+func (a *App) CreateLoginQR() (apiclient.LoginQR, error) {
+	return call(a, func(ctx context.Context, c *apiclient.Client) (apiclient.LoginQR, error) { return c.CreateLoginQR(ctx) })
+}
+
 // SignupLink shows who invited, before signing up.
 func (a *App) SignupLink(server, code string) (apiclient.SignupLink, error) {
 	base, err := apiclient.BaseURL(server)

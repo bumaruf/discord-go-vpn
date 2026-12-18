@@ -102,6 +102,34 @@ func (l *Login) Cancel() {
 	}
 }
 
+// LoginLink is what a login QR the PC shows carries.
+type LoginLink struct {
+	Server string
+	Code   string
+}
+
+// ParseLoginLink reads a login QR, from the app's reader or a shade://login link the camera opened.
+func ParseLoginLink(raw string) (*LoginLink, error) {
+	server, code, ok := apiclient.ParseLoginLink(raw)
+	if !ok {
+		return nil, errors.New("este QR não é um QR de entrada do Shade")
+	}
+	return &LoginLink{Server: server, Code: code}, nil
+}
+
+// RedeemLoginQR logs this phone into the account of a login QR and saves the session, which is
+// independent of the PC's.
+func RedeemLoginQR(server, code, device string) error {
+	client := &apiclient.Client{Server: server}
+	ctx, cancel := request()
+	defer cancel()
+	token, account, err := client.RedeemLoginQR(ctx, code, device)
+	if err != nil {
+		return translated(err)
+	}
+	return translated(apiclient.SaveSession(apiclient.Session{Server: server, Token: token, Account: account}))
+}
+
 // Logout ends the session here and, when it answers, on the server.
 func Logout() {
 	if sess, ok := apiclient.LoadSession(); ok {

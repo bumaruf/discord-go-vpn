@@ -28,7 +28,8 @@ type Store struct {
 	Requests map[string]*account.Request
 	Sessions map[string]*account.Session // by token hash
 	Revoked  map[string]bool
-	Err      error // returned by every call when set
+	LoginQRs map[string]*account.LoginQR // by code hash
+	Err      error                       // returned by every call when set
 }
 
 func New() *Store {
@@ -38,6 +39,7 @@ func New() *Store {
 		Requests: make(map[string]*account.Request),
 		Sessions: make(map[string]*account.Session),
 		Revoked:  make(map[string]bool),
+		LoginQRs: make(map[string]*account.LoginQR),
 	}
 }
 
@@ -236,4 +238,28 @@ func (s *Store) RevokeSession(_ context.Context, hash string, _ time.Time) error
 	}
 	s.Revoked[hash] = true
 	return nil
+}
+
+func (s *Store) InsertLoginQR(_ context.Context, q account.LoginQR) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.Err != nil {
+		return s.Err
+	}
+	s.LoginQRs[q.CodeHash] = &q
+	return nil
+}
+
+func (s *Store) TakeLoginQR(_ context.Context, hash string, now time.Time) (*account.LoginQR, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.Err != nil {
+		return nil, s.Err
+	}
+	q, ok := s.LoginQRs[hash]
+	if !ok || !now.Before(q.ExpiresAt) {
+		return nil, nil
+	}
+	delete(s.LoginQRs, hash)
+	return q, nil
 }
