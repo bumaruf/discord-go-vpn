@@ -11,7 +11,7 @@ import (
 // Wails' own autostart names the running executable, a memfd here. Its entry
 // has the file name Wails gives the app ("Shade"), so either replaces the other.
 type Autostart struct {
-	Dir        string // $XDG_CONFIG_HOME/autostart
+	Dir        string
 	Executable string
 }
 

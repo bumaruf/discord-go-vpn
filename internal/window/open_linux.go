@@ -15,31 +15,20 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Open runs the window's executable with args, from memory, and returns only
-// when it didn't run.
+// Open is Opener.Open with the window's executable in memory.
 func Open(windowExe []byte, args []string) int {
-	l, err := load(windowExe)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "não consegui abrir a janela do Shade:", err)
-		return 1
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "não consegui abrir a janela do Shade:", err)
-		return 1
-	}
 	osRelease, err := os.ReadFile("/etc/os-release")
 	if err != nil {
 		osRelease, _ = os.ReadFile("/usr/lib/os-release")
 	}
-	return Opener{
-		Loader:     l,
-		Executable: exe,
-		Env:        os.Environ(),
-		OSRelease:  string(osRelease),
-		Notify:     notify,
-		Stderr:     os.Stderr,
-	}.Open(args)
+	o := Opener{Env: os.Environ(), OSRelease: string(osRelease), Notify: notify, Stderr: os.Stderr}
+	if o.Executable, err = os.Executable(); err != nil {
+		return o.fail(err)
+	}
+	if o.Loader, err = load(windowExe); err != nil {
+		return o.fail(err)
+	}
+	return o.Open(args)
 }
 
 // memLoader is the window's executable in a memfd, which no disk or noexec
@@ -93,21 +82,24 @@ func interpreter(exe []byte) (string, error) {
 }
 
 // Check asks the window's own dynamic loader to resolve its libraries without
-// running it, which fails like the window would: at the first one missing.
+// running it. It stops at the first library missing, with status 127, but only
+// reports a symbol version missing, as from an older glibc, and exits 0.
 func (m *memLoader) Check() error {
 	cmd := exec.Command(m.interp, "--list", "/proc/self/fd/3")
 	cmd.ExtraFiles = []*os.File{m.file}
 	out, err := cmd.CombinedOutput()
-	if err == nil {
-		return nil
-	}
-	// "<path>: error while loading shared libraries: <library>: <reason>"
 	msg := strings.TrimSpace(string(out))
+	// "<path>: error while loading shared libraries: <library>: <reason>"
 	if _, missing, ok := strings.Cut(msg, "shared libraries: "); ok {
 		lib, _, _ := strings.Cut(missing, ":")
-		return errors.New("falta " + lib)
+		return &MissingLibraryError{Library: lib}
 	}
-	if msg != "" {
+	for _, line := range strings.Split(msg, "\n") {
+		if strings.Contains(line, "not found") {
+			return errors.New(strings.TrimSpace(line))
+		}
+	}
+	if err != nil && msg != "" {
 		return errors.New(msg)
 	}
 	return err

@@ -10,9 +10,10 @@ import (
 
 // fakeLoader stands for the window's executable in memory. checkErr is what the
 // dynamic loader says on a machine without the libraries: glibc's ld.so stops
-// at the first one it can't find.
+// at the first one it can't find. A real Exec returns only when it failed.
 type fakeLoader struct {
 	checkErr error
+	execErr  error
 	execArgs []string
 	execEnv  []string
 	execed   bool
@@ -24,7 +25,7 @@ func (f *fakeLoader) Exec(args, env []string) error {
 	f.execed = true
 	f.execArgs = args
 	f.execEnv = env
-	return errors.New("exec returned")
+	return f.execErr
 }
 
 type notification struct{ summary, body string }
@@ -47,7 +48,7 @@ func open(t *testing.T, l *fakeLoader, osRelease string, args []string) (int, st
 	return code, stderr.String(), sent
 }
 
-const missingWebKit = "falta libwebkitgtk-6.0.so.4"
+var missingWebKit = &MissingLibraryError{Library: "libwebkitgtk-6.0.so.4"}
 
 func TestWithWebKitTheWindowRunsWithTheSameArguments(t *testing.T) {
 	l := &fakeLoader{}
@@ -97,7 +98,7 @@ func TestWithoutWebKitThePersonLearnsWhichPackageToInstall(t *testing.T) {
 		{"Manjaro, like Arch", "ID=manjaro\nID_LIKE=arch\n", "sudo pacman -S webkitgtk-6.0", "webkitgtk-6.0"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			l := &fakeLoader{checkErr: errors.New(missingWebKit)}
+			l := &fakeLoader{checkErr: missingWebKit}
 			code, stderr, sent := open(t, l, tc.osRelease, nil)
 
 			if l.execed {
@@ -120,7 +121,7 @@ func TestWithoutWebKitThePersonLearnsWhichPackageToInstall(t *testing.T) {
 }
 
 func TestOnAnUnknownDistributionEveryPackageIsNamed(t *testing.T) {
-	_, stderr, sent := open(t, &fakeLoader{checkErr: errors.New(missingWebKit)}, "ID=gentoo\n", nil)
+	_, stderr, sent := open(t, &fakeLoader{checkErr: missingWebKit}, "ID=gentoo\n", nil)
 
 	for _, pkg := range []string{"libwebkitgtk-6.0-4", "webkitgtk6.0", "webkitgtk-6.0"} {
 		if !strings.Contains(stderr, pkg) {
@@ -132,10 +133,40 @@ func TestOnAnUnknownDistributionEveryPackageIsNamed(t *testing.T) {
 	}
 }
 
+// glibc older than the build machine's: the libraries are there, but not the
+// versions the window links, and installing WebKitGTK would not help.
+func TestAWindowThatCantRunForAnotherReasonIsNotBlamedOnWebKit(t *testing.T) {
+	versionMismatch := errors.New("/lib/x86_64-linux-gnu/libc.so.6: version `GLIBC_2.39' not found")
+	l := &fakeLoader{checkErr: versionMismatch}
+	code, stderr, sent := open(t, l, ubuntu, nil)
+
+	if l.execed || code == 0 {
+		t.Fatalf("ran %v, code %d", l.execed, code)
+	}
+	if strings.Contains(stderr, "libwebkitgtk-6.0-4") || !strings.Contains(stderr, "GLIBC_2.39") {
+		t.Errorf("terminal:\n%s", stderr)
+	}
+	if len(sent) != 1 || strings.Contains(sent[0].body, "libwebkitgtk-6.0-4") {
+		t.Errorf("notification = %v, want one that doesn't name the package", sent)
+	}
+}
+
+func TestAWindowThatFailsToRunIsReported(t *testing.T) {
+	l := &fakeLoader{execErr: errors.New("permission denied")}
+	code, stderr, sent := open(t, l, ubuntu, nil)
+
+	if code == 0 || !strings.Contains(stderr, "Não consegui abrir a janela do Shade: permission denied") {
+		t.Errorf("code %d, terminal:\n%s", code, stderr)
+	}
+	if len(sent) != 1 {
+		t.Errorf("notifications = %v, want one: opened from the menu, nobody sees the terminal", sent)
+	}
+}
+
 func TestANotificationThatFailsStillLeavesTheTerminalNotice(t *testing.T) {
 	var stderr bytes.Buffer
 	code := Opener{
-		Loader:    &fakeLoader{checkErr: errors.New(missingWebKit)},
+		Loader:    &fakeLoader{checkErr: missingWebKit},
 		OSRelease: ubuntu,
 		Notify:    func(string, string) error { return errors.New("no session bus") },
 		Stderr:    &stderr,

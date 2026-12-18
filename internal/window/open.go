@@ -1,18 +1,27 @@
 package window
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 )
 
 // Loader is the window's executable, ready to run.
 type Loader interface {
-	// Check returns what the dynamic loader misses of the libraries the window links.
+	// Check returns why the dynamic loader can't start the window: a
+	// *MissingLibraryError when it lacks one of the libraries the window links.
 	Check() error
 	// Exec replaces this process with the window; it returns only when that failed.
 	Exec(args, env []string) error
 }
+
+// MissingLibraryError is a library the window links that this machine lacks.
+type MissingLibraryError struct{ Library string }
+
+func (e *MissingLibraryError) Error() string { return "falta " + e.Library }
 
 // Opener opens the window, or says what to install when it can't.
 type Opener struct {
@@ -25,16 +34,32 @@ type Opener struct {
 	Stderr     io.Writer
 }
 
-// Open runs the window with args and returns only when it didn't run.
+// Open runs the window with args in this process's place.
 func (o Opener) Open(args []string) int {
-	if err := o.Loader.Check(); err != nil {
+	err := o.Loader.Check()
+	var missing *MissingLibraryError
+	if errors.As(err, &missing) {
 		n := webkitNotice(o.OSRelease)
-		fmt.Fprintf(o.Stderr, "%s\n%s\n(%v)\n", n.summary, n.terminal, err)
+		fmt.Fprintf(o.Stderr, "%s\n%s\n(%s)\n", n.summary, n.terminal, missing)
 		_ = o.Notify(n.summary, n.body)
 		return 1
 	}
-	err := o.Loader.Exec(args, withEnv(o.Env, ExecutableEnv, o.Executable))
-	fmt.Fprintln(o.Stderr, "não consegui abrir a janela do Shade:", err)
+	if err != nil {
+		return o.fail(err)
+	}
+	if err := o.Loader.Exec(args, withEnv(o.Env, ExecutableEnv, o.Executable)); err != nil {
+		return o.fail(err)
+	}
+	return 0
+}
+
+// fail tells why the window didn't open, also in a notification: opened from
+// the menu, nobody sees the terminal.
+func (o Opener) fail(err error) int {
+	const summary = "Não consegui abrir a janela do Shade"
+	detail := errtext.Translate(err)
+	fmt.Fprintf(o.Stderr, "%s: %s\n", summary, detail)
+	_ = o.Notify(summary, detail)
 	return 1
 }
 

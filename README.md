@@ -314,7 +314,7 @@ Discord liga se a opção estiver marcada (padrão).
 - **Linux:** o instalador põe o app em `/opt/shade/shade-app` quando acha o
   WebKitGTK 6 (`libwebkitgtk-6.0-4` no Debian e no Ubuntu 24.04+, `webkitgtk6.0`
   no Fedora) em amd64. Sem ele, ou em arm64, fica a bandeja de sempre.
-- **Linux, um arquivo só:** em amd64, o próprio `shade` leva a janela dentro.
+- **Linux, um arquivo só:** além disso, em amd64 o próprio `shade` leva a janela dentro.
   Aberto sem argumentos (ou com `--hidden` ou um link), ele a carrega da memória
   quando o WebKitGTK 6 existe; sem ele, diz no terminal e por notificação qual
   pacote instalar. O serviço não depende da janela e sobe nos dois casos.
