@@ -59,6 +59,24 @@ export interface LinkResponse {
   expires_at: string
 }
 
+/**
+ * POST /v2/auth/login-qr (testdata/contracts/auth-login-qr-response.json). Only the apps call the
+ * login QR routes; the panel keeps their wire shapes in step with provisiond.
+ */
+export interface LoginQrResponse {
+  code: string
+  expires_at: string
+}
+
+/**
+ * POST /v2/auth/login-qr/redeem (testdata/contracts/auth-login-qr-redeem-request.json), answered
+ * like an approved poll (PollResponse).
+ */
+export interface LoginQrRedeemRequest {
+  code: string
+  device_name: string
+}
+
 /** testdata/contracts/signup-link-info.json */
 export interface SignupLinkInfo {
   label: string

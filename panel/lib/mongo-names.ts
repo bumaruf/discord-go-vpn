@@ -12,6 +12,7 @@ const STORED_NAMES = {
     accounts: 'accounts',
     loginRequests: 'login_requests',
     accountSessions: 'account_sessions',
+    loginQrs: 'login_qrs',
     rooms: 'rooms',
     roomMembers: 'room_members',
     roomEvents: 'room_events',
