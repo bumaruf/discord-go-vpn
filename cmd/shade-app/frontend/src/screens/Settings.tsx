@@ -2,14 +2,14 @@ import { LogOut, QrCode } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, errorText, type Settings as Prefs, type State } from '../api'
 import { PageHeader } from '../components/PageHeader'
-import { PhoneLogin } from '../components/PhoneLogin'
+import { LoginQRDialog } from '../components/LoginQRDialog'
 import { Button, Card, ErrorText, Toggle } from '../components/ui'
 
 export function Settings({ state }: { state: State }) {
   const [prefs, setPrefs] = useState<Prefs | null>(null)
   const [autostart, setAutostart] = useState<boolean | null>(null)
   const [error, setError] = useState('')
-  const [phoneLogin, setPhoneLogin] = useState(false)
+  const [loginQR, setLoginQR] = useState(false)
 
   useEffect(() => {
     api.settings().then(setPrefs)
@@ -95,17 +95,17 @@ export function Settings({ state }: { state: State }) {
           </Group>
 
           <Group title="Celular">
-            <Row label="Entrar no celular" hint="O app Android lê um QR e entra nesta conta, sem e-mail">
-              <Button variant="outline" onClick={() => setPhoneLogin(true)}>
+            <Row label="App Android" hint="Lê um QR e entra nesta conta, sem e-mail">
+              <Button variant="outline" onClick={() => setLoginQR(true)}>
                 <QrCode />
-                Mostrar QR
+                Entrar no celular
               </Button>
             </Row>
           </Group>
         </div>
       </div>
 
-      {phoneLogin && <PhoneLogin server={state.server} onClose={() => setPhoneLogin(false)} />}
+      {loginQR && <LoginQRDialog server={state.server} onClose={() => setLoginQR(false)} />}
     </>
   )
 }

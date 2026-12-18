@@ -1,40 +1,49 @@
 import { RotateCw, X } from 'lucide-react'
 import QRCode from 'qrcode'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { api, errorText, type LoginQR } from '../api'
-import { loginLink, loginQRCountdown, needsNewLoginQR } from '../login'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { api, errorText } from '../api'
+import { loginLink, loginQRCountdown, loginQRExpiry, needsNewLoginQR } from '../login'
 import { Button, Card, ErrorText } from './ui'
 import { useNow } from './useNow'
 
+type Shown = { code: string; askedAt: number; expiry: number }
+
 /** The login QR the phone reads to sign into this account, asked again each time it expires. */
-export function PhoneLogin({ server, onClose }: { server: string; onClose: () => void }) {
+export function LoginQRDialog({ server, onClose }: { server: string; onClose: () => void }) {
   const now = useNow()
-  const [qr, setQR] = useState<LoginQR | null>(null)
-  const [askedAt, setAskedAt] = useState(0)
+  const [qr, setQR] = useState<Shown | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // Only the latest ask may show its answer, so a slow one never replaces a newer QR.
+  const latest = useRef(0)
 
   const ask = useCallback(async () => {
+    const id = ++latest.current
+    const askedAt = Date.now()
     setBusy(true)
     setError('')
-    setAskedAt(Date.now())
     try {
-      setQR(await api.createLoginQR())
+      const { code, expires_at } = await api.createLoginQR()
+      if (id === latest.current) setQR({ code, askedAt, expiry: loginQRExpiry(expires_at, askedAt) })
     } catch (err) {
+      if (id !== latest.current) return
       setQR(null)
       setError(errorText(err))
     } finally {
-      setBusy(false)
+      if (id === latest.current) setBusy(false)
     }
   }, [])
 
   useEffect(() => {
     ask()
+    return () => {
+      latest.current++
+    }
   }, [ask])
 
   useEffect(() => {
-    if (qr && !busy && needsNewLoginQR(qr.expires_at, askedAt, now)) ask()
-  }, [qr, busy, askedAt, now, ask])
+    if (qr && !busy && needsNewLoginQR(qr.expiry, qr.askedAt, now)) ask()
+  }, [qr, busy, now, ask])
 
   useEffect(() => {
     const close = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -75,7 +84,7 @@ export function PhoneLogin({ server, onClose }: { server: string; onClose: () =>
                 {busy ? 'Gerando o QR…' : 'Sem QR'}
               </div>
             )}
-            {qr && <span className="text-muted-foreground tabular-nums">{loginQRCountdown(qr.expires_at, now)}</span>}
+            {qr && <span className="text-muted-foreground tabular-nums">{loginQRCountdown(qr.expiry, now)}</span>}
           </div>
 
           <ErrorText>{error}</ErrorText>

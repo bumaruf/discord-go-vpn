@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/bumaruf/discord-go-vpn/internal/contracttest"
 )
 
 func TestCreateLoginQRSendsTheSession(t *testing.T) {
@@ -74,6 +76,19 @@ func TestParseLoginLink(t *testing.T) {
 		server, code, ok := ParseLoginLink(raw)
 		if ok != want.ok || server != want.server || code != want.code {
 			t.Errorf("ParseLoginLink(%q) = %q, %q, %v; want %q, %q, %v", raw, server, code, ok, want.server, want.code, want.ok)
+		}
+	}
+}
+
+// The desktop app builds these links (cmd/shade-app/frontend/src/login.ts) from State.Server.
+func TestLoginLinksTheAppBuildsParse(t *testing.T) {
+	var cases []struct{ Server, Code, Link string }
+	if err := json.Unmarshal(contracttest.Read(t, "login-qr-link.json"), &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		if server, code, ok := ParseLoginLink(c.Link); !ok || server != c.Server || code != c.Code {
+			t.Errorf("ParseLoginLink(%q) = %q, %q, %v; want %q, %q", c.Link, server, code, ok, c.Server, c.Code)
 		}
 	}
 }
