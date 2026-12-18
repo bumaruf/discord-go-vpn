@@ -1,43 +1,36 @@
-import { ChevronRight } from 'lucide-react'
 import type { Room, State } from '../api'
-import { Avatar, Card, cn } from './ui'
+import { showCode } from '../format'
+import { roomBadge, roomReach } from '../rooms'
+import { Avatar, Badge, Card, cn } from './ui'
 
-/** A room in the lists: who is online and whether this PC reaches them directly. */
+const shownAvatars = 6
+
+/** A room in the list: its code and subnet, who is online and whether this PC reaches them directly. */
 export function RoomCard({ room, state, open }: { room: Room; state: State; open: () => void }) {
-  const online = room.members.filter((m) => m.online)
-  const others = online.filter((m) => m.account_id !== state.account.id)
-  const direct = new Set(state.network.direct ?? [])
-  const allDirect = others.length > 0 && others.every((m) => direct.has(m.account_id))
-  const here = online.some((m) => m.account_id === state.account.id)
+  const reach = roomReach(room, state.account.id, state.network.direct ?? [])
 
   return (
-    <Card className="group transition-colors hover:border-input">
-      <button type="button" onClick={open} className="flex w-full items-center gap-4 p-5 text-left">
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <div className="flex items-baseline gap-2">
-            <span className="truncate text-base font-semibold">{room.name}</span>
-            <span className="text-[13px] text-muted-foreground">
-              {online.length === 0 ? 'ninguém online' : `${online.length} de ${room.max_members} online`}
+    <Card className="transition-colors hover:border-input">
+      <button type="button" onClick={open} className="flex w-full flex-col gap-3 p-4 text-left">
+        <div className="flex w-full items-start justify-between gap-2">
+          <div className="flex min-w-0 flex-col gap-1">
+            <span className="truncate text-base leading-5 font-medium">{room.name}</span>
+            <span className="font-mono text-xs text-muted-foreground">
+              {showCode(room.code)} · {room.subnet}
             </span>
           </div>
-          <div className="flex items-center gap-3">
-            <div className="flex -space-x-1.5">
-              {room.members.slice(0, 6).map((m) => (
-                <Avatar key={m.account_id} name={m.nickname} dim={!m.online} />
-              ))}
-            </div>
-            <span className={cn('text-xs', allDirect ? 'text-success' : 'text-muted-foreground')}>
-              {here && others.length > 0
-                ? allDirect
-                  ? 'conexão direta com todos'
-                  : 'você está aqui'
-                : here
-                  ? 'você está aqui'
-                  : ''}
-            </span>
-          </div>
+          <Badge>{roomBadge(room)}</Badge>
         </div>
-        <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+        <div className="flex items-center gap-3">
+          <div className="flex -space-x-1.5">
+            {room.members.slice(0, shownAvatars).map((m) => (
+              <Avatar key={m.account_id} name={m.nickname} dim={!m.online} />
+            ))}
+          </div>
+          {reach && (
+            <span className={cn('text-xs', reach.direct ? 'text-success' : 'text-muted-foreground')}>{reach.text}</span>
+          )}
+        </div>
       </button>
     </Card>
   )
