@@ -314,6 +314,10 @@ Discord liga se a opção estiver marcada (padrão).
 - **Linux:** o instalador põe o app em `/opt/shade/shade-app` quando acha o
   WebKitGTK 6 (`libwebkitgtk-6.0-4` no Debian e no Ubuntu 24.04+, `webkitgtk6.0`
   no Fedora) em amd64. Sem ele, ou em arm64, fica a bandeja de sempre.
+- **Linux, um arquivo só:** além disso, em amd64 o próprio `shade` leva a janela dentro.
+  Aberto sem argumentos (ou com `--hidden` ou um link), ele a carrega da memória
+  quando o WebKitGTK 6 existe; sem ele, diz no terminal e por notificação qual
+  pacote instalar. O serviço não depende da janela e sobe nos dois casos.
 - **Windows:** `shade-app.exe` ao lado do `shade.exe`, com o serviço instalado
   (`shade service install`). Precisa do WebView2, que já vem no Windows 10 e 11.
 - **Links:** os links de convite e de sala do painel abrem o app
@@ -468,7 +472,7 @@ Como instalar, usar e compilar: [`android/README.md`](android/README.md).
 ## Compilando
 
 ```sh
-make          # binário para este sistema
+make          # binário para este sistema; no Linux amd64 ele leva a janela, compilada antes (precisa do mesmo que o make app)
 make app      # o app de janela para este sistema (precisa de Node e, no Linux, de GTK 4 e WebKitGTK 6 de desenvolvimento)
 make dist     # Linux e Windows amd64/arm64, com SHA256SUMS (VERSION=v1.2.3 numa versão publicada)
 make test     # gofmt + go vet (Linux, Windows e Android) + gobind do mobile/ + testes
@@ -719,6 +723,7 @@ internal/trayapp/      a bandeja do Linux
 internal/startup/      o que vem antes do túnel: atualização e acesso, etapa por etapa
 internal/ui/           a interface de texto: início animado, painel e gráfico
 internal/update/       a atualização automática: confere o manifesto assinado, troca o executável e reabre
+internal/window/       abre a janela a partir do shade no Linux: confere as bibliotecas e a roda da memória
 internal/wg/           lê o .conf
 mobile/                a API Go que o gomobile empacota para o app Android
 panel/                 painel de administração (Next.js num Cloudflare Worker)

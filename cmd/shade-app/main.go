@@ -21,13 +21,11 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/servicemode"
 	"github.com/bumaruf/discord-go-vpn/internal/ui"
 	"github.com/bumaruf/discord-go-vpn/internal/update"
+	"github.com/bumaruf/discord-go-vpn/internal/window"
 )
 
 //go:embed all:frontend/dist
 var assets embed.FS
-
-// hiddenFlag starts in the tray, as autostart does.
-const hiddenFlag = "--hidden"
 
 const (
 	trayIconSize  = 32
@@ -67,7 +65,13 @@ func main() {
 	if args, ok := servicemode.Args(os.Args[1:]); ok {
 		os.Exit(servicemode.Run(args))
 	}
-	selfUpdate()
+	// Run from memory by shade (internal/window), the window is that file, which the service updates.
+	shadeFile, fromMemory := window.Launched()
+	if fromMemory {
+		window.NameProcess()
+	} else {
+		selfUpdate()
+	}
 
 	em := &emitter{}
 	core := desktop.New(em)
@@ -99,6 +103,12 @@ func main() {
 	})
 	em.app = app
 	sh.app = app
+	sh.autostart = wailsAutostart{app.Autostart}
+	if fromMemory {
+		if dir, err := window.AutostartDir(); err == nil {
+			sh.autostart = window.Autostart{Dir: dir, Executable: shadeFile}
+		}
+	}
 
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             "main",
@@ -109,7 +119,7 @@ func main() {
 		MinHeight:        560,
 		BackgroundColour: application.NewRGB(0, 0, 0),
 		URL:              "/",
-		Hidden:           hasArg(os.Args[1:], hiddenFlag),
+		Hidden:           hasArg(os.Args[1:], window.HiddenFlag),
 		EnableFileDrop:   true,
 	})
 	sh.window = window

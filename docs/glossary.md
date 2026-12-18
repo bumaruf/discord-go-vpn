@@ -42,6 +42,7 @@ O texto que o usuário final lê continua em pt-BR (TUI, CLI, painel). O glossá
 | túnel | tunnel | O túnel WireGuard por onde passa o Discord, levantado pelo transporte do cliente. |
 | perfil | profile | Configuração WireGuard que o cliente usa: um `.conf` na pasta ou a que vem de um lease. |
 | app | desktop app | O programa de janela (`shade-app`): túnel do Discord, salas e conta, falando com o serviço. Fica na bandeja ao fechar. |
+| janela | window | O app aberto na tela. No Linux, o `shade` leva a janela dentro e a carrega da memória só quando o WebKitGTK 6 existe (`internal/window`). |
 | bandeja | tray | Ícone do cliente na área de notificação: no Windows junto do programa, no Linux um processo da sessão (`shade tray`) que controla o serviço. |
 | serviço | service | O processo com privilégio que segura o túnel do Discord e a rede das salas e atende a bandeja, o painel e o app: no Linux, root sob o systemd, pelo socket de controle; no Windows, o serviço `shade` como SYSTEM, pelo pipe `\\.\pipe\shade`. |
 | atualização automática | update | O cliente de Linux e Windows trocando o próprio executável pela versão mais nova das Releases do GitHub, ao abrir e antes de conectar. Pacote `internal/update`. |
