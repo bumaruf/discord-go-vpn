@@ -36,7 +36,8 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go test ./... -count=1
-      # The service's move from govpn to shade on the real SCM (the runner is an administrator).
+      # The install, the uninstall and the service's move from govpn to shade on the real SCM
+      # (the runner is an administrator).
       - run: go test -tags e2e -count=1 -v ./e2e/winservice/
 
   go-lint:

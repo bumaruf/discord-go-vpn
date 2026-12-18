@@ -69,6 +69,9 @@ func main() {
 	if args, ok := servicemode.Args(os.Args[1:]); ok {
 		os.Exit(servicemode.Run(args))
 	}
+	if ok, code := servicemode.OpenFromInstall(os.Args[1:]); !ok {
+		os.Exit(code)
+	}
 	selfUpdate()
 
 	em := &emitter{}
@@ -131,7 +134,6 @@ func main() {
 	tray.OnClick(sh.show)
 	go followTray(app, tray)
 
-	registerScheme()
 	if prefs := core.Settings(); !prefs.AutostartSet {
 		if sh.SetAutostart(true) == nil {
 			prefs.AutostartSet = true
