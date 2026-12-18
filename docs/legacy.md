@@ -31,6 +31,7 @@ temporário `govpn.conf` e o `ProgramName` do registro do app no Windows).
 | interface das salas `govpn0` | `shade0` | No Linux, a interface some com o processo. No Windows, ao subir as salas, o programa remove um adaptador `govpn0` que um crash tenha deixado. |
 | regra de firewall e regra NRPT `Go VPN salas` (Windows) | `Shade salas` | Ao subir as salas, o programa remove as regras com os dois nomes. Ao descer, remove a NRPT com os dois nomes. |
 | app `govpn-app` ao lado do binário | `shade-app` | O atualizador atualiza cada um dos dois nomes que achar ao lado do binário. |
+| app do Windows `shade-app.exe`, `shade-app-arm64.exe` (arquivos da release e ao lado do binário) | `shade.exe`, que é a janela e o serviço | O `update.json` mantém as chaves `windows/amd64/app` e `windows/arm64/app`, apontando para o `shade.exe`: um `shade-app.exe` ou `govpn-app.exe` ao lado do binário continua sendo atualizado sob o próprio nome. |
 | arquivos da release `govpn*` (`govpn`, `govpn.exe`, `govpn-app*`, `govpn.apk`) | `shade*` | O `update.json` é chaveado pela plataforma, então quem tem `govpn` atualiza a partir do `shade` e o arquivo no disco mantém o nome. O `install.sh` procura `shade` e, sem ele, `govpn`, para as releases antigas. |
 
 ## Programa: `discord-go-vpn` → `govpn` (v2.0)
