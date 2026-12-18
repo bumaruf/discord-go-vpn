@@ -1,6 +1,6 @@
 //go:build windows
 
-package main
+package servicemode
 
 import (
 	"context"
@@ -30,10 +30,10 @@ const (
 	legacyServiceName = servicemove.LegacyName
 )
 
-// runService is what the Service Control Manager runs ("shade service"); from
-// a console it serves in the foreground, for debugging. "install" and
+// Run is what the Service Control Manager runs ("shade service"); from a
+// console it serves in the foreground, for debugging. "install" and
 // "uninstall" register it.
-func runService(args []string) int {
+func Run(args []string) int {
 	if len(args) > 0 {
 		switch args[0] {
 		// Elevated, these run in a console of their own, which would close before the result
@@ -131,16 +131,16 @@ func startService() int {
 		_ = conn.Close()
 		return 0
 	}
-	if err := startStoppedService(); err != nil {
+	if err := StartStoppedService(); err != nil {
 		return failWith(err)
 	}
 	fmt.Println("Serviço do Shade rodando.")
 	return 0
 }
 
-// startStoppedService starts the registered service when it is stopped and waits until it
+// StartStoppedService starts the registered service when it is stopped and waits until it
 // answers, which under the old name comes after its move to the new one.
-func startStoppedService() error {
+func StartStoppedService() error {
 	m, err := mgr.Connect()
 	if err != nil {
 		return err
@@ -388,14 +388,4 @@ func restartAfterUpdates(s *mgr.Service) {
 func failWith(err error) int {
 	fmt.Fprintln(os.Stderr, errtext.Translate(err))
 	return 1
-}
-
-func writeIcon([]string) int {
-	fmt.Fprintln(os.Stderr, "icon: only on Linux")
-	return 2
-}
-
-func runTray() int {
-	fmt.Fprintln(os.Stderr, "a bandeja separada só existe no Linux; no Windows ela abre junto com o programa")
-	return 2
 }

@@ -1,4 +1,4 @@
-//go:build (!linux && !windows) || android
+//go:build !linux || android
 
 package main
 
@@ -6,11 +6,6 @@ import (
 	"fmt"
 	"os"
 )
-
-func runService([]string) int {
-	fmt.Fprintln(os.Stderr, "service: only on Linux")
-	return 2
-}
 
 func writeIcon([]string) int {
 	fmt.Fprintln(os.Stderr, "icon: only on Linux")

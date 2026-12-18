@@ -1,9 +1,9 @@
 //go:build app
 
-// Command shade-app is the desktop window and tray over internal/desktop. It
-// needs CGO and WebKitGTK on Linux, so it builds only with -tags app, apart
-// from the static shade binary; the frontend in frontend/ is built first
-// (make app).
+// Command shade-app is the desktop window and tray over internal/desktop, and
+// with "service" first runs as the service, like shade. It needs CGO and
+// WebKitGTK on Linux, so it builds only with -tags app, apart from the static
+// shade binary; the frontend in frontend/ is built first (make app).
 package main
 
 import (
@@ -18,6 +18,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"github.com/bumaruf/discord-go-vpn/internal/desktop"
+	"github.com/bumaruf/discord-go-vpn/internal/servicemode"
 	"github.com/bumaruf/discord-go-vpn/internal/ui"
 	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
@@ -63,6 +64,9 @@ func (s *service) ServiceShutdown() error {
 }
 
 func main() {
+	if args, ok := servicemode.Args(os.Args[1:]); ok {
+		os.Exit(servicemode.Run(args))
+	}
 	selfUpdate()
 
 	em := &emitter{}

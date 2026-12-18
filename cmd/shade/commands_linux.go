@@ -3,58 +3,13 @@
 package main
 
 import (
-	"context"
-	_ "embed"
-	"flag"
 	"fmt"
 	"os"
-	"os/signal"
-	"syscall"
 
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
-	"github.com/bumaruf/discord-go-vpn/internal/routing"
-	"github.com/bumaruf/discord-go-vpn/internal/service"
+	"github.com/bumaruf/discord-go-vpn/internal/servicemode"
 	"github.com/bumaruf/discord-go-vpn/internal/trayapp"
-	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
-
-// runService is what systemd runs; its output lands in the journal.
-func runService(args []string) int {
-	fs := flag.NewFlagSet("service", flag.ExitOnError)
-	owner := fs.String("user", "", "desktop user whose Discord the tunnel carries (required)")
-	discordPath := fs.String("discord", "", "path to the Discord executable, when the search misses it")
-	_ = fs.Parse(args)
-	if *owner == "" {
-		fmt.Fprintln(os.Stderr, "service: -user is required")
-		return 2
-	}
-
-	migrateInstall()
-
-	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
-	defer cancel()
-
-	restart, err := service.Run(ctx, service.Options{
-		User:        *owner,
-		DiscordPath: *discordPath,
-		Mode:        routing.ModeNetns,
-		Version:     update.Version,
-		CheckUpdate: true,
-	})
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "service:", errtext.Translate(err))
-		return 1
-	}
-	if restart != nil {
-		fmt.Fprintln(os.Stderr, "service: relaunching into", restart.Version)
-		code, err := restart.Relaunch()
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "service:", errtext.Translate(err))
-		}
-		return code
-	}
-	return 0
-}
 
 // writeIcon writes the menu entry's icon, so the installer ships no image.
 func writeIcon(args []string) int {
@@ -62,17 +17,12 @@ func writeIcon(args []string) int {
 		fmt.Fprintln(os.Stderr, "usage: shade icon PATH")
 		return 2
 	}
-	if err := os.WriteFile(args[0], menuIcon(), 0o644); err != nil {
+	if err := os.WriteFile(args[0], servicemode.MenuIcon(), 0o644); err != nil {
 		fmt.Fprintln(os.Stderr, "icon:", err)
 		return 1
 	}
 	return 0
 }
-
-//go:embed icon.png
-var menuIconPNG []byte
-
-func menuIcon() []byte { return menuIconPNG }
 
 func runTray() int {
 	if err := trayapp.Run(); err != nil {
