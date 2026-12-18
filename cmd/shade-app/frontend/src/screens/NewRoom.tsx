@@ -1,10 +1,12 @@
-import { ArrowLeft, LogIn, Plus } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { LogIn, Plus } from 'lucide-react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api, errorText, type Link, type RoomPreview, type State } from '../api'
 import type { Screen } from '../App'
+import { Limits, serverDefaultLimit } from '../components/Limits'
+import { PageHeader } from '../components/PageHeader'
 import { Avatar, Button, Card, ErrorText, Field, Input } from '../components/ui'
 import { cleanCode, showCode } from '../format'
-import { Limits, serverDefaultLimit } from './RoomView'
+import { inviteText, seats } from '../rooms'
 
 const codeLength = 6
 
@@ -19,20 +21,37 @@ export function NewRoom({
   go: (s: Screen) => void
 }) {
   return (
-    <div className="flex flex-col gap-5">
-      <button
-        type="button"
-        onClick={() => go({ name: 'rooms' })}
-        className="inline-flex items-center gap-1 self-start text-[13px] text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft className="size-3.5" />
-        Salas
-      </button>
-      <div className="grid grid-cols-2 gap-5">
+    <>
+      <PageHeader title="Nova sala" back={{ label: 'Salas', onClick: () => go({ name: 'rooms' }) }} />
+      <div className="grid grid-cols-2 items-start gap-4">
         <Create go={go} focus={initial.mode === 'create'} />
         <Join key={initial.link?.code} go={go} link={initial.link} state={state} focus={initial.mode === 'join'} />
       </div>
-    </div>
+    </>
+  )
+}
+
+function FormCard({
+  title,
+  description,
+  onSubmit,
+  children,
+}: {
+  title: string
+  description: string
+  onSubmit: (e: FormEvent) => void
+  children: ReactNode
+}) {
+  return (
+    <Card className="p-4">
+      <form onSubmit={onSubmit} className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1">
+          <h2 className="text-base leading-5 font-medium">{title}</h2>
+          <p className="text-muted-foreground">{description}</p>
+        </div>
+        {children}
+      </form>
+    </Card>
   )
 }
 
@@ -49,12 +68,7 @@ function Create({ go, focus }: { go: (s: Screen) => void; focus: boolean }) {
     try {
       const room = await api.createRoom(name.trim(), max)
       const state = await api.state()
-      const link = state.pages ? `${state.pages}/s/${encodeURIComponent(room.code)}` : ''
-      await api.copyText(
-        link
-          ? `Entra na minha sala "${room.name}" no Shade: ${link}`
-          : `Entra na minha sala "${room.name}" no Shade com o código ${showCode(room.code)}`,
-      )
+      await api.copyText(inviteText(room, state.pages))
       go({ name: 'room', id: room.id })
     } catch (err) {
       setError(errorText(err))
@@ -63,37 +77,29 @@ function Create({ go, focus }: { go: (s: Screen) => void; focus: boolean }) {
   }
 
   return (
-    <Card className="flex flex-col gap-5 p-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold tracking-tight">Criar sala</h1>
-        <span className="text-muted-foreground">Você vira o dono e recebe o código para convidar.</span>
+    <FormCard title="Criar sala" description="Você vira o dono e recebe o código para convidar." onSubmit={submit}>
+      <Field label="Nome da sala">
+        <Input
+          required
+          autoFocus={focus}
+          maxLength={40}
+          placeholder="Sexta do Valheim"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+      </Field>
+      <Limits value={max} onChange={setMax} offerServerDefault />
+      <ErrorText>{error}</ErrorText>
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" onClick={() => go({ name: 'rooms' })}>
+          Cancelar
+        </Button>
+        <Button type="submit" disabled={busy || !name.trim()}>
+          <Plus />
+          Criar e copiar convite
+        </Button>
       </div>
-      <form onSubmit={submit} className="flex flex-col gap-4">
-        <Field label="Nome da sala">
-          <Input
-            required
-            autoFocus={focus}
-            maxLength={40}
-            placeholder="Sexta do Valheim"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </Field>
-        <Field label="Limite de pessoas">
-          <Limits value={max} onChange={setMax} offerServerDefault />
-        </Field>
-        <ErrorText>{error}</ErrorText>
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => go({ name: 'rooms' })}>
-            Cancelar
-          </Button>
-          <Button type="submit" disabled={busy || !name.trim()}>
-            <Plus />
-            Criar e copiar convite
-          </Button>
-        </div>
-      </form>
-    </Card>
+    </FormCard>
   )
 }
 
@@ -152,50 +158,41 @@ function Join({
     }
   }
 
-  const full = preview !== null && preview.members >= preview.max_members
+  const seat = preview && seats(preview)
 
   return (
-    <Card className="flex flex-col gap-5 p-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold tracking-tight">Entrar com código</h1>
-        <span className="text-muted-foreground">Ou só abra o link que te mandaram.</span>
-      </div>
-      <form onSubmit={join} className="flex flex-col gap-4">
-        <Field label="Código da sala">
-          <Input
-            autoFocus={focus}
-            value={showCode(code)}
-            onChange={(e) => type(e.target.value)}
-            placeholder="K7Q-4MX"
-            className="h-14 text-center font-mono text-2xl tracking-[0.3em] uppercase"
-          />
-        </Field>
-        {preview && (
-          <div className="flex items-center gap-3 rounded-xl border border-border px-4 py-3">
-            <Avatar name={preview.owner_nickname} />
-            <div className="flex flex-col">
-              <span className="font-medium">{preview.name}</span>
-              <span className="text-xs text-muted-foreground">
-                de {preview.owner_nickname} · {preview.members} de {preview.max_members}
-                {full ? ' · lotada' : ` · ${preview.max_members - preview.members} vaga${preview.max_members - preview.members === 1 ? '' : 's'}`}
-              </span>
-            </div>
+    <FormCard title="Entrar com código" description="Ou só abra o link que te mandaram." onSubmit={join}>
+      <Field label="Código da sala">
+        <Input
+          autoFocus={focus}
+          value={showCode(code)}
+          onChange={(e) => type(e.target.value)}
+          placeholder="K7Q-4MX"
+          className="h-11 text-center font-mono text-xl tracking-[0.3em] uppercase"
+        />
+      </Field>
+      {preview && seat && (
+        <div className="flex items-center gap-2.5 rounded-[10px] border border-border px-3 py-2.5">
+          <Avatar name={preview.owner_nickname} className="size-7 text-[11px]" />
+          <div className="flex min-w-0 flex-col">
+            <span className="truncate font-medium">{preview.name}</span>
+            <span className="text-xs text-muted-foreground">{seat.text}</span>
           </div>
-        )}
-        {foreign && (
-          <p className="text-[13px] text-muted-foreground">
-            Esse link é de uma sala em {link?.server_host}, e sua conta é de {state.server_host}. Para entrar nela,
-            saia da conta e entre com uma conta de lá.
-          </p>
-        )}
-        <ErrorText>{error}</ErrorText>
-        <div className="flex justify-end">
-          <Button type="submit" disabled={busy || !preview || full}>
-            <LogIn />
-            Entrar na sala
-          </Button>
         </div>
-      </form>
-    </Card>
+      )}
+      {foreign && (
+        <p className="text-[13px] text-muted-foreground">
+          Esse link é de uma sala em {link?.server_host}, e sua conta é de {state.server_host}. Para entrar nela, saia
+          da conta e entre com uma conta de lá.
+        </p>
+      )}
+      <ErrorText>{error}</ErrorText>
+      <div className="flex justify-end">
+        <Button type="submit" disabled={busy || !seat || seat.full}>
+          <LogIn />
+          Entrar na sala
+        </Button>
+      </div>
+    </FormCard>
   )
 }
