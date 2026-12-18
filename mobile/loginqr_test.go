@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
@@ -56,5 +57,28 @@ func TestRedeemLoginQRSaysWhyItWasRefused(t *testing.T) {
 	}
 	if _, ok := apiclient.LoadSession(); ok {
 		t.Error("a refused QR saved a session")
+	}
+}
+
+// What the app does with a QR it read or a shade://login link it was opened with.
+func TestALoginLinkSignsInOnTheServerItCarries(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v2/auth/login-qr/redeem" {
+			t.Errorf("path = %s", r.URL.Path)
+		}
+		fmt.Fprint(w, `{"status":"approved","session_token":"gvs_phone","account":{"id":"a1","email":"bia@exemplo.com","nickname":"bia","role":"user"}}`)
+	}))
+	defer srv.Close()
+
+	link, err := ParseLoginLink("shade://login?server=" + url.QueryEscape(srv.URL) + "&code=c0de")
+	if err != nil {
+		t.Fatalf("ParseLoginLink: %v", err)
+	}
+	if err := RedeemLoginQR(link.Server, link.Code, "Pixel 8"); err != nil {
+		t.Fatalf("RedeemLoginQR: %v", err)
+	}
+	if sess, ok := apiclient.LoadSession(); !ok || sess.Server != srv.URL {
+		t.Errorf("saved session = %+v, %v; want one on %s", sess, ok, srv.URL)
 	}
 }

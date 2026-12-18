@@ -3,6 +3,7 @@ package io.github.bumaruf.discordgovpn
 import io.github.bumaruf.discordgovpn.mobile.Mobile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import org.json.JSONObject
 
 data class AccountInfo(val email: String, val nickname: String)
@@ -27,6 +28,27 @@ object Account {
         if (raw.isEmpty()) return null
         val o = JSONObject(raw)
         return AccountInfo(o.optString("email"), o.optString("nickname"))
+    }
+
+    private val _loginLink = MutableStateFlow<String?>(null)
+
+    /** A shade://login link the app was opened with, until the sign-in screen takes it. */
+    val loginLink: StateFlow<String?> = _loginLink
+
+    fun openLoginLink(raw: String) {
+        _loginLink.value = raw
+    }
+
+    fun takeLoginLink(): String? = _loginLink.getAndUpdate { null }
+
+    /**
+     * Signs in with a login QR the PC shows, read by the app or opened as a link; the session
+     * is this phone's own. Blocks on the network and throws with the translated reason.
+     */
+    fun redeemLoginQR(raw: String, device: String) {
+        val link = Mobile.parseLoginLink(raw)
+        Mobile.redeemLoginQR(link.server, link.code, device)
+        reload()
     }
 
     /** Blocks on the network. */

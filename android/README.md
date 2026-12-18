@@ -49,8 +49,9 @@ Por baixo roda o mesmo código Go do cliente desktop, empacotado com o
 - **`.conf`:** como no desktop, um arquivo `.conf` de qualquer servidor
   WireGuard substitui o token.
 - **Conta:** em vez do token, dá para entrar com o e-mail da conta (ou criar
-  uma com o código de um convite). O túnel então pede o acesso com a conta. Um
-  `.conf` ainda tem a vez, e um token colado na hora também.
+  uma com o código de um convite) ou com o QR de entrada do PC. O túnel então
+  pede o acesso com a conta. Um `.conf` ainda tem a vez, e um token colado na
+  hora também.
 
 O código do app em si (`android/`) só desenha a tela e cuida da VPN do
 Android; a lógica fica no Go.
@@ -86,6 +87,15 @@ O app precisa do Android 8 ou mais novo e do Discord instalado.
 
 Se o servidor recusar o token ou parar de responder, a tela pede um token novo,
 como a tela do desktop.
+
+**Entrar pelo QR do PC:** com o app do PC já logado, abra lá *Configurações ›
+Entrar no celular*. No celular, toque em **Entrar com a minha conta** e depois
+em **Ler QR do PC**; a câmera é pedida só nessa hora, e a leitura usa o modelo
+do ML Kit que vem dentro do app, sem internet. A câmera do próprio Android
+também serve: o QR é um link `shade://login`, que abre o app e entra direto. O
+QR vale 2 minutos e uma vez só; usado ou vencido, o app mostra o motivo e o
+e-mail continua lá. A sessão do celular é dele: sair no PC não tira o celular
+da conta.
 
 **Notificação:** enquanto o túnel roda, uma notificação fixa mostra o estado e
 traz os botões **Tentar agora** e **Desconectar**.

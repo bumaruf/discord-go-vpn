@@ -61,4 +61,9 @@
     <string name="waiting_title">Confira o seu e-mail</string>
     <string name="waiting_intro">Abra o e-mail que mandamos para %1$s e toque em confirmar.</string>
     <string name="waiting_match">O código no e-mail tem que ser este. Se não for, não confirme.</string>
+    <string name="qr_read">Ler QR do PC</string>
+    <string name="qr_title">Ler o QR do PC</string>
+    <string name="qr_intro">No app do PC, abra Configurações › Entrar no celular e aponte a câmera para o QR.</string>
+    <string name="qr_camera_denied">Sem a permissão da câmera não dá para ler o QR. Libere a câmera nas configurações do Android ou entre pelo e-mail.</string>
+    <string name="signing_in">Entrando na conta…</string>
 </resources>

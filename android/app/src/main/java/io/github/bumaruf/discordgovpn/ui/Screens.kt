@@ -76,12 +76,14 @@ fun MainScreen(actions: ScreenActions) {
     val status by Tunnel.status.collectAsStateWithLifecycle()
     val connectError by Tunnel.connectError.collectAsStateWithLifecycle()
     val account by Account.info.collectAsStateWithLifecycle()
+    val loginLink by Account.loginLink.collectAsStateWithLifecycle()
     var forgotten by remember { mutableIntStateOf(0) }
     var signingIn by rememberSaveable { mutableStateOf(false) }
     // Read again whenever a session ends or a connect fails: a refusal forgets the token.
     val hasProfile = remember(status == null, connectError, forgotten, account) { actions.hasProfile() }
     val scope = rememberCoroutineScope()
     LaunchedEffect(account) { if (account != null) signingIn = false }
+    LaunchedEffect(loginLink) { if (loginLink != null) signingIn = true }
 
     Box(
         Modifier
@@ -92,6 +94,8 @@ fun MainScreen(actions: ScreenActions) {
         val current = status
         when {
             current != null -> StatusScreen(current, actions)
+            // Before hasProfile: a login link also reaches a phone that only has a token.
+            (signingIn || loginLink != null) && account == null -> LoginScreen(actions, onBack = { signingIn = false })
             hasProfile -> StoppedScreen(
                 connectError,
                 account,
@@ -102,7 +106,6 @@ fun MainScreen(actions: ScreenActions) {
                 },
                 onLogout = { scope.launch { withContext(Dispatchers.IO) { Account.logout() } } },
             )
-            signingIn -> LoginScreen(actions, onBack = { signingIn = false })
             else -> TokenScreen(connectError, actions, onSignIn = { signingIn = true })
         }
     }
