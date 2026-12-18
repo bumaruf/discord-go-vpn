@@ -1,15 +1,15 @@
 //go:build app
 
-// Command shade-app is the desktop window and tray over internal/desktop. It
-// needs CGO and WebKitGTK on Linux, so it builds only with -tags app, apart
-// from the static shade binary; the frontend in frontend/ is built first
-// (make app).
+// Command shade-app is the desktop window and tray over internal/desktop, and
+// on Windows the whole client: built as shade.exe, a window program that the SCM
+// also runs as the service. It needs CGO and WebKitGTK on Linux, so it builds
+// only with -tags app, apart from the static shade binary; the frontend in
+// frontend/ is built first (make app).
 package main
 
 import (
 	"context"
 	"embed"
-	"fmt"
 	"image/color"
 	"os"
 	"time"
@@ -18,6 +18,8 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"github.com/bumaruf/discord-go-vpn/internal/desktop"
+	"github.com/bumaruf/discord-go-vpn/internal/errtext"
+	"github.com/bumaruf/discord-go-vpn/internal/platform/console"
 	"github.com/bumaruf/discord-go-vpn/internal/servicemode"
 	"github.com/bumaruf/discord-go-vpn/internal/ui"
 	"github.com/bumaruf/discord-go-vpn/internal/update"
@@ -149,7 +151,7 @@ func main() {
 	openLinks(core, os.Args[1:])
 
 	if err := app.Run(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		console.Report(errtext.Translate(err), true)
 		os.Exit(1)
 	}
 }
@@ -165,7 +167,7 @@ func selfUpdate() {
 	}
 	code, err := installed.Relaunch()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		console.Report(errtext.Translate(err), true)
 	}
 	os.Exit(code)
 }

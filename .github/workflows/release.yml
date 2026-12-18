@@ -70,7 +70,7 @@ jobs:
       - run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
             dist/shade dist/shade-arm64 dist/shade.exe dist/shade-arm64.exe \
-            dist/shade-app dist/shade-app.exe dist/shade-app-arm64.exe \
+            dist/shade-app \
             dist/shade.apk dist/SHA256SUMS dist/update.json dist/update.json.sig
         env:
           GH_TOKEN: ${{ github.token }}
