@@ -80,6 +80,29 @@ func TestSuspendedAccountCannotRedeemALoginQR(t *testing.T) {
 	}
 }
 
+func TestSuspendingTheAccountSignsOutTheQRSession(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	a := f.store.AddAccount(account.Account{Email: "bia@exemplo.com"})
+	qr, err := f.svc.CreateLoginQR(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	phone, err := f.svc.RedeemLoginQR(ctx, qr.Code, "Pixel 8")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := f.svc.Authenticate(ctx, phone.Token); !ok {
+		t.Fatal("the phone's session was refused before the suspension")
+	}
+
+	f.store.Accounts[a.ID].Status = account.StatusSuspended
+	f.svc.InvalidateAccount(a.ID)
+	if _, ok, err := f.svc.Authenticate(ctx, phone.Token); ok || !errors.Is(err, account.ErrSuspended) {
+		t.Errorf("the phone's session after the suspension = %v, %v; want ErrSuspended", ok, err)
+	}
+}
+
 func TestLoggingOutOfThePhoneKeepsThePC(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)

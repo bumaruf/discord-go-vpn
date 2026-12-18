@@ -174,6 +174,12 @@ func (s *server) handlePoll(w http.ResponseWriter, r *http.Request) {
 		respond(w, pollResponse{Status: pollPending})
 		return
 	}
+	respondSession(w, res)
+}
+
+// respondSession answers a new session as an approved poll, which the login QR's redeem shares so
+// the apps keep it the same way.
+func respondSession(w http.ResponseWriter, res account.PollResult) {
 	a := toAccountJSON(res.Account)
 	respond(w, pollResponse{Status: pollApproved, SessionToken: res.Token, Account: &a})
 }

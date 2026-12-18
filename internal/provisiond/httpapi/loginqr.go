@@ -30,13 +30,12 @@ func (s *server) handleCreateLoginQR(w http.ResponseWriter, r *http.Request) {
 	qr, err := s.accounts.CreateLoginQR(r.Context(), identityFrom(r.Context()).Account.ID)
 	if err != nil {
 		log.Printf("creating a login QR: %v", err)
-		http.Error(w, accountLookupFailedMessage, http.StatusServiceUnavailable)
+		http.Error(w, "não consegui criar o QR de entrada agora; tente de novo em instantes", http.StatusServiceUnavailable)
 		return
 	}
 	respond(w, loginQRResponse{Code: qr.Code, ExpiresAt: qr.ExpiresAt.UTC().Format(time.RFC3339)})
 }
 
-// handleRedeemLoginQR answers like an approved poll, so the phone keeps the session the same way.
 func (s *server) handleRedeemLoginQR(w http.ResponseWriter, r *http.Request) {
 	var p loginQRRedeemRequest
 	if !decodeRequest(w, r, &p) {
@@ -56,6 +55,5 @@ func (s *server) handleRedeemLoginQR(w http.ResponseWriter, r *http.Request) {
 	case s.requestFailed(w, err):
 		return
 	}
-	a := toAccountJSON(res.Account)
-	respond(w, pollResponse{Status: pollApproved, SessionToken: res.Token, Account: &a})
+	respondSession(w, res)
 }
