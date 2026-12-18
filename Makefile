@@ -77,8 +77,8 @@ $(WINTUN_DIR)/%.dll: $(WINTUN_ZIP)
 
 # The Linux window links WebKitGTK through CGO, so dist builds it only for the
 # machine it runs on (amd64 in release.yml). Windows' shade.exe is the app's
-# package, without CGO. The names are update.ReleaseFiles' (README.md, Arquivos da
-# release); Linux arm64 stays on v1.
+# package, without CGO. RELEASE is update.ReleaseFiles' names, and what release.yml
+# publishes through SHA256SUMS.
 WINDOWS_APP := GOOS=windows CGO_ENABLED=0 go build -tags app $(GOFLAGS) -ldflags "$(LDFLAGS) -H windowsgui"
 RELEASE     := $(BIN)-linux-amd64 $(BIN)-windows-amd64.exe $(BIN)-windows-arm64.exe
 

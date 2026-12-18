@@ -312,11 +312,9 @@ ele, como a bandeja e o `shade`, e empresta a sessão da conta para a rede das
 salas subir. Depois do login, as salas sobem sozinhas; ao abrir, o túnel do
 Discord liga se a opção estiver marcada (padrão).
 
-- **Linux:** o instalador põe o app em `/opt/shade/shade-app` quando acha o
-  WebKitGTK 6 (`libwebkitgtk-6.0-4` no Debian e no Ubuntu 24.04+, `webkitgtk6.0`
-  no Fedora) em amd64. Sem ele, ou em arm64, fica a bandeja de sempre.
-- **Linux, um arquivo só:** além disso, em amd64 o próprio `shade` leva a janela dentro.
-  Aberto sem argumentos (ou com `--hidden` ou um link), ele a carrega da memória
+- **Linux, um arquivo só:** em amd64 o próprio `shade` leva a janela dentro
+  (precisa do WebKitGTK 6: `libwebkitgtk-6.0-4` no Debian e no Ubuntu 24.04+,
+  `webkitgtk6.0` no Fedora). Aberto sem argumentos (ou com `--hidden` ou um link), ele a carrega da memória
   quando o WebKitGTK 6 existe; sem ele, diz no terminal e por notificação qual
   pacote instalar. O serviço não depende da janela e sobe nos dois casos.
 - **Windows:** o app é o próprio `shade.exe`, que também é o serviço (instalado
@@ -326,8 +324,8 @@ Discord liga se a opção estiver marcada (padrão).
   (`govpn://invite/<código>` e `govpn://room/<código>`; o app também abre
   `shade://`); colar o link da página
   também funciona.
-- **Atualização:** o serviço atualiza o app junto com ele; um app instalado
-  numa pasta do próprio usuário também se atualiza sozinho ao abrir.
+- **Atualização:** a janela é o próprio executável, que o serviço atualiza
+  (veja [Atualização automática](#atualização-automática)).
 
 ### Na tela
 
@@ -591,7 +589,7 @@ Outros alvos: `make syso` regera os recursos do Windows (manifest, metadados e
 
 ## Atualização automática
 
-Quem atualiza o Shade no Linux e no Windows é o serviço: quando uma conexão o
+Quem atualiza o Shade instalado no Linux e no Windows é o serviço: quando uma conexão o
 tira do ócio, antes de levantar o túnel, ele procura a versão mais nova nas
 [Releases](https://github.com/bumaruf/discord-go-vpn/releases) deste repositório.
 Achando uma maior que a sua, baixa o executável da sua plataforma, troca o
@@ -604,7 +602,8 @@ Linux e `%ProgramFiles%\Shade\shade.exe` no Windows. Por isso o Shade se atualiz
 venha de onde vier a instalação (instalador, `install.sh`, pacote ou
 autoinstalação), desde que ela deixe o serviço rodando esse arquivo. A janela
 nunca se atualiza sozinha: ela é desse mesmo arquivo e abre na versão nova na
-próxima vez que for aberta.
+próxima vez que for aberta. O `shade` aberto no terminal ainda procura uma
+versão nova ao abrir; `-no-update` pula essa verificação.
 
 **Por que dá para confiar.** Cada release traz um `update.json`, com a versão e
 o SHA-256 de cada binário, e o `update.json.sig`, a assinatura ed25519 dele. O
