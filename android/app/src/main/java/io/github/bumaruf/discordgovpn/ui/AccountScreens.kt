@@ -104,9 +104,10 @@ fun LoginScreen(actions: ScreenActions, onBack: () -> Unit) {
         return
     }
 
+    val idle = !busy && !redeeming
     val ready = email.isNotBlank() && (!signup || (invite.isNotBlank() && nickname.isNotBlank()))
     val submit: () -> Unit = submit@{
-        if (busy || redeeming || !ready) return@submit
+        if (!idle || !ready) return@submit
         busy = true
         error = null
         scope.launch {
@@ -130,9 +131,9 @@ fun LoginScreen(actions: ScreenActions, onBack: () -> Unit) {
             PrimaryButton(
                 stringResource(if (signup) R.string.signup_submit else R.string.login_submit),
                 onClick = submit,
-                enabled = !busy && !redeeming && ready,
+                enabled = idle && ready,
             )
-            if (!signup) OutlineButton(stringResource(R.string.qr_read), onClick = scan, enabled = !busy && !redeeming)
+            if (!signup) OutlineButton(stringResource(R.string.qr_read), onClick = scan, enabled = idle)
             OutlineButton(
                 stringResource(if (signup) R.string.login_have_account else R.string.login_have_invite),
                 onClick = { signup = !signup; error = null },
