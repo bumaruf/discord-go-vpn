@@ -3,12 +3,10 @@
 package service
 
 import (
-	"context"
 	"errors"
 
 	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/profile"
-	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
 
 var errNeedsAccount = errors.New("entre na sua conta para ligar o túnel do Discord")
@@ -20,19 +18,6 @@ type access struct {
 	// supervisor keeps trying. The caller owns it.
 	Source *profile.Source
 	Origin string
-}
-
-// checkUpdate installs a newer release before the tunnel exists, so updating never
-// drops a call; a failure only means running this version.
-func (s *Service) checkUpdate(ctx context.Context) *update.Installed {
-	if !s.opts.CheckUpdate || !update.Enabled() {
-		return nil
-	}
-	installed, err := update.Install(ctx, nil)
-	if err != nil {
-		return nil
-	}
-	return installed
 }
 
 // openAccess leases with the .conf, else the account, else the connection token saved here.
@@ -54,19 +39,19 @@ func openAccess(configPath string, account profile.Provisioning) (access, error)
 	return access{Provision: account, Source: source, Origin: profile.LeaseOrigin}, nil
 }
 
-// savedTokenAccess leases with the connection token saved here: tokens keep working until the
-// legacy cutoff, an access of their own that the panel revokes apart. Without one that works,
-// refused stands, and nobody is asked for another.
-func savedTokenAccess(refused error) (access, error) {
+// savedTokenAccess leases with the connection token a v1 install saved here, an access of its
+// own that the panel revokes apart. Without one that works, it fails with fallback, and nobody
+// is asked for another.
+func savedTokenAccess(fallback error) (access, error) {
 	token, err := connectiontoken.Parse(connectiontoken.Saved())
 	if err != nil {
-		return access{}, refused
+		return access{}, fallback
 	}
 	res := access{Provision: token.Provisioning(), Origin: profile.LeaseOrigin}
 	switch result, lease := connectiontoken.Validate(res.Provision); result {
 	case connectiontoken.Refused:
 		connectiontoken.Forget()
-		return access{}, refused
+		return access{}, fallback
 	case connectiontoken.Accepted:
 		res.Source = lease
 	}

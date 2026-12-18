@@ -6,4 +6,4 @@ compilada com `-tags app` e CGO, que liga o WebKitGTK 6). `make window`, que o
 como `window`; o build do `shade` a embute.
 
 O `window` não vai para o repositório (`.gitignore`). Um `shade` compilado sem
-ele roda o serviço e o terminal como antes, mas não abre a janela.
+ele roda o serviço e a instalação, mas não abre a janela.

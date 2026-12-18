@@ -58,8 +58,8 @@ func Saved() string {
 }
 
 // Save keeps the token for the next run. A token replaced while the client runs
-// is saved right away, like one the server couldn't answer about at startup: a
-// refusal on the next run discards it and asks again.
+// is saved right away, like one the server couldn't answer about: a refusal on
+// the next run discards it.
 func Save(token Token) {
 	path, err := tokenPath()
 	if err != nil {
@@ -68,11 +68,11 @@ func Save(token Token) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return
 	}
-	// A failed write only means prompting again on the next run.
+	// A failed write only means the next run has no token.
 	_ = os.WriteFile(path, []byte(token.String()+"\n"), 0o600)
 }
 
-// Forget drops the saved token, so the next run asks for one.
+// Forget drops the saved token.
 func Forget() {
 	if path, err := tokenPath(); err == nil {
 		_ = os.Remove(path)

@@ -40,7 +40,7 @@ func startService(t *testing.T) *service {
 	s.cmd = exec.Command(filepath.Join(env.bin, "shade"), "service", "-user", "root", "-discord", s.discord.path)
 	s.cmd.Env = append(withoutSudo(os.Environ()),
 		"HOME="+home,
-		"XDG_CONFIG_HOME="+filepath.Join(home, "config"),
+		"XDG_CONFIG_HOME="+configHome(home),
 		"SSL_CERT_FILE="+env.publicCA,
 	)
 	s.cmd.Stdout, s.cmd.Stderr = s.out, s.out
@@ -70,7 +70,7 @@ func startService(t *testing.T) *service {
 // saveToken leaves a connection token where a v1 install saved it for the service.
 func (s *service) saveToken(t *testing.T, token string) string {
 	t.Helper()
-	path := filepath.Join(s.home, "config", "shade", "token")
+	path := filepath.Join(configHome(s.home), "shade", "token")
 	writeFile(t, path, token+"\n", 0o600)
 	return path
 }
@@ -81,13 +81,16 @@ type controlClient struct {
 	events chan control.Event
 }
 
+// dialService connects to the service and takes its hello, as the app does.
 func dialService(t *testing.T) *controlClient {
 	t.Helper()
 	conn, err := control.Dial()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return attach(t, conn)
+	c := attach(t, conn)
+	c.waitEvent(t, "its hello", func(e control.Event) bool { return e.Hello != nil })
+	return c
 }
 
 // attach reads conn's events as a client of the service does.
@@ -165,7 +168,6 @@ func TestServiceCarriesDiscordWithTheSavedToken(t *testing.T) {
 	s := startService(t)
 	s.saveToken(t, inv.Token)
 	app := dialService(t)
-	app.waitEvent(t, "its hello", func(e control.Event) bool { return e.Hello != nil })
 
 	app.send(t, control.Request{Op: control.OpConnect})
 	app.waitEvent(t, "a healthy tunnel with Discord in it", connected)
@@ -190,7 +192,6 @@ func TestServiceSaysASuspendedAccountIsSuspended(t *testing.T) {
 
 	startService(t)
 	app := dialService(t)
-	app.waitEvent(t, "its hello", func(e control.Event) bool { return e.Hello != nil })
 	app.send(t, control.Request{Op: control.OpConnect, Account: &control.AccountSession{
 		Server: "https://" + publicAPI, Session: session, Label: "e2e-pc",
 	}})

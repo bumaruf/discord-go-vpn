@@ -70,7 +70,7 @@ func startPC(t *testing.T, n int) *pc {
 		filepath.Join(env.bin, "shade"), "service", "-user", "root", "-discord", newDiscordStub(t, home).path)
 	p.service.Env = append(withoutSudo(os.Environ()),
 		"HOME="+home,
-		"XDG_CONFIG_HOME="+filepath.Join(home, "config"),
+		"XDG_CONFIG_HOME="+configHome(home),
 		"RUNTIME_DIRECTORY="+p.runtime,
 		"SSL_CERT_FILE="+env.publicCA,
 	)

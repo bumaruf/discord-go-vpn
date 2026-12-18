@@ -300,6 +300,19 @@ func (s *Service) run(ctx context.Context, account profile.Provisioning) {
 	<-forwarded
 }
 
+// checkUpdate installs a newer release before the tunnel exists, so updating never
+// drops a call; a failure only means running this version.
+func (s *Service) checkUpdate(ctx context.Context) *update.Installed {
+	if !s.opts.CheckUpdate || !update.Enabled() {
+		return nil
+	}
+	installed, err := update.Install(ctx, nil)
+	if err != nil {
+		return nil
+	}
+	return installed
+}
+
 func (s *Service) endStart(sess *control.Session) {
 	s.mu.Lock()
 	s.session = sess

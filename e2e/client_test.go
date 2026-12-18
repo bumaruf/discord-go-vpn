@@ -40,7 +40,7 @@ func startAppVia(t *testing.T, home string, via []string, args ...string) *clien
 	c.cmd = exec.Command(argv[0], argv[1:]...)
 	c.cmd.Env = append(withoutSudo(os.Environ()),
 		"HOME="+home,
-		"XDG_CONFIG_HOME="+filepath.Join(home, "config"),
+		"XDG_CONFIG_HOME="+configHome(home),
 		// The app trusts /v2's certificate through the system pool, as it trusts Caddy's.
 		"SSL_CERT_FILE="+env.publicCA,
 	)
@@ -58,6 +58,10 @@ func startAppVia(t *testing.T, home string, via []string, args ...string) *clien
 	})
 	return c
 }
+
+// configHome is the XDG_CONFIG_HOME each run under home gets, so nothing saved leaks between
+// tests.
+func configHome(home string) string { return filepath.Join(home, "config") }
 
 func withoutSudo(environ []string) []string {
 	kept := environ[:0:0]

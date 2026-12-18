@@ -16,7 +16,6 @@ func TestDiscordReachesTheServerOnlyThroughTheTunnel(t *testing.T) {
 	session := signUp(t, "conta@e2e.test").sessionToken(t)
 	s := startService(t)
 	app := dialService(t)
-	app.waitEvent(t, "its hello", func(e control.Event) bool { return e.Hello != nil })
 
 	app.send(t, control.Request{Op: control.OpConnect, Account: &control.AccountSession{
 		Server: "https://" + publicAPI, Session: session, Label: "e2e-pc",
@@ -47,7 +46,6 @@ func TestRevokedInviteIsRefusedAndNothingIsLeftBehind(t *testing.T) {
 	s := startService(t)
 	saved := s.saveToken(t, inv.Token)
 	app := dialService(t)
-	app.waitEvent(t, "its hello", func(e control.Event) bool { return e.Hello != nil })
 
 	app.send(t, control.Request{Op: control.OpConnect})
 	ended := app.waitEvent(t, "the start ending with the reason", func(e control.Event) bool {

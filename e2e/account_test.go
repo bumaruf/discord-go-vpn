@@ -80,5 +80,5 @@ func TestSignupByEmailLink(t *testing.T) {
 }
 
 func (c *client) sessionFile() string {
-	return filepath.Join(c.home, "config", "shade", "session.json")
+	return filepath.Join(configHome(c.home), "shade", "session.json")
 }

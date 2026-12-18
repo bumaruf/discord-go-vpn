@@ -51,7 +51,6 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 
 	// The update: the old service installs the release when a client connects, and relaunches.
 	tray := dialService(t)
-	tray.waitEvent(t, "its hello", func(e control.Event) bool { return e.Hello != nil })
 	tray.send(t, control.Request{Op: control.OpConnect})
 	waitRestartOrClose(t, tray)
 	waitHello(t, control.Dial, newRelease)

@@ -23,7 +23,7 @@ func TestRunShowsTransportReportsInStatusNotTerminal(t *testing.T) {
 	h.run()
 
 	if got := terminal(); got != "" {
-		t.Errorf("wrote to the terminal, which the TUI owns meanwhile: %q", got)
+		t.Errorf("wrote to the terminal instead of the status: %q", got)
 	}
 	if len(h.starts) != 2 || len(h.probes) != 2 {
 		t.Fatalf("got %d starts and %d probes, want 2 and 2", len(h.starts), len(h.probes))

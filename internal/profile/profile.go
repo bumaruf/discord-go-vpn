@@ -75,14 +75,5 @@ func Open(path string, prov Provisioning) (*Source, error) {
 const LeaseOrigin = "acesso do servidor"
 
 // ErrNoProfile separates "there is nowhere to get a configuration from" from a
-// read failure, because the advice differs in each case.
+// read failure.
 var ErrNoProfile = errors.New("nenhum perfil disponível")
-
-// HelpText is shown when there is neither a profile nor a connection token.
-const HelpText = `nenhum perfil .conf encontrado e nenhum token de conexão informado.
-
-  o que fazer: cole o token de conexão (dgv1_...) que você recebeu quando o
-  programa pedir, ou passe com -token dgv1_...
-
-  se você tem um servidor WireGuard próprio, deixe o .conf na pasta deste
-  programa ou aponte o caminho:  -c /caminho/arquivo.conf`
