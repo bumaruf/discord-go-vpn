@@ -44,6 +44,9 @@ func main() {
 			os.Exit(runReceive(os.Args[2:]))
 		}
 	}
+	if code, ok := openWindow(os.Args[1:]); ok {
+		os.Exit(code)
+	}
 
 	configPath := flag.String("c", "", "perfil .conf do WireGuard (o padrão é procurar na pasta do programa)")
 	discordPath := flag.String("discord", "", "caminho do executável do Discord (quando a busca automática não acha)")
