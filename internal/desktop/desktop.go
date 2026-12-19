@@ -61,11 +61,6 @@ type App struct {
 	link        *Link
 	// autoDone says the Discord tunnel was already started once this run.
 	autoDone bool
-	// connecting says the app asked for the Discord tunnel and the service may still ask
-	// for a token, which the app can't type.
-	connecting bool
-	// needsAccount keeps the reason for the start the app cancelled at a token ask.
-	needsAccount bool
 	// serviceStopped says the service is installed but not running.
 	serviceStopped bool
 	// networkChanged is closed, and replaced, whenever network changes.

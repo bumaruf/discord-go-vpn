@@ -10,7 +10,7 @@ export function formatRate(bytesPerSec: number): string {
 
 const volumeUnits = ['B', 'kB', 'MB', 'GB', 'TB']
 
-/** A size in bytes as internal/ui's FormatVolume says it: "3,4 MB". */
+/** A size in bytes in binary units: "3,4 MB". */
 export function formatBytes(bytes: number): string {
   let n = bytes
   let unit = 0
