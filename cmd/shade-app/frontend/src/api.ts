@@ -41,6 +41,7 @@ export type State = {
   host_name?: string
   /** The service is installed but stopped: restartService starts it. */
   service_stopped: boolean
+  saved_connection_token: boolean
 }
 
 export type Member = {

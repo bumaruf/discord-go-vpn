@@ -64,7 +64,7 @@ flowchart LR
     ADMIN["🧑‍💼 Administrador<br/>navegador"]
     NET(("Internet<br/>servidores do Discord"))
 
-    CLI -- "① pede acesso com o token<br/>HTTPS, certificado fixado" --> PROV
+    CLI -- "① pede acesso com a conta<br/>HTTPS /v2" --> CADDY
     PROV -- "② cria o peer<br/>wg set" --> WG
     CLI -. "③ sobe o túnel e<br/>abre o Discord dentro" .-> ISO
     DC == "④ todo o tráfego<br/>TCP e UDP" ==> WG
@@ -75,14 +75,15 @@ flowchart LR
     ADMIN -- "HTTPS" --> PANEL
     ADMIN -- "ao vivo, SSE 1/s" --> CADDY
     PANEL -- "dados e ações:<br/>convites, dispositivos, histórico" --> CADDY
-    CADDY -- "/admin/*" --> PROV
+    CADDY -- "/v2/*, /admin/*" --> PROV
 ```
 
 **Lendo o diagrama:**
 
 1. O cliente gera um par de chaves **na memória** e pede um acesso ao
-   `provisiond` indicado no token de conexão, apresentando o convite que vem
-   dentro dele, o nome da máquina e o usuário do sistema.
+   `provisiond`, pelo Caddy, com a sessão da conta, o nome da máquina e o
+   usuário do sistema. (A v1 e o app Android ainda pedem direto ao
+   `provisiond`, com o convite que vem no token de conexão.)
 2. O `provisiond` confere o acesso, registra a máquina no MongoDB e registra a
    chave pública como um peer da `wg0`, com um endereço só dele.
 3. O cliente sobe o túnel e **fecha e reabre o Discord dentro dele**. No Linux
@@ -111,16 +112,16 @@ sequenceDiagram
 
     U->>C: liga o túnel no app
     C->>C: gera o par de chaves só na memória
-    C->>P: POST /lease com token, chave pública, nome da máquina e usuário
+    C->>P: POST /v2/lease com a sessão da conta, chave pública, nome da máquina e usuário
     P->>W: wg set, peer novo com IP 10.9.0.x
     P-->>C: endereço, chave do servidor, endpoint e prazo de 180 s
     C->>C: sobe o túnel (netns ou WireSock)
     C->>D: fecha e reabre o Discord dentro do túnel
     loop a cada 60 s
-        C->>P: POST /renew
+        C->>P: POST /v2/renew
     end
     U->>C: desliga o túnel
-    C->>P: POST /release
+    C->>P: POST /v2/release
     P->>W: remove o peer
     C->>D: reabre o Discord na rede normal
 ```
@@ -149,8 +150,10 @@ Autorizar. A sessão fica em `session.json`, na sua pasta de configuração
 antigo é movida na primeira vez), e o serviço só a pega emprestada para subir
 o túnel e as salas.
 
-Um token de conexão (`dgv1_`) que a v1 salvou para o serviço ainda liga o túnel
-do Discord sem conta; a v2 não pede nem aceita um token novo. As chaves
+Na v2 de PC, o túnel do Discord e as salas vêm só da conta: o token de conexão
+(`dgv1_`) e um `.conf` na pasta não valem mais. Quem vem da v1 com um token
+salvo vê na tela de entrada que precisa pedir a quem o convidou um link para
+criar a conta. As chaves
 WireGuard são geradas a cada conexão e descartadas ao sair. No painel, a
 máquina aparece pelo nome do computador e pelo usuário do sistema que abriu o
 Discord.
@@ -424,8 +427,9 @@ por um proxy TLS no lugar do Caddy: o app pede o link, o teste "clica" nele, e
 a conta aparece no painel. Com a conta emprestada pelo app, um `Discord` falso,
 aberto pelo serviço, confere que só alcança o servidor pelo túnel; ao desligar,
 o lease é liberado, o namespace some e o Discord reabre fora do túnel. Também
-confere a conta suspensa, o token da v1 salvo para o serviço e o token de um
-convite revogado, que o serviço esquece. As salas também sobem
+confere a conta suspensa e a máquina que vem da v1: o token salvo para o
+serviço não liga nada, o app avisa que é preciso pedir um link, e a conta criada
+por ele liga o túnel. As salas também sobem
 (uma segunda interface no lugar da `wg1`, com o `rooms-firewall.sh`): dois
 "computadores", cada um num namespace de rede com o próprio serviço, entram na
 mesma sala, se alcançam direto, sem o relay, e trocam uma conexão TCP; com o

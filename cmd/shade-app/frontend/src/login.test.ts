@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { codeBoxes, codeLabel, countdownText, serverLabel } from './login'
+import { codeBoxes, codeLabel, countdownText, serverLabel, v1Notice } from './login'
 
 describe('codeBoxes', () => {
   it('puts each digit of the code in its own box', () => {
@@ -53,5 +53,25 @@ describe('countdownText', () => {
   it('says the request expired once the time is up', () => {
     expect(countdownText(expires, at('2026-12-18T12:10:00Z'))).toBe('O pedido expirou: peça um novo.')
     expect(countdownText(expires, at('2026-12-18T12:30:00Z'))).toBe('O pedido expirou: peça um novo.')
+  })
+})
+
+describe('v1Notice', () => {
+  const notice = 'O Shade mudou: peça a quem te convidou um link para criar sua conta'
+
+  it('tells someone with a v1 token and no account to ask for a signup link', () => {
+    expect(v1Notice({ logged_in: false, saved_connection_token: true }, false)).toBe(notice)
+  })
+
+  it('leaves the usual sign-in screen without a v1 token', () => {
+    expect(v1Notice({ logged_in: false, saved_connection_token: false }, false)).toBeNull()
+  })
+
+  it('says nothing once signed in', () => {
+    expect(v1Notice({ logged_in: true, saved_connection_token: true }, false)).toBeNull()
+  })
+
+  it('says nothing to someone already creating the account with a link', () => {
+    expect(v1Notice({ logged_in: false, saved_connection_token: true }, true)).toBeNull()
   })
 })
