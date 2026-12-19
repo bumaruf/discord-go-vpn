@@ -19,7 +19,7 @@ import (
 
 // install.sh tells a release that installs itself by this text: keep
 // "shade system install" in it.
-const systemUsage = `Uso: shade system install -user NOME [-binary CAMINHO]
+const systemUsage = `Uso: shade system install [-user NOME] [-binary CAMINHO]
        shade system uninstall [-purge]`
 
 // runSystem is the Linux install, which install.sh hands over to.
@@ -63,12 +63,15 @@ func runSystem(args []string) int {
 
 func systemInstall(in *sysinstall.Installer, args []string) error {
 	fs := flag.NewFlagSet("install", flag.ExitOnError)
-	owner := fs.String("user", "", "de quem é o Discord que o túnel leva")
+	owner := fs.String("user", "", "de quem é o Discord que o túnel leva (o padrão é quem pediu a instalação)")
 	binary := fs.String("binary", "", "o programa a instalar (o padrão é este)")
 	_ = fs.Parse(args)
+	if *owner == "" {
+		*owner, _ = in.Owner(ownerHints())
+	}
 	u, err := user.Lookup(*owner)
 	if *owner == "" || *owner == "root" || err != nil {
-		return fmt.Errorf("não sei de quem é o Discord: passe -user com o seu usuário")
+		return fmt.Errorf("não sei de quem é o Discord: rode sudo %s system install -user SEU_USUARIO", sysinstall.Current().Bin)
 	}
 	if *binary == "" {
 		if *binary, err = os.Executable(); err != nil {
@@ -99,6 +102,21 @@ func systemInstall(in *sysinstall.Installer, args []string) error {
 		say("pronto. Abra o Shade pelo menu de aplicativos e entre com o seu e-mail; depois disso ele abre sozinho a cada login.")
 	}
 	return nil
+}
+
+// ownerHints is who asked for an install without -user: a package's
+// (build/package/postinstall.sh).
+func ownerHints() sysinstall.OwnerHints {
+	h := sysinstall.OwnerHints{SudoUser: os.Getenv("SUDO_USER")}
+	if uid := os.Getenv("PKEXEC_UID"); uid != "" {
+		if u, err := user.LookupId(uid); err == nil {
+			h.PkexecUser = u.Username
+		}
+	}
+	if out, err := exec.Command("loginctl", "list-users", "--no-legend").Output(); err == nil {
+		h.LoggedIn = sysinstall.DesktopUsers(string(out))
+	}
+	return h
 }
 
 // systemHandoff runs outside both units, started by the old install's service

@@ -1,0 +1,35 @@
+# The .deb, .rpm and Arch packages (make dist; check.sh checks them). They hold
+# only /opt/shade/shade: its install, the same install.sh hands over to,
+# writes the rest, and the service's update replaces that file.
+name: shade
+arch: amd64
+platform: linux
+version: ${PACKAGE_VERSION}
+section: net
+maintainer: bumaruf <bumaruf@users.noreply.github.com>
+description: O Discord num túnel WireGuard só dele, e salas para jogar em rede.
+homepage: https://github.com/bumaruf/discord-go-vpn
+license: GPL-3.0-or-later
+contents:
+  - src: ${PACKAGE_BINARY}
+    dst: /opt/shade/shade
+    expand: true
+    file_info:
+      mode: 0755
+scripts:
+  postinstall: build/package/postinstall.sh
+  preremove: build/package/preremove.sh
+rpm:
+  packager: bumaruf <bumaruf@users.noreply.github.com>
+archlinux:
+  packager: bumaruf <bumaruf@users.noreply.github.com>
+  scripts:
+    postupgrade: build/package/postinstall.sh
+# The window links WebKitGTK 6; the service runs ip and opens Discord through sudo.
+overrides:
+  deb:
+    depends: [libwebkitgtk-6.0-4, iproute2, sudo, systemd]
+  rpm:
+    depends: [webkitgtk6.0, iproute, sudo, systemd]
+  archlinux:
+    depends: [webkitgtk-6.0, iproute2, sudo, systemd]
