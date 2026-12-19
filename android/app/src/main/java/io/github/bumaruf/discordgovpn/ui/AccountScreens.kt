@@ -45,10 +45,11 @@ private suspend fun <T> io(block: () -> T): Result<T> = withContext(Dispatchers.
 
 /**
  * Email login, signup with an invite code, or a login QR the PC shows; the session then
- * leases Discord's tunnel.
+ * leases Discord's tunnel. confirmed is an opened link the person agreed to, which takes
+ * over from the reader or the email wait.
  */
 @Composable
-fun LoginScreen(actions: ScreenActions, onBack: () -> Unit) {
+fun LoginScreen(actions: ScreenActions, confirmed: LoginLink?, onConfirmedTaken: () -> Unit, onBack: () -> Unit) {
     var email by rememberSaveable { mutableStateOf("") }
     var invite by rememberSaveable { mutableStateOf("") }
     var nickname by rememberSaveable { mutableStateOf("") }
@@ -56,27 +57,22 @@ fun LoginScreen(actions: ScreenActions, onBack: () -> Unit) {
     var scanning by rememberSaveable { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var redeeming by remember { mutableStateOf(false) }
+    val redeeming by Account.redeeming.collectAsStateWithLifecycle()
     var waiting by remember { mutableStateOf<Login?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
     val redeem: (LoginLink) -> Unit = { link ->
-        redeeming = true
         error = null
-        scope.launch {
-            io { Account.redeemLoginQR(link, actions.deviceLabel()) }.onFailure { error = it.message }
-            redeeming = false
-        }
+        scope.launch { Account.redeemLoginQR(link, actions.deviceLabel()).onFailure { error = it.message } }
     }
-    // A link from outside the app waits for the person: any web page can open one.
-    var opened by rememberSaveable { mutableStateOf<String?>(null) }
-    val link by Account.loginLink.collectAsStateWithLifecycle()
-    LaunchedEffect(link) {
-        val raw = Account.takeLoginLink() ?: return@LaunchedEffect
-        runCatching { Mobile.parseOpenedLoginLink(raw) }
-            .onSuccess { opened = raw; error = null }
-            .onFailure { opened = null; error = it.message }
+    LaunchedEffect(confirmed) {
+        val link = confirmed ?: return@LaunchedEffect
+        onConfirmedTaken()
+        scanning = false
+        waiting?.cancel()
+        waiting = null
+        redeem(link)
     }
 
     val cameraDenied = stringResource(R.string.qr_camera_denied)
@@ -108,7 +104,8 @@ fun LoginScreen(actions: ScreenActions, onBack: () -> Unit) {
         LaunchedEffect(login) {
             io { login.await() }
                 .onSuccess { Account.reload() }
-                .onFailure { error = it.message }
+                // Not when the wait was cancelled: its error would land on the next screen.
+                .onFailure { if (waiting === login) error = it.message }
             waiting = null
         }
         WaitingScreen(login, onCancel = {
@@ -138,18 +135,6 @@ fun LoginScreen(actions: ScreenActions, onBack: () -> Unit) {
                 .onFailure { error = it.message }
             busy = false
         }
-    }
-
-    opened?.takeIf { !redeeming }?.let { raw ->
-        val target = remember(raw) { Mobile.parseOpenedLoginLink(raw) }
-        Prompt(
-            title = stringResource(R.string.link_confirm_title, target.host),
-            text = stringResource(R.string.link_confirm_text),
-            confirm = stringResource(R.string.link_confirm),
-            onConfirm = { opened = null; redeem(target) },
-            onDismiss = { opened = null },
-            dismiss = stringResource(R.string.cancel),
-        )
     }
 
     Screen(

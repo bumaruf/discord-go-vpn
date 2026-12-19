@@ -96,8 +96,10 @@ vem dentro do app, sem internet. A câmera do próprio Android também serve: o 
 é um link `shade://login`, que abre o app e pergunta *Entrar na conta de
 <servidor>?* antes de entrar, porque qualquer página pode abrir um link desses;
 por esse caminho, o servidor tem que usar HTTPS (um servidor próprio sem HTTPS
-só entra pelo **Ler QR do PC**). Com uma conta já dentro, o link só avisa que
-o celular já está numa conta. O QR vale 2 minutos e uma vez só; usado ou
+só entra pelo **Ler QR do PC**). A pergunta aparece na hora, por cima de
+qualquer tela: com o túnel ligado por um token, **Entrar** desliga o túnel e
+entra na conta (depois é só conectar de novo). Com uma conta já dentro, o link
+só avisa que o celular já está numa conta. O QR vale 2 minutos e uma vez só; usado ou
 vencido, o app mostra o motivo e o e-mail continua lá. A sessão do celular é
 dele: sair no PC não tira o celular da conta.
 

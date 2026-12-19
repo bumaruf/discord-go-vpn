@@ -2,9 +2,11 @@ package io.github.bumaruf.discordgovpn
 
 import io.github.bumaruf.discordgovpn.mobile.LoginLink
 import io.github.bumaruf.discordgovpn.mobile.Mobile
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 data class AccountInfo(val email: String, val nickname: String)
@@ -42,13 +44,27 @@ object Account {
 
     fun takeLoginLink(): String? = _loginLink.getAndUpdate { null }
 
+    private val _redeeming = MutableStateFlow(false)
+
+    /** A login QR is being redeemed; an opened link waits to ask until it ends. */
+    val redeeming: StateFlow<Boolean> = _redeeming
+
     /**
-     * Signs in with a login QR the PC shows; the session is this phone's own. Blocks on the
-     * network and throws with the translated reason.
+     * Signs in with a login QR the PC shows; the session is this phone's own. Fails with
+     * the translated reason.
      */
-    fun redeemLoginQR(link: LoginLink, device: String) {
-        Mobile.redeemLoginQR(link.server, link.code, device)
-        reload()
+    suspend fun redeemLoginQR(link: LoginLink, device: String): Result<Unit> {
+        _redeeming.value = true
+        return try {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    Mobile.redeemLoginQR(link.server, link.code, device)
+                    reload()
+                }
+            }
+        } finally {
+            _redeeming.value = false
+        }
     }
 
     /** Blocks on the network. */

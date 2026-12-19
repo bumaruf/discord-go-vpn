@@ -69,6 +69,8 @@
     <string name="link_confirm_title">Entrar na conta de %1$s?</string>
     <string name="link_confirm_text">Só entre se foi você quem mostrou este QR no seu PC.</string>
     <string name="link_confirm">Entrar</string>
+    <string name="link_confirm_stops_tunnel">Entrar desliga o túnel do Discord; depois é só conectar de novo, já com a conta.</string>
+    <string name="link_refused_title">Não dá para entrar por este link</string>
     <string name="already_signed_in_title">Você já está numa conta</string>
     <string name="already_signed_in_text">Para entrar em outra conta, saia desta primeiro.</string>
     <string name="understood">Entendi</string>
