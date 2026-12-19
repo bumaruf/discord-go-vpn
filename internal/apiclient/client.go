@@ -94,7 +94,7 @@ func IsSignedOut(err error) bool { return statusOf(err) == http.StatusUnauthoriz
 // IsNotFound reports a 404: on the room routes, the server has the rooms off.
 func IsNotFound(err error) bool { return statusOf(err) == http.StatusNotFound }
 
-// IsGone reports a 410: an expired room connection, invite or login request.
+// IsGone reports a 410: an expired room connection, invite, login request or login QR.
 func IsGone(err error) bool { return statusOf(err) == http.StatusGone }
 
 func statusOf(err error) int {

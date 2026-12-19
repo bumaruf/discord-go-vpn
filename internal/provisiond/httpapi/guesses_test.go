@@ -87,6 +87,9 @@ func TestTheLimitsCountThePanelsVisitor(t *testing.T) {
 		{"account sessions", maxFailures, func(as *accountServer) *http.Request {
 			return as.authed(t, http.MethodPost, "/v2/auth/logout", "gvs_unknown", nil)
 		}},
+		{"login QRs", maxFailures, func(as *accountServer) *http.Request {
+			return postRequest(t, "/v2/auth/login-qr/redeem", loginQRRedeemRequest{Code: "unknown"})
+		}},
 		{"signup codes", maxFailures, func(as *accountServer) *http.Request {
 			return httptest.NewRequest(http.MethodGet, "/v2/signup-links/WRONG", nil)
 		}},

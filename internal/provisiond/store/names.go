@@ -19,6 +19,7 @@ const (
 	accountsCollection        = "accounts"
 	loginRequestsCollection   = "login_requests"
 	accountSessionsCollection = "account_sessions"
+	loginQRsCollection        = "login_qrs"
 	roomsCollection           = "rooms"
 	roomMembersCollection     = "room_members"
 	roomEventsCollection      = "room_events"
