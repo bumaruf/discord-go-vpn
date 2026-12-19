@@ -17,12 +17,16 @@ import adminSignupLinkResponse from '../../testdata/contracts/admin-signup-link-
 import authLinkResponse from '../../testdata/contracts/auth-link-response.json'
 import authLoginRequest from '../../testdata/contracts/auth-login-request.json'
 import authLoginResponse from '../../testdata/contracts/auth-login-response.json'
+import authLoginQrRedeemRequest from '../../testdata/contracts/auth-login-qr-redeem-request.json'
+import authLoginQrResponse from '../../testdata/contracts/auth-login-qr-response.json'
 import authPollResponse from '../../testdata/contracts/auth-poll-response.json'
 import rooms from '../../testdata/contracts/rooms.json'
 import signupLinkInfo from '../../testdata/contracts/signup-link-info.json'
 import type { AccountsResponse } from './accounts'
 import type {
   LinkResponse,
+  LoginQrRedeemRequest,
+  LoginQrResponse,
   LoginRequest,
   LoginResponse,
   PollResponse,
@@ -125,6 +129,13 @@ describe('contract fixtures', () => {
       expectTypeOf<MissingKeys<PollResponse, typeof authPollResponse>>().toBeNever()
       expectTypeOf(authLinkResponse).toExtend<LinkResponse>()
       expectTypeOf<MissingKeys<typeof authLinkResponse, LinkResponse>>().toBeNever()
+    })
+
+    it('login QR routes have exactly the panel types keys', () => {
+      expectTypeOf(authLoginQrResponse).toExtend<LoginQrResponse>()
+      expectTypeOf<MissingKeys<typeof authLoginQrResponse, LoginQrResponse>>().toBeNever()
+      expectTypeOf(authLoginQrRedeemRequest).toExtend<LoginQrRedeemRequest>()
+      expectTypeOf<MissingKeys<typeof authLoginQrRedeemRequest, LoginQrRedeemRequest>>().toBeNever()
     })
   })
 
