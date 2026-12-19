@@ -117,6 +117,11 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 		if unit, _ := os.ReadFile("/etc/systemd/system/shade.service"); !strings.Contains(string(unit), " -user "+owner) {
 			t.Errorf("shade.service lost whose Discord it carries:\n%s", unit)
 		}
+		// The drop-in exists only under govpn.service.d, so finding it here proves the copy.
+		carried := "/etc/systemd/system/shade.service.d/" + filepath.Base(discordDropIn)
+		if data, err := os.ReadFile(carried); err != nil || !strings.Contains(string(data), "ExecStart=/opt/shade/shade service ") {
+			t.Errorf("%s doesn't run /opt/shade/shade (%v):\n%s", carried, err, data)
+		}
 		execStart, _ := exec.Command("systemctl", "show", "-P", "ExecStart", "shade.service").Output()
 		if !strings.Contains(string(execStart), "argv[]=/opt/shade/shade service -user "+owner+" -discord /bin/true ") {
 			t.Errorf("shade.service doesn't run the drop-in's -discord: %s", execStart)

@@ -17,20 +17,15 @@ type oldDropIn struct {
 }
 
 // oldDropIns lists the drop-ins of the old installs still present, newest
-// first. Carried over, they run the current binary where they named an old
-// one: the old path ends up a link, which a self-update would replace with a
-// file the current unit never runs.
+// first. Carried over, they name the current binary in place of an old one,
+// which becomes a link a self-update would replace with a file.
 func (in *Installer) oldDropIns() []oldDropIn {
-	var bins []string
-	for _, old := range Legacies() {
-		bins = append(bins, old.Bin, Current().Bin)
-	}
-	carry := strings.NewReplacer(bins...)
 	var found []oldDropIn
 	for _, old := range Legacies() {
 		if !in.present(old) {
 			continue
 		}
+		carry := strings.NewReplacer(old.Bin, Current().Bin)
 		paths, _ := filepath.Glob(filepath.Join(in.at(old.DropIns), "*.conf"))
 		for _, p := range paths {
 			if data, err := os.ReadFile(p); err == nil {

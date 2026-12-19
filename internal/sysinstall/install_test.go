@@ -4,6 +4,7 @@ package sysinstall
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -145,14 +146,24 @@ func discordDropIn(bin string) string {
 // turned its own start at login on (as Wails names it), and ana, who starts
 // the tray with her session by hand.
 func (w *world) sessions(withApp bool) {
-	w.write("/etc/passwd", "root:x:0:0:root:/root:/bin/bash\nbia:x:1000:1000::/home/bia:/bin/bash\n"+
-		"ana:x:1001:1001::/home/ana:/bin/sh\nnobody:x:65534:65534::/nonexistent:/usr/sbin/nologin\n", 0o644)
+	w.passwd("root:x:0:0:root:/root:/bin/bash", "bia:x:%[1]d:%[2]d::/home/bia:/bin/bash",
+		"ana:x:%[1]d:%[2]d::/home/ana:/bin/sh", "nobody:x:65534:65534::/nonexistent:/usr/sbin/nologin")
 	if withApp {
 		w.write("/home/bia/.config/autostart/go-vpn.desktop", "[Desktop Entry]\nType=Application\nName=Go VPN\n"+
 			"Exec=/opt/govpn/govpn-app --hidden\nX-GNOME-Autostart-enabled=true\n", 0o644)
 	}
 	w.write("/home/bia/.config/autostart/notes.desktop", "[Desktop Entry]\nExec=/usr/bin/notes tray\n", 0o644)
 	w.write("/home/ana/.config/autostart/govpn.desktop", "[Desktop Entry]\nExec=govpn tray\n", 0o644)
+}
+
+// passwd writes /etc/passwd; the people's ids are the test's own, so the
+// install, run without root, may give them their files.
+func (w *world) passwd(lines ...string) {
+	var b strings.Builder
+	for _, l := range lines {
+		fmt.Fprintf(&b, l+"\n", os.Getuid(), os.Getgid())
+	}
+	w.write("/etc/passwd", b.String(), 0o644)
 }
 
 // v2Autostart is the entry the window writes to start with the session.
@@ -498,7 +509,7 @@ func TestInstallOverAnInstallWithTheAppOrTrayLeavesOneFile(t *testing.T) {
 	w := newWorld(t)
 	w.write("/opt/shade/shade-app", "old app", 0o755)
 	w.write("/etc/xdg/autostart/shade-tray.desktop", "[Desktop Entry]\nExec=/usr/local/bin/shade tray\n", 0o644)
-	w.write("/etc/passwd", "bia:x:1000:1000::/home/bia:/bin/bash\n", 0o644)
+	w.passwd("bia:x:%[1]d:%[2]d::/home/bia:/bin/bash")
 	// The app before v2 was named Shade too, so its entry already has the window's file name.
 	w.write("/home/bia/.config/autostart/shade.desktop", "[Desktop Entry]\nExec=/opt/shade/shade-app --hidden\n", 0o644)
 	w.write("/var/lib/shade/shade/token", "dgv1_saved", 0o600)
@@ -517,7 +528,7 @@ func TestInstallOverAnInstallWithTheAppOrTrayLeavesOneFile(t *testing.T) {
 func TestSessionEntriesBehindALinkStayPut(t *testing.T) {
 	w := newWorld(t)
 	w.govpnInstall(false)
-	w.write("/etc/passwd", "bia:x:1000:1000::/home/bia:/bin/bash\neve:x:1002:1002::/home/eve:/bin/bash\n", 0o644)
+	w.passwd("bia:x:%[1]d:%[2]d::/home/bia:/bin/bash", "eve:x:%[1]d:%[2]d::/home/eve:/bin/bash")
 	app := "[Desktop Entry]\nExec=/opt/govpn/govpn-app --hidden\n"
 	w.write("/etc/kept/app.desktop", app, 0o644)
 	w.write("/etc/linked/go-vpn.desktop", app, 0o644)
@@ -570,8 +581,20 @@ func TestUninstallRemovesEveryName(t *testing.T) {
 		if err := w.in.Install(Options{Owner: "bia", Binary: w.path("/tmp/dl/shade")}); err != nil {
 			t.Fatal(err)
 		}
+		// What the clients from before v2 start at login, left by an install the migration never saw.
+		w.write("/etc/xdg/autostart/govpn-tray.desktop", "[Desktop Entry]\nExec=/usr/local/bin/govpn tray\n", 0o644)
+		w.write("/home/ana/.config/autostart/go-vpn.desktop", "[Desktop Entry]\nExec=/opt/govpn/govpn-app --hidden\n", 0o644)
+		w.write("/home/ana/.config/autostart/tray.desktop", "[Desktop Entry]\nExec=/opt/shade/shade tray\n", 0o644)
 		if err := w.in.Uninstall(purge); err != nil {
 			t.Fatal(err)
+		}
+		for _, gone := range []string{
+			"/etc/xdg/autostart/govpn-tray.desktop", "/home/ana/.config/autostart/go-vpn.desktop",
+			"/home/ana/.config/autostart/tray.desktop", "/home/ana/.config/autostart/shade.desktop",
+		} {
+			if w.exists(gone) {
+				t.Errorf("purge=%v: %s left behind", purge, gone)
+			}
 		}
 		for _, gone := range []string{"/opt/shade", "/opt/govpn", "/etc/systemd/system/shade.service", "/usr/local/bin/shade", "/usr/local/bin/govpn", "/usr/share/applications/shade.desktop"} {
 			if w.exists(gone) {

@@ -68,15 +68,12 @@ func (in *Installer) Install(opts Options) error {
 		return err
 	}
 	if from, ok := in.newestPresent(); ok {
-		if err := in.bringDropIns(); err != nil {
-			return err
-		}
 		return in.Handoff(from)
 	}
 	if err := in.startAndWait(cur, in.Systemd.Restart); err != nil {
 		return err
 	}
-	in.retireSessionEntries()
+	in.retireAutostartEntries(true)
 	in.refresh()
 	return nil
 }
@@ -132,9 +129,6 @@ func (in *Installer) prepare(from Layout, exe string) error {
 	if err := in.writeFiles(Current(), opts); err != nil {
 		return err
 	}
-	if err := in.bringDropIns(); err != nil {
-		return err
-	}
 	if err := in.bringState(Current(), nil); err != nil {
 		return err
 	}
@@ -157,6 +151,9 @@ func (in *Installer) Handoff(from Layout) error {
 		err = in.recopyState(from)
 	}
 	if err == nil {
+		err = in.bringDropIns()
+	}
+	if err == nil {
 		err = in.startAndWait(cur, in.Systemd.Start)
 	}
 	if err != nil {
@@ -173,7 +170,7 @@ func (in *Installer) Handoff(from Layout) error {
 		_ = in.Systemd.Disable(old.UnitName())
 		in.retire(old)
 	}
-	in.retireSessionEntries()
+	in.retireAutostartEntries(true)
 	in.refresh()
 	return in.Systemd.Reload()
 }
@@ -232,7 +229,7 @@ func (in *Installer) Uninstall(purge bool) error {
 			_ = os.RemoveAll(in.at(l.State))
 		}
 	}
-	in.retireSessionEntries()
+	in.retireAutostartEntries(false)
 	in.refresh()
 	return in.Systemd.Reload()
 }
