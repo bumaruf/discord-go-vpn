@@ -73,17 +73,65 @@ func elevationArgs(args []string) string {
 
 // RunElevated starts exe with args as administrator, after the UAC prompt, without waiting.
 func RunElevated(exe, args string, show int32) error {
+	_, err := runElevated(exe, args, show, false)
+	return err
+}
+
+// RunElevatedAndWait runs exe with args as administrator, after the UAC prompt, and returns
+// its exit code; a declined prompt is windows.ERROR_CANCELLED.
+func RunElevatedAndWait(exe, args string, show int32) (uint32, error) {
+	return runElevated(exe, args, show, true)
+}
+
+// shellExecuteInfo is SHELLEXECUTEINFOW.
+type shellExecuteInfo struct {
+	size        uint32
+	mask        uint32
+	window      windows.Handle
+	verb        *uint16
+	file        *uint16
+	parameters  *uint16
+	directory   *uint16
+	show        int32
+	instApp     windows.Handle
+	idList      uintptr
+	class       *uint16
+	keyClass    windows.Handle
+	hotKey      uint32
+	iconMonitor windows.Handle
+	process     windows.Handle
+}
+
+const seeMaskNoCloseProcess = 0x40
+
+var shellExecuteEx = windows.NewLazySystemDLL("shell32.dll").NewProc("ShellExecuteExW")
+
+func runElevated(exe, args string, show int32, wait bool) (uint32, error) {
+	info := shellExecuteInfo{show: show}
+	info.size = uint32(unsafe.Sizeof(info))
+	info.verb, _ = syscall.UTF16PtrFromString("runas")
+	info.file, _ = syscall.UTF16PtrFromString(exe)
 	// Elevated, Windows would start in system32 and miss the profile beside the
 	// executable.
-	dir := filepath.Dir(exe)
-	verb, _ := syscall.UTF16PtrFromString("runas")
-	file, _ := syscall.UTF16PtrFromString(exe)
-	workDir, _ := syscall.UTF16PtrFromString(dir)
-	var params *uint16
+	info.directory, _ = syscall.UTF16PtrFromString(filepath.Dir(exe))
 	if args != "" {
-		params, _ = syscall.UTF16PtrFromString(args)
+		info.parameters, _ = syscall.UTF16PtrFromString(args)
 	}
-	return windows.ShellExecute(0, verb, file, params, workDir, show)
+	if wait {
+		info.mask = seeMaskNoCloseProcess
+	}
+	if ok, _, err := shellExecuteEx.Call(uintptr(unsafe.Pointer(&info))); ok == 0 {
+		return 0, err
+	}
+	if !wait || info.process == 0 {
+		return 0, nil
+	}
+	defer func() { _ = windows.CloseHandle(info.process) }()
+	if _, err := windows.WaitForSingleObject(info.process, windows.INFINITE); err != nil {
+		return 0, err
+	}
+	var code uint32
+	return code, windows.GetExitCodeProcess(info.process, &code)
 }
 
 // Report shows a result a person must read: printed when the process has a console or

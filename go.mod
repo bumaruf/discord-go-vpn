@@ -11,6 +11,7 @@ exclude golang.zx2c4.com/wireguard/tun/netstack v0.0.0-20220703234212-c31a7b1ab4
 
 require (
 	github.com/Microsoft/go-winio v0.6.4
+	github.com/go-ole/go-ole v1.3.0
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/wailsapp/wails/v3 v3.1.0
 	go.mongodb.org/mongo-driver/v2 v2.9.0
@@ -25,7 +26,6 @@ require (
 require (
 	github.com/coder/websocket v1.8.14 // indirect
 	github.com/ebitengine/purego v0.11.1 // indirect
-	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/klauspost/compress v1.19.2 // indirect
 	github.com/xdg-go/pbkdf2 v1.0.0 // indirect
 	github.com/xdg-go/scram v1.2.0 // indirect
