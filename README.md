@@ -152,7 +152,8 @@ convite.
 - **Linux:** instale uma vez e use pela bandeja (abaixo, em
   [Instalando no Linux](#instalando-no-linux)). Sem instalar, também dá para rodar
   avulso: `sudo ./shade`.
-- **Windows:** duplo clique no `.exe` e aceite o aviso de administrador.
+- **Windows:** duplo clique no `shade.exe` e aceite o aviso de administrador: ele
+  se instala e abre já instalado ([Particularidades do Windows](#particularidades-do-windows)).
 
 Na primeira vez, o programa **pede o token** na própria tela de início:
 
@@ -317,8 +318,9 @@ Discord liga se a opção estiver marcada (padrão).
   24.04+, `webkitgtk6.0` no Fedora, `webkitgtk-6.0` no Arch); sem ele, diz no
   terminal e por notificação qual pacote instalar. O serviço não depende da
   janela e sobe nos dois casos. A v2 não tem versão para Linux arm64.
-- **Windows:** `shade-app.exe` ao lado do `shade.exe`, com o serviço instalado
-  (`shade service install`). Precisa do WebView2, que já vem no Windows 10 e 11.
+- **Windows:** o app é o próprio `shade.exe`, que também é o serviço e se
+  instala sozinho na primeira abertura. Precisa do WebView2, que já vem no
+  Windows 10 e 11.
 - **Links:** os links de convite e de sala do painel abrem o app
   (`govpn://invite/<código>` e `govpn://room/<código>`; o app também abre
   `shade://`); colar o link da página
@@ -424,18 +426,27 @@ instalador de novo faz a mesma troca ([nomes antigos](docs/legacy.md)).
 
 ### Particularidades do Windows
 
-- **Duplo clique basta.** Sem o serviço instalado, o `.exe` pede elevação: a
-  janela abre, o UAC aparece e a cópia elevada segue numa janela nova. Aceite,
-  e ele instala o WireSock se faltar, sobe o túnel e abre o Discord.
-- **O serviço do Windows** tira o UAC do dia a dia: `shade service install`
-  (uma vez, como administrador) copia o programa para
-  `C:\Program Files\Shade\shade.exe` e registra de lá o serviço `shade`,
-  que roda como SYSTEM: numa pasta sua, qualquer programa seu poderia trocar
-  o `.exe` e rodar como SYSTEM. O serviço segura o túnel do Discord e a rede
+- **Um programa só.** O `shade.exe` é um programa de janela: aberto, mostra o
+  app; o Windows roda o mesmo arquivo como o serviço `shade`. Sem console, o
+  resultado de `shade.exe service install` e `uninstall` aparece numa caixa de
+  mensagem (com `-quiet`, só se falhar, para o instalador).
+- **Instalação.** Aberto de qualquer pasta que não seja a da instalação, o
+  `shade.exe` pede o UAC uma vez, roda `service install` e reabre de
+  `C:\Program Files\Shade\shade.exe`; já instalado, abre direto, e uma cópia
+  baixada de novo só reabre a instalação. O `service install` copia o
+  programa para lá, registra o serviço, o atalho no menu Iniciar, os links
+  `shade://` e `govpn://` e a entrada na lista de apps do Windows, cujo
+  "Desinstalar" roda `shade.exe service uninstall`: ele fecha o app aberto e
+  remove o programa, o serviço, o atalho, os links e a entrada. A pasta de
+  configuração de cada pessoa (`%AppData%\shade`, com a sessão da conta e as
+  configurações do app) fica, e quem reinstala entra já logado. O
+  `shade.exe` em uso pela própria desinstalação é apagado no próximo boot.
+- **O serviço do Windows** tira o UAC do dia a dia: ele roda como SYSTEM de
+  `C:\Program Files\Shade`, onde só um administrador escreve: numa pasta sua,
+  qualquer programa seu poderia trocar o `.exe` e rodar como SYSTEM. O serviço segura o túnel do Discord e a rede
   das salas e abre o Discord na sua sessão. Com ele de pé, o `shade` e o
   `shade rooms up` não pedem elevação e falam com ele pelo pipe
   `\\.\pipe\shade`, que só aceita quem está logado no computador.
-  `shade service uninstall` remove o serviço; a pasta no Program Files fica.
   Quem tem o serviço `govpn` não precisa fazer nada: a versão do Shade, ao
   subir, registra e sobe o serviço `shade` e só remove o `govpn` quando o
   novo responde; se algo falhar, o `govpn` segue rodando
@@ -521,8 +532,8 @@ depois desse. O boot é simulado: o teste para a unidade e sobe o
 `multi-user.target`, como o systemd faz ao ligar, sem reiniciar a máquina do
 CI.
 
-No Windows, o job de testes do CI roda `go test -tags e2e ./e2e/winservice/`:
-registra o serviço `govpn` como a `v1.1.3` fazia, da pasta onde a pessoa
+No Windows, o job de testes do CI roda `go test -tags e2e ./e2e/winservice/`,
+com o `shade.exe` de janela que a release publica: registra o serviço `govpn` como a `v1.1.3` fazia, da pasta onde a pessoa
 baixou o programa, e confere a troca pelo `shade` no gerenciador de serviços
 de verdade, também com o pipe novo ocupado por outro processo. A troca parte
 da mesma função do botão "Reiniciar serviço" do app
@@ -565,8 +576,9 @@ passou.
 Para compilar para Windows a partir de outro sistema sem o Makefile:
 
 ```sh
+make app-web   # a interface que o shade.exe embute
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \
-  go build -trimpath -ldflags "-buildid=" -o shade.exe ./cmd/shade
+  go build -tags app -trimpath -ldflags "-buildid= -H windowsgui" -o shade.exe ./cmd/shade-app
 ```
 
 O binário não embute servidor, token nem impressão digital: o mesmo executável
@@ -692,7 +704,7 @@ acesso morre junto.
 android/               o app Android (Kotlin, Jetpack Compose)
 build/                 manifest, ícone e metadados do .exe (viram rsrc_windows_*.syso)
 cmd/shade/             o cliente: opções e escolha do perfil
-cmd/shade-app/         o app de janela (Wails, só com -tags app) e a sua interface em frontend/
+cmd/shade-app/         o app de janela (Wails, só com -tags app) e a sua interface em frontend/; no Windows, o shade.exe inteiro
 cmd/provisiond/        o servidor de acessos: flags e a ligação dos pacotes de internal/provisiond/
 cmd/updatesign/        cria a chave de atualização e assina o update.json de uma release
 internal/apiclient/    fala com as rotas /v2 do servidor (login, salas, conexão de sala) e guarda a sessão

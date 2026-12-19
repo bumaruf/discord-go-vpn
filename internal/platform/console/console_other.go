@@ -6,3 +6,5 @@ package console
 func IsElevated() bool { return false }
 func Elevate() bool    { return false }
 func HoldWindow()      {}
+
+func Report(text string, failed bool) { printResult(text, failed) }
