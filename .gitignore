@@ -22,3 +22,6 @@
 /shade-app
 /cmd/shade-app/frontend/node_modules/
 /cmd/shade-app/frontend/dist/
+
+# make window builds it, and the Linux shade embeds it.
+/internal/window/embedded/bin/window

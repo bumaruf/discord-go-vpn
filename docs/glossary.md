@@ -42,6 +42,7 @@ O texto que o usuário final lê continua em pt-BR (TUI, CLI, painel). O glossá
 | túnel | tunnel | O túnel WireGuard por onde passa o Discord, levantado pelo transporte do cliente. |
 | perfil | profile | Configuração WireGuard que o cliente usa: um `.conf` na pasta ou a que vem de um lease. |
 | app | desktop app | O programa de janela (`shade-app`; no Windows, o próprio `shade.exe`): túnel do Discord, salas e conta, falando com o serviço. Fica na bandeja ao fechar. |
+| janela | window | O app aberto na tela. No Linux, o `shade` leva a janela dentro e a carrega da memória só quando o WebKitGTK 6 existe (`internal/window`). |
 | bandeja | tray | Ícone do cliente na área de notificação: no Windows junto do programa, no Linux um processo da sessão (`shade tray`) que controla o serviço. |
 | serviço | service | O processo com privilégio que segura o túnel do Discord e a rede das salas e atende a bandeja, o painel e o app: no Linux, root sob o systemd, pelo socket de controle; no Windows, o serviço `shade` como SYSTEM, pelo pipe `\\.\pipe\shade`. |
 | atualização automática | update | O cliente de Linux e Windows trocando o próprio executável pela versão mais nova das Releases do GitHub, ao abrir e antes de conectar. Pacote `internal/update`. |
@@ -51,6 +52,7 @@ O texto que o usuário final lê continua em pt-BR (TUI, CLI, painel). O glossá
 | conta | account | Quem usa o Shade a partir da v2: um e-mail com apelido, papel (`user` ou `admin`) e estado (ativa ou suspensa). Nasce de um link de convite, ou sem convite para um e-mail listado em `ADMIN_EMAILS`. |
 | apelido | nickname | Como a conta aparece para os outros nas salas e no painel. |
 | pedido de login | login request | Uma entrada por e-mail em andamento: o código de 4 dígitos, o link do e-mail e o segredo que o app usa para consultar. Vale 10 minutos e uma vez só. |
+| QR de entrada | login QR | O QR que o app do PC, já logado, mostra para o celular entrar na mesma conta sem e-mail. Leva o link `shade://login?server=<servidor>&code=<código>`; o código tem alta entropia, vale 2 minutos e uma vez só, e o servidor guarda só o hash. A troca dá ao celular uma sessão de conta nova, independente da do PC. |
 | código de confirmação | login code | Os 4 dígitos mostrados no app e no e-mail, para a pessoa conferir que o pedido é dela. |
 | sessão de conta | account session | O token `gvs_` que o app e o painel guardam depois do login; o servidor guarda só o hash. Diferente de *sessão*, que é o uso de um lease. |
 | código do convite | invite code | A parte final do link de convite (`/i/<código>`). Fica guardado no banco, para o painel copiar o link a qualquer hora. |
