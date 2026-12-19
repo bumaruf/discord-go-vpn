@@ -10,22 +10,15 @@ import (
 
 var errNeedsAccount = errors.New("entre na sua conta para ligar o túnel do Discord")
 
-// access is what a start leases Discord's tunnel with.
-type access struct {
-	Provision profile.Provisioning
-	// Source is the profile opened along the way, or nil when the server didn't answer: the
-	// supervisor keeps trying. The caller owns it.
-	Source *profile.Source
-}
-
-// openAccess leases with the account the client lent, the only access the desktop v2 takes.
-func openAccess(account profile.Provisioning) (access, error) {
+// openAccess leases with the account the client lent, the only access the desktop v2 takes. The
+// source is nil when the server didn't answer: the supervisor keeps trying. The caller owns it.
+func openAccess(account profile.Provisioning) (*profile.Source, error) {
 	if !account.Configured() {
-		return access{}, errNeedsAccount
+		return nil, errNeedsAccount
 	}
 	source, err := profile.Open("", account)
 	if why := profile.SessionRefusal(err); why != nil {
-		return access{}, why
+		return nil, why
 	}
-	return access{Provision: account, Source: source}, nil
+	return source, nil
 }

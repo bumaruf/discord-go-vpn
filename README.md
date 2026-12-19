@@ -112,16 +112,16 @@ sequenceDiagram
 
     U->>C: liga o túnel no app
     C->>C: gera o par de chaves só na memória
-    C->>P: POST /lease com token, chave pública, nome da máquina e usuário
+    C->>P: POST /v2/lease com a sessão da conta, chave pública, nome da máquina e usuário
     P->>W: wg set, peer novo com IP 10.9.0.x
     P-->>C: endereço, chave do servidor, endpoint e prazo de 180 s
     C->>C: sobe o túnel (netns ou WireSock)
     C->>D: fecha e reabre o Discord dentro do túnel
     loop a cada 60 s
-        C->>P: POST /renew
+        C->>P: POST /v2/renew
     end
     U->>C: desliga o túnel
-    C->>P: POST /release
+    C->>P: POST /v2/release
     P->>W: remove o peer
     C->>D: reabre o Discord na rede normal
 ```
@@ -388,8 +388,9 @@ por um proxy TLS no lugar do Caddy: o app pede o link, o teste "clica" nele, e
 a conta aparece no painel. Com a conta emprestada pelo app, um `Discord` falso,
 aberto pelo serviço, confere que só alcança o servidor pelo túnel; ao desligar,
 o lease é liberado, o namespace some e o Discord reabre fora do túnel. Também
-confere a conta suspensa, o token da v1 salvo para o serviço e o token de um
-convite revogado, que o serviço esquece. As salas também sobem
+confere a conta suspensa e a máquina que vem da v1: o token salvo para o
+serviço não liga nada, o app avisa que é preciso pedir um link, e a conta criada
+por ele liga o túnel. As salas também sobem
 (uma segunda interface no lugar da `wg1`, com o `rooms-firewall.sh`): dois
 "computadores", cada um num namespace de rede com o próprio serviço, entram na
 mesma sala, se alcançam direto, sem o relay, e trocam uma conexão TCP; com o

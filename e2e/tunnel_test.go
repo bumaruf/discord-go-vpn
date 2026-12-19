@@ -36,10 +36,10 @@ func TestDiscordReachesTheServerOnlyThroughTheTunnel(t *testing.T) {
 	assertOutside(t, s.discord.waitRuns(t, 2)[1])
 }
 
-// TestAV1TokenAloneIsRefusedAndNothingIsLeftBehind is a v1 token saved for the service, its
+// TestAV1TokenAloneLeasesNothing is a v1 token saved for the service, its
 // invite still valid, and nobody signed in: the start ends asking for the account, without
 // leasing or touching Discord, and the token stays for the app's notice.
-func TestAV1TokenAloneIsRefusedAndNothingIsLeftBehind(t *testing.T) {
+func TestAV1TokenAloneLeasesNothing(t *testing.T) {
 	inv := createInvite(t)
 	s := startService(t)
 	saved := s.saveToken(t, inv.Token)

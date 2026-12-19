@@ -64,8 +64,8 @@ type App struct {
 	autoDone bool
 	// serviceStopped says the service is installed but not running.
 	serviceStopped bool
-	// tokenHere and tokenInService are State.SavedConnectionToken's two places.
-	tokenHere, tokenInService bool
+	// tokenInUserConfig and tokenInService are State.SavedConnectionToken's two places.
+	tokenInUserConfig, tokenInService bool
 	// networkChanged is closed, and replaced, whenever network changes.
 	networkChanged chan struct{}
 	// pairs is the room interface over the service connection, for the transfers.
@@ -85,7 +85,7 @@ func New(emit Emitter) *App {
 		ctx: context.Background(), settings: loadSettings(), networkChanged: make(chan struct{}),
 	}
 	a.session, a.loggedIn = apiclient.LoadSession()
-	a.tokenHere = connectiontoken.Saved() != ""
+	a.tokenInUserConfig = connectiontoken.Saved() != ""
 	return a
 }
 
@@ -150,8 +150,7 @@ type State struct {
 	HostName string `json:"host_name,omitempty"`
 	// ServiceStopped offers RestartService.
 	ServiceStopped bool `json:"service_stopped"`
-	// SavedConnectionToken says a v1 install left its connection token, for the service or
-	// here; it takes nothing, and the sign-in screen tells that person to ask for a signup link.
+	// SavedConnectionToken is control.Hello's, or a token in the person's own config folder.
 	SavedConnectionToken bool `json:"saved_connection_token"`
 }
 
@@ -167,7 +166,7 @@ func (a *App) State() State {
 		DefaultServer: apiclient.DefaultServer, Network: a.network, Discord: a.discord,
 		Version: update.Version, Pages: apiclient.PagesFor(server),
 		HostName: hostName(a.session.Account.Nickname), ServiceStopped: a.serviceStopped,
-		SavedConnectionToken: a.tokenHere || a.tokenInService,
+		SavedConnectionToken: a.tokenInUserConfig || a.tokenInService,
 	}
 }
 

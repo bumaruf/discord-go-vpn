@@ -249,14 +249,14 @@ func (s *Service) run(ctx context.Context, account profile.Provisioning) {
 		s.stopServing.Do(func() { close(s.quit) })
 		return
 	}
-	res, err := openAccess(account)
+	source, err := openAccess(account)
 	switch {
 	case err != nil:
 		s.endStart(&control.Session{Error: errtext.Translate(err)})
 		return
 	case ctx.Err() != nil:
-		if res.Source != nil {
-			res.Source.Close()
+		if source != nil {
+			source.Close()
 		}
 		return
 	}
@@ -264,8 +264,8 @@ func (s *Service) run(ctx context.Context, account profile.Provisioning) {
 	sup := supervisor.New(supervisor.Options{
 		DiscordPath:    s.opts.DiscordPath,
 		Mode:           s.opts.Mode,
-		Provision:      res.Provision,
-		Source:         res.Source,
+		Provision:      account,
+		Source:         source,
 		NewTransport:   s.opts.NewTransport,
 		RestartDiscord: s.opts.RestartDiscord,
 	})

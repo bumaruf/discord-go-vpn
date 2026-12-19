@@ -41,7 +41,6 @@ export type State = {
   host_name?: string
   /** The service is installed but stopped: restartService starts it. */
   service_stopped: boolean
-  /** A v1 install left its connection token, which v2 doesn't take: see v1Notice. */
   saved_connection_token: boolean
 }
 
