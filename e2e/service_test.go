@@ -70,7 +70,13 @@ func startService(t *testing.T) *service {
 // saveToken leaves a connection token where a v1 install saved it for the service.
 func (s *service) saveToken(t *testing.T, token string) string {
 	t.Helper()
-	path := filepath.Join(configHome(s.home), "shade", "token")
+	return saveTokenIn(t, s.home, token)
+}
+
+// saveTokenIn leaves a connection token in home's config folder and returns its path.
+func saveTokenIn(t *testing.T, home, token string) string {
+	t.Helper()
+	path := filepath.Join(configHome(home), "shade", "token")
 	writeFile(t, path, token+"\n", 0o600)
 	return path
 }
@@ -172,12 +178,14 @@ func connected(e control.Event) bool {
 func TestAV1MachineCarriesDiscordWithTheAccountMadeByLink(t *testing.T) {
 	inv := createInvite(t)
 	s := startService(t)
-	s.saveToken(t, inv.Token)
+	saved := s.saveToken(t, inv.Token)
 
 	notice := startApp(t, t.TempDir(), "saved-token")
 	notice.waitOutput(t, "saved connection token: true")
 
 	login := signUp(t, "veio-da-v1@e2e.test")
+	// A v1 run without the service left its token in the person's own folder too.
+	savedHere := saveTokenIn(t, login.home, inv.Token)
 	on := login.next(t, "discord")
 	if code := on.exitCode(t); code != 0 || !strings.Contains(on.out.String(), "discord tunneled") {
 		t.Fatalf("turning Discord on exited %d:\n%s", code, on.out.String())
@@ -186,6 +194,16 @@ func TestAV1MachineCarriesDiscordWithTheAccountMadeByLink(t *testing.T) {
 	if peers := serverPeers(t); len(peers) != 1 {
 		t.Fatalf("server peers while connected = %q, want the account's lease", peers)
 	}
+	for _, path := range []string{saved, savedHere} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("%s outlived the account's tunnel: %v", path, err)
+		}
+	}
+
+	if out := login.next(t, "logout"); out.exitCode(t) != 0 {
+		t.Fatalf("logging out failed:\n%s", out.out.String())
+	}
+	login.next(t, "saved-token").waitOutput(t, "saved connection token: false")
 }
 
 func TestServiceSaysASuspendedAccountIsSuspended(t *testing.T) {

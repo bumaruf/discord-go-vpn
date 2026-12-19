@@ -52,6 +52,7 @@ type fakeService struct {
 func newApp(t *testing.T, settings Settings) (*App, *recorder, *fakeService) {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("APPDATA", os.Getenv("XDG_CONFIG_HOME"))
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", os.Getenv("HOME"))
 	ours, theirs := net.Pipe()
@@ -490,5 +491,29 @@ func TestStateSaysAConnectionTokenIsSavedHere(t *testing.T) {
 
 	if !New(&recorder{}).State().SavedConnectionToken {
 		t.Fatal("the token saved here went unnoticed")
+	}
+}
+
+func TestAnAccountTunnelForgetsTheSavedTokens(t *testing.T) {
+	app, _, svc := newApp(t, Settings{})
+	connectiontoken.Save(connectiontoken.Token{Server: "https://203.0.113.10:51821", Fingerprint: "x", Invite: "vpn_test"})
+	app.mu.Lock()
+	app.tokenInUserConfig = true
+	app.mu.Unlock()
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseRunning, SavedConnectionToken: true}})
+
+	svc.send(t, control.Event{Status: &control.Status{State: supervisor.StateDegraded, LastError: "sem resposta"}})
+	eventually(t, func() bool { return app.State().Discord.Error == "sem resposta" })
+	if !app.State().SavedConnectionToken || connectiontoken.Saved() == "" {
+		t.Fatal("a tunnel that never came up dropped the token")
+	}
+
+	svc.send(t, control.Event{Status: &control.Status{State: supervisor.StateHealthy, DiscordTunneled: true}})
+	eventually(t, func() bool { return app.State().Discord.Healthy })
+	if app.State().SavedConnectionToken {
+		t.Error("the state still reports a saved token")
+	}
+	if connectiontoken.Saved() != "" {
+		t.Error("the token saved here outlived the account's tunnel")
 	}
 }

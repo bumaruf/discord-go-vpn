@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
+	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/statustext"
@@ -166,6 +167,9 @@ func (a *App) listen(conn *control.Conn) {
 		case ev.Status != nil:
 			a.mu.Lock()
 			a.discord = discordFrom(a.discord, *ev.Status)
+			if a.discord.Healthy {
+				a.forgetConnectionTokens()
+			}
 			a.mu.Unlock()
 		case ev.Reading != nil:
 			a.mu.Lock()
@@ -238,6 +242,16 @@ func phaseLabel(phase string) string {
 		return statustext.StateLabel(supervisor.StateHealthy)
 	}
 	return statustext.StateLabel(supervisor.StateStopped)
+}
+
+// forgetConnectionTokens deletes the connection token in the person's folder once the account
+// carries Discord, and stops reporting the service's, which it deletes on the same status.
+// Callers hold mu.
+func (a *App) forgetConnectionTokens() {
+	if a.tokenInUserConfig {
+		connectiontoken.Forget()
+	}
+	a.tokenInUserConfig, a.tokenInService = false, false
 }
 
 // discordFrom keeps the last reading, which arrives apart from the status.
