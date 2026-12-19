@@ -26,6 +26,7 @@ function state(d: Partial<Discord> = {}, network: NetworkState = 'connected'): S
     discord: discord(d),
     version: 'dev',
     service_stopped: false,
+    saved_connection_token: false,
   }
 }
 

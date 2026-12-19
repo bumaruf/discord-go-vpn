@@ -3,8 +3,8 @@
 package e2e
 
 import (
-	"net/http"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/bumaruf/discord-go-vpn/internal/control"
@@ -17,9 +17,7 @@ func TestDiscordReachesTheServerOnlyThroughTheTunnel(t *testing.T) {
 	s := startService(t)
 	app := dialService(t)
 
-	app.send(t, control.Request{Op: control.OpConnect, Account: &control.AccountSession{
-		Server: "https://" + publicAPI, Session: session, Label: "e2e-pc",
-	}})
+	app.send(t, control.Request{Op: control.OpConnect, Account: lent(session)})
 	app.waitEvent(t, "a healthy tunnel with Discord in it", connected)
 	inside := s.discord.waitRuns(t, 1)[0]
 	assertTunneled(t, inside)
@@ -38,24 +36,20 @@ func TestDiscordReachesTheServerOnlyThroughTheTunnel(t *testing.T) {
 	assertOutside(t, s.discord.waitRuns(t, 2)[1])
 }
 
-// TestRevokedInviteIsRefusedAndNothingIsLeftBehind is a v1 token saved for the service whose
-// invite the panel revoked: the start ends asking for the account, and the token goes.
-func TestRevokedInviteIsRefusedAndNothingIsLeftBehind(t *testing.T) {
+// TestAV1TokenAloneIsRefusedAndNothingIsLeftBehind is a v1 token saved for the service, its
+// invite still valid, and nobody signed in: the start ends asking for the account, without
+// leasing or touching Discord, and the token stays for the app's notice.
+func TestAV1TokenAloneIsRefusedAndNothingIsLeftBehind(t *testing.T) {
 	inv := createInvite(t)
-	admin(t, http.MethodPost, "/admin/invites/"+inv.ID+"/revoke", nil, nil)
 	s := startService(t)
 	saved := s.saveToken(t, inv.Token)
-	app := dialService(t)
 
-	app.send(t, control.Request{Op: control.OpConnect})
-	ended := app.waitEvent(t, "the start ending with the reason", func(e control.Event) bool {
-		return e.Session != nil && e.Session.Error != ""
-	})
-	if ended.Session.Error != "entre na sua conta para ligar o túnel do Discord" {
-		t.Errorf("the start failed with %q, want it to ask for the account", ended.Session.Error)
+	on := startApp(t, t.TempDir(), "discord")
+	if code := on.exitCode(t); code == 0 || !strings.Contains(on.out.String(), "entre na sua conta para ligar o túnel do Discord") {
+		t.Errorf("turning Discord on exited %d, want it to ask for the account:\n%s", code, on.out.String())
 	}
-	if _, err := os.Stat(saved); !os.IsNotExist(err) {
-		t.Errorf("the revoked token is still saved: %v", err)
+	if _, err := os.Stat(saved); err != nil {
+		t.Errorf("the saved token is gone: %v", err)
 	}
 	if peers := serverPeers(t); len(peers) != 0 {
 		t.Fatalf("server peers = %q, want none", peers)

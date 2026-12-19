@@ -64,7 +64,7 @@ flowchart LR
     ADMIN["🧑‍💼 Administrador<br/>navegador"]
     NET(("Internet<br/>servidores do Discord"))
 
-    CLI -- "① pede acesso com o token<br/>HTTPS, certificado fixado" --> PROV
+    CLI -- "① pede acesso com a conta<br/>HTTPS /v2" --> CADDY
     PROV -- "② cria o peer<br/>wg set" --> WG
     CLI -. "③ sobe o túnel e<br/>abre o Discord dentro" .-> ISO
     DC == "④ todo o tráfego<br/>TCP e UDP" ==> WG
@@ -75,14 +75,15 @@ flowchart LR
     ADMIN -- "HTTPS" --> PANEL
     ADMIN -- "ao vivo, SSE 1/s" --> CADDY
     PANEL -- "dados e ações:<br/>convites, dispositivos, histórico" --> CADDY
-    CADDY -- "/admin/*" --> PROV
+    CADDY -- "/v2/*, /admin/*" --> PROV
 ```
 
 **Lendo o diagrama:**
 
 1. O cliente gera um par de chaves **na memória** e pede um acesso ao
-   `provisiond` indicado no token de conexão, apresentando o convite que vem
-   dentro dele, o nome da máquina e o usuário do sistema.
+   `provisiond`, pelo Caddy, com a sessão da conta, o nome da máquina e o
+   usuário do sistema. (A v1 e o app Android ainda pedem direto ao
+   `provisiond`, com o convite que vem no token de conexão.)
 2. O `provisiond` confere o acesso, registra a máquina no MongoDB e registra a
    chave pública como um peer da `wg0`, com um endereço só dele.
 3. O cliente sobe o túnel e **fecha e reabre o Discord dentro dele**. No Linux
@@ -148,8 +149,10 @@ Autorizar. A sessão fica em `session.json`, na sua pasta de configuração
 antigo é movida na primeira vez), e o serviço só a pega emprestada para subir
 o túnel e as salas.
 
-Um token de conexão (`dgv1_`) que a v1 salvou para o serviço ainda liga o túnel
-do Discord sem conta; a v2 não pede nem aceita um token novo. As chaves
+Na v2 de PC, o túnel do Discord e as salas vêm só da conta: o token de conexão
+(`dgv1_`) e um `.conf` na pasta não valem mais. Quem vem da v1 com um token
+salvo vê na tela de entrada que precisa pedir a quem o convidou um link para
+criar a conta. As chaves
 WireGuard são geradas a cada conexão e descartadas ao sair. No painel, a
 máquina aparece pelo nome do computador e pelo usuário do sistema que abriu o
 Discord.
