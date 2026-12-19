@@ -1,20 +1,20 @@
 import type { ReactNode } from 'react'
-import { Aurora, BrandMark, Grid } from './ui'
+import { cn } from './ui'
 
-/** The frame of the screens before signing in. */
-export function Centered({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
+/** The frame of the screens before signing in: a centered column, and the footer at the bottom. */
+export function Centered({
+  children,
+  footer,
+  className,
+}: {
+  children: ReactNode
+  footer?: ReactNode
+  className?: string
+}) {
   return (
-    <div className="relative flex h-full flex-col items-center justify-center overflow-hidden px-6">
-      <Grid />
-      <Aurora className="-top-[300px] left-1/2 -translate-x-1/2" />
-      <div className="relative flex w-full max-w-[400px] flex-col items-center gap-7 animate-gv-rise">
-        <div className="flex items-center gap-2.5 font-semibold">
-          <BrandMark />
-          Shade
-        </div>
-        {children}
-      </div>
-      {footer && <div className="absolute bottom-6 text-xs text-muted-foreground">{footer}</div>}
+    <div className="flex h-full flex-col items-center overflow-y-auto p-6">
+      <div className={cn('flex w-full flex-1 flex-col items-center justify-center gap-5', className)}>{children}</div>
+      {footer}
     </div>
   )
 }
