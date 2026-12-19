@@ -9,13 +9,10 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
-	"strings"
-	"time"
 
-	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
+	"github.com/bumaruf/discord-go-vpn/internal/servicemode"
 	"github.com/bumaruf/discord-go-vpn/internal/sysinstall"
-	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
 
 // install.sh tells a release that installs itself by this text: keep
@@ -33,7 +30,7 @@ func runSystem(args []string) int {
 		fmt.Fprintln(os.Stderr, "rode como root (sudo)")
 		return 1
 	}
-	in := installer()
+	in := servicemode.Installer()
 	var err error
 	switch args[0] {
 	case "install":
@@ -103,7 +100,7 @@ func systemInstall(in *sysinstall.Installer, args []string) error {
 }
 
 // systemHandoff runs outside both units, started by the old install's service
-// (migrateInstall), since it stops that service.
+// (servicemode.Run), since it stops that service.
 func systemHandoff(in *sysinstall.Installer, args []string) error {
 	fs := flag.NewFlagSet("handoff", flag.ExitOnError)
 	from := fs.String("from", "", "the old install's name, as in sysinstall.Legacies")
@@ -116,30 +113,6 @@ func systemHandoff(in *sysinstall.Installer, args []string) error {
 	return fmt.Errorf("instalação desconhecida: %q", *from)
 }
 
-// migrateInstall moves an install made under an old name to the current one
-// (sysinstall.Installer.Migrate), at a start that no update relaunched: then
-// the service is idle, not serving the connection the update came with.
-func migrateInstall() {
-	if !update.Enabled() || update.Relaunched() {
-		return
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		return
-	}
-	err = installer().Migrate(exe, func(from sysinstall.Layout) error {
-		out, err := exec.Command("systemd-run", "--unit=shade-handoff", "--collect", "--quiet",
-			sysinstall.Current().Bin, "system", "handoff", "-from", from.Name).CombinedOutput()
-		if err != nil {
-			return fmt.Errorf("systemd-run: %v: %s", err, out)
-		}
-		return nil
-	})
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "service: moving the install to", sysinstall.Current().Prefix, "failed:", err)
-	}
-}
-
 // stopSessionClients closes the tray and the app of every install, which run
 // in the desktop session, outside the service's unit.
 func stopSessionClients() {
@@ -149,46 +122,5 @@ func stopSessionClients() {
 		}
 	}
 }
-
-func installer() *sysinstall.Installer {
-	return &sysinstall.Installer{
-		Root: "/", Systemd: systemctl{}, Answers: serviceAnswers,
-		Wait: 20 * time.Second, Version: update.Version, Icon: menuIcon(), Refresh: refreshDesktop,
-	}
-}
-
-// refreshDesktop rebuilds the caches menus read, so the entries' link schemes
-// and icon take effect.
-func refreshDesktop() {
-	_ = exec.Command("update-desktop-database", "-q", filepath.Dir(sysinstall.Current().AppEntry)).Run()
-	_ = exec.Command("gtk-update-icon-cache", "-q", "/usr/share/icons/hicolor").Run()
-}
-
-// serviceAnswers reports whether the current install's service says hello.
-func serviceAnswers() bool {
-	conn, err := control.DialPath(control.SocketPath)
-	if err != nil {
-		return false
-	}
-	defer conn.Close()
-	var ev control.Event
-	return conn.Receive(&ev) == nil && ev.Hello != nil
-}
-
-type systemctl struct{}
-
-func (systemctl) run(args ...string) error {
-	if out, err := exec.Command("systemctl", args...).CombinedOutput(); err != nil {
-		return fmt.Errorf("systemctl %s falhou: %s", strings.Join(args, " "), strings.TrimSpace(string(out)))
-	}
-	return nil
-}
-
-func (s systemctl) Reload() error             { return s.run("daemon-reload") }
-func (s systemctl) Enable(unit string) error  { return s.run("enable", unit) }
-func (s systemctl) Disable(unit string) error { return s.run("disable", unit) }
-func (s systemctl) Start(unit string) error   { return s.run("start", unit) }
-func (s systemctl) Restart(unit string) error { return s.run("restart", unit) }
-func (s systemctl) Stop(unit string) error    { return s.run("stop", unit) }
 
 func say(s string) { fmt.Println("  " + s) }
