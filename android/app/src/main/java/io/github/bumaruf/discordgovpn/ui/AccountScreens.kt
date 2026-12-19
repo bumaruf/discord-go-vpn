@@ -34,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.bumaruf.discordgovpn.Account
 import io.github.bumaruf.discordgovpn.R
 import io.github.bumaruf.discordgovpn.mobile.Login
+import io.github.bumaruf.discordgovpn.mobile.LoginLink
 import io.github.bumaruf.discordgovpn.mobile.Mobile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -60,16 +61,23 @@ fun LoginScreen(actions: ScreenActions, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
-    val redeem: (String) -> Unit = { raw ->
+    val redeem: (LoginLink) -> Unit = { link ->
         redeeming = true
         error = null
         scope.launch {
-            io { Account.redeemLoginQR(raw, actions.deviceLabel()) }.onFailure { error = it.message }
+            io { Account.redeemLoginQR(link, actions.deviceLabel()) }.onFailure { error = it.message }
             redeeming = false
         }
     }
+    // A link from outside the app waits for the person: any web page can open one.
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
     val link by Account.loginLink.collectAsStateWithLifecycle()
-    LaunchedEffect(link) { Account.takeLoginLink()?.let(redeem) }
+    LaunchedEffect(link) {
+        val raw = Account.takeLoginLink() ?: return@LaunchedEffect
+        runCatching { Mobile.parseOpenedLoginLink(raw) }
+            .onSuccess { opened = raw; error = null }
+            .onFailure { error = it.message }
+    }
 
     val cameraDenied = stringResource(R.string.qr_camera_denied)
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -85,7 +93,13 @@ fun LoginScreen(actions: ScreenActions, onBack: () -> Unit) {
     }
 
     if (scanning) {
-        QrScannerScreen(onRead = { scanning = false; redeem(it) }, onCancel = { scanning = false })
+        QrScannerScreen(
+            onRead = { raw ->
+                scanning = false
+                runCatching { Mobile.parseLoginLink(raw) }.onSuccess(redeem).onFailure { error = it.message }
+            },
+            onCancel = { scanning = false },
+        )
         return
     }
 
@@ -124,6 +138,18 @@ fun LoginScreen(actions: ScreenActions, onBack: () -> Unit) {
                 .onFailure { error = it.message }
             busy = false
         }
+    }
+
+    opened?.let { raw ->
+        val target = remember(raw) { Mobile.parseOpenedLoginLink(raw) }
+        Prompt(
+            title = stringResource(R.string.link_confirm_title, target.host),
+            text = stringResource(R.string.link_confirm_text),
+            confirm = stringResource(R.string.link_confirm),
+            onConfirm = { opened = null; redeem(target) },
+            dismiss = stringResource(R.string.cancel),
+            onDismiss = { opened = null },
+        )
     }
 
     Screen(

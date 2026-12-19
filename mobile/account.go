@@ -102,19 +102,33 @@ func (l *Login) Cancel() {
 	}
 }
 
-// LoginLink is what a login QR the PC shows carries.
+// LoginLink is what a login QR the PC shows carries; Host is the server as a person reads it.
 type LoginLink struct {
 	Server string
 	Code   string
+	Host   string
 }
 
-// ParseLoginLink reads a login QR, from the app's reader or a shade://login link the camera opened.
+// ParseLoginLink reads a login QR the app's own reader read.
 func ParseLoginLink(raw string) (*LoginLink, error) {
 	server, code, ok := apiclient.ParseLoginLink(raw)
 	if !ok {
 		return nil, errors.New("este QR não é um QR de entrada do Shade")
 	}
-	return &LoginLink{Server: server, Code: code}, nil
+	return &LoginLink{Server: server, Code: code, Host: apiclient.Host(server)}, nil
+}
+
+// ParseOpenedLoginLink reads a shade://login link another app (a web page, the camera) opened
+// the app with. Nothing vouches for where it came from, so its server must use HTTPS.
+func ParseOpenedLoginLink(raw string) (*LoginLink, error) {
+	link, err := ParseLoginLink(raw)
+	if err != nil {
+		return nil, err
+	}
+	if !strings.HasPrefix(link.Server, "https://") {
+		return nil, errors.New("este link de entrada não usa HTTPS; para entrar nesse servidor, leia o QR pelo botão Ler QR do PC")
+	}
+	return link, nil
 }
 
 // RedeemLoginQR logs this phone into the account of a login QR and saves the session, which is

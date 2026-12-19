@@ -19,12 +19,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -163,6 +165,32 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
 }
 
 /** The panel's Input: one line in a bordered box, with a placeholder. */
+/** A question over the screen; without dismiss, a notice with one button. */
+@Composable
+fun Prompt(
+    title: String,
+    text: String,
+    confirm: String,
+    onConfirm: () -> Unit,
+    dismiss: String? = null,
+    onDismiss: () -> Unit = onConfirm,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onConfirm) { Text(confirm, style = Type.button, color = Tokens.foreground) } },
+        dismissButton = dismiss?.let { label ->
+            { TextButton(onClick = onDismiss) { Text(label, style = Type.button, color = Tokens.mutedForeground) } }
+        },
+        title = { Text(title, style = Type.cardTitle) },
+        text = { Text(text, style = Type.body) },
+        modifier = Modifier.border(1.dp, Tokens.cardRing, Tokens.radiusXl),
+        shape = Tokens.radiusXl,
+        containerColor = Tokens.card,
+        titleContentColor = Tokens.foreground,
+        textContentColor = Tokens.mutedForeground,
+    )
+}
+
 @Composable
 fun TextInput(
     value: String,

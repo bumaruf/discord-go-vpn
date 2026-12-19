@@ -23,6 +23,32 @@ func TestParseLoginLink(t *testing.T) {
 	}
 }
 
+func TestALoginLinkNamesItsServerForTheConfirmation(t *testing.T) {
+	link, err := ParseLoginLink("shade://login?server=vpn.exemplo.com%3A8443&code=c0de")
+	if err != nil || link.Host != "vpn.exemplo.com:8443" {
+		t.Fatalf("ParseLoginLink = %+v, %v; want Host vpn.exemplo.com:8443", link, err)
+	}
+}
+
+// A QR the app's own reader read comes from the PC in front of the person, so a self-hosted
+// server without HTTPS still works there; a link another app opened has nothing vouching for it.
+func TestAnOpenedLoginLinkNeedsHTTPS(t *testing.T) {
+	plain := "shade://login?server=http%3A%2F%2F10.0.0.1%3A8080&code=c0de"
+	if _, err := ParseLoginLink(plain); err != nil {
+		t.Errorf("ParseLoginLink of an http server = %v, want it read", err)
+	}
+	if _, err := ParseOpenedLoginLink(plain); err == nil || err.Error() != "este link de entrada não usa HTTPS; para entrar nesse servidor, leia o QR pelo botão Ler QR do PC" {
+		t.Errorf("ParseOpenedLoginLink of an http server = %v, want the Portuguese refusal", err)
+	}
+	link, err := ParseOpenedLoginLink("shade://login?server=vpn-api.example.com&code=c0de")
+	if err != nil || link.Server != "https://vpn-api.example.com" || link.Code != "c0de" || link.Host != "vpn-api.example.com" {
+		t.Errorf("ParseOpenedLoginLink of an https server = %+v, %v", link, err)
+	}
+	if _, err := ParseOpenedLoginLink("shade://room/K7Q4MX"); err == nil || err.Error() != "este QR não é um QR de entrada do Shade" {
+		t.Errorf("ParseOpenedLoginLink of a room link = %v, want the Portuguese refusal", err)
+	}
+}
+
 func TestRedeemLoginQRSavesTheSession(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

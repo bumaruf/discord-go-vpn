@@ -75,7 +75,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
         }
         // Reopened from the recents, the intent still holds a link already redeemed.
         val fromRecents = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        if (intent?.action == Intent.ACTION_VIEW && !fromRecents && Account.info.value == null) {
+        if (intent?.action == Intent.ACTION_VIEW && !fromRecents) {
             intent.dataString?.let(Account::openLoginLink)
         }
     }

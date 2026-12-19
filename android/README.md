@@ -89,13 +89,17 @@ Se o servidor recusar o token ou parar de responder, a tela pede um token novo,
 como a tela do desktop.
 
 **Entrar pelo QR do PC:** com o app do PC já logado, abra lá *Configurações ›
-Entrar no celular*. No celular, toque em **Entrar com a minha conta** e depois
-em **Ler QR do PC**; a câmera é pedida só nessa hora, e a leitura usa o modelo
-do ML Kit que vem dentro do app, sem internet. A câmera do próprio Android
-também serve: o QR é um link `shade://login`, que abre o app e entra direto. O
-QR vale 2 minutos e uma vez só; usado ou vencido, o app mostra o motivo e o
-e-mail continua lá. A sessão do celular é dele: sair no PC não tira o celular
-da conta.
+Entrar no celular*. No celular, toque em **Entrar com a minha conta** (na tela
+do token ou, com um token já salvo, na tela parada) e depois em **Ler QR do
+PC**; a câmera é pedida só nessa hora, e a leitura usa o modelo do ML Kit que
+vem dentro do app, sem internet. A câmera do próprio Android também serve: o QR
+é um link `shade://login`, que abre o app e pergunta *Entrar na conta de
+<servidor>?* antes de entrar, porque qualquer página pode abrir um link desses;
+por esse caminho, o servidor tem que usar HTTPS (um servidor próprio sem HTTPS
+só entra pelo **Ler QR do PC**). Com uma conta já dentro, o link só avisa que
+o celular já está numa conta. O QR vale 2 minutos e uma vez só; usado ou
+vencido, o app mostra o motivo e o e-mail continua lá. A sessão do celular é
+dele: sair no PC não tira o celular da conta.
 
 **Notificação:** enquanto o túnel roda, uma notificação fixa mostra o estado e
 traz os botões **Tentar agora** e **Desconectar**.

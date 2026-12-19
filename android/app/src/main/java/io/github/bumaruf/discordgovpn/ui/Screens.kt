@@ -83,7 +83,7 @@ fun MainScreen(actions: ScreenActions) {
     val hasProfile = remember(status == null, connectError, forgotten, account) { actions.hasProfile() }
     val scope = rememberCoroutineScope()
     LaunchedEffect(account) { if (account != null) signingIn = false }
-    LaunchedEffect(loginLink) { if (loginLink != null) signingIn = true }
+    LaunchedEffect(loginLink) { if (loginLink != null && account == null) signingIn = true }
 
     Box(
         Modifier
@@ -105,8 +105,17 @@ fun MainScreen(actions: ScreenActions) {
                     forgotten++
                 },
                 onLogout = { scope.launch { withContext(Dispatchers.IO) { Account.logout() } } },
+                onSignIn = { signingIn = true },
             )
             else -> TokenScreen(connectError, actions, onSignIn = { signingIn = true })
+        }
+        if (account != null && loginLink != null) {
+            Prompt(
+                title = stringResource(R.string.already_signed_in_title),
+                text = stringResource(R.string.already_signed_in_text),
+                confirm = stringResource(R.string.understood),
+                onConfirm = { Account.takeLoginLink() },
+            )
         }
     }
 }
@@ -206,6 +215,7 @@ private fun StoppedScreen(
     actions: ScreenActions,
     onChangeToken: () -> Unit,
     onLogout: () -> Unit,
+    onSignIn: () -> Unit,
 ) {
     Screen(
         buttons = {
@@ -214,6 +224,7 @@ private fun StoppedScreen(
                 OutlineButton(stringResource(R.string.logout), onClick = onLogout)
             } else {
                 OutlineButton(stringResource(R.string.change_token), onClick = onChangeToken)
+                OutlineButton(stringResource(R.string.sign_in_instead), onClick = onSignIn)
             }
         },
     ) {

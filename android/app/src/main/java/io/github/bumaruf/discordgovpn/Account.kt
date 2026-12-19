@@ -1,5 +1,6 @@
 package io.github.bumaruf.discordgovpn
 
+import io.github.bumaruf.discordgovpn.mobile.LoginLink
 import io.github.bumaruf.discordgovpn.mobile.Mobile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,7 +33,7 @@ object Account {
 
     private val _loginLink = MutableStateFlow<String?>(null)
 
-    /** A shade://login link the app was opened with, until the sign-in screen takes it. */
+    /** A shade://login link the app was opened with, until a screen takes it. */
     val loginLink: StateFlow<String?> = _loginLink
 
     fun openLoginLink(raw: String) {
@@ -42,11 +43,10 @@ object Account {
     fun takeLoginLink(): String? = _loginLink.getAndUpdate { null }
 
     /**
-     * Signs in with a login QR the PC shows, read by the app or opened as a link; the session
-     * is this phone's own. Blocks on the network and throws with the translated reason.
+     * Signs in with a login QR the PC shows; the session is this phone's own. Blocks on the
+     * network and throws with the translated reason.
      */
-    fun redeemLoginQR(raw: String, device: String) {
-        val link = Mobile.parseLoginLink(raw)
+    fun redeemLoginQR(link: LoginLink, device: String) {
         Mobile.redeemLoginQR(link.server, link.code, device)
         reload()
     }
