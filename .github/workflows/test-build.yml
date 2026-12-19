@@ -37,14 +37,18 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: sudo apt-get update -q && sudo apt-get install -yq libgtk-4-dev libwebkitgtk-6.0-dev nsis p7zip-full
+      - run: sudo apt-get update -q && sudo apt-get install -yq libgtk-4-dev libwebkitgtk-6.0-dev nsis p7zip-full rpm libarchive-tools
       - run: make dist SERVER="$SERVER" PAGES="$PAGES"
+      - run: make check-packages
       - run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" ANDROID_TEST_BUILD=1 make android SERVER="$SERVER" PAGES="$PAGES"
       - uses: actions/upload-artifact@v6
         with:
           name: shade-test
           path: |
             dist/shade-linux-amd64
+            dist/shade-linux-amd64.deb
+            dist/shade-linux-amd64.rpm
+            dist/shade-linux-amd64.pkg.tar.zst
             dist/shade-windows-amd64.exe
             dist/shade-setup-windows-amd64.exe
             dist/shade.apk

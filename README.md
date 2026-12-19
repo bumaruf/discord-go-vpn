@@ -132,10 +132,10 @@ acesso morre sozinho: sem renovação, o servidor remove o peer em até cerca de
 ## Começando
 
 O Shade de PC é um programa só, com janela: o `shade` no Linux (instale pelo
-`install.sh`, em [Instalando no Linux](#instalando-no-linux)) e o `shade.exe`
-no Windows (pelo instalador, `shade-setup-windows-amd64.exe` ou `-arm64.exe`, ou
-pelo próprio `shade.exe`: duplo clique e aceite o aviso de administrador, e ele
-se instala e abre já instalado, veja [Particularidades do Windows](#particularidades-do-windows)).
+`install.sh` ou pelo pacote da sua distro, em [Instalando no Linux](#instalando-no-linux))
+e o `shade.exe` no Windows (pelo instalador, `shade-setup-windows-amd64.exe` ou
+`-arm64.exe`, ou pelo próprio `shade.exe`: duplo clique e aceite o aviso de
+administrador, e ele se instala e abre já instalado, veja [Particularidades do Windows](#particularidades-do-windows)).
 Quem mexe na rede é um serviço em segundo plano, com privilégio, que o mesmo
 arquivo roda; a janela só conversa com ele. Não há tela de terminal nem
 comandos para o dia a dia: tudo fica no [app](#o-app).
@@ -298,6 +298,38 @@ entrada de menu e os links; a sua conta e as configurações do app ficam, para
 uma reinstalação já entrar logada, e o início no login fica desligado até lá.
 `--purge` apaga também o token salvo pelo serviço.
 
+#### Por pacote
+
+Cada release traz o Shade em pacote para o Debian e o Ubuntu 24.04+ (`.deb`),
+o Fedora (`.rpm`) e o Arch (`.pkg.tar.zst`), só para amd64. O gerenciador de
+pacotes instala junto o WebKitGTK 6, o `iproute2` e o `sudo`:
+
+```sh
+curl -fLO https://github.com/bumaruf/discord-go-vpn/releases/latest/download/shade-linux-amd64.deb
+sudo apt install ./shade-linux-amd64.deb        # Fedora: sudo dnf install ./shade-linux-amd64.rpm
+                                                 # Arch:   sudo pacman -U shade-linux-amd64.pkg.tar.zst
+```
+
+O pacote traz só o `/opt/shade/shade` e, depois de instalado, roda a mesma
+instalação do `install.sh` (`shade system install`): serviço, entrada de menu e
+a janela aberta na bandeja. O Discord que o túnel leva é o de quem pediu a
+instalação: quem rodou o `sudo` (ou o `pkexec`), ou, numa instalação pela loja
+de aplicativos, a única pessoa com sessão aberta. Numa atualização do pacote,
+fica o mesmo de antes. Sem como saber (duas pessoas logadas, ou sem o
+systemd), o pacote fica instalado e diz como terminar:
+`sudo /opt/shade/shade system install -user SEU_USUARIO`.
+
+O serviço atualiza o `/opt/shade/shade` sozinho, como em qualquer instalação;
+por isso o gerenciador de pacotes vê o arquivo como modificado depois da
+primeira atualização (`rpm -V`, `pacman -Qkk`), e a versão do pacote fica na
+que você instalou. Remover o pacote (`apt remove shade`, `dnf remove shade`,
+`pacman -R shade`) roda o `shade system uninstall`: saem o programa, o serviço
+e a entrada de menu, e ficam a sua conta e as configurações do app. No Arch,
+sobre uma instalação feita pelo `install.sh`, o `pacman` recusa o
+`/opt/shade/shade` que já existe: rode `sudo sh install.sh --uninstall` antes.
+
+#### De um nome antigo
+
 Quem instalou com um nome antigo (`govpn` ou `discord-go-vpn`) não precisa
 fazer nada: quando o update automático traz a versão do Shade, o serviço
 passa a instalação para `shade.service` sozinho, com o token, e só remove o
@@ -362,7 +394,7 @@ Como instalar, usar e compilar: [`android/README.md`](android/README.md).
 ```sh
 make          # binário para este sistema; no Linux amd64 ele leva a janela, compilada antes (precisa do mesmo que o make app)
 make app      # o app de janela para este sistema (precisa de Node e, no Linux, de GTK 4 e WebKitGTK 6 de desenvolvimento)
-make dist     # os executáveis da release (Linux amd64, Windows amd64 e arm64) e os instaladores do Windows, com SHA256SUMS (VERSION=v1.2.3 numa versão publicada; precisa também do makensis e do 7z, pacotes nsis e p7zip-full)
+make dist     # os executáveis da release (Linux amd64, Windows amd64 e arm64), os instaladores do Windows e os pacotes do Linux, com SHA256SUMS (VERSION=v1.2.3 numa versão publicada; precisa também do makensis e do 7z, pacotes nsis e p7zip-full)
 make test     # gofmt + go vet (Linux, Windows e Android) + gobind do mobile/ + testes
 make lint     # golangci-lint (Linux e Windows), configurado em .golangci.yml
 make e2e      # ponta a ponta: o cliente real contra um provisiond real (veja abaixo)
@@ -518,13 +550,17 @@ sempre entrega a versão mais nova:
 | Arquivo | O que é |
 |---|---|
 | `shade-linux-amd64` | o Shade do Linux amd64, com a janela dentro |
+| `shade-linux-amd64.deb`, `shade-linux-amd64.rpm`, `shade-linux-amd64.pkg.tar.zst` | o mesmo Shade em pacote para Debian e Ubuntu, Fedora e Arch |
 | `shade-windows-amd64.exe` | o Shade do Windows x64 |
 | `shade-windows-arm64.exe` | o Shade do Windows arm64 |
 | `shade-setup-windows-amd64.exe` | o instalador do Shade para Windows x64 |
 | `shade-setup-windows-arm64.exe` | o instalador do Shade para Windows arm64 |
 | `shade.apk` | o app Android |
-| `SHA256SUMS` | o SHA-256 de cada executável e instalador e do APK |
+| `SHA256SUMS` | o SHA-256 de cada executável, instalador e pacote e do APK |
 | `update.json`, `update.json.sig` | o manifesto de atualização e a sua assinatura |
+
+Os pacotes ficam fora do `update.json`: um Shade instalado por pacote se
+atualiza pelo `shade-linux-amd64`, como qualquer outro.
 
 O `update.json` traz as plataformas `linux/amd64`, `windows/amd64` e
 `windows/arm64`, cada uma apontando para o seu executável; a lista está em
@@ -564,7 +600,7 @@ ao auto-update e não contam.
 
 O workflow `.github/workflows/release.yml` roda `make test`, compila com
 `make dist VERSION=<tag>`, assina com `make sign` e publica a release com os
-binários, os instaladores do Windows, o APK do Android, o `SHA256SUMS`, o `update.json` e a assinatura. O `make sign` falha se o
+binários, os instaladores do Windows, os pacotes do Linux, o APK do Android, o `SHA256SUMS`, o `update.json` e a assinatura. O `make sign` falha se o
 secret não corresponder à `publicKey` do código, para nunca publicar uma versão
 que os clientes recusariam.
 
@@ -610,7 +646,7 @@ acesso morre junto.
 
 ```
 android/               o app Android (Kotlin, Jetpack Compose)
-build/                 manifest, ícone e metadados do .exe (viram rsrc_windows_*.syso)
+build/                 manifest, ícone e metadados do .exe (viram rsrc_windows_*.syso); em package/, os pacotes do Linux (nfpm)
 cmd/shade/             o cliente do Linux: o serviço, a instalação (system install) e a janela que ele leva
 cmd/shade-app/         o app de janela (Wails, só com -tags app) e a sua interface em frontend/; no Windows, o shade.exe inteiro
 cmd/provisiond/        o servidor de acessos: flags e a ligação dos pacotes de internal/provisiond/
