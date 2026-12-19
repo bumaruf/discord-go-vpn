@@ -20,8 +20,3 @@ func replace(exe, downloaded string) error {
 	}
 	return os.Rename(downloaded, exe)
 }
-
-// relaunch returns only on failure: exec keeps the PID, the terminal and sudo's root.
-func relaunch(exe string, env []string) (int, error) {
-	return 1, syscall.Exec(exe, os.Args, env)
-}
