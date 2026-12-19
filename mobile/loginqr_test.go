@@ -30,8 +30,6 @@ func TestALoginLinkNamesItsServerForTheConfirmation(t *testing.T) {
 	}
 }
 
-// A QR the app's own reader read comes from the PC in front of the person, so a self-hosted
-// server without HTTPS still works there; a link another app opened has nothing vouching for it.
 func TestAnOpenedLoginLinkNeedsHTTPS(t *testing.T) {
 	plain := "shade://login?server=http%3A%2F%2F10.0.0.1%3A8080&code=c0de"
 	if _, err := ParseLoginLink(plain); err != nil {

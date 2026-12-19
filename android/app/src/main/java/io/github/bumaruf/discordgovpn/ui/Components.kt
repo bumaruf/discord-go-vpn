@@ -164,7 +164,6 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
     ) { Text(text, style = Type.label) }
 }
 
-/** The panel's Input: one line in a bordered box, with a placeholder. */
 /** A question over the screen; without dismiss, a notice with one button. */
 @Composable
 fun Prompt(
@@ -172,8 +171,8 @@ fun Prompt(
     text: String,
     confirm: String,
     onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
     dismiss: String? = null,
-    onDismiss: () -> Unit = onConfirm,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -191,6 +190,7 @@ fun Prompt(
     )
 }
 
+/** The panel's Input: one line in a bordered box, with a placeholder. */
 @Composable
 fun TextInput(
     value: String,

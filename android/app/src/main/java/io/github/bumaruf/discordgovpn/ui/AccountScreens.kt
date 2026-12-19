@@ -76,7 +76,7 @@ fun LoginScreen(actions: ScreenActions, onBack: () -> Unit) {
         val raw = Account.takeLoginLink() ?: return@LaunchedEffect
         runCatching { Mobile.parseOpenedLoginLink(raw) }
             .onSuccess { opened = raw; error = null }
-            .onFailure { error = it.message }
+            .onFailure { opened = null; error = it.message }
     }
 
     val cameraDenied = stringResource(R.string.qr_camera_denied)
@@ -140,15 +140,15 @@ fun LoginScreen(actions: ScreenActions, onBack: () -> Unit) {
         }
     }
 
-    opened?.let { raw ->
+    opened?.takeIf { !redeeming }?.let { raw ->
         val target = remember(raw) { Mobile.parseOpenedLoginLink(raw) }
         Prompt(
             title = stringResource(R.string.link_confirm_title, target.host),
             text = stringResource(R.string.link_confirm_text),
             confirm = stringResource(R.string.link_confirm),
             onConfirm = { opened = null; redeem(target) },
-            dismiss = stringResource(R.string.cancel),
             onDismiss = { opened = null },
+            dismiss = stringResource(R.string.cancel),
         )
     }
 

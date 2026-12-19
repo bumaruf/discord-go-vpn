@@ -115,6 +115,7 @@ fun MainScreen(actions: ScreenActions) {
                 text = stringResource(R.string.already_signed_in_text),
                 confirm = stringResource(R.string.understood),
                 onConfirm = { Account.takeLoginLink() },
+                onDismiss = { Account.takeLoginLink() },
             )
         }
     }
