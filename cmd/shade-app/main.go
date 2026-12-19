@@ -12,7 +12,6 @@ import (
 	"embed"
 	"image/color"
 	"os"
-	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -22,17 +21,13 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/platform/console"
 	"github.com/bumaruf/discord-go-vpn/internal/servicemode"
 	"github.com/bumaruf/discord-go-vpn/internal/ui"
-	"github.com/bumaruf/discord-go-vpn/internal/update"
 	"github.com/bumaruf/discord-go-vpn/internal/window"
 )
 
 //go:embed all:frontend/dist
 var assets embed.FS
 
-const (
-	trayIconSize  = 32
-	updateTimeout = 2 * time.Minute
-)
+const trayIconSize = 32
 
 var (
 	idleColor    = color.NRGBA{0x8F, 0x8F, 0x8F, 0xFF}
@@ -67,12 +62,10 @@ func main() {
 	if args, ok := servicemode.Args(os.Args[1:]); ok {
 		os.Exit(servicemode.Run(args))
 	}
-	// Run from memory by shade (internal/window), the window is that file, which the service updates.
+	// The window never updates itself: the service replaces the executable (internal/update).
 	shadeFile, fromMemory := window.Launched()
 	if fromMemory {
 		window.NameProcess()
-	} else {
-		selfUpdate()
 	}
 
 	em := &emitter{}
@@ -154,22 +147,6 @@ func main() {
 		console.Report(errtext.Translate(err), true)
 		os.Exit(1)
 	}
-}
-
-// selfUpdate replaces the app with a newer signed release before anything
-// opens, as the CLI does; any failure only means running this version.
-func selfUpdate() {
-	ctx, cancel := context.WithTimeout(context.Background(), updateTimeout)
-	defer cancel()
-	installed, err := update.InstallApp(ctx, nil)
-	if err != nil || installed == nil {
-		return
-	}
-	code, err := installed.Relaunch()
-	if err != nil {
-		console.Report(errtext.Translate(err), true)
-	}
-	os.Exit(code)
 }
 
 func trayMenu(app *application.App, core *desktop.App, sh *shell) *application.Menu {

@@ -27,9 +27,17 @@ const (
 
 type Manifest struct {
 	Version string `json:"version"`
-	// Assets is keyed by GOOS/GOARCH, such as "windows/arm64", and the
-	// desktop app's by GOOS/GOARCH/app.
+	// Assets is keyed by GOOS/GOARCH, such as "windows/arm64".
 	Assets map[string]Asset `json:"assets"`
+}
+
+// ReleaseFiles is the release manifest: one executable per platform, under names
+// that never change (README.md, Arquivos da release). v1.1.3 updates to v2 through
+// these keys; linux/arm64, which stays on v1, and v1's GOOS/GOARCH/app are left out.
+var ReleaseFiles = map[string]string{
+	"linux/amd64":   "shade-linux-amd64",
+	"windows/amd64": "shade-windows-amd64.exe",
+	"windows/arm64": "shade-windows-arm64.exe",
 }
 
 type Asset struct {
@@ -39,8 +47,6 @@ type Asset struct {
 }
 
 func Platform(goos, goarch string) string { return goos + "/" + goarch }
-
-func AppPlatform(goos, goarch string) string { return Platform(goos, goarch) + "/app" }
 
 // BuildManifest hashes each file in dir; files maps a platform to its file name.
 func BuildManifest(version, dir string, files map[string]string) (Manifest, error) {

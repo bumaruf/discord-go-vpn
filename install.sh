@@ -21,6 +21,7 @@
 set -eu
 
 REPO=bumaruf/discord-go-vpn
+V1_RELEASE=v1.1.3
 SHADE=/opt/shade/shade
 
 # legacy_install's names, and the ones from before its own rename.
@@ -260,9 +261,10 @@ for cmd in ip sudo; do
 	command -v "$cmd" >/dev/null || die "falta o comando $cmd (pacotes iproute2 e sudo)"
 done
 
+# Linux arm64 stays on v1: no later release has a build for it.
 case $(uname -m) in
-x86_64 | amd64) assets="shade govpn" app_assets="shade-app govpn-app" ;;
-aarch64 | arm64) assets="shade-arm64 govpn-arm64" app_assets= ;;
+x86_64 | amd64) assets="shade-linux-amd64 govpn" app_assets=govpn-app base=https://github.com/$REPO/releases/latest/download ;;
+aarch64 | arm64) assets=govpn-arm64 app_assets= base=https://github.com/$REPO/releases/download/$V1_RELEASE ;;
 *) die "arquitetura $(uname -m) sem build publicado" ;;
 esac
 
@@ -288,7 +290,6 @@ if [ -n "$binary" ]; then
 	fi
 else
 	command -v curl >/dev/null || die "falta o comando curl"
-	base=https://github.com/$REPO/releases/latest/download
 	say "baixando a versão mais nova…"
 	curl -fsSL -o "$tmp/SHA256SUMS" "$base/SHA256SUMS" || die "não consegui baixar o SHA256SUMS da release"
 	# shellcheck disable=SC2086 # assets is a list of names
