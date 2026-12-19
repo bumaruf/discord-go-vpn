@@ -8,12 +8,16 @@ export function discordLabel(d: Discord): string {
   return d.label.charAt(0).toUpperCase() + d.label.slice(1)
 }
 
+export function tunnelUp(d: Discord): boolean {
+  return d.healthy && d.tunneled
+}
+
 /** The header's pill: the Discord tunnel as the tabs show it everywhere. */
 export function tunnelPill(state: State): Pill {
   if (state.network.state === 'no_service') return { tone: 'destructive', text: 'Serviço fora do ar', live: false }
   const d = state.discord
   if (d.phase === 'idle') return { tone: 'muted', text: 'Túnel desligado', live: false }
-  if (d.healthy && d.tunneled) return { tone: 'success', text: 'Discord no túnel', live: true }
+  if (tunnelUp(d)) return { tone: 'success', text: 'Discord no túnel', live: true }
   return { tone: 'warning', text: discordLabel(d), live: false }
 }
 

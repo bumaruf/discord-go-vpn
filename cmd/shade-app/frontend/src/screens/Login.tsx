@@ -2,7 +2,8 @@ import { ArrowLeft, Mail, RotateCw } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, errorText, on, type Link, type LoginResult, type LoginStarted, type State } from '../api'
 import { Centered } from '../components/Centered'
-import { Button, Card, ErrorText, Field, Input } from '../components/ui'
+import { BrandMark, Button, Card, ErrorText, Field, Input } from '../components/ui'
+import { codeBoxes, codeLabel, countdownText, serverLabel } from '../login'
 
 /** Email login, or signup when an invite link opened the app. */
 export function Login({
@@ -70,8 +71,6 @@ export function Login({
     }
   }
 
-  const shownServer = server || state.default_server
-
   if (started) {
     return (
       <Waiting
@@ -88,23 +87,29 @@ export function Login({
 
   return (
     <Centered
+      className="max-w-[340px]"
       footer={
         editServer ? null : (
-          <button type="button" onClick={() => setEditServer(true)} className="hover:text-foreground">
-            servidor: {shownServer}
+          <button
+            type="button"
+            onClick={() => setEditServer(true)}
+            className="font-mono text-xs text-muted-foreground hover:text-foreground"
+          >
+            servidor: {serverLabel(server, state.default_server)}
           </button>
         )
       }
     >
-      <div className="flex flex-col items-center gap-2 text-center">
-        <h1 className="text-2xl font-semibold tracking-tight">{invite ? 'Criar sua conta' : 'Entrar'}</h1>
-        <p className="max-w-[340px] text-muted-foreground">
+      <div className="flex flex-col items-center gap-3 text-center">
+        <BrandMark className="size-10 rounded-[10px]! [&_svg]:size-[22px]" />
+        <h1 className={titleClass}>{invite ? 'Criar sua conta' : 'Entrar no Shade'}</h1>
+        <p className="text-muted-foreground">
           {invite
             ? `Convite aceito${label ? ` (${label})` : ''}. Sem senha: mandamos um link de entrada para o seu e-mail.`
             : 'Sem senha: mandamos um link de entrada para o seu e-mail.'}
         </p>
       </div>
-      <Card className="w-full p-6">
+      <Card className="w-full p-5">
         <form onSubmit={send} className="flex flex-col gap-4">
           <Field label="E-mail">
             <Input
@@ -128,7 +133,7 @@ export function Login({
             </Field>
           )}
           <ErrorText>{error}</ErrorText>
-          <Button variant="primary" type="submit" disabled={busy} className="h-10">
+          <Button type="submit" disabled={busy} className="h-9">
             <Mail />
             Enviar link de entrada
           </Button>
@@ -147,6 +152,8 @@ export function Login({
   )
 }
 
+const titleClass = 'text-[22px] leading-7 font-semibold tracking-[-0.02em]'
+
 function Waiting({
   started,
   busy,
@@ -158,35 +165,33 @@ function Waiting({
   onResend: () => void
   onBack: () => void
 }) {
-  const left = useCountdown(started.expires_at)
+  const now = useNow()
   return (
-    <Centered>
-      <span className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">
+    <Centered className="text-center">
+      <span className="inline-flex h-7 items-center gap-2 rounded-full border border-border px-2.5 text-xs text-muted-foreground">
         <Mail className="size-3.5" />
         Enviado para {started.email}
       </span>
-      <div className="flex flex-col items-center gap-2 text-center">
-        <h1 className="text-2xl font-semibold tracking-tight">Abra o e-mail e toque em Autorizar</h1>
+      <div className="flex flex-col items-center gap-2">
+        <h1 className={titleClass}>Abra o e-mail e toque em Autorizar</h1>
         <p className="max-w-[360px] text-muted-foreground">
           Confira se o código é o mesmo. Pode autorizar pelo celular: o app entra sozinho.
         </p>
       </div>
-      <div className="flex gap-3" aria-label={`Código ${started.code}`}>
-        {started.code.split('').map((digit, i) => (
+      <div role="img" aria-label={codeLabel(started.code)} className="flex gap-2.5">
+        {codeBoxes(started.code).map((digit, i) => (
           <span
             key={i}
-            className="flex h-16 w-14 items-center justify-center rounded-xl border border-border bg-card font-mono text-3xl font-medium animate-gv-rise"
-            style={{ animationDelay: `${i * 80}ms` }}
+            aria-hidden
+            className="flex h-15 w-13 items-center justify-center rounded-xl border border-border bg-background font-mono text-3xl font-medium tabular-nums"
           >
             {digit}
           </span>
         ))}
       </div>
-      <p className="text-[13px] text-muted-foreground">
-        {left > 0 ? `Esperando a confirmação · expira em ${clock(left)}` : 'O pedido expirou: peça um novo.'}
-      </p>
+      <p className="text-[13px] text-muted-foreground">{countdownText(started.expires_at, now)}</p>
       <div className="flex gap-2">
-        <Button onClick={onResend} disabled={busy}>
+        <Button variant="outline" onClick={onResend} disabled={busy}>
           <RotateCw />
           Reenviar
         </Button>
@@ -199,15 +204,11 @@ function Waiting({
   )
 }
 
-function useCountdown(until: string): number {
+function useNow(): number {
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(id)
   }, [])
-  return Math.max(0, Math.floor((Date.parse(until) - now) / 1000))
-}
-
-function clock(seconds: number): string {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+  return now
 }
