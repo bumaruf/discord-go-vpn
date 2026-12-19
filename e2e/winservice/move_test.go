@@ -29,25 +29,20 @@ const (
 )
 
 // TestMoveFromGovpnToShade registers the service as v1.1.3 did, from the folder where the person
-// ran govpn.exe service install, with this checkout's binary as an update leaves it there, and
-// checks the move on the real SCM: first with the new service unable to serve, then working.
+// ran govpn.exe service install, with this checkout's binary as an update leaves it there beside
+// the v1 app, and checks the move on the real SCM: first with the new service unable to serve,
+// then working, ending with only the install once the person logs in again.
 func TestMoveFromGovpnToShade(t *testing.T) {
-	m, err := mgr.Connect()
-	if err != nil {
-		t.Fatalf("the SCM (the job runs as administrator): %v", err)
-	}
-	t.Cleanup(func() { _ = m.Disconnect() })
+	mc := newMachine(t)
+	m := mc.m
 	programFiles, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	oldDir, newDir := filepath.Join(programFiles, "Go VPN"), filepath.Join(programFiles, "Shade")
+	oldDir := filepath.Join(programFiles, "Go VPN")
 	cleanup := func() {
-		for _, name := range []string{"shade", "govpn"} {
-			stopAndDelete(m, name)
-		}
+		mc.clean()
 		_ = os.RemoveAll(oldDir)
-		_ = os.RemoveAll(newDir)
 	}
 	cleanup()
 
@@ -55,8 +50,7 @@ func TestMoveFromGovpnToShade(t *testing.T) {
 	downloads := t.TempDir()
 	// Registered after TempDir, so it runs before TempDir's removal: the services hold files there.
 	t.Cleanup(cleanup)
-	oldExe := filepath.Join(downloads, "govpn.exe")
-	build(t, oldExe)
+	oldExe := v1Layout(t, downloads)
 	marker := filepath.Join(downloads, "shade-migration-failed")
 	if err := os.MkdirAll(oldDir, 0o755); err != nil {
 		t.Fatal(err)
@@ -75,14 +69,17 @@ func TestMoveFromGovpnToShade(t *testing.T) {
 		if exists(m, "shade") {
 			t.Error("the shade service was left registered")
 		}
-		if _, err := os.Stat(newDir); !os.IsNotExist(err) {
-			t.Errorf("%s was left behind: %v", newDir, err)
+		if _, err := os.Stat(mc.dir); !os.IsNotExist(err) {
+			t.Errorf("%s was left behind: %v", mc.dir, err)
 		}
 		// The old service, which also serves the new pipe, comes back once it's free.
 		_ = squatter.Close()
 		waitFor(t, "govpn serving", func() bool { return state(m, "govpn") == svc.Running && answers(t, control.PipeName, pid(m, "govpn")) })
 		if !exists(m, "govpn") {
 			t.Fatal("the govpn service is gone")
+		}
+		if _, err := os.Stat(filepath.Join(downloads, "govpn-app.exe")); err != nil {
+			t.Errorf("the failed move removed the v1 app: %v", err)
 		}
 	})
 
@@ -110,19 +107,17 @@ func TestMoveFromGovpnToShade(t *testing.T) {
 		})
 		// The legacy pipe, for a tray or app from before the move, once govpn left it.
 		waitFor(t, "shade on the old pipe", func() bool { return answers(t, `\\.\pipe\govpn`, pid(m, "shade")) })
-		if got := exePath(t, m, "shade"); !strings.EqualFold(got, filepath.Join(newDir, "shade.exe")) {
-			t.Errorf("shade runs %s", got)
+		removed(t, oldExe, oldExe+".old")
+		mc.installed(t)
+		// The person's session starts the app and their links open it: it became the install's
+		// binary, which at their next login reopens the install and removes the v1.
+		app := filepath.Join(downloads, "govpn-app.exe")
+		if data, err := os.ReadFile(app); err != nil || string(data) == v1Binary {
+			t.Fatalf("the v1 app was not made a copy of the install: %v", err)
 		}
-
-		// The downloaded govpn.exe, a shortcut's target, still reaches the shade service and
-		// leaves it running.
-		running := pid(m, "shade")
-		if out, err := exec.Command(oldExe, "service", "start").CombinedOutput(); err != nil {
-			t.Fatalf("govpn.exe service start after the move: %v\n%s", err, out)
-		}
-		if got := pid(m, "shade"); got != running {
-			t.Errorf("govpn.exe restarted the shade service (pid %d, was %d)", got, running)
-		}
+		run(t, app, "--hidden")
+		onlyTheInstall(t, downloads)
+		mc.startsWithSession(t)
 
 		// The old Program Files folder goes at shade's next start, govpn being gone.
 		restart(t, m, "shade")
@@ -163,9 +158,23 @@ func embedFrontend(t *testing.T, root string) {
 	}
 }
 
-// install registers name as v1.1.3's service install did: no restart after a non-crash exit,
-// which the new binary turns on when it starts.
+// install registers name as v1.1.3's service install did and starts it.
 func install(t *testing.T, m *mgr.Mgr, name, exe string) {
+	t.Helper()
+	register(t, m, name, exe)
+	s, err := m.OpenService(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// register registers name as v1.1.3's service install did: no restart after a non-crash exit,
+// which the new binary turns on when it starts.
+func register(t *testing.T, m *mgr.Mgr, name, exe string) {
 	t.Helper()
 	s, err := m.CreateService(name, exe, mgr.Config{DisplayName: "Go VPN", StartType: mgr.StartAutomatic}, "service")
 	if err != nil {
@@ -177,9 +186,6 @@ func install(t *testing.T, m *mgr.Mgr, name, exe string) {
 		{Type: mgr.ServiceRestart, Delay: 10 * time.Second},
 		{Type: mgr.ServiceRestart, Delay: 30 * time.Second},
 	}, 86400); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Start(); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -365,7 +365,9 @@ antigo quando o novo responde; se algo falhar, o antigo segue rodando. Rodar o
   Quem tem o serviço `govpn` não precisa fazer nada: a versão do Shade, ao
   subir, registra e sobe o serviço `shade` e só remove o `govpn` quando o
   novo responde; se algo falhar, o `govpn` segue rodando
-  ([nomes antigos](docs/legacy.md)). O serviço da `v1.1.3` fica parado
+  ([nomes antigos](docs/legacy.md)). Depois só sobra a instalação: o
+  `govpn.exe` que a pessoa baixou sai, e o `govpn-app.exe` ao lado sai no
+  login seguinte, já abrindo o Shade. O serviço da `v1.1.3` fica parado
   depois dessa atualização até o próximo boot; o app mostra "Reiniciar
   serviço" (pede o UAC) para a troca acontecer na hora, e `shade service
   start` faz o mesmo pelo terminal.
@@ -447,12 +449,18 @@ depois desse. O boot é simulado: o teste para a unidade e sobe o
 CI.
 
 No Windows, o job de testes do CI roda `go test -tags e2e ./e2e/winservice/`,
-com o `shade.exe` de janela que a release publica: registra o serviço `govpn` como a `v1.1.3` fazia, da pasta onde a pessoa
-baixou o programa, e confere a troca pelo `shade` no gerenciador de serviços
-de verdade, também com o pipe novo ocupado por outro processo. A troca parte
-da mesma função do botão "Reiniciar serviço" do app
-(`servicemove.StartElevated`), e o `govpn.exe` baixado continua alcançando o
-serviço `shade` depois dela (`govpn.exe service start`). 
+com o `shade.exe` de janela que a release publica, no lugar do `govpn.exe` da
+`v1.1.3` (com o `govpn-app.exe` e o `govpn.exe.old` ao lado), na pasta onde a
+pessoa baixou o programa. Ele registra o serviço `govpn` como a `v1.1.3` fazia
+e confere a troca pelo `shade` no gerenciador de serviços de verdade, também
+com o pipe novo ocupado por outro processo; a troca parte da mesma função do
+botão "Reiniciar serviço" do app (`servicemove.StartElevated`). Também abre o
+`govpn.exe` à mão, com o serviço `govpn` parado e sem ele. Nos dois caminhos,
+confere que só sobra a instalação, igual à do `service install` (serviço,
+atalho, links e a entrada na lista de apps), que a pasta do `govpn.exe` fica
+vazia (depois da troca do serviço, só quando o app antigo, que virou cópia da
+instalação, roda como no login) e que o início com a sessão do app antigo
+passa a abrir a instalação.
 
 O CI não cobre (confira numa VM antes de uma release, nunca no PC de quem usa
 o cliente):
@@ -461,8 +469,9 @@ o cliente):
   então nem o WebView2 no Windows, nem o WebKitGTK no Linux, nem a bandeja do
   app são exercitados. Use os binários do `test-build.yml`.
 - **O clique em qualquer ícone de bandeja.**
-- **Um atalho de verdade:** ele abre o `govpn.exe` sem argumentos, ou seja, a
-  janela; o teste só confere que o mesmo programa fala com o serviço.
+- **A `v1.1.3` de verdade se atualizando:** o teste põe a v2 no lugar do
+  `govpn.exe` sem o atualizador da v1, e abre o `govpn.exe` sem o console da v1
+  que o relança segurando o `govpn.exe.old`. Fica para o ensaio da migração.
 - **O prompt do UAC:** o runner já é administrador, então o teste não vê o
   prompt nem a recusa, que deve manter o botão na tela.
 - **Um boot de verdade:** no Linux ele é simulado (sem a ordem do boot nem uma
