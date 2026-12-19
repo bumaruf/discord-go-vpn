@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"time"
@@ -44,6 +45,9 @@ func Run(args []string) int {
 		return holdWindow(uninstallService(args[1:]))
 	case Start:
 		return startService()
+	case RemoveLeftovers:
+		removeLeftovers(args[1:])
+		return 0
 	case Foreground:
 		console.AttachParentConsole()
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -213,9 +217,7 @@ func quietFlag(args []string) (bool, error) {
 	return *quiet, err
 }
 
-// moveService swaps the service under the old name, which this process runs
-// as when it isn't the current install's binary, for the current one; true
-// means this service was deleted and stops now.
+// moveService runs Moving; true means this service was deleted and stops now.
 func moveService() bool {
 	exe, err := os.Executable()
 	if err != nil {
@@ -226,15 +228,17 @@ func moveService() bool {
 		return false
 	}
 	defer done()
-	if same, _ := servicemove.SamePath(exe, plan.To.Exe); same {
-		mover.RemoveLeftovers(plan)
-		return false
-	}
-	moved, err := mover.Move(plan)
+	stops, err := Moving{
+		Exe: exe, Installed: plan.To.Exe,
+		Move:            func() (bool, error) { return mover.Move(plan) },
+		RemoveOldFolder: func() { mover.RemoveLeftovers(plan) },
+		Register:        registerShell,
+		RemoveLeftovers: func(paths []string) { startRemoval(plan.To.Exe, paths) },
+	}.Run()
 	if err != nil {
-		log.Printf("service: moving to the %s service failed: %v", serviceName, err)
+		log.Printf("service: moving to the %s service: %v", serviceName, err)
 	}
-	return moved
+	return stops
 }
 
 func servicePlan(exe string) (*servicemove.Mover, servicemove.Plan, func(), error) {
@@ -263,7 +267,7 @@ func servicePlan(exe string) (*servicemove.Mover, servicemove.Plan, func(), erro
 			Description: "Segura o túnel do Discord e a rede das salas do Shade.",
 		},
 		Source: exe,
-		Marker: filepath.Join(filepath.Dir(exe), "shade-migration-failed"),
+		Marker: filepath.Join(filepath.Dir(exe), migrationMarker),
 	}
 	return mover, plan, func() { _ = m.Disconnect() }, nil
 }
@@ -338,6 +342,27 @@ func uninstallService(args []string) int {
 		console.Report("Shade removido. A sua sessão e as suas configurações ficam guardadas para quando instalar de novo.", false)
 	}
 	return 0
+}
+
+// startRemoval has the install remove paths, which this process holds, once it's gone.
+func startRemoval(installed string, paths []string) {
+	cmd := exec.Command(installed, append([]string{Command, removeLeftoversArg}, paths...)...)
+	if cmd.Start() == nil {
+		_ = cmd.Process.Release()
+	}
+}
+
+// removeLeftovers waits for the processes of a v1 install to end, closing its app, which the
+// window replaces; what stays held goes at the next boot, when this runs as administrator.
+func removeLeftovers(paths []string) {
+	for _, path := range paths {
+		if legacyApp(path) {
+			closeWindows(path)
+		}
+	}
+	for _, path := range removeWhenFree(paths, 30*time.Second) {
+		deleteAtBoot(path)
+	}
 }
 
 // scm is servicemove.SCM over the Service Control Manager.

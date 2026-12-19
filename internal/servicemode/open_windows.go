@@ -27,7 +27,8 @@ func OpenFromInstall(args []string) (bool, int) {
 	}
 	here, err := Opening{
 		Exe: exe, Installed: installed, Services: servicemove.Registered{},
-		Install: func() error { return installElevated(exe) },
+		Install:         func() error { return installElevated(exe) },
+		RemoveLeftovers: func(paths []string) { startRemoval(installed, paths) },
 		Reopen: func(args []string) error {
 			cmd := exec.Command(installed, args...)
 			cmd.Dir = filepath.Dir(installed)
@@ -45,7 +46,24 @@ func OpenFromInstall(args []string) (bool, int) {
 	// Versions before the install pointed the person's own links, which win over the
 	// machine's, at wherever they ran from.
 	_ = registerSchemes(registry.CURRENT_USER, exe)
+	adoptAutostart(installed)
 	return true, 0
+}
+
+// adoptAutostart points the person's start of the v1 app with the session at the install.
+func adoptAutostart(installed string) {
+	k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Run`, registry.QUERY_VALUE|registry.SET_VALUE)
+	if err != nil {
+		return
+	}
+	defer k.Close()
+	names, _ := k.ReadValueNames(-1)
+	for _, name := range names {
+		command, _, err := k.GetStringValue(name)
+		if adopted, ok := adoptedAutostart(command, installed); err == nil && ok {
+			_ = k.SetStringValue(name, adopted)
+		}
+	}
 }
 
 // errInstallReported is a failed install, which told the person why.

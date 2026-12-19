@@ -45,6 +45,7 @@ func TestTheWindowsServiceModeIsChosenByTheArgumentsAndTheSCM(t *testing.T) {
 		{"install", []string{"service", "install"}, false, Install},
 		{"uninstall", []string{"service", "uninstall"}, false, Uninstall},
 		{"the app's restart", []string{"service", "start"}, false, Start},
+		{"the removal of what a v1 install left", []string{"service", "remove-leftovers", `C:\Users\ana\Downloads\govpn.exe`}, false, RemoveLeftovers},
 		{"a command the SCM never sends", []string{"service", "install"}, true, Install},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

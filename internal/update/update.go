@@ -61,8 +61,9 @@ type Installed struct {
 }
 
 // Install writes a newer release over the running executable; the caller then
-// runs it with Relaunch. Without a newer release, in a dev build, or in the
-// process a relaunch started, it returns nil. progress may be nil.
+// runs it with Relaunch or, on Windows, exits for the SCM to start it. Without a
+// newer release, in a dev build, or in the process a relaunch started, it returns
+// nil. progress may be nil.
 func Install(ctx context.Context, progress Progress) (*Installed, error) {
 	if os.Getenv(relaunchedEnv) != "" {
 		_ = os.Unsetenv(relaunchedEnv)
@@ -110,16 +111,6 @@ func (u updater) installOver(ctx context.Context, exe string, progress Progress)
 		return nil, fmt.Errorf("não consegui substituir %s: %w", exe, err)
 	}
 	return &Installed{Version: m.Version, exe: exe}, nil
-}
-
-// Relaunch runs the installed release in this process's place and returns the
-// code to exit with; an error means the relaunch failed.
-func (i *Installed) Relaunch() (int, error) {
-	code, err := relaunch(i.exe, append(os.Environ(), relaunchedEnv+"=1"))
-	if err != nil {
-		return 1, fmt.Errorf("a versão %s foi instalada, mas não consegui reabrir o programa (abra de novo): %w", i.Version, err)
-	}
-	return code, nil
 }
 
 // Relaunched reports whether Relaunch started this process, until Install

@@ -47,11 +47,8 @@ func Run(args []string) int {
 	}
 	if restart != nil {
 		fmt.Fprintln(os.Stderr, "service: relaunching into", restart.Version)
-		code, err := restart.Relaunch()
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "service:", errtext.Translate(err))
-		}
-		return code
+		fmt.Fprintln(os.Stderr, "service:", errtext.Translate(restart.Relaunch()))
+		return 1
 	}
 	return 0
 }
