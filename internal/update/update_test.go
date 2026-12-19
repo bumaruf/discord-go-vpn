@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -254,7 +255,15 @@ func TestAnOldNameUpdatesInPlaceFromTheNewAsset(t *testing.T) {
 		t.Errorf("govpn-app = %q, want it left alone", got)
 	}
 	entries, _ := os.ReadDir(installDir)
-	if len(entries) != 2 {
-		t.Errorf("the update left %v, want only govpn and govpn-app", entries)
+	var left []string
+	for _, e := range entries {
+		// Windows can't delete the running exe: it moves it aside, deleted at the next start.
+		if runtime.GOOS == "windows" && e.Name() == filepath.Base(exe)+".old" {
+			continue
+		}
+		left = append(left, e.Name())
+	}
+	if len(left) != 2 {
+		t.Errorf("the update left %v, want only govpn and govpn-app", left)
 	}
 }
