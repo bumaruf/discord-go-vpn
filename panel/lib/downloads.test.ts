@@ -24,11 +24,12 @@ const userAgents = {
 
 describe('chooseDownload', () => {
   it.each([userAgents.windowsChrome, userAgents.windowsFirefox])(
-    'gives Windows the installer: %s',
+    'gives Windows the x64 installer, with the arm64 one beside it: %s',
     (userAgent) => {
       expect(chooseDownload(userAgent)).toEqual({
         system: 'windows',
         url: `${LATEST}/download/shade-setup-windows-amd64.exe`,
+        arm64Url: `${LATEST}/download/shade-setup-windows-arm64.exe`,
       })
     },
   )

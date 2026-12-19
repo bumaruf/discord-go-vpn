@@ -6,7 +6,10 @@ const INSTALL_COMMAND =
 
 /** The fixed names in README.md → "Arquivos da release". */
 const RELEASE_FILES = {
-  windowsInstaller: 'shade-setup-windows-amd64.exe',
+  windowsInstaller: {
+    amd64: 'shade-setup-windows-amd64.exe',
+    arm64: 'shade-setup-windows-arm64.exe',
+  },
   apk: 'shade.apk',
   linuxPackages: {
     deb: 'shade-linux-amd64.deb',
@@ -21,7 +24,9 @@ export type LinuxPackage = {
 }
 
 export type DownloadChoice =
-  | { system: 'windows' | 'android' | 'other'; url: string }
+  | { system: 'android' | 'other'; url: string }
+  // Browsers on Windows on ARM usually claim x64, so the arm64 installer is only offered beside it.
+  | { system: 'windows'; url: string; arm64Url: string }
   | { system: 'linux'; command: string; packages: LinuxPackage[] }
 
 function releaseFile(name: string): string {
@@ -32,7 +37,11 @@ function releaseFile(name: string): string {
 export function chooseDownload(userAgent: string | null): DownloadChoice {
   const agent = userAgent ?? ''
   if (/Windows NT/.test(agent)) {
-    return { system: 'windows', url: releaseFile(RELEASE_FILES.windowsInstaller) }
+    return {
+      system: 'windows',
+      url: releaseFile(RELEASE_FILES.windowsInstaller.amd64),
+      arm64Url: releaseFile(RELEASE_FILES.windowsInstaller.arm64),
+    }
   }
   // Android's user agent names Linux too.
   if (/Android/.test(agent)) return { system: 'android', url: releaseFile(RELEASE_FILES.apk) }

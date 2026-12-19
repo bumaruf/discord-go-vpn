@@ -12,11 +12,17 @@ const LABELS: Record<DownloadChoice['system'], string> = {
   other: 'Baixar o app',
 }
 
-type Props = Pick<ComponentProps<typeof Button>, 'variant' | 'className'> & { label?: string }
+/** The download for the system the visitor is on, read from the request's user agent. */
+export async function visitorDownload(): Promise<DownloadChoice> {
+  return chooseDownload((await headers()).get('user-agent'))
+}
 
-/** "Baixar o app" for the system the visitor is on, read from the request's user agent. */
-export async function DownloadButton({ label, ...button }: Props) {
-  const choice = chooseDownload((await headers()).get('user-agent'))
+type Props = Pick<ComponentProps<typeof Button>, 'variant' | 'className'> & {
+  choice: DownloadChoice
+  label?: string
+}
+
+export function DownloadButton({ choice, label, ...button }: Props) {
   const text = label ?? LABELS[choice.system]
 
   if (choice.system === 'linux') {
