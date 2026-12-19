@@ -8,9 +8,9 @@ func TestLayoutsUnderRoot(t *testing.T) {
 	cur := Current()
 	want := Layout{
 		Name: "shade", Prefix: "/opt/shade", Bin: "/opt/shade/shade", App: "/opt/shade/shade-app",
-		Link: "/usr/local/bin/shade", Unit: "/etc/systemd/system/shade.service", State: "/var/lib/shade",
-		AppEntry: "/usr/share/applications/shade.desktop", Autostart: "/etc/xdg/autostart/shade-tray.desktop",
-		Icon: "/usr/share/icons/hicolor/256x256/apps/shade.png",
+		Link: "/usr/local/bin/shade", Unit: "/etc/systemd/system/shade.service",
+		DropIns: "/etc/systemd/system/shade.service.d", State: "/var/lib/shade",
+		AppEntry: "/usr/share/applications/shade.desktop", Icon: "/usr/share/icons/hicolor/256x256/apps/shade.png",
 	}
 	if cur != want {
 		t.Fatalf("Current = %+v", cur)

@@ -1,7 +1,9 @@
 #   make           client for this system; on Linux amd64 it carries the window, built first
 #   make app       desktop app for this system (needs Node, and GTK 4 + WebKitGTK 6 on Linux)
 #   make window    the Linux window (as make app) where shade embeds it
-#   make dist      the release's executables (update.ReleaseFiles: Linux amd64, Windows amd64 and arm64), with SHA256SUMS; VERSION=v1.2.3 for a release
+#   make dist      the release's executables (update.ReleaseFiles: Linux amd64, Windows amd64 and arm64), Windows installers and Linux packages, with SHA256SUMS; VERSION=v1.2.3 for a release
+#   make packages  the .deb, .rpm and Arch packages of dist/shade-linux-amd64 (dist runs it)
+#   make check-packages check their files, dependencies and scripts (needs dpkg-deb, rpm and bsdtar)
 #   make wintun    download wintun.dll (pinned) for the Windows build to embed; dist runs it
 #   make sign      update.json and its signature for dist/ (needs VERSION and UPDATE_SIGNING_KEY)
 #   make icon      regenerate build/icon.ico from build/brand/shade-icon.svg
@@ -35,7 +37,7 @@ ifneq ($(PAGES),)
 LDFLAGS += -X github.com/bumaruf/discord-go-vpn/internal/apiclient.DefaultPages=$(PAGES)
 endif
 
-.PHONY: all app app-web window dist wintun sign icon syso lint check-names test e2e clean provisiond android
+.PHONY: all app app-web window dist packages check-packages wintun sign icon syso lint check-names test e2e clean provisiond android
 
 ifeq ($(shell go env GOOS)/$(shell go env GOARCH),linux/amd64)
 all: window
@@ -77,10 +79,20 @@ $(WINTUN_DIR)/%.dll: $(WINTUN_ZIP)
 
 # The Linux window links WebKitGTK through CGO, so dist builds it only for the
 # machine it runs on (amd64 in release.yml). Windows' shade.exe is the app's
-# package, without CGO. RELEASE is update.ReleaseFiles' names, and what release.yml
-# publishes through SHA256SUMS.
+# package, without CGO. RELEASE is what release.yml publishes through SHA256SUMS:
+# update.ReleaseFiles' names, the Windows installers and the Linux packages.
 WINDOWS_APP := GOOS=windows CGO_ENABLED=0 go build -tags app $(GOFLAGS) -ldflags "$(LDFLAGS) -H windowsgui"
-RELEASE     := $(BIN)-linux-amd64 $(BIN)-windows-amd64.exe $(BIN)-windows-arm64.exe
+PACKAGES    := $(BIN)-linux-amd64.deb $(BIN)-linux-amd64.rpm $(BIN)-linux-amd64.pkg.tar.zst
+RELEASE     := $(BIN)-linux-amd64 $(BIN)-windows-amd64.exe $(BIN)-windows-arm64.exe \
+               $(BIN)-setup-windows-amd64.exe $(BIN)-setup-windows-arm64.exe $(PACKAGES)
+
+# makensis (the nsis package) wraps each Windows shade.exe in its installer.
+define installer
+	@echo "· installer windows/$(1)"
+	@makensis -V2 -INPUTCHARSET UTF8 -DARCH=$(1) -DEXE=$(CURDIR)/$(DIST)/$(BIN)-windows-$(1).exe \
+	  -DOUTFILE=$(CURDIR)/$(DIST)/$(BIN)-setup-windows-$(1).exe build/installer.nsi
+	@sh build/check-installer.sh $(DIST)/$(BIN)-setup-windows-$(1).exe $(DIST)/$(BIN)-windows-$(1).exe
+endef
 
 dist: wintun window
 	@mkdir -p $(DIST)
@@ -90,12 +102,29 @@ dist: wintun window
 	@GOARCH=amd64 $(WINDOWS_APP) -o $(DIST)/$(BIN)-windows-amd64.exe $(APP_PKG)
 	@echo "· windows/arm64"
 	@GOARCH=arm64 $(WINDOWS_APP) -o $(DIST)/$(BIN)-windows-arm64.exe $(APP_PKG)
+	$(call installer,amd64)
+	$(call installer,arm64)
+	@$(MAKE) --no-print-directory packages
 	@cd $(DIST) && sha256sum $(RELEASE) > SHA256SUMS
 	@ls -lh $(DIST)
 	@echo
 	@echo "publish SHA256SUMS with the binaries -- it is how anyone"
 	@echo "checks they got what you built:"
 	@cat $(DIST)/SHA256SUMS
+
+# nfpm wants a semver: a build without a release VERSION is 0.0.0-dev. The
+# suffix after the colon is the packager's file extension.
+NFPM            := github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.46.3
+PACKAGE_VERSION := $(if $(filter v%,$(VERSION)),$(VERSION),v0.0.0-dev)
+
+packages:
+	@for p in deb:deb rpm:rpm archlinux:pkg.tar.zst; do \
+	  PACKAGE_VERSION=$(PACKAGE_VERSION) PACKAGE_BINARY=$(DIST)/$(BIN)-linux-amd64 GOOS= GOARCH= \
+	    go run $(NFPM) package -f build/package/nfpm.yaml -p $${p%%:*} -t $(DIST)/$(BIN)-linux-amd64.$${p#*:} || exit 1; \
+	done
+
+check-packages:
+	@sh build/package/check.sh $(DIST)
 
 sign:
 	@go run ./cmd/updatesign sign -version $(VERSION) -dir $(DIST)

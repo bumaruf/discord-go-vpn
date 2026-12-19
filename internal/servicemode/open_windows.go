@@ -27,12 +27,9 @@ func OpenFromInstall(args []string) (bool, int) {
 	}
 	here, err := Opening{
 		Exe: exe, Installed: installed, Services: servicemove.Registered{},
-		Install: func() error { return installElevated(exe) },
-		Reopen: func(args []string) error {
-			cmd := exec.Command(installed, args...)
-			cmd.Dir = filepath.Dir(installed)
-			return cmd.Start()
-		},
+		Install:  func() error { return installElevated(exe) },
+		RemoveV1: func(paths []string) { startRemoval(installed, paths) },
+		Reopen:   func(args []string) error { return reopen(installed, args) },
 	}.Here(args)
 	switch {
 	case errors.Is(err, errInstallReported):
@@ -45,7 +42,57 @@ func OpenFromInstall(args []string) (bool, int) {
 	// Versions before the install pointed the person's own links, which win over the
 	// machine's, at wherever they ran from.
 	_ = registerSchemes(registry.CURRENT_USER, exe)
+	adoptAutostart(installed)
 	return true, 0
+}
+
+// StartInstalled starts the install's window with args, and env replacing those variables in
+// this process's environment.
+func StartInstalled(args, env []string) error {
+	installed, err := installedExe()
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(installed, args...)
+	cmd.Dir = filepath.Dir(installed)
+	if env != nil {
+		// exec.Cmd keeps the last value of a name.
+		cmd.Env = append(os.Environ(), env...)
+	}
+	return cmd.Start()
+}
+
+// reopen starts the installed window. Elevated, as when the v1 console relaunched this
+// release, it has the shell start it as the person instead, without args: an elevated
+// window is out of reach of their links and file drops.
+func reopen(installed string, args []string) error {
+	if console.IsElevated() && shellRunning() {
+		return exec.Command("explorer.exe", installed).Start()
+	}
+	return StartInstalled(args, nil)
+}
+
+var getShellWindow = windows.NewLazySystemDLL("user32.dll").NewProc("GetShellWindow")
+
+func shellRunning() bool {
+	h, _, _ := getShellWindow.Call()
+	return h != 0
+}
+
+// adoptAutostart points the person's start of the v1 app with the session at the install.
+func adoptAutostart(installed string) {
+	k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Run`, registry.QUERY_VALUE|registry.SET_VALUE)
+	if err != nil {
+		return
+	}
+	defer k.Close()
+	names, _ := k.ReadValueNames(-1)
+	for _, name := range names {
+		command, _, err := k.GetStringValue(name)
+		if adopted, ok := adoptedAutostart(command, installed); err == nil && ok {
+			_ = k.SetStringValue(name, adopted)
+		}
+	}
 }
 
 // errInstallReported is a failed install, which told the person why.

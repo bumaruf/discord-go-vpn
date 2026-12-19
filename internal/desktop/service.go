@@ -154,6 +154,9 @@ func (a *App) listen(conn *control.Conn) {
 		}
 		switch {
 		case ev.Hello != nil:
+			if a.reopenFor(ev.Hello.Version) {
+				return
+			}
 			a.mu.Lock()
 			reason := ""
 			if ev.Hello.Phase == control.PhaseIdle {

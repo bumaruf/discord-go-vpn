@@ -53,7 +53,7 @@ func main() {
 		os.Exit(2)
 	}
 	ev := &events{login: make(chan desktop.LoginResult, 1), transfers: make(chan []desktop.Transfer, 1024)}
-	app := desktop.New(ev)
+	app := desktop.New(ev, nil)
 	if err := run(app, ev, os.Args[1], os.Args[2:]); err != nil {
 		fmt.Println("failed:", err)
 		os.Exit(1)

@@ -25,37 +25,9 @@ const uninstallKey = `Software\Microsoft\Windows\CurrentVersion\Uninstall\Shade`
 // the install removes them, keeping the person's config folder. Installing again works before
 // the boot that deletes what the uninstall couldn't.
 func TestInstallAndUninstall(t *testing.T) {
-	m, err := mgr.Connect()
-	if err != nil {
-		t.Fatalf("the SCM (the job runs as administrator): %v", err)
-	}
-	t.Cleanup(func() { _ = m.Disconnect() })
-	programFiles, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	programs, err := windows.KnownFolderPath(windows.FOLDERID_CommonPrograms, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := filepath.Join(programFiles, "Shade")
-	installed := filepath.Join(dir, "shade.exe")
-	shortcut := filepath.Join(programs, "Shade.lnk")
-	keys := []string{`Software\Classes\shade`, `Software\Classes\govpn`, uninstallKey}
-	cleanup := func() {
-		for _, name := range []string{"shade", "govpn"} {
-			stopAndDelete(m, name)
-		}
-		_ = os.RemoveAll(dir)
-		_ = os.Remove(shortcut)
-		for _, k := range keys {
-			deleteTree(registry.LOCAL_MACHINE, k)
-		}
-	}
-	cleanup()
-
+	mc := newMachine(t)
 	downloads := t.TempDir()
-	t.Cleanup(cleanup)
+	t.Cleanup(mc.clean)
 	downloaded := filepath.Join(downloads, "shade.exe")
 	build(t, downloaded)
 	config, err := os.UserConfigDir()
@@ -72,32 +44,19 @@ func TestInstallAndUninstall(t *testing.T) {
 	t.Cleanup(func() { _ = os.Remove(session) })
 
 	run(t, downloaded, "service", "install", "-quiet")
-	serving(t, m)
-	if got := exePath(t, m, "shade"); !strings.EqualFold(got, installed) {
-		t.Errorf("shade runs %s, want %s", got, installed)
-	}
-	if _, err := os.Stat(shortcut); err != nil {
-		t.Errorf("Start menu shortcut: %v", err)
-	}
-	for _, scheme := range []string{"shade", "govpn"} {
-		if got, want := value(t, `Software\Classes\`+scheme+`\shell\open\command`, ""), `"`+installed+`" "%1"`; got != want {
-			t.Errorf("%s:// opens %s, want %s", scheme, got, want)
-		}
-	}
-	if got, want := value(t, uninstallKey, "UninstallString"), `"`+installed+`" service uninstall`; got != want {
-		t.Errorf("the list of apps uninstalls with %s, want %s", got, want)
-	}
+	serving(t, mc.m)
+	mc.installed(t)
 
 	// As Windows' list of apps runs it: from the install, whose executable is in use.
-	run(t, installed, "service", "uninstall", "-quiet")
-	waitFor(t, "the shade service gone", func() bool { return !exists(m, "shade") })
-	if _, err := os.Stat(installed); !os.IsNotExist(err) {
-		t.Errorf("%s left behind: %v", installed, err)
+	run(t, mc.exe, "service", "uninstall", "-quiet")
+	waitFor(t, "the shade service gone", func() bool { return !exists(mc.m, "shade") })
+	if _, err := os.Stat(mc.exe); !os.IsNotExist(err) {
+		t.Errorf("%s left behind: %v", mc.exe, err)
 	}
-	if _, err := os.Stat(shortcut); !os.IsNotExist(err) {
+	if _, err := os.Stat(mc.shortcut); !os.IsNotExist(err) {
 		t.Errorf("Start menu shortcut left behind: %v", err)
 	}
-	for _, k := range keys {
+	for _, k := range shellKeys {
 		if key, err := registry.OpenKey(registry.LOCAL_MACHINE, k, registry.QUERY_VALUE); err == nil {
 			_ = key.Close()
 			t.Errorf(`HKLM\%s left behind`, k)
@@ -108,7 +67,72 @@ func TestInstallAndUninstall(t *testing.T) {
 	}
 
 	run(t, downloaded, "service", "install", "-quiet")
-	serving(t, m)
+	serving(t, mc.m)
+}
+
+// shellKeys are the links and the entry in the list of apps, under HKLM.
+var shellKeys = []string{`Software\Classes\shade`, `Software\Classes\govpn`, uninstallKey}
+
+// machine is the throwaway Windows machine: its SCM and where the install goes.
+type machine struct {
+	m *mgr.Mgr
+	// dir holds exe, the installed shade.exe.
+	dir, exe, shortcut string
+}
+
+// newMachine starts from a machine without Shade or the v1's service.
+func newMachine(t *testing.T) *machine {
+	t.Helper()
+	m, err := mgr.Connect()
+	if err != nil {
+		t.Fatalf("the SCM (the job runs as administrator): %v", err)
+	}
+	t.Cleanup(func() { _ = m.Disconnect() })
+	programFiles, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	programs, err := windows.KnownFolderPath(windows.FOLDERID_CommonPrograms, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(programFiles, "Shade")
+	mc := &machine{m: m, dir: dir, exe: filepath.Join(dir, "shade.exe"), shortcut: filepath.Join(programs, "Shade.lnk")}
+	mc.clean()
+	return mc
+}
+
+// clean removes the services, the windows a test opened and the install.
+func (mc *machine) clean() {
+	for _, name := range []string{"shade", "govpn"} {
+		stopAndDelete(mc.m, name)
+	}
+	_ = exec.Command("taskkill", "/F", "/IM", "shade.exe").Run()
+	_ = os.RemoveAll(mc.dir)
+	_ = os.Remove(mc.shortcut)
+	for _, k := range shellKeys {
+		deleteTree(registry.LOCAL_MACHINE, k)
+	}
+}
+
+// installed checks what service install leaves for every user: the service runs the install,
+// and the Start menu shortcut, the links and the entry in the list of apps point at it.
+func (mc *machine) installed(t *testing.T) {
+	t.Helper()
+	if got := exePath(t, mc.m, "shade"); !strings.EqualFold(got, mc.exe) {
+		t.Errorf("shade runs %s, want %s", got, mc.exe)
+	}
+	if _, err := os.Stat(mc.shortcut); err != nil {
+		t.Errorf("Start menu shortcut: %v", err)
+	}
+	for _, scheme := range []string{"shade", "govpn"} {
+		if got, want := value(t, `Software\Classes\`+scheme+`\shell\open\command`, ""), `"`+mc.exe+`" "%1"`; got != want {
+			t.Errorf("%s:// opens %s, want %s", scheme, got, want)
+		}
+	}
+	if got, want := value(t, uninstallKey, "UninstallString"), `"`+mc.exe+`" service uninstall`; got != want {
+		t.Errorf("the list of apps uninstalls with %s, want %s", got, want)
+	}
 }
 
 // run runs exe with its output captured, so it reports there instead of in a message box.

@@ -45,6 +45,8 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | janela | window | O app aberto na tela. No Linux, o `shade` leva a janela dentro e a carrega da memória só quando o WebKitGTK 6 existe (`internal/window`). |
 | bandeja | tray | Ícone do app na área de notificação, onde ele fica ao fechar a janela. |
 | serviço | service | O processo com privilégio que segura o túnel do Discord e a rede das salas e atende o app: no Linux, root sob o systemd, pelo socket de controle; no Windows, o serviço `shade` como SYSTEM, pelo pipe `\\.\pipe\shade`. |
+| instalador | installer | O `shade-setup-windows-<arquitetura>.exe` da release, que instala o Shade no Windows; feito com NSIS (`build/installer.nsi`). O `install.sh` do Linux é o script de instalação, não o instalador. |
+| pacote | package | O Shade de Linux amd64 no formato de uma distro: `.deb`, `.rpm` e Arch (`.pkg.tar.zst`), gerados com o nfpm (`build/package`). Traz só o `/opt/shade/shade`, depende do WebKitGTK 6 e, depois de instalado, roda a mesma instalação do `install.sh`. |
 | atualização automática | update | O cliente de Linux e Windows trocando o próprio executável pela versão mais nova das Releases do GitHub, ao abrir e antes de conectar. Pacote `internal/update`. |
 | manifesto de atualização | update manifest | O `update.json` de cada release: versão e SHA-256 de cada binário, assinado com ed25519 no `update.json.sig`. |
 | bloco rápido | tile | Botão do app Android nas configurações rápidas, que liga e desliga o túnel. |

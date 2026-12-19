@@ -28,6 +28,8 @@ var assets embed.FS
 
 const trayIconSize = 32
 
+const singleInstanceID = "dev.bumaruf.govpn"
+
 var (
 	idleColor    = color.NRGBA{0x8F, 0x8F, 0x8F, 0xFF}
 	healthyColor = color.NRGBA{0x45, 0xD4, 0x83, 0xFF}
@@ -64,15 +66,15 @@ func main() {
 	if here, code := servicemode.OpenFromInstall(os.Args[1:]); !here {
 		os.Exit(code)
 	}
-	// The window never updates itself: the service replaces the executable (internal/update).
+	awaitPrevious()
 	shadeFile, fromMemory := window.Launched()
 	if fromMemory {
 		window.NameProcess()
 	}
 
 	em := &emitter{}
-	core := desktop.New(em)
 	sh := &shell{}
+	core := desktop.New(em, reopener{sh})
 
 	app := application.New(application.Options{
 		Name:        "Shade",
@@ -83,7 +85,7 @@ func main() {
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		// "govpn" stays in two internal names: the window class the menu entries name
-		// (sysinstall's appWMClass), and the single-instance id, which an app still open from
+		// (sysinstall's appWMClass), and singleInstanceID, which an app still open from
 		// before the rename holds.
 		Linux: application.LinuxOptions{
 			ProgramName:                   "govpn",
@@ -91,7 +93,7 @@ func main() {
 		},
 		Windows: application.WindowsOptions{DisableQuitOnLastWindowClosed: true},
 		SingleInstance: &application.SingleInstanceOptions{
-			UniqueID: "dev.bumaruf.govpn",
+			UniqueID: singleInstanceID,
 			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
 				sh.show()
 				openLinks(core, data.Args)

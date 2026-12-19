@@ -51,6 +51,12 @@ type fakeService struct {
 
 func newApp(t *testing.T, settings Settings) (*App, *recorder, *fakeService) {
 	t.Helper()
+	return startApp(t, func(a *App) { a.settings = settings })
+}
+
+// startApp starts an app on a fake service, after setup changed it.
+func startApp(t *testing.T, setup func(*App)) (*App, *recorder, *fakeService) {
+	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("APPDATA", os.Getenv("XDG_CONFIG_HOME"))
 	t.Setenv("HOME", t.TempDir())
@@ -67,8 +73,8 @@ func newApp(t *testing.T, settings Settings) (*App, *recorder, *fakeService) {
 		}
 	}()
 	rec := &recorder{}
-	app := New(rec)
-	app.settings = settings
+	app := New(rec, nil)
+	setup(app)
 	dialed := false
 	app.dial = func() (*control.Conn, error) {
 		if dialed {
@@ -133,7 +139,7 @@ func TestStateFollowsTheService(t *testing.T) {
 }
 
 func TestWithoutTheServiceActionsSaySo(t *testing.T) {
-	app := New(&recorder{})
+	app := New(&recorder{}, nil)
 	if err := app.DiscordConnect(); err != errNoService {
 		t.Fatalf("err = %v", err)
 	}
@@ -219,7 +225,7 @@ func TestParseLink(t *testing.T) {
 
 // The window tells a room link from another server by comparing Link.Server with State.Server.
 func TestARoomLinkAndTheStateSpellTheServerAlike(t *testing.T) {
-	app := New(&recorder{})
+	app := New(&recorder{}, nil)
 	app.loggedIn = true
 	app.session.Server = "https://VPN-API.bumaruf.dev:443"
 	for raw, same := range map[string]bool{
@@ -294,7 +300,7 @@ func TestIsAppLink(t *testing.T) {
 }
 
 func TestALinkWaitsForTheWindow(t *testing.T) {
-	app := New(&recorder{})
+	app := New(&recorder{}, nil)
 	if !app.OpenLink("shade://room/K7Q4MX") {
 		t.Fatal("link refused")
 	}
@@ -489,7 +495,7 @@ func TestStateSaysAConnectionTokenIsSavedHere(t *testing.T) {
 	t.Setenv("APPDATA", os.Getenv("XDG_CONFIG_HOME"))
 	connectiontoken.Save(connectiontoken.Token{Server: "https://203.0.113.10:51821", Fingerprint: "x", Invite: "vpn_test"})
 
-	if !New(&recorder{}).State().SavedConnectionToken {
+	if !New(&recorder{}, nil).State().SavedConnectionToken {
 		t.Fatal("the token saved here went unnoticed")
 	}
 }

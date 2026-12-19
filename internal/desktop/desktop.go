@@ -7,6 +7,7 @@ package desktop
 import (
 	"context"
 	"errors"
+	"os"
 	"sync"
 	"time"
 
@@ -49,6 +50,11 @@ type App struct {
 	// registration is the service's entry in the system, where it can be restarted; nil
 	// where there is none to restart.
 	registration registration
+	// window reopens in the service's version; nil never reopens.
+	window  Window
+	version string
+	// reopenedFor and reopenedScreen are what the reopen that started this window carried.
+	reopenedFor, reopenedScreen string
 
 	mu          sync.Mutex
 	session     apiclient.Session
@@ -68,6 +74,9 @@ type App struct {
 	tokenInUserConfig, tokenInService bool
 	// networkChanged is closed, and replaced, whenever network changes.
 	networkChanged chan struct{}
+	// screen is the one the window shows; reopenTried says this run already tried a reopen.
+	screen      string
+	reopenTried bool
 	// pairs is the room interface over the service connection, for the transfers.
 	pairs     *transferflow.ServicePairs
 	transfers []*transferRun
@@ -79,9 +88,11 @@ type App struct {
 	ctx context.Context
 }
 
-func New(emit Emitter) *App {
+// New is the app inside win, which may be nil.
+func New(emit Emitter, win Window) *App {
 	a := &App{
-		emit: emit, dial: control.Dial, registration: platformRegistration(),
+		emit: emit, dial: control.Dial, registration: platformRegistration(), window: win,
+		version: update.Version, reopenedFor: os.Getenv(ReopenedEnv), reopenedScreen: os.Getenv(ScreenEnv),
 		ctx: context.Background(), settings: loadSettings(), networkChanged: make(chan struct{}),
 	}
 	a.session, a.loggedIn = apiclient.LoadSession()
@@ -164,7 +175,7 @@ func (a *App) State() State {
 	return State{
 		LoggedIn: a.loggedIn, Account: a.session.Account, Server: server, ServerHost: apiclient.Host(server),
 		DefaultServer: apiclient.DefaultServer, Network: a.network, Discord: a.discord,
-		Version: update.Version, Pages: apiclient.PagesFor(server),
+		Version: a.version, Pages: apiclient.PagesFor(server),
 		HostName: hostName(a.session.Account.Nickname), ServiceStopped: a.serviceStopped,
 		SavedConnectionToken: a.tokenInUserConfig || a.tokenInService,
 	}
