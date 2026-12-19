@@ -21,30 +21,30 @@ type Layout struct {
 	Name   string
 	Prefix string
 	Bin    string
-	// App and Autostart are what builds before v2 put beside Bin: the window,
-	// and the tray started with every session.
-	App       string
-	Link      string
-	Unit      string
-	State     string
-	AppEntry  string
-	Autostart string
-	Icon      string
+	// App is the window builds before v2 put beside Bin.
+	App  string
+	Link string
+	Unit string
+	// DropIns is the unit's folder of drop-ins, which the person writes.
+	DropIns  string
+	State    string
+	AppEntry string
+	Icon     string
 }
 
 func layoutOf(n string) Layout {
 	at := func(parts ...string) string { return filepath.Join(append([]string{"/"}, parts...)...) }
 	return Layout{
-		Name:      n,
-		Prefix:    at("opt", n),
-		Bin:       at("opt", n, n),
-		App:       at("opt", n, n+"-app"),
-		Link:      at("usr/local/bin", n),
-		Unit:      at("etc/systemd/system", n+".service"),
-		State:     at("var/lib", n),
-		AppEntry:  at("usr/share/applications", n+".desktop"),
-		Autostart: at("etc/xdg/autostart", n+"-tray.desktop"),
-		Icon:      at("usr/share/icons/hicolor/256x256/apps", n+".png"),
+		Name:     n,
+		Prefix:   at("opt", n),
+		Bin:      at("opt", n, n),
+		App:      at("opt", n, n+"-app"),
+		Link:     at("usr/local/bin", n),
+		Unit:     at("etc/systemd/system", n+".service"),
+		DropIns:  at("etc/systemd/system", n+".service.d"),
+		State:    at("var/lib", n),
+		AppEntry: at("usr/share/applications", n+".desktop"),
+		Icon:     at("usr/share/icons/hicolor/256x256/apps", n+".png"),
 	}
 }
 

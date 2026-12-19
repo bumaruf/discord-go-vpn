@@ -120,12 +120,14 @@ func (w *world) govpnInstall(withApp bool) {
 		w.write("/opt/govpn/govpn-app", "new app", 0o755)
 		w.write("/usr/share/applications/govpn.desktop", "[Desktop Entry]\nExec=/opt/govpn/govpn-app %u\n", 0o644)
 	} else {
-		w.write("/etc/xdg/autostart/govpn-tray.desktop", "[Desktop Entry]\n", 0o644)
+		w.write("/etc/xdg/autostart/govpn-tray.desktop", "[Desktop Entry]\nType=Application\nName=Go VPN\nExec=/usr/local/bin/govpn tray\n", 0o644)
 		w.write("/usr/share/applications/govpn.desktop", "[Desktop Entry]\n", 0o644)
 	}
 	w.write("/etc/systemd/system/govpn.service", "[Service]\nExecStart=/opt/govpn/govpn service -user bia\n", 0o644)
+	w.write("/etc/systemd/system/govpn.service.d/override.conf", discordDropIn("/opt/govpn/govpn"), 0o644)
 	w.write("/usr/share/icons/hicolor/256x256/apps/govpn.png", "old png", 0o644)
 	w.write("/var/lib/govpn/shade/token", "dgv1_saved", 0o600)
+	w.sessions(withApp)
 	if err := os.MkdirAll(w.path("/usr/local/bin"), 0o755); err != nil {
 		w.t.Fatal(err)
 	}
@@ -133,6 +135,28 @@ func (w *world) govpnInstall(withApp bool) {
 		w.t.Fatal(err)
 	}
 }
+
+// discordDropIn is the drop-in a person adds to open Discord through a launcher.
+func discordDropIn(bin string) string {
+	return "[Service]\nExecStart=\nExecStart=" + bin + " service -user bia -discord /home/bia/launch.sh\n"
+}
+
+// sessions lays out the desktop sessions of two people: bia, whose v1 app
+// turned its own start at login on (as Wails names it), and ana, who starts
+// the tray with her session by hand.
+func (w *world) sessions(withApp bool) {
+	w.write("/etc/passwd", "root:x:0:0:root:/root:/bin/bash\nbia:x:1000:1000::/home/bia:/bin/bash\n"+
+		"ana:x:1001:1001::/home/ana:/bin/sh\nnobody:x:65534:65534::/nonexistent:/usr/sbin/nologin\n", 0o644)
+	if withApp {
+		w.write("/home/bia/.config/autostart/go-vpn.desktop", "[Desktop Entry]\nType=Application\nName=Go VPN\n"+
+			"Exec=/opt/govpn/govpn-app --hidden\nX-GNOME-Autostart-enabled=true\n", 0o644)
+	}
+	w.write("/home/bia/.config/autostart/notes.desktop", "[Desktop Entry]\nExec=/usr/bin/notes tray\n", 0o644)
+	w.write("/home/ana/.config/autostart/govpn.desktop", "[Desktop Entry]\nExec=govpn tray\n", 0o644)
+}
+
+// v2Autostart is the entry the window writes to start with the session.
+const v2Autostart = "Exec=/opt/shade/shade --hidden\n"
 
 // checkShadeInstalled checks the install is one file, /opt/shade/shade, which
 // the service and the menu entry both run.
@@ -188,6 +212,20 @@ func (w *world) checkGovpnRetired() {
 	if !w.linksTo("/opt/govpn/govpn", "/opt/shade/shade") {
 		w.t.Error("/opt/govpn/govpn doesn't lead to shade")
 	}
+	if got := w.read("/etc/systemd/system/shade.service.d/override.conf"); got != discordDropIn("/opt/shade/shade") {
+		w.t.Errorf("drop-in = %q", got)
+	}
+	for _, gone := range []string{
+		"/etc/systemd/system/govpn.service.d", "/home/bia/.config/autostart/go-vpn.desktop",
+		"/home/ana/.config/autostart/govpn.desktop", "/home/ana/.config/autostart/shade.desktop",
+	} {
+		if w.exists(gone) {
+			w.t.Errorf("%s left behind", gone)
+		}
+	}
+	if !w.exists("/home/bia/.config/autostart/notes.desktop") {
+		w.t.Error("another program's start at login went")
+	}
 }
 
 func TestPendingFindsTheInstallTheServiceRunsFrom(t *testing.T) {
@@ -221,6 +259,11 @@ func TestMigrationMovesAGovpnInstall(t *testing.T) {
 			if w.exists("/opt/govpn/govpn-app") {
 				t.Error("the old app beside the one file")
 			}
+			// The v1 app started with bia's session; the window now does.
+			if started := w.exists("/home/bia/.config/autostart/shade.desktop") &&
+				strings.Contains(w.read("/home/bia/.config/autostart/shade.desktop"), v2Autostart); started != withApp {
+				t.Errorf("the window starts with bia's session: %v", started)
+			}
 			want := []string{"stop govpn.service", "daemon-reload", "enable shade.service", "start shade.service", "disable govpn.service", "daemon-reload"}
 			if !slices.Equal(w.systemd.calls, want) {
 				t.Errorf("systemd calls = %v", w.systemd.calls)
@@ -244,6 +287,13 @@ func (w *world) checkGovpnKept() {
 	}
 	if !w.linksTo("/usr/local/bin/govpn", "/opt/govpn/govpn") {
 		w.t.Error("govpn command moved")
+	}
+	if w.exists("/etc/systemd/system/shade.service.d") || w.read("/etc/systemd/system/govpn.service.d/override.conf") != discordDropIn("/opt/govpn/govpn") {
+		w.t.Error("drop-ins not as before")
+	}
+	if !w.exists("/home/bia/.config/autostart/go-vpn.desktop") || !w.exists("/home/ana/.config/autostart/govpn.desktop") ||
+		w.exists("/home/bia/.config/autostart/shade.desktop") {
+		w.t.Error("session entries not as before")
 	}
 	if w.pending("/opt/govpn/govpn") {
 		w.t.Error("retried in the same version")
@@ -448,12 +498,49 @@ func TestInstallOverAnInstallWithTheAppOrTrayLeavesOneFile(t *testing.T) {
 	w := newWorld(t)
 	w.write("/opt/shade/shade-app", "old app", 0o755)
 	w.write("/etc/xdg/autostart/shade-tray.desktop", "[Desktop Entry]\nExec=/usr/local/bin/shade tray\n", 0o644)
+	w.write("/etc/passwd", "bia:x:1000:1000::/home/bia:/bin/bash\n", 0o644)
+	// The app before v2 was named Shade too, so its entry already has the window's file name.
+	w.write("/home/bia/.config/autostart/shade.desktop", "[Desktop Entry]\nExec=/opt/shade/shade-app --hidden\n", 0o644)
 	w.write("/var/lib/shade/shade/token", "dgv1_saved", 0o600)
 	w.write("/tmp/dl/shade", "new binary", 0o755)
 	if err := w.in.Install(Options{Owner: "bia", Binary: w.path("/tmp/dl/shade")}); err != nil {
 		t.Fatal(err)
 	}
 	w.checkShadeInstalled()
+	if !strings.Contains(w.read("/home/bia/.config/autostart/shade.desktop"), v2Autostart) {
+		t.Error("the window doesn't start with bia's session")
+	}
+}
+
+// Entries in a home belong to its person: one behind a link may be any file,
+// which the migration, running as root, must not touch.
+func TestSessionEntriesBehindALinkStayPut(t *testing.T) {
+	w := newWorld(t)
+	w.govpnInstall(false)
+	w.write("/etc/passwd", "bia:x:1000:1000::/home/bia:/bin/bash\neve:x:1002:1002::/home/eve:/bin/bash\n", 0o644)
+	app := "[Desktop Entry]\nExec=/opt/govpn/govpn-app --hidden\n"
+	w.write("/etc/kept/app.desktop", app, 0o644)
+	w.write("/etc/linked/go-vpn.desktop", app, 0o644)
+	for link, target := range map[string]string{
+		"/home/bia/.config/autostart/go-vpn.desktop": w.path("/etc/kept/app.desktop"),
+		"/home/eve/.config/autostart":                w.path("/etc/linked"),
+	} {
+		if err := os.MkdirAll(filepath.Dir(w.path(link)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, w.path(link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.migrate("/opt/govpn/govpn"); err != nil || w.handoffErr != nil {
+		t.Fatal(err, w.handoffErr)
+	}
+	if w.read("/etc/kept/app.desktop") != app || w.read("/etc/linked/go-vpn.desktop") != app {
+		t.Error("a file behind a link changed")
+	}
+	if w.exists("/etc/linked/shade.desktop") || w.exists("/home/bia/.config/autostart/shade.desktop") {
+		t.Error("wrote through a link")
+	}
 }
 
 func TestReinstallKeepsTheState(t *testing.T) {

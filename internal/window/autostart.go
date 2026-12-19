@@ -27,13 +27,14 @@ func AutostartDir() (string, error) {
 	return filepath.Join(home, ".config", "autostart"), nil
 }
 
-func (a Autostart) path() string { return filepath.Join(a.Dir, "shade.desktop") }
+// Path is the entry's file.
+func (a Autostart) Path() string { return filepath.Join(a.Dir, "shade.desktop") }
 
 func (a Autostart) execLine() string { return "Exec=" + quoteExec(a.Executable) + " " + HiddenFlag }
 
 // Enabled reports whether the session starts this shade file.
 func (a Autostart) Enabled() bool {
-	data, err := os.ReadFile(a.path())
+	data, err := os.ReadFile(a.Path())
 	if err != nil {
 		return false
 	}
@@ -47,7 +48,7 @@ func (a Autostart) Enabled() bool {
 
 func (a Autostart) Set(on bool) error {
 	if !on {
-		if err := os.Remove(a.path()); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := os.Remove(a.Path()); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 		return nil
@@ -55,11 +56,15 @@ func (a Autostart) Set(on bool) error {
 	if err := os.MkdirAll(a.Dir, 0o755); err != nil {
 		return err
 	}
+	return os.WriteFile(a.Path(), a.Entry(), 0o644)
+}
+
+// Entry is what Set writes.
+func (a Autostart) Entry() []byte {
 	// TryExec makes the session skip the entry while the file is uninstalled,
 	// keeping the person's choice for a reinstall.
-	entry := "[Desktop Entry]\nType=Application\nName=Shade\n" + a.execLine() +
-		"\nTryExec=" + a.Executable + "\nX-GNOME-Autostart-enabled=true\nTerminal=false\n"
-	return os.WriteFile(a.path(), []byte(entry), 0o644)
+	return []byte("[Desktop Entry]\nType=Application\nName=Shade\n" + a.execLine() +
+		"\nTryExec=" + a.Executable + "\nX-GNOME-Autostart-enabled=true\nTerminal=false\n")
 }
 
 // quoteExec quotes one argument of a desktop entry's Exec key.

@@ -68,11 +68,15 @@ func (in *Installer) Install(opts Options) error {
 		return err
 	}
 	if from, ok := in.newestPresent(); ok {
+		if err := in.bringDropIns(); err != nil {
+			return err
+		}
 		return in.Handoff(from)
 	}
 	if err := in.startAndWait(cur, in.Systemd.Restart); err != nil {
 		return err
 	}
+	in.retireSessionEntries()
 	in.refresh()
 	return nil
 }
@@ -128,6 +132,9 @@ func (in *Installer) prepare(from Layout, exe string) error {
 	if err := in.writeFiles(Current(), opts); err != nil {
 		return err
 	}
+	if err := in.bringDropIns(); err != nil {
+		return err
+	}
 	if err := in.bringState(Current(), nil); err != nil {
 		return err
 	}
@@ -166,6 +173,7 @@ func (in *Installer) Handoff(from Layout) error {
 		_ = in.Systemd.Disable(old.UnitName())
 		in.retire(old)
 	}
+	in.retireSessionEntries()
 	in.refresh()
 	return in.Systemd.Reload()
 }
@@ -218,12 +226,13 @@ func (in *Installer) Uninstall(purge bool) error {
 	for _, l := range All() {
 		_ = in.Systemd.Stop(l.UnitName())
 		_ = in.Systemd.Disable(l.UnitName())
-		in.remove(l.Unit, l.AppEntry, l.Autostart, l.Icon, l.Link, l.Bin, l.App)
+		in.remove(l.Unit, l.AppEntry, l.Icon, l.Link, l.Bin, l.App)
 		_ = os.Remove(in.at(l.Prefix))
 		if purge {
 			_ = os.RemoveAll(in.at(l.State))
 		}
 	}
+	in.retireSessionEntries()
 	in.refresh()
 	return in.Systemd.Reload()
 }
@@ -257,7 +266,8 @@ func (in *Installer) newestPresent() (Layout, bool) {
 // person's command.
 func (in *Installer) retire(old Layout) {
 	cur := Current()
-	in.remove(old.Unit, old.AppEntry, old.Autostart, old.Icon, old.App)
+	in.remove(old.Unit, old.AppEntry, old.Icon, old.App)
+	_ = os.RemoveAll(in.at(old.DropIns))
 	_ = os.RemoveAll(in.at(old.State))
 	in.link(cur.Bin, old.Link)
 	if _, err := os.Lstat(in.at(old.Prefix)); err == nil {
@@ -269,6 +279,7 @@ func (in *Installer) retire(old Layout) {
 func (in *Installer) undo(from Layout) {
 	cur := Current()
 	in.remove(cur.Unit, cur.AppEntry, cur.Icon, cur.Link)
+	in.dropCopiedDropIns()
 	_ = os.RemoveAll(in.at(cur.Prefix))
 	if _, err := os.Stat(in.at(from.State)); err == nil {
 		_ = os.RemoveAll(in.at(cur.State))
@@ -298,7 +309,7 @@ func (in *Installer) writeFiles(cur Layout, opts Options) error {
 	if err := copyFile(opts.Binary, in.at(cur.Bin), 0o755); err != nil {
 		return err
 	}
-	in.remove(cur.App, cur.Autostart)
+	in.remove(cur.App)
 	for _, l := range All() {
 		in.link(cur.Bin, l.Link)
 	}
