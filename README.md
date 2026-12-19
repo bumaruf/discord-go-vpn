@@ -133,8 +133,9 @@ acesso morre sozinho: sem renovação, o servidor remove o peer em até cerca de
 
 O Shade de PC é um programa só, com janela: o `shade` no Linux (instale pelo
 `install.sh`, em [Instalando no Linux](#instalando-no-linux)) e o `shade.exe`
-no Windows (duplo clique e aceite o aviso de administrador: ele se instala e
-abre já instalado, veja [Particularidades do Windows](#particularidades-do-windows)).
+no Windows (pelo instalador, `shade-setup-windows-amd64.exe` ou `-arm64.exe`, ou
+pelo próprio `shade.exe`: duplo clique e aceite o aviso de administrador, e ele
+se instala e abre já instalado, veja [Particularidades do Windows](#particularidades-do-windows)).
 Quem mexe na rede é um serviço em segundo plano, com privilégio, que o mesmo
 arquivo roda; a janela só conversa com ele. Não há tela de terminal nem
 comandos para o dia a dia: tudo fica no [app](#o-app).
@@ -273,7 +274,7 @@ app próprio o usa (abaixo).
 curl -fsSL https://raw.githubusercontent.com/bumaruf/discord-go-vpn/main/install.sh | sudo sh
 ```
 
-O instalador (`install.sh`) baixa a versão mais nova e a entrega ao próprio
+O `install.sh` baixa a versão mais nova e a entrega ao próprio
 programa (`shade system install`), que se põe em `/opt/shade/shade`, um
 arquivo só (uma release de antes do Shade ainda é instalada pelo script, em
 `/opt/govpn` e `govpn.service`), e cria:
@@ -285,10 +286,10 @@ arquivo só (uma release de antes do Shade ainda é instalada pelo script, em
 - **uma entrada no menu de aplicativos**, que abre o [app](#o-app) e também os
   links `shade://` e `govpn://`.
 
-Ao terminar, o instalador abre o app na bandeja da sua sessão (instalando por
+Ao terminar, o `install.sh` abre o app na bandeja da sua sessão (instalando por
 SSH, sem sessão aberta, abra pelo menu); aberto uma vez, o app liga o próprio
 início no login (dá para desligar nas configurações).
-Sem o WebKitGTK 6, o serviço é instalado assim mesmo e o instalador diz qual
+Sem o WebKitGTK 6, o serviço é instalado assim mesmo e o `install.sh` diz qual
 pacote instalar para a janela abrir. Em Linux arm64, onde a v2 não existe,
 ele avisa e instala a `v1.1.3`.
 
@@ -301,7 +302,7 @@ Quem instalou com um nome antigo (`govpn` ou `discord-go-vpn`) não precisa
 fazer nada: quando o update automático traz a versão do Shade, o serviço
 passa a instalação para `shade.service` sozinho, com o token, e só remove o
 antigo quando o novo responde; se algo falhar, o antigo segue rodando. Rodar o
-instalador de novo faz a mesma troca ([nomes antigos](docs/legacy.md)).
+`install.sh` de novo faz a mesma troca ([nomes antigos](docs/legacy.md)).
 
 ### Particularidades do Windows
 
@@ -309,8 +310,12 @@ instalador de novo faz a mesma troca ([nomes antigos](docs/legacy.md)).
   app; o Windows roda o mesmo arquivo como o serviço `shade`. Sem console, o
   resultado de `shade.exe service install` e `uninstall` aparece numa caixa de
   mensagem (com `-quiet`, só se falhar, para o instalador).
-- **Instalação.** Aberto de qualquer pasta que não seja a da instalação, o
-  `shade.exe` pede o UAC uma vez, roda `service install` e reabre de
+- **Instalação.** O instalador (`shade-setup-windows-<arquitetura>.exe`, feito
+  com o NSIS no Linux pelo `make dist`) pede o UAC uma vez, roda o
+  `shade.exe service install -quiet` que leva dentro e abre o app como a
+  pessoa logada; recusa a arquitetura errada. Ele não tem desinstalador
+  próprio: o do `service install` é o mesmo. Aberto de qualquer pasta que não
+  seja a da instalação, o `shade.exe` também pede o UAC uma vez, roda `service install` e reabre de
   `C:\Program Files\Shade\shade.exe`; já instalado, abre direto, e uma cópia
   baixada de novo só reabre a instalação. O `service install` copia o
   programa para lá, registra o serviço, o atalho no menu Iniciar, os links
@@ -357,7 +362,7 @@ Como instalar, usar e compilar: [`android/README.md`](android/README.md).
 ```sh
 make          # binário para este sistema; no Linux amd64 ele leva a janela, compilada antes (precisa do mesmo que o make app)
 make app      # o app de janela para este sistema (precisa de Node e, no Linux, de GTK 4 e WebKitGTK 6 de desenvolvimento)
-make dist     # os executáveis da release (Linux amd64, Windows amd64 e arm64), com SHA256SUMS (VERSION=v1.2.3 numa versão publicada)
+make dist     # os executáveis da release (Linux amd64, Windows amd64 e arm64) e os instaladores do Windows, com SHA256SUMS (VERSION=v1.2.3 numa versão publicada; precisa também do makensis e do 7z, pacotes nsis e p7zip-full)
 make test     # gofmt + go vet (Linux, Windows e Android) + gobind do mobile/ + testes
 make lint     # golangci-lint (Linux e Windows), configurado em .golangci.yml
 make e2e      # ponta a ponta: o cliente real contra um provisiond real (veja abaixo)
@@ -515,8 +520,10 @@ sempre entrega a versão mais nova:
 | `shade-linux-amd64` | o Shade do Linux amd64, com a janela dentro |
 | `shade-windows-amd64.exe` | o Shade do Windows x64 |
 | `shade-windows-arm64.exe` | o Shade do Windows arm64 |
+| `shade-setup-windows-amd64.exe` | o instalador do Shade para Windows x64 |
+| `shade-setup-windows-arm64.exe` | o instalador do Shade para Windows arm64 |
 | `shade.apk` | o app Android |
-| `SHA256SUMS` | o SHA-256 de cada executável e do APK |
+| `SHA256SUMS` | o SHA-256 de cada executável e instalador e do APK |
 | `update.json`, `update.json.sig` | o manifesto de atualização e a sua assinatura |
 
 O `update.json` traz as plataformas `linux/amd64`, `windows/amd64` e
@@ -557,7 +564,7 @@ ao auto-update e não contam.
 
 O workflow `.github/workflows/release.yml` roda `make test`, compila com
 `make dist VERSION=<tag>`, assina com `make sign` e publica a release com os
-binários, o APK do Android, o `SHA256SUMS`, o `update.json` e a assinatura. O `make sign` falha se o
+binários, os instaladores do Windows, o APK do Android, o `SHA256SUMS`, o `update.json` e a assinatura. O `make sign` falha se o
 secret não corresponder à `publicKey` do código, para nunca publicar uma versão
 que os clientes recusariam.
 
@@ -635,7 +642,7 @@ panel/                 painel de administração (Next.js num Cloudflare Worker)
 server/                o que roda na VPS (Docker Compose, Caddy, scripts)
 testdata/contracts/    os formatos de rede que o Go e o painel conferem
 docs/                  glossário dos termos do domínio e notas de suporte
-install.sh             o instalador do Linux: baixa a release e a entrega ao programa (internal/sysinstall)
+install.sh             o script de instalação do Linux: baixa a release e a entrega ao programa (internal/sysinstall)
 ```
 
 ## Limites conhecidos

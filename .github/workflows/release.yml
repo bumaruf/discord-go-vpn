@@ -34,8 +34,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      # The Linux desktop app links GTK 4 and WebKitGTK 6.
-      - run: sudo apt-get update -q && sudo apt-get install -yq libgtk-4-dev libwebkitgtk-6.0-dev
+      # The Linux desktop app links GTK 4 and WebKitGTK 6; make dist builds the Windows
+      # installers with NSIS.
+      - run: sudo apt-get update -q && sudo apt-get install -yq libgtk-4-dev libwebkitgtk-6.0-dev nsis p7zip-full
       - run: make test
       - run: make dist VERSION="$GITHUB_REF_NAME"
       - run: make sign VERSION="$GITHUB_REF_NAME"
@@ -67,7 +68,7 @@ jobs:
       - run: cd dist && sha256sum shade.apk >> SHA256SUMS
       # update.json names the files, so clients from before the rename update
       # to these and keep their own file name (docs/legacy.md). SHA256SUMS lists
-      # the executables (the Makefile's RELEASE) and the APK.
+      # the executables and installers (the Makefile's RELEASE) and the APK.
       - run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
             $(awk '{print "dist/" $2}' dist/SHA256SUMS) \
