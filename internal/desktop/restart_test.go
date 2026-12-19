@@ -25,7 +25,7 @@ func appWithoutService(t *testing.T, reg registration) *App {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
-	app := New(&recorder{})
+	app := New(&recorder{}, nil)
 	app.registration = reg
 	app.dial = func() (*control.Conn, error) { return nil, errors.New("no service") }
 	ctx, cancel := context.WithCancel(context.Background())
