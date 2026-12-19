@@ -43,7 +43,7 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | perfil | profile | Configuração WireGuard que o cliente usa: a que vem de um lease ou, no app Android, um `.conf`. |
 | app | desktop app | O Shade de PC, um programa só: o `shade` no Linux e o `shade.exe` no Windows. Aberto, mostra a janela (túnel do Discord, salas e conta) e só fala com o serviço, que o mesmo arquivo roda. Fica na bandeja ao fechar a janela. |
 | janela | window | O app aberto na tela. No Linux, o `shade` leva a janela dentro e a carrega da memória só quando o WebKitGTK 6 existe (`internal/window`). |
-| bandeja | tray | O ícone do próprio app na área de notificação, onde ele fica ao fechar a janela; não há outro programa para a bandeja. |
+| bandeja | tray | O ícone do app na área de notificação, onde ele fica ao fechar a janela. |
 | serviço | service | O processo com privilégio que segura o túnel do Discord e a rede das salas e atende o app: no Linux, root sob o systemd, pelo socket de controle; no Windows, o serviço `shade` como SYSTEM, pelo pipe `\\.\pipe\shade`. |
 | instalador | installer | O `shade-setup-windows-<arquitetura>.exe` da release, que instala o Shade no Windows; feito com NSIS (`build/installer.nsi`). O `install.sh` do Linux é o script de instalação, não o instalador. |
 | pacote | package | O Shade de Linux amd64 no formato de uma distro: `.deb`, `.rpm` e Arch (`.pkg.tar.zst`), gerados com o nfpm (`build/package`). Traz só o `/opt/shade/shade`, depende do WebKitGTK 6 e, depois de instalado, roda a mesma instalação do `install.sh`. |
