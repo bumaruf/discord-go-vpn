@@ -152,7 +152,8 @@ convite.
 - **Linux:** instale uma vez e use pela bandeja (abaixo, em
   [Instalando no Linux](#instalando-no-linux)). Sem instalar, também dá para rodar
   avulso: `sudo ./shade`.
-- **Windows:** duplo clique no `.exe` e aceite o aviso de administrador.
+- **Windows:** duplo clique no `shade.exe` e aceite o aviso de administrador: ele
+  se instala e abre já instalado ([Particularidades do Windows](#particularidades-do-windows)).
 
 Na primeira vez, o programa **pede o token** na própria tela de início:
 
@@ -318,9 +319,9 @@ Discord liga se a opção estiver marcada (padrão).
   Aberto sem argumentos (ou com `--hidden` ou um link), ele a carrega da memória
   quando o WebKitGTK 6 existe; sem ele, diz no terminal e por notificação qual
   pacote instalar. O serviço não depende da janela e sobe nos dois casos.
-- **Windows:** o app é o próprio `shade.exe`, que também é o serviço (instalado
-  com `shade.exe service install`). Precisa do WebView2, que já vem no Windows
-  10 e 11.
+- **Windows:** o app é o próprio `shade.exe`, que também é o serviço e se
+  instala sozinho na primeira abertura. Precisa do WebView2, que já vem no
+  Windows 10 e 11.
 - **Links:** os links de convite e de sala do painel abrem o app
   (`govpn://invite/<código>` e `govpn://room/<código>`; o app também abre
   `shade://`); colar o link da página
@@ -432,16 +433,24 @@ instalador de novo faz a mesma troca ([nomes antigos](docs/legacy.md)).
 - **Um programa só.** O `shade.exe` é um programa de janela: aberto, mostra o
   app; o Windows roda o mesmo arquivo como o serviço `shade`. Sem console, o
   resultado de `shade.exe service install` e `uninstall` aparece numa caixa de
-  mensagem.
-- **O serviço do Windows** tira o UAC do dia a dia: `shade.exe service install`
-  (uma vez, como administrador) copia o programa para
-  `C:\Program Files\Shade\shade.exe` e registra de lá o serviço `shade`,
-  que roda como SYSTEM: numa pasta sua, qualquer programa seu poderia trocar
-  o `.exe` e rodar como SYSTEM. O serviço segura o túnel do Discord e a rede
+  mensagem (com `-quiet`, só se falhar, para o instalador).
+- **Instalação.** Aberto de qualquer pasta que não seja a da instalação, o
+  `shade.exe` pede o UAC uma vez, roda `service install` e reabre de
+  `C:\Program Files\Shade\shade.exe`; já instalado, abre direto, e uma cópia
+  baixada de novo só reabre a instalação. O `service install` copia o
+  programa para lá, registra o serviço, o atalho no menu Iniciar, os links
+  `shade://` e `govpn://` e a entrada na lista de apps do Windows, cujo
+  "Desinstalar" roda `shade.exe service uninstall`: ele fecha o app aberto e
+  remove o programa, o serviço, o atalho, os links e a entrada. A pasta de
+  configuração de cada pessoa (`%AppData%\shade`, com a sessão da conta e as
+  configurações do app) fica, e quem reinstala entra já logado. O
+  `shade.exe` em uso pela própria desinstalação é apagado no próximo boot.
+- **O serviço do Windows** tira o UAC do dia a dia: ele roda como SYSTEM de
+  `C:\Program Files\Shade`, onde só um administrador escreve: numa pasta sua,
+  qualquer programa seu poderia trocar o `.exe` e rodar como SYSTEM. O serviço segura o túnel do Discord e a rede
   das salas e abre o Discord na sua sessão. Com ele de pé, o `shade` e o
   `shade rooms up` não pedem elevação e falam com ele pelo pipe
   `\\.\pipe\shade`, que só aceita quem está logado no computador.
-  `shade service uninstall` remove o serviço; a pasta no Program Files fica.
   Quem tem o serviço `govpn` não precisa fazer nada: a versão do Shade, ao
   subir, registra e sobe o serviço `shade` e só remove o `govpn` quando o
   novo responde; se algo falhar, o `govpn` segue rodando
