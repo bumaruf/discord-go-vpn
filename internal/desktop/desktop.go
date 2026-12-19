@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
+	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/rooms"
@@ -63,6 +64,8 @@ type App struct {
 	autoDone bool
 	// serviceStopped says the service is installed but not running.
 	serviceStopped bool
+	// tokenInUserConfig and tokenInService are State.SavedConnectionToken's two places.
+	tokenInUserConfig, tokenInService bool
 	// networkChanged is closed, and replaced, whenever network changes.
 	networkChanged chan struct{}
 	// pairs is the room interface over the service connection, for the transfers.
@@ -82,6 +85,7 @@ func New(emit Emitter) *App {
 		ctx: context.Background(), settings: loadSettings(), networkChanged: make(chan struct{}),
 	}
 	a.session, a.loggedIn = apiclient.LoadSession()
+	a.tokenInUserConfig = connectiontoken.Saved() != ""
 	return a
 }
 
@@ -146,6 +150,8 @@ type State struct {
 	HostName string `json:"host_name,omitempty"`
 	// ServiceStopped offers RestartService.
 	ServiceStopped bool `json:"service_stopped"`
+	// SavedConnectionToken is control.Hello's, or a token in the person's own config folder.
+	SavedConnectionToken bool `json:"saved_connection_token"`
 }
 
 func (a *App) State() State {
@@ -160,6 +166,7 @@ func (a *App) State() State {
 		DefaultServer: apiclient.DefaultServer, Network: a.network, Discord: a.discord,
 		Version: update.Version, Pages: apiclient.PagesFor(server),
 		HostName: hostName(a.session.Account.Nickname), ServiceStopped: a.serviceStopped,
+		SavedConnectionToken: a.tokenInUserConfig || a.tokenInService,
 	}
 }
 

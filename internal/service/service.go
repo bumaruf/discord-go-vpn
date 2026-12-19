@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/profile"
@@ -26,7 +27,6 @@ type Options struct {
 	// User owns the desktop Discord runs in, on Linux. Only they and root may
 	// use the socket, and Discord is opened as them.
 	User        string
-	ConfigPath  string
 	DiscordPath string
 	Mode        routing.Mode
 	Version     string
@@ -131,7 +131,7 @@ type gate interface {
 func (s *Service) serve(conn *control.Conn) {
 	cl := &client{conn: conn, out: make(chan control.Event, clientQueue)}
 	s.mu.Lock()
-	cl.out <- control.Event{Hello: &control.Hello{Version: s.opts.Version, Phase: s.phase}}
+	cl.out <- s.hello(s.phase)
 	for _, ev := range s.replay() {
 		cl.out <- ev
 	}
@@ -160,6 +160,12 @@ func (s *Service) serve(conn *control.Conn) {
 	close(cl.out)
 	s.mu.Unlock()
 	s.dropPairsOf(cl)
+}
+
+func (s *Service) hello(phase string) control.Event {
+	return control.Event{Hello: &control.Hello{
+		Version: s.opts.Version, Phase: phase, SavedConnectionToken: connectiontoken.Saved() != "",
+	}}
 }
 
 // replay is what has happened in the current phase. Callers hold mu.
@@ -222,14 +228,14 @@ func (s *Service) connect(env map[string]string, account *control.AccountSession
 	done := s.done
 	s.mu.Unlock()
 
-	s.broadcast(control.Event{Hello: &control.Hello{Version: s.opts.Version, Phase: control.PhaseStarting}})
+	s.broadcast(s.hello(control.PhaseStarting))
 	go func() {
 		defer close(done)
 		s.run(ctx, account.Provisioning())
 		s.mu.Lock()
 		s.phase, s.sup, s.cancel = control.PhaseIdle, nil, nil
 		s.mu.Unlock()
-		s.broadcast(control.Event{Hello: &control.Hello{Version: s.opts.Version, Phase: control.PhaseIdle}})
+		s.broadcast(s.hello(control.PhaseIdle))
 	}()
 }
 
@@ -243,31 +249,30 @@ func (s *Service) run(ctx context.Context, account profile.Provisioning) {
 		s.stopServing.Do(func() { close(s.quit) })
 		return
 	}
-	res, err := openAccess(s.opts.ConfigPath, account)
+	source, err := openAccess(account)
 	switch {
 	case err != nil:
 		s.endStart(&control.Session{Error: errtext.Translate(err)})
 		return
 	case ctx.Err() != nil:
-		if res.Source != nil {
-			res.Source.Close()
+		if source != nil {
+			source.Close()
 		}
 		return
 	}
 
 	sup := supervisor.New(supervisor.Options{
-		ConfigPath:     s.opts.ConfigPath,
 		DiscordPath:    s.opts.DiscordPath,
 		Mode:           s.opts.Mode,
-		Provision:      res.Provision,
-		Source:         res.Source,
+		Provision:      account,
+		Source:         source,
 		NewTransport:   s.opts.NewTransport,
 		RestartDiscord: s.opts.RestartDiscord,
 	})
 	s.mu.Lock()
 	s.sup, s.phase = sup, control.PhaseRunning
 	s.mu.Unlock()
-	s.endStart(&control.Session{Profile: res.Origin})
+	s.endStart(&control.Session{Profile: profile.LeaseOrigin})
 
 	forwarded := make(chan struct{})
 	go func() {

@@ -10,7 +10,7 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | individual | individual invite | Token v1 ou link de convite de uma pessoa. Tipo `individual`, o padrão de um convite sem tipo gravado. |
 | grupo | global invite | Token v1 ou link de convite compartilhado por várias pessoas. Tipo `global`; o painel diz "Grupo". A diferença para o individual é só de organização. |
 | link de convite | signup link | O link `/i/<código>` que o admin cria no painel para alguém criar uma conta. Individual ou de grupo, revogável; excluir o link não afeta as contas já criadas por ele. |
-| token de conexão | connection token | O que quem usa a v1 recebe e cola no cliente (a v2 de PC não pede token; o app Android ainda aceita): `dgv1_` + base64url de `{server, fingerprint, invite}`. Leva o endereço do `provisiond`, a impressão digital do certificado e o convite. |
+| token de conexão | connection token | O que quem usa a v1 recebe e cola no cliente (a v2 de PC não pede nem aceita token; o app Android ainda aceita): `dgv1_` + base64url de `{server, fingerprint, invite}`. Leva o endereço do `provisiond`, a impressão digital do certificado e o convite. |
 | dispositivo | device | Uma máquina e quem a usa (o painel diz "dispositivo", nunca "PC"): o nome do computador que o cliente envia mais o usuário do sistema, sem diferenciar maiúsculas. Fica dentro do último token v1 ou conta pela qual a máquina entrou. |
 | usuário do sistema | os user | A conta do sistema operacional que roda o Discord: `SUDO_USER` no Linux, o usuário da sessão da área de trabalho no Windows. |
 | aluguel, acesso | lease | Peer WireGuard temporário que o `provisiond` concede a uma execução do cliente. Tem prazo de validade e é renovado enquanto o cliente roda. |

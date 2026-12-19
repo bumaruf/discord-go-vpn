@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
+	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
@@ -463,5 +464,31 @@ func TestLogoutLeavesAnIdleServiceAlone(t *testing.T) {
 		case <-time.After(2 * replayWait):
 			return
 		}
+	}
+}
+
+// The sign-in screen tells someone coming from v1 to ask for a signup link: the service
+// says whether it holds their connection token.
+func TestStateSaysTheServiceHoldsAConnectionToken(t *testing.T) {
+	app, _, svc := newApp(t, Settings{})
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
+	eventually(t, func() bool { return app.State().Discord.Phase == control.PhaseIdle })
+	if app.State().SavedConnectionToken {
+		t.Fatal("a token was reported before the service said so")
+	}
+
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle, SavedConnectionToken: true}})
+	eventually(t, func() bool { return app.State().SavedConnectionToken })
+}
+
+// A v1 run that held the tunnel itself, without the service, saved its token in the person's
+// own config folder.
+func TestStateSaysAConnectionTokenIsSavedHere(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("APPDATA", os.Getenv("XDG_CONFIG_HOME"))
+	connectiontoken.Save(connectiontoken.Token{Server: "https://203.0.113.10:51821", Fingerprint: "x", Invite: "vpn_test"})
+
+	if !New(&recorder{}).State().SavedConnectionToken {
+		t.Fatal("the token saved here went unnoticed")
 	}
 }

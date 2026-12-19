@@ -1,9 +1,9 @@
-import { ArrowLeft, Mail, RotateCw } from 'lucide-react'
+import { ArrowLeft, Info, Mail, RotateCw } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, errorText, on, type Link, type LoginResult, type LoginStarted, type State } from '../api'
 import { Centered } from '../components/Centered'
-import { BrandMark, Button, Card, ErrorText, Field, Input } from '../components/ui'
-import { codeBoxes, codeLabel, countdownText, serverLabel } from '../login'
+import { Alert, BrandMark, Button, Card, ErrorText, Field, Input } from '../components/ui'
+import { codeBoxes, codeLabel, countdownText, serverLabel, v1Notice } from '../login'
 
 /** Email login, or signup when an invite link opened the app. */
 export function Login({
@@ -71,6 +71,8 @@ export function Login({
     }
   }
 
+  const notice = v1Notice(state, invite !== null)
+
   if (started) {
     return (
       <Waiting
@@ -109,6 +111,7 @@ export function Login({
             : 'Sem senha: mandamos um link de entrada para o seu e-mail.'}
         </p>
       </div>
+      {notice && <Alert icon={<Info className="size-4 shrink-0" />}>{notice}</Alert>}
       <Card className="w-full p-5">
         <form onSubmit={send} className="flex flex-col gap-4">
           <Field label="E-mail">

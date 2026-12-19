@@ -5,6 +5,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -63,24 +64,17 @@ func serve(t *testing.T, opts Options) string {
 }
 
 func TestServiceRunsTheTunnelForItsClients(t *testing.T) {
-	dir := t.TempDir()
-	conf := filepath.Join(dir, "wg0.conf")
-	if err := os.WriteFile(conf, []byte("[Interface]\nPrivateKey = yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=\nAddress = 10.9.0.12/32\n"+
-		"[Peer]\nPublicKey = xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=\nEndpoint = 203.0.113.10:51820\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	me, err := user.Current()
 	if err != nil {
 		t.Fatal(err)
 	}
 	var discordOutside atomic.Bool
 	socket := serve(t, Options{
-		ConfigPath:     conf,
 		RestartDiscord: func(string) (string, error) { discordOutside.Store(true); return "", nil },
 	})
 
 	first := dialWhenUp(t, socket)
-	if sess := connect(t, first, control.Request{Op: control.OpConnect}); sess.Profile != "arquivo próprio (wg0.conf)" {
+	if sess := connect(t, first, control.Request{Op: control.OpConnect, Account: leasingAccount(t)}); sess.Profile != profile.LeaseOrigin {
 		t.Errorf("session = %+v", sess)
 	}
 	healthy := nextEvent(t, first, "a healthy tunnel with Discord in it", func(e control.Event) bool {
@@ -136,74 +130,80 @@ func TestServiceStopsWithItsContextAndTakesItsSocket(t *testing.T) {
 	}
 }
 
-// Nobody types a token into the service: without an account and a saved token, the start
-// ends saying how to get in.
+// The v2 leases only with an account: a connection token a v1 install left here carries nothing.
 func TestServiceWithoutAnAccountSaysToSignIn(t *testing.T) {
-	socket := serve(t, Options{})
+	for _, tc := range []struct {
+		name  string
+		saved bool
+	}{
+		{"without a saved token", false},
+		{"with a saved token", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			socket := serve(t, Options{})
+			var prov *profiletest.Provisiond
+			if tc.saved {
+				prov = saveToken(t)
+			}
 
-	sess := connect(t, dialWhenUp(t, socket), control.Request{Op: control.OpConnect})
-	if sess.Error != "entre na sua conta para ligar o túnel do Discord" {
-		t.Errorf("session = %+v, want it to say to sign in", sess)
-	}
-}
-
-// The token a v1 install left keeps leasing until the legacy cutoff.
-func TestServiceLeasesWithTheSavedToken(t *testing.T) {
-	socket := serve(t, Options{})
-	prov := saveToken(t)
-
-	sess := connect(t, dialWhenUp(t, socket), control.Request{Op: control.OpConnect})
-	if sess.Error != "" || sess.Profile != profile.LeaseOrigin || len(prov.Calls("/lease")) != 1 {
-		t.Errorf("session = %+v after %d leases, want the saved token's lease", sess, len(prov.Calls("/lease")))
-	}
-}
-
-func TestServiceForgetsARevokedSavedToken(t *testing.T) {
-	socket := serve(t, Options{})
-	saveToken(t).LeaseStatus = http.StatusUnauthorized
-
-	sess := connect(t, dialWhenUp(t, socket), control.Request{Op: control.OpConnect})
-	if sess.Error != "entre na sua conta para ligar o túnel do Discord" {
-		t.Errorf("session = %+v, want it to say to sign in", sess)
-	}
-	if connectiontoken.Saved() != "" {
-		t.Error("the refused token is still saved")
-	}
-}
-
-func TestAnExpiredSessionFallsBackToTheSavedToken(t *testing.T) {
-	socket := serve(t, Options{})
-	prov := saveToken(t)
-
-	sess := connect(t, dialWhenUp(t, socket), control.Request{Op: control.OpConnect, Account: refusingAccount(t, "sessão expirada; entre de novo")})
-	if sess.Error != "" || len(prov.Calls("/lease")) != 1 {
-		t.Errorf("session = %+v after %d leases, want the saved token's lease", sess, len(prov.Calls("/lease")))
+			sess := connect(t, dialWhenUp(t, socket), control.Request{Op: control.OpConnect})
+			if sess.Error != "entre na sua conta para ligar o túnel do Discord" {
+				t.Errorf("session = %+v, want it to say to sign in", sess)
+			}
+			if prov != nil && len(prov.Calls("/lease")) != 0 {
+				t.Error("the service leased with the saved token")
+			}
+		})
 	}
 }
 
 func TestARefusedSessionSaysWhy(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		refused bool // a saved token, refused too
-	}{
-		{"without a saved token", false},
-		{"with a refused saved token", true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
+	socket := serve(t, Options{})
+	prov := saveToken(t)
+
+	sess := connect(t, dialWhenUp(t, socket), control.Request{Op: control.OpConnect, Account: refusingAccount(t, "esta conta está suspensa")})
+	if sess.Error != "esta conta está suspensa" {
+		t.Errorf("session = %+v, want the server's reason", sess)
+	}
+	if len(prov.Calls("/lease")) != 0 {
+		t.Error("the service fell back to the saved token")
+	}
+}
+
+// The window tells someone coming from v1 to ask for a signup link, and only the service can
+// read the token a v1 install saved for it.
+func TestServiceGreetsWithWhetherAConnectionTokenIsSaved(t *testing.T) {
+	for _, saved := range []bool{false, true} {
+		t.Run(fmt.Sprint(saved), func(t *testing.T) {
 			socket := serve(t, Options{})
-			if tc.refused {
-				saveToken(t).LeaseStatus = http.StatusUnauthorized
+			if saved {
+				saveToken(t)
 			}
 
-			sess := connect(t, dialWhenUp(t, socket), control.Request{Op: control.OpConnect, Account: refusingAccount(t, "esta conta está suspensa")})
-			if sess.Error != "esta conta está suspensa" {
-				t.Errorf("session = %+v, want the server's reason", sess)
+			hello := nextEvent(t, dialWhenUp(t, socket), "its hello", func(e control.Event) bool { return e.Hello != nil })
+			if hello.Hello.SavedConnectionToken != saved {
+				t.Errorf("hello = %+v, want saved_connection_token %v", hello.Hello, saved)
 			}
-			if connectiontoken.Saved() != "" {
-				t.Error("the refused token is still saved")
+			if saved && connectiontoken.Saved() == "" {
+				t.Error("the service dropped the saved token")
 			}
 		})
 	}
+}
+
+// leasingAccount is an account whose server leases Discord's tunnel, as /v2 does.
+func leasingAccount(t *testing.T) *control.AccountSession {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v2/lease" {
+			_, _ = w.Write([]byte(`{"id":"l1","address":"10.9.0.12/32","dns":"10.9.0.1",` +
+				`"server_pubkey":"xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=","endpoint":"203.0.113.10:51820","ttl_seconds":180}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	t.Cleanup(srv.Close)
+	return &control.AccountSession{Server: srv.URL, Session: "gvs_test", Label: "pc"}
 }
 
 // refusingAccount is an account whose server refuses every session with reason.

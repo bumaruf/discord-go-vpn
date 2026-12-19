@@ -161,6 +161,7 @@ func (a *App) listen(conn *control.Conn) {
 			}
 			a.discord = idleDiscord(reason)
 			a.discord.Phase, a.discord.Label = ev.Hello.Phase, phaseLabel(ev.Hello.Phase)
+			a.tokenInService = ev.Hello.SavedConnectionToken
 			a.mu.Unlock()
 		case ev.Status != nil:
 			a.mu.Lock()
