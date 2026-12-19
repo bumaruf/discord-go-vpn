@@ -2,10 +2,9 @@
 ;
 ;   makensis -DARCH=amd64|arm64 -DEXE=<shade.exe> -DOUTFILE=<setup.exe> build/installer.nsi
 ;
-; The install is shade.exe's own "service install" (README.md, Particularidades do
-; Windows), which also registers the uninstaller: this installer writes no files and no
-; uninstaller of its own. shade.exe runs from the plug-ins folder, so a reinstall
-; replaces a running install the way the program does.
+; The install and the uninstaller are shade.exe's own (README.md, Particularidades do
+; Windows). It runs from the plug-ins folder, so a reinstall replaces a running install
+; the way the program does.
 
 Unicode true
 ManifestDPIAware true
@@ -34,11 +33,13 @@ BrandingText " "
 
 Function .onInit
 	!if ${ARCH} == arm64
+	!define WINDOWS "arm64"
 	${IfNot} ${IsNativeARM64}
 	!else
+	!define WINDOWS "x64"
 	${IfNot} ${IsNativeAMD64}
 	!endif
-		MessageBox MB_ICONSTOP "Este instalador é do Shade para Windows ${ARCH} e não serve para este computador." /SD IDOK
+		MessageBox MB_ICONSTOP "Este instalador é do Shade para Windows ${WINDOWS} e não serve para este computador." /SD IDOK
 		Abort
 	${EndIf}
 	InitPluginsDir

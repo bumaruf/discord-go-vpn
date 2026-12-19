@@ -274,7 +274,7 @@ app próprio o usa (abaixo).
 curl -fsSL https://raw.githubusercontent.com/bumaruf/discord-go-vpn/main/install.sh | sudo sh
 ```
 
-O instalador (`install.sh`) baixa a versão mais nova e a entrega ao próprio
+O `install.sh` baixa a versão mais nova e a entrega ao próprio
 programa (`shade system install`), que se põe em `/opt/shade/shade`, um
 arquivo só (uma release de antes do Shade ainda é instalada pelo script, em
 `/opt/govpn` e `govpn.service`), e cria:
@@ -286,10 +286,10 @@ arquivo só (uma release de antes do Shade ainda é instalada pelo script, em
 - **uma entrada no menu de aplicativos**, que abre o [app](#o-app) e também os
   links `shade://` e `govpn://`.
 
-Ao terminar, o instalador abre o app na bandeja da sua sessão (instalando por
+Ao terminar, o `install.sh` abre o app na bandeja da sua sessão (instalando por
 SSH, sem sessão aberta, abra pelo menu); aberto uma vez, o app liga o próprio
 início no login (dá para desligar nas configurações).
-Sem o WebKitGTK 6, o serviço é instalado assim mesmo e o instalador diz qual
+Sem o WebKitGTK 6, o serviço é instalado assim mesmo e o `install.sh` diz qual
 pacote instalar para a janela abrir. Em Linux arm64, onde a v2 não existe,
 ele avisa e instala a `v1.1.3`.
 
@@ -302,7 +302,7 @@ Quem instalou com um nome antigo (`govpn` ou `discord-go-vpn`) não precisa
 fazer nada: quando o update automático traz a versão do Shade, o serviço
 passa a instalação para `shade.service` sozinho, com o token, e só remove o
 antigo quando o novo responde; se algo falhar, o antigo segue rodando. Rodar o
-instalador de novo faz a mesma troca ([nomes antigos](docs/legacy.md)).
+`install.sh` de novo faz a mesma troca ([nomes antigos](docs/legacy.md)).
 
 ### Particularidades do Windows
 
@@ -312,10 +312,10 @@ instalador de novo faz a mesma troca ([nomes antigos](docs/legacy.md)).
   mensagem (com `-quiet`, só se falhar, para o instalador).
 - **Instalação.** O instalador (`shade-setup-windows-<arquitetura>.exe`, feito
   com o NSIS no Linux pelo `make dist`) pede o UAC uma vez, roda o
-  `shade.exe service install -quiet` que leva dentro e abre o app como a pessoa
-  logada; recusa a arquitetura errada. Ele não tem desinstalador próprio: o do
-  `service install` é o mesmo. Aberto de qualquer pasta que não seja a da instalação, o
-  `shade.exe` também pede o UAC uma vez, roda `service install` e reabre de
+  `shade.exe service install -quiet` que leva dentro e abre o app como a
+  pessoa logada; recusa a arquitetura errada. Ele não tem desinstalador
+  próprio: o do `service install` é o mesmo. Aberto de qualquer pasta que não
+  seja a da instalação, o `shade.exe` também pede o UAC uma vez, roda `service install` e reabre de
   `C:\Program Files\Shade\shade.exe`; já instalado, abre direto, e uma cópia
   baixada de novo só reabre a instalação. O `service install` copia o
   programa para lá, registra o serviço, o atalho no menu Iniciar, os links
@@ -642,7 +642,7 @@ panel/                 painel de administração (Next.js num Cloudflare Worker)
 server/                o que roda na VPS (Docker Compose, Caddy, scripts)
 testdata/contracts/    os formatos de rede que o Go e o painel conferem
 docs/                  glossário dos termos do domínio e notas de suporte
-install.sh             o instalador do Linux: baixa a release e a entrega ao programa (internal/sysinstall)
+install.sh             o script de instalação do Linux: baixa a release e a entrega ao programa (internal/sysinstall)
 ```
 
 ## Limites conhecidos

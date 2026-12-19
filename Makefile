@@ -83,8 +83,7 @@ WINDOWS_APP := GOOS=windows CGO_ENABLED=0 go build -tags app $(GOFLAGS) -ldflags
 RELEASE     := $(BIN)-linux-amd64 $(BIN)-windows-amd64.exe $(BIN)-windows-arm64.exe \
                $(BIN)-setup-windows-amd64.exe $(BIN)-setup-windows-arm64.exe
 
-# makensis (the nsis package) wraps each Windows shade.exe in its installer, and 7z
-# (p7zip-full) checks the installer carries that very file.
+# makensis (the nsis package) wraps each Windows shade.exe in its installer.
 define installer
 	@echo "· installer windows/$(1)"
 	@makensis -V2 -INPUTCHARSET UTF8 -DARCH=$(1) -DEXE=$(CURDIR)/$(DIST)/$(BIN)-windows-$(1).exe \

@@ -34,8 +34,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      # The Linux desktop app links GTK 4 and WebKitGTK 6; NSIS builds the Windows installers,
-      # which 7z checks.
+      # The Linux desktop app links GTK 4 and WebKitGTK 6; make dist builds the Windows
+      # installers with NSIS.
       - run: sudo apt-get update -q && sudo apt-get install -yq libgtk-4-dev libwebkitgtk-6.0-dev nsis p7zip-full
       - run: make test
       - run: make dist VERSION="$GITHUB_REF_NAME"
