@@ -1,18 +1,20 @@
-import { Power, PowerOff } from 'lucide-react'
-import { useState } from 'react'
+import { Activity, ArrowDown, ArrowUp, Power } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { api, errorText, type State } from '../api'
-import { formatRate, since } from '../format'
-import { discordLabel, tunnelPill } from '../summary'
-import { Aurora, Button, Dot, ErrorText } from './ui'
+import { discordStats, discordStatus, type DiscordStat } from '../home'
+import { Badge, Button, Card } from './ui'
+
+const statIcons: Record<DiscordStat['label'], ReactNode> = {
+  RTT: <Activity className="text-muted-foreground" />,
+  Download: <ArrowDown className="text-download" />,
+  Upload: <ArrowUp className="text-upload" />,
+}
 
 /** The Discord tunnel: the v1 mode, still on its own. */
 export function DiscordCard({ state }: { state: State }) {
-  const d = state.discord
   const [error, setError] = useState('')
-  const noService = state.network.state === 'no_service'
-  const idle = d.phase === 'idle'
-  const up = d.healthy && d.tunneled
-  const pill = tunnelPill(state)
+  const idle = state.discord.phase === 'idle'
+  const status = discordStatus(state, Date.now(), error)
 
   async function toggle() {
     setError('')
@@ -23,73 +25,52 @@ export function DiscordCard({ state }: { state: State }) {
     }
   }
 
-  let status = idle ? 'Desligado' : discordLabel(d)
-  if (up) status = `Conectado ${since(d.since)}`
-  if (noService) status = 'Serviço fora do ar'
-
   return (
-    <section aria-label="Modo Discord" className="relative flex-none overflow-hidden rounded-2xl bg-border p-px animate-gv-rise">
-      {up && (
-        <div
-          aria-hidden
-          className="absolute left-1/2 top-1/2 -ml-[550px] -mt-[550px] size-[1100px] animate-gv-spin bg-[conic-gradient(from_0deg,transparent_0deg,transparent_280deg,#52A8FF_330deg,#FFFFFF_350deg,transparent_360deg)]"
-        />
-      )}
-      <div className="relative flex items-center gap-9 overflow-hidden rounded-[15px] bg-card px-[26px] py-[22px]">
-        <Aurora className="-left-20 -top-[120px] size-[320px] opacity-[0.18]" />
-        <div className="relative flex w-[230px] flex-none flex-col gap-1.5">
-          <span className={up ? 'inline-flex items-center gap-2 text-[13px] text-success' : 'inline-flex items-center gap-2 text-[13px] text-muted-foreground'}>
-            <Dot tone={pill.tone} live={pill.live} />
-            {status}
-          </span>
-          <span className="text-xl font-semibold tracking-tight">Discord no túnel</span>
-          <span className="text-[13px] text-muted-foreground">
-            {d.progress && !up ? d.progress : 'Só o Discord sai pela VPN. O resto do PC segue na rede normal.'}
-          </span>
-        </div>
-        <div className="relative flex gap-7">
-          <Stat label="RTT" value={up && d.rtt_ms ? `${d.rtt_ms} ms` : '—'} />
-          {d.metered && (
-            <>
-              <Stat label="Download" value={up ? formatRate(d.down) : '—'} className="text-download" />
-              <Stat label="Upload" value={up ? formatRate(d.up) : '—'} className="text-upload" />
-            </>
-          )}
-        </div>
-        <Bars on={up} />
-        <div className="relative flex flex-col items-end gap-2">
-          <Button onClick={toggle} disabled={noService} variant={idle ? 'primary' : 'secondary'}>
-            {idle ? <Power /> : <PowerOff />}
+    <section aria-label="Discord no túnel" className="flex-none">
+      <Card className="flex flex-col gap-4 p-4">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex min-w-0 flex-col gap-1">
+            <div className="flex items-center gap-2.5">
+              <h2 className="text-base leading-5 font-medium">Discord no túnel</h2>
+              <Badge tone={status.tone}>
+                <span className="size-1.5 rounded-full bg-current" />
+                {status.text}
+              </Badge>
+            </div>
+            <p
+              role={status.failed ? 'alert' : undefined}
+              title={status.failed ? status.description : undefined}
+              className={status.failed ? 'line-clamp-2 text-destructive' : 'text-muted-foreground'}
+            >
+              {status.description}
+            </p>
+          </div>
+          <Button
+            onClick={toggle}
+            disabled={state.network.state === 'no_service'}
+            variant={idle ? 'default' : 'outline'}
+          >
+            <Power />
             {idle ? 'Conectar' : 'Desconectar'}
           </Button>
-          <ErrorText>{error || d.error}</ErrorText>
         </div>
-      </div>
+        <div className="grid grid-cols-3 gap-3">
+          {discordStats(state.discord).map((s) => (
+            <div key={s.label} className="flex flex-col gap-1 rounded-lg border border-muted bg-background px-3 py-2">
+              <span className="flex items-center justify-between text-xs leading-4 text-muted-foreground [&_svg]:size-3.5">
+                {s.label}
+                {statIcons[s.label]}
+              </span>
+              <span className="text-[22px] leading-6 font-semibold tracking-[-0.02em] tabular-nums">
+                {s.value}
+                {s.unit && (
+                  <span className="ml-1 text-[13px] font-normal tracking-normal text-muted-foreground">{s.unit}</span>
+                )}
+              </span>
+            </div>
+          ))}
+        </div>
+      </Card>
     </section>
-  )
-}
-
-function Stat({ label, value, className }: { label: string; value: string; className?: string }) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <span className="text-xs text-muted-foreground">{label}</span>
-      <span className={`font-mono text-lg font-medium ${className ?? ''}`}>{value}</span>
-    </div>
-  )
-}
-
-const bars = [18, 26, 14, 30, 22, 36, 20, 28, 40, 24, 32, 44, 26, 38]
-
-function Bars({ on }: { on: boolean }) {
-  return (
-    <div aria-hidden className="relative flex h-[52px] flex-1 items-end justify-end gap-[3px]">
-      {bars.map((h, i) => (
-        <span
-          key={i}
-          className={on ? 'w-1 rounded-sm bg-download animate-gv-bar' : 'w-1 rounded-sm bg-border'}
-          style={{ height: h, opacity: on ? 0.35 + i * 0.03 : 1, animationDelay: `${((bars.length - i) * 0.13) % 1.6}s` }}
-        />
-      ))}
-    </div>
   )
 }

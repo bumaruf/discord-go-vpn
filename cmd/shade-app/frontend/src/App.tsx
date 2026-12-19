@@ -58,7 +58,7 @@ export function App() {
     screen.name === 'settings' || screen.name === 'home' || screen.name === 'transfers' ? screen.name : 'rooms'
 
   return (
-    <Shell state={state} section={section} go={setScreen}>
+    <Shell state={state} rooms={rooms} section={section} go={setScreen}>
       {screen.name === 'home' && <Home state={state} rooms={rooms} go={setScreen} />}
       {screen.name === 'rooms' && <Rooms state={state} rooms={rooms} error={error} go={setScreen} />}
       {screen.name === 'room' && (
