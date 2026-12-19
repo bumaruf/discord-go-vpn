@@ -10,9 +10,12 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -30,6 +33,7 @@ const (
 	// A handoff waits for services to stop and answer, longer than a tunnel takes.
 	handoffTimeout = 2 * time.Minute
 	failDropIn     = "/etc/systemd/system/shade.service.d/e2e-fail.conf"
+	discordDropIn  = "/etc/systemd/system/govpn.service.d/e2e-discord.conf"
 )
 
 // TestUpgradeFromAGovpnInstall is the move of a govpn install to shade at the update, as a
@@ -86,19 +90,48 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 	})
 
 	t.Run("the next boot moves the install", func(t *testing.T) {
+		// What a person adds to a v1 install: a -discord in a drop-in, and the v1 app, which
+		// starts with their session.
+		writeFile(t, discordDropIn, "[Service]\nExecStart=\nExecStart=/opt/govpn/govpn service -user "+owner+" -discord /bin/true\n", 0o644)
+		writeFile(t, "/opt/govpn/govpn-app", "#!/bin/sh\n", 0o755)
+		home := "/home/" + owner
+		sessionStart := home + "/.config/autostart/go-vpn.desktop"
+		writeFile(t, sessionStart, "[Desktop Entry]\nType=Application\nName=Go VPN\nExec=/opt/govpn/govpn-app --hidden\n", 0o644)
+		runCmd(t, "chown", "-R", owner+":", home+"/.config")
+		runCmd(t, "systemctl", "daemon-reload")
+
 		boot(t, "govpn.service")
 		if err := waitUntil(handoffTimeout, func() bool { return unitState("shade.service") == "active" && !unitExists("govpn.service") }); err != nil {
 			t.Fatalf("shade.service %s, govpn.service still there: %v\n%s",
 				unitState("shade.service"), unitExists("govpn.service"),
 				journal("govpn.service", "shade.service", "shade-handoff.service"))
 		}
-		for _, gone := range []string{"/etc/systemd/system/govpn.service", "/var/lib/govpn"} {
+		for _, gone := range []string{
+			"/etc/systemd/system/govpn.service", "/var/lib/govpn", filepath.Dir(discordDropIn),
+			"/opt/govpn/govpn-app", sessionStart, "/etc/xdg/autostart/govpn-tray.desktop",
+		} {
 			if _, err := os.Stat(gone); !os.IsNotExist(err) {
 				t.Errorf("%s was not retired: %v", gone, err)
 			}
 		}
 		if unit, _ := os.ReadFile("/etc/systemd/system/shade.service"); !strings.Contains(string(unit), " -user "+owner) {
 			t.Errorf("shade.service lost whose Discord it carries:\n%s", unit)
+		}
+		// The drop-in exists only under govpn.service.d, so finding it here proves the copy.
+		carried := "/etc/systemd/system/shade.service.d/" + filepath.Base(discordDropIn)
+		if data, err := os.ReadFile(carried); err != nil || !strings.Contains(string(data), "ExecStart=/opt/shade/shade service ") {
+			t.Errorf("%s doesn't run /opt/shade/shade (%v):\n%s", carried, err, data)
+		}
+		execStart, _ := exec.Command("systemctl", "show", "-P", "ExecStart", "shade.service").Output()
+		if !strings.Contains(string(execStart), "argv[]=/opt/shade/shade service -user "+owner+" -discord /bin/true ") {
+			t.Errorf("shade.service doesn't run the drop-in's -discord: %s", execStart)
+		}
+		window, err := os.ReadFile(home + "/.config/autostart/shade.desktop")
+		if !strings.Contains(string(window), "\nExec=/opt/shade/shade --hidden\n") {
+			t.Errorf("the window doesn't start with the session (%v):\n%s", err, window)
+		}
+		if info, err := os.Stat(home + "/.config/autostart/shade.desktop"); err == nil && info.Sys().(*syscall.Stat_t).Uid != ownerUID(t, owner) {
+			t.Errorf("the window's session entry isn't %s's", owner)
 		}
 		for link, want := range map[string]string{"/usr/local/bin/govpn": "/opt/shade/shade", "/usr/local/bin/shade": "/opt/shade/shade"} {
 			if got, err := filepath.EvalSymlinks(link); err != nil || got != want {
@@ -387,8 +420,22 @@ func uninstallEverything() {
 	}
 	_ = os.Remove("/usr/local/bin/discord-go-vpn")
 	_ = os.RemoveAll(filepath.Dir(failDropIn))
+	_ = os.RemoveAll(filepath.Dir(discordDropIn))
 	_ = exec.Command("systemctl", "daemon-reload").Run()
 	_ = exec.Command("ip", "netns", "del", clientNetns).Run()
+}
+
+func ownerUID(t *testing.T, name string) uint32 {
+	t.Helper()
+	u, err := user.Lookup(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	uid, err := strconv.ParseUint(u.Uid, 10, 32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return uint32(uid)
 }
 
 func runCmd(t *testing.T, name string, args ...string) {
