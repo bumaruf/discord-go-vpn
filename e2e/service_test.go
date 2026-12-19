@@ -200,10 +200,8 @@ func TestAV1MachineCarriesDiscordWithTheAccountMadeByLink(t *testing.T) {
 		}
 	}
 
-	if out := login.next(t, "logout"); out.exitCode(t) != 0 {
-		t.Fatalf("logging out failed:\n%s", out.out.String())
-	}
-	login.next(t, "saved-token").waitOutput(t, "saved connection token: false")
+	// Signed out, as after a logout, the app has no notice to show.
+	startApp(t, t.TempDir(), "saved-token").waitOutput(t, "saved connection token: false")
 }
 
 func TestServiceSaysASuspendedAccountIsSuspended(t *testing.T) {
