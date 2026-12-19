@@ -328,10 +328,9 @@ instalador de novo faz a mesma troca ([nomes antigos](docs/legacy.md)).
   Quem tem o serviço `govpn` não precisa fazer nada: a versão do Shade, ao
   subir, registra e sobe o serviço `shade` e só remove o `govpn` quando o
   novo responde; se algo falhar, o `govpn` segue rodando
-  ([nomes antigos](docs/legacy.md)). Depois, só sobra a instalação: o
-  `govpn.exe` que a pessoa baixou e o `govpn-app.exe` ao lado saem, seja pela
-  troca do serviço, seja pelo `govpn.exe` aberto à mão, que se instala como
-  uma cópia baixada. O serviço da `v1.1.3` fica parado
+  ([nomes antigos](docs/legacy.md)). Depois só sobra a instalação: o
+  `govpn.exe` que a pessoa baixou sai, e o `govpn-app.exe` ao lado sai no
+  login seguinte, já abrindo o Shade. O serviço da `v1.1.3` fica parado
   depois dessa atualização até o próximo boot; o app mostra "Reiniciar
   serviço" (pede o UAC) para a troca acontecer na hora, e `shade service
   start` faz o mesmo pelo terminal.
@@ -422,8 +421,9 @@ botão "Reiniciar serviço" do app (`servicemove.StartElevated`). Também abre o
 `govpn.exe` à mão, com o serviço `govpn` parado e sem ele. Nos dois caminhos,
 confere que só sobra a instalação, igual à do `service install` (serviço,
 atalho, links e a entrada na lista de apps), que a pasta do `govpn.exe` fica
-vazia e, aberto à mão, que o início com a sessão do app antigo passa a abrir a
-instalação.
+vazia (depois da troca do serviço, só quando o app antigo, que virou cópia da
+instalação, roda como no login) e que o início com a sessão do app antigo
+passa a abrir a instalação.
 
 O CI não cobre (confira numa VM antes de uma release, nunca no PC de quem usa
 o cliente):

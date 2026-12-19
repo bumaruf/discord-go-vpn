@@ -27,13 +27,9 @@ func OpenFromInstall(args []string) (bool, int) {
 	}
 	here, err := Opening{
 		Exe: exe, Installed: installed, Services: servicemove.Registered{},
-		Install:         func() error { return installElevated(exe) },
-		RemoveLeftovers: func(paths []string) { startRemoval(installed, paths) },
-		Reopen: func(args []string) error {
-			cmd := exec.Command(installed, args...)
-			cmd.Dir = filepath.Dir(installed)
-			return cmd.Start()
-		},
+		Install:  func() error { return installElevated(exe) },
+		RemoveV1: func(paths []string) { startRemoval(installed, paths) },
+		Reopen:   func(args []string) error { return reopen(installed, args) },
 	}.Here(args)
 	switch {
 	case errors.Is(err, errInstallReported):
@@ -48,6 +44,25 @@ func OpenFromInstall(args []string) (bool, int) {
 	_ = registerSchemes(registry.CURRENT_USER, exe)
 	adoptAutostart(installed)
 	return true, 0
+}
+
+// reopen starts the installed window. Elevated, as when the v1 console relaunched this
+// release, it has the shell start it as the person instead, without args: an elevated
+// window is out of reach of their links and file drops.
+func reopen(installed string, args []string) error {
+	if console.IsElevated() && shellRunning() {
+		return exec.Command("explorer.exe", installed).Start()
+	}
+	cmd := exec.Command(installed, args...)
+	cmd.Dir = filepath.Dir(installed)
+	return cmd.Start()
+}
+
+var getShellWindow = windows.NewLazySystemDLL("user32.dll").NewProc("GetShellWindow")
+
+func shellRunning() bool {
+	h, _, _ := getShellWindow.Call()
+	return h != 0
 }
 
 // adoptAutostart points the person's start of the v1 app with the session at the install.

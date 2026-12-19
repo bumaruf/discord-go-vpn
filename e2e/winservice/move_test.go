@@ -31,7 +31,7 @@ const (
 // TestMoveFromGovpnToShade registers the service as v1.1.3 did, from the folder where the person
 // ran govpn.exe service install, with this checkout's binary as an update leaves it there beside
 // the v1 app, and checks the move on the real SCM: first with the new service unable to serve,
-// then working, ending with only the install.
+// then working, ending with only the install once the person logs in again.
 func TestMoveFromGovpnToShade(t *testing.T) {
 	mc := newMachine(t)
 	m := mc.m
@@ -107,8 +107,17 @@ func TestMoveFromGovpnToShade(t *testing.T) {
 		})
 		// The legacy pipe, for a tray or app from before the move, once govpn left it.
 		waitFor(t, "shade on the old pipe", func() bool { return answers(t, `\\.\pipe\govpn`, pid(m, "shade")) })
-		onlyTheInstall(t, downloads)
+		removed(t, oldExe, oldExe+".old")
 		mc.installed(t)
+		// The person's session starts the app and their links open it: it became the install's
+		// binary, which at their next login reopens the install and removes the v1.
+		app := filepath.Join(downloads, "govpn-app.exe")
+		if data, err := os.ReadFile(app); err != nil || string(data) == v1Binary {
+			t.Fatalf("the v1 app was not made a copy of the install: %v", err)
+		}
+		run(t, app, "--hidden")
+		onlyTheInstall(t, downloads)
+		mc.startsWithSession(t)
 
 		// The old Program Files folder goes at shade's next start, govpn being gone.
 		restart(t, m, "shade")

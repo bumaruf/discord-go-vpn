@@ -3,14 +3,19 @@
 package winservice
 
 import (
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
 	"golang.org/x/sys/windows/registry"
 )
 
-const runKey = `Software\Microsoft\Windows\CurrentVersion\Run`
+const (
+	runKey   = `Software\Microsoft\Windows\CurrentVersion\Run`
+	v1Binary = "v1.1.3"
+)
 
 // TestV1ExeOpenedByHand is the v1 console that v1.1.3's update relaunched, or the person
 // opening govpn.exe again: this checkout's binary in govpn.exe's place, beside the v1 app that
@@ -27,8 +32,6 @@ func TestV1ExeOpenedByHand(t *testing.T) {
 			downloads := t.TempDir()
 			t.Cleanup(mc.clean)
 			exe := v1Layout(t, downloads)
-			app := filepath.Join(downloads, "govpn-app.exe")
-			startsWithSession(t, `"`+app+`" --hidden`)
 			if withService {
 				register(t, mc.m, "govpn", exe)
 			}
@@ -42,26 +45,50 @@ func TestV1ExeOpenedByHand(t *testing.T) {
 			}
 			onlyTheInstall(t, downloads)
 			mc.installed(t)
-			waitFor(t, "the v1 app's start with the session on the install", func() bool {
-				return startCommand(t) == `"`+mc.exe+`" --hidden`
-			})
+			mc.startsWithSession(t)
 		})
 	}
 }
 
+// startsWithSession opens the window from the install, as the Start menu does, and checks
+// that it moved the v1 app's start with the session to the install.
+func (mc *machine) startsWithSession(t *testing.T) {
+	t.Helper()
+	if err := exec.Command(mc.exe, "--hidden").Start(); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the v1 app's start with the session on the install", func() bool {
+		return startCommand(t) == `"`+mc.exe+`" --hidden`
+	})
+}
+
 // v1Layout puts in dir what v1.1.3 leaves once its update brought this release: govpn.exe, the
-// one it replaced moved aside, and the app beside them, which the update no longer reaches. It
-// returns govpn.exe.
+// one it replaced moved aside, and the app beside them, which the update no longer reaches and
+// the session starts. It returns govpn.exe.
 func v1Layout(t *testing.T, dir string) string {
 	t.Helper()
 	exe := filepath.Join(dir, "govpn.exe")
 	build(t, exe)
 	for _, name := range []string{"govpn.exe.old", "govpn-app.exe"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("v1.1.3"), 0o755); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(v1Binary), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
+	startWithSession(t, `"`+filepath.Join(dir, "govpn-app.exe")+`" --hidden`)
 	return exe
+}
+
+// removed waits for paths to go once the processes holding them end.
+func removed(t *testing.T, paths ...string) {
+	t.Helper()
+	waitFor(t, fmt.Sprint(paths, " removed"), func() bool {
+		for _, path := range paths {
+			if _, err := os.Stat(path); !os.IsNotExist(err) {
+				return false
+			}
+		}
+		return true
+	})
 }
 
 // onlyTheInstall waits for the v1's files to go from dir once the processes holding them end,
@@ -74,9 +101,9 @@ func onlyTheInstall(t *testing.T, dir string) {
 	})
 }
 
-// startsWithSession has the job's user start command with the session, as the v1 app turned
+// startWithSession has the job's user start command with the session, as the v1 app turned
 // itself on, under the name it used.
-func startsWithSession(t *testing.T, command string) {
+func startWithSession(t *testing.T, command string) {
 	t.Helper()
 	k, _, err := registry.CreateKey(registry.CURRENT_USER, runKey, registry.SET_VALUE)
 	if err != nil {

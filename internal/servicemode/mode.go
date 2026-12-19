@@ -14,11 +14,11 @@ const (
 	Uninstall
 	// Start starts a stopped service: the app's "Reiniciar serviço".
 	Start
-	// RemoveLeftovers removes what a v1 install left (leftovers), run from the install.
-	RemoveLeftovers
+	// RemoveV1 removes what a v1 install left (v1Files), run from the install.
+	RemoveV1
 )
 
-const removeLeftoversArg = "remove-leftovers"
+const removeV1Arg = "remove-v1"
 
 // ServiceMode picks the mode for the arguments Args returned; underSCM reports
 // whether the Service Control Manager started this process.
@@ -31,8 +31,8 @@ func ServiceMode(args []string, underSCM func() bool) Mode {
 			return Uninstall
 		case "start":
 			return Start
-		case removeLeftoversArg:
-			return RemoveLeftovers
+		case removeV1Arg:
+			return RemoveV1
 		}
 	}
 	if underSCM() {

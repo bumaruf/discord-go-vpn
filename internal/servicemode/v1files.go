@@ -19,12 +19,13 @@ const migrationMarker = "shade-migration-failed"
 // legacyApps are the v1 app's executables, which its updates kept beside the program.
 var legacyApps = []string{"govpn-app.exe", "shade-app.exe"}
 
-// leftovers is what a v1 install left of itself when exe is its executable, which v1.1.3's
-// update replaced with this release under its old name (docs/legacy.md): exe, the app beside
-// it, what their updates moved aside and a failed move's marker, those that exist. Any other
-// exe, as a shade.exe the person downloaded, is theirs: nothing.
-func leftovers(exe string) []string {
-	if !legacyExe(filepath.Base(exe)) {
+// v1Files is what a v1 install left of itself when exe is its executable, which v1.1.3's
+// update replaced with this release under its old name (docs/legacy.md), or its app, which
+// the old service's move replaced with the install's: exe, the app beside it, what their
+// updates moved aside and a failed move's marker, those that exist. Any other exe, as a
+// shade.exe the person downloaded, is theirs: nothing.
+func v1Files(exe string) []string {
+	if name := filepath.Base(exe); !legacyExe(name) && !legacyApp(name) {
 		return nil
 	}
 	dir := filepath.Dir(exe)
@@ -35,7 +36,7 @@ func leftovers(exe string) []string {
 	}
 	var found []string
 	for _, path := range candidates {
-		if _, err := os.Lstat(path); err == nil {
+		if _, err := os.Lstat(path); err == nil && !slices.Contains(found, path) {
 			found = append(found, path)
 		}
 	}
@@ -55,6 +56,9 @@ func legacyApp(path string) bool {
 	name := strings.ToLower(path[strings.LastIndexAny(path, `\/`)+1:])
 	return slices.Contains(legacyApps, name)
 }
+
+// appFile is the v1 app or what its update moved aside.
+func appFile(path string) bool { return legacyApp(strings.TrimSuffix(path, ".old")) }
 
 // adoptedAutostart is command, a program the session starts, pointed at installed when it was
 // the v1 app, whose file the migration removes.

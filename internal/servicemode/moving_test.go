@@ -2,8 +2,10 @@ package servicemode
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -29,13 +31,20 @@ func newMoving(t *testing.T, exe string, beside []string, moved bool, moveErr er
 		m.steps = append(m.steps, "register "+exe)
 		return nil
 	}
-	m.RemoveLeftovers = func(paths []string) { m.steps = append(m.steps, removal(paths)) }
+	m.RemoveV1 = func(paths []string) { m.steps = append(m.steps, removal(paths)) }
 	for _, name := range append([]string{exe}, beside...) {
 		write(t, filepath.Join(dir, "Downloads", name))
 	}
-	write(t, m.Installed)
+	if err := os.MkdirAll(filepath.Dir(m.Installed), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(m.Installed, []byte(installedBinary), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	return m
 }
+
+const installedBinary = "the install's shade.exe"
 
 func TestTheV1ServiceUpdatedInPlaceLeavesOnlyTheInstall(t *testing.T) {
 	for _, tc := range []struct {
@@ -46,11 +55,16 @@ func TestTheV1ServiceUpdatedInPlaceLeavesOnlyTheInstall(t *testing.T) {
 		moveErr   error
 		wantStops bool
 		wantSteps []string
+		// wantForwarded are the apps beside exe that became copies of the install.
+		wantForwarded []string
 	}{
 		{
-			name: "with the app beside it: it moves, registers the install and removes the v1",
-			exe:  "govpn.exe", beside: []string{"govpn-app.exe"}, moved: true, wantStops: true,
-			wantSteps: []string{"move", "register INSTALLED", "remove govpn.exe govpn-app.exe"},
+			// The person's session starts the app and points their links at it, which only their
+			// session can change: the copy, run at their next login, reopens the install.
+			name: "with the app beside it: it moves, registers the install, makes the app a copy of it and removes the rest",
+			exe:  "govpn.exe", beside: []string{"govpn.exe.old", "govpn-app.exe", "govpn-app.exe.old"}, moved: true, wantStops: true,
+			wantSteps:     []string{"move", "register INSTALLED", "remove govpn.exe govpn.exe.old"},
+			wantForwarded: []string{"govpn-app.exe"},
 		},
 		{
 			name: "alone", exe: "govpn.exe", moved: true, wantStops: true,
@@ -92,6 +106,19 @@ func TestTheV1ServiceUpdatedInPlaceLeavesOnlyTheInstall(t *testing.T) {
 			if !slices.Equal(m.steps, want) {
 				t.Errorf("steps = %q, want %q", m.steps, want)
 			}
+			for _, name := range tc.beside {
+				// Making a copy over the app replaces what its update moved aside.
+				data, err := os.ReadFile(filepath.Join(filepath.Dir(m.Exe), name))
+				if os.IsNotExist(err) && strings.HasSuffix(name, ".old") {
+					continue
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				if forwarded := string(data) == installedBinary; forwarded != slices.Contains(tc.wantForwarded, name) {
+					t.Errorf("%s is a copy of the install: %v, want %v", name, forwarded, !forwarded)
+				}
+			}
 		})
 	}
 }
@@ -111,7 +138,7 @@ func TestTheServiceFromTheInstallServes(t *testing.T) {
 }
 
 // A shortcut or link the install couldn't register doesn't take the service back.
-func TestAFailedRegistrationStillLeavesTheOldService(t *testing.T) {
+func TestAFailedRegistrationStillRetiresTheOldService(t *testing.T) {
 	m := newMoving(t, "govpn.exe", nil, true, nil)
 	failed := errors.New("access denied")
 	m.Register = func(string) error {

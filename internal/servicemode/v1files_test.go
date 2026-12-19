@@ -10,7 +10,7 @@ import (
 
 // A v1 install is govpn.exe wherever the person ran it, which v1.1.3's update replaced with
 // this release under its own name, maybe with the app beside it.
-func TestLeftoversAreWhatAV1InstallLeftBesideItsExecutable(t *testing.T) {
+func TestV1FilesAreWhatAV1InstallLeftBesideItsExecutable(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		exe    string
@@ -33,6 +33,11 @@ func TestLeftoversAreWhatAV1InstallLeftBesideItsExecutable(t *testing.T) {
 			beside: []string{"shade-app.exe"},
 			want:   []string{"govpn.exe", "shade-app.exe"},
 		},
+		{
+			name: "the v1 app's copy of the install, which the old service's move left", exe: "govpn-app.exe",
+			beside: []string{"govpn-app.exe.old", "shade-app.exe"},
+			want:   []string{"govpn-app.exe", "govpn-app.exe.old", "shade-app.exe"},
+		},
 		{name: "the arm64 release's file", exe: "govpn-arm64.exe", want: []string{"govpn-arm64.exe"}},
 		{name: "a second download of it", exe: "govpn (1).exe", want: []string{"govpn (1).exe"}},
 		{name: "the name before govpn", exe: "discord-go-vpn.exe", want: []string{"discord-go-vpn.exe"}},
@@ -52,8 +57,8 @@ func TestLeftoversAreWhatAV1InstallLeftBesideItsExecutable(t *testing.T) {
 			for _, name := range tc.want {
 				want = append(want, filepath.Join(dir, name))
 			}
-			if got := leftovers(filepath.Join(dir, tc.exe)); !slices.Equal(got, want) {
-				t.Errorf("Leftovers = %q, want %q", got, want)
+			if got := v1Files(filepath.Join(dir, tc.exe)); !slices.Equal(got, want) {
+				t.Errorf("v1Files = %q, want %q", got, want)
 			}
 		})
 	}
@@ -87,7 +92,7 @@ func TestTheV1AppsStartWithTheSessionMovesToTheInstall(t *testing.T) {
 
 // The files a v1 install left are held until its processes end: the old service, the v1
 // console that relaunched this release, the v1 app in the tray.
-func TestRemovingLeftoversWaitsForWhatHoldsThem(t *testing.T) {
+func TestRemovingV1FilesWaitsForWhatHoldsThem(t *testing.T) {
 	dir := t.TempDir()
 	free := filepath.Join(dir, "govpn-app.exe")
 	write(t, free)

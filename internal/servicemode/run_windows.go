@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"golang.org/x/sys/windows"
@@ -45,8 +46,8 @@ func Run(args []string) int {
 		return holdWindow(uninstallService(args[1:]))
 	case Start:
 		return startService()
-	case RemoveLeftovers:
-		removeLeftovers(args[1:])
+	case RemoveV1:
+		removeV1(args[1:])
 		return 0
 	case Foreground:
 		console.AttachParentConsole()
@@ -233,7 +234,7 @@ func moveService() bool {
 		Move:            func() (bool, error) { return mover.Move(plan) },
 		RemoveOldFolder: func() { mover.RemoveLeftovers(plan) },
 		Register:        registerShell,
-		RemoveLeftovers: func(paths []string) { startRemoval(plan.To.Exe, paths) },
+		RemoveV1:        func(paths []string) { startRemoval(plan.To.Exe, paths) },
 	}.Run()
 	if err != nil {
 		log.Printf("service: moving to the %s service: %v", serviceName, err)
@@ -346,17 +347,18 @@ func uninstallService(args []string) int {
 
 // startRemoval has the install remove paths, which this process holds, once it's gone.
 func startRemoval(installed string, paths []string) {
-	cmd := exec.Command(installed, append([]string{Command, removeLeftoversArg}, paths...)...)
+	cmd := exec.Command(installed, append([]string{Command, removeV1Arg}, paths...)...)
 	if cmd.Start() == nil {
 		_ = cmd.Process.Release()
 	}
 }
 
-// removeLeftovers waits for the processes of a v1 install to end, closing its app, which the
-// window replaces; what stays held goes at the next boot, when this runs as administrator.
-func removeLeftovers(paths []string) {
+// removeV1 waits for the processes of a v1 install to end, closing those its v1 app and the
+// v1 console waiting with the replaced exe run, which the window replaces; what stays held
+// goes at the next boot, when this runs as administrator.
+func removeV1(paths []string) {
 	for _, path := range paths {
-		if legacyApp(path) {
+		if appFile(path) || strings.HasSuffix(path, ".old") {
 			closeWindows(path)
 		}
 	}
