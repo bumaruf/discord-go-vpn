@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"golang.org/x/sys/windows/registry"
@@ -51,14 +53,19 @@ func TestV1ExeOpenedByHand(t *testing.T) {
 }
 
 // startsWithSession opens the window from the install, as the Start menu does, and checks
-// that it moved the v1 app's start with the session to the install.
+// that the session starts the install instead of the v1 app. The window's first run on a
+// machine turns its own start on, under its own name, in place of the one it adopted.
 func (mc *machine) startsWithSession(t *testing.T) {
 	t.Helper()
 	if err := exec.Command(mc.exe, "--hidden").Start(); err != nil {
 		t.Fatal(err)
 	}
+	want := `"` + mc.exe + `" --hidden`
 	waitFor(t, "the v1 app's start with the session on the install", func() bool {
-		return startCommand(t) == `"`+mc.exe+`" --hidden`
+		commands := startCommands(t)
+		return slices.Contains(commands, want) && !slices.ContainsFunc(commands, func(c string) bool {
+			return strings.Contains(strings.ToLower(c), "govpn-app.exe")
+		})
 	})
 }
 
@@ -115,19 +122,31 @@ func startWithSession(t *testing.T, command string) {
 	}
 	t.Cleanup(func() {
 		if k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.SET_VALUE); err == nil {
-			_ = k.DeleteValue("Go VPN")
+			// The v1 app's name, and the window's own.
+			for _, name := range []string{"Go VPN", "shade"} {
+				_ = k.DeleteValue(name)
+			}
 			_ = k.Close()
 		}
 	})
 }
 
-func startCommand(t *testing.T) string {
+func startCommands(t *testing.T) []string {
 	t.Helper()
 	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer k.Close()
-	v, _, _ := k.GetStringValue("Go VPN")
-	return v
+	names, err := k.ReadValueNames(-1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var commands []string
+	for _, name := range names {
+		if v, _, err := k.GetStringValue(name); err == nil {
+			commands = append(commands, v)
+		}
+	}
+	return commands
 }
