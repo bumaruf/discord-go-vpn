@@ -28,11 +28,7 @@ func OpenFromInstall(args []string) (bool, int) {
 	here, err := Opening{
 		Exe: exe, Installed: installed, Services: servicemove.Registered{},
 		Install: func() error { return installElevated(exe) },
-		Reopen: func(args []string) error {
-			cmd := exec.Command(installed, args...)
-			cmd.Dir = filepath.Dir(installed)
-			return cmd.Start()
-		},
+		Reopen:  func(args []string) error { return StartInstalled(args, nil) },
 	}.Here(args)
 	switch {
 	case errors.Is(err, errInstallReported):
@@ -46,6 +42,21 @@ func OpenFromInstall(args []string) (bool, int) {
 	// machine's, at wherever they ran from.
 	_ = registerSchemes(registry.CURRENT_USER, exe)
 	return true, 0
+}
+
+// StartInstalled starts the install's window with args, and env replacing those variables in
+// this process's environment.
+func StartInstalled(args, env []string) error {
+	installed, err := installedExe()
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(installed, args...)
+	cmd.Dir = filepath.Dir(installed)
+	if env != nil {
+		cmd.Env = append(os.Environ(), env...)
+	}
+	return cmd.Start()
 }
 
 // errInstallReported is a failed install, which told the person why.

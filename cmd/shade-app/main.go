@@ -64,15 +64,15 @@ func main() {
 	if here, code := servicemode.OpenFromInstall(os.Args[1:]); !here {
 		os.Exit(code)
 	}
-	// The window never updates itself: the service replaces the executable (internal/update).
+	awaitPrevious()
 	shadeFile, fromMemory := window.Launched()
 	if fromMemory {
 		window.NameProcess()
 	}
 
 	em := &emitter{}
-	core := desktop.New(em)
 	sh := &shell{}
+	core := desktop.New(em, reopener{sh})
 
 	app := application.New(application.Options{
 		Name:        "Shade",
