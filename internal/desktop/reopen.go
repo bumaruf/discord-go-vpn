@@ -1,7 +1,6 @@
 package desktop
 
-// The window never updates itself: the service replaces the file both run (internal/update), and
-// the window reopens from it once the service answers in another version.
+// A window reopens from the file the service runs once the service answers in another version.
 const (
 	// ReopenedEnv names, in a reopened window, the service's version it reopened for: a window
 	// that still isn't in it, from a file the update didn't replace, would only reopen again.

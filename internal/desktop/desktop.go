@@ -50,8 +50,7 @@ type App struct {
 	// where there is none to restart.
 	registration registration
 	// window reopens in the service's version; nil never reopens.
-	window Window
-	// version is this build's, update.Version.
+	window  Window
 	version string
 	// reopenedFor and reopenedScreen are what the reopen that started this window carried.
 	reopenedFor, reopenedScreen string

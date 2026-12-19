@@ -28,7 +28,6 @@ func (r reopener) Reopen(hidden bool, env []string) error {
 	return nil
 }
 
-// awaitPrevious waits for the window this one replaces to exit.
 func awaitPrevious() {
 	pid, err := strconv.Atoi(os.Getenv(previousEnv))
 	if err != nil {

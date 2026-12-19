@@ -54,6 +54,7 @@ func StartInstalled(args, env []string) error {
 	cmd := exec.Command(installed, args...)
 	cmd.Dir = filepath.Dir(installed)
 	if env != nil {
+		// exec.Cmd keeps the last value of a name.
 		cmd.Env = append(os.Environ(), env...)
 	}
 	return cmd.Start()
