@@ -90,7 +90,7 @@ release_files() {
 		;;
 	aarch64 | arm64)
 		base=https://github.com/$REPO/releases/download/$V1_RELEASE
-		assets=govpn-arm64 app_assets= notice="o Shade v2 não tem versão para Linux arm64: instalo a $V1_RELEASE"
+		assets=govpn-arm64 app_assets='' notice="o Shade v2 não tem versão para Linux arm64: instalo a $V1_RELEASE"
 		;;
 	*) return 1 ;;
 	esac
