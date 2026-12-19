@@ -220,11 +220,13 @@ Quem segura a rede é sempre o serviço (Linux ou Windows): o app só conversa c
 ele e empresta a sessão da conta para o túnel e a rede das salas subirem. Depois do login, as salas sobem sozinhas; ao abrir, o túnel do
 Discord liga se a opção estiver marcada (padrão).
 
-- **Linux, um arquivo só:** em amd64 o próprio `shade` leva a janela dentro
-  (precisa do WebKitGTK 6: `libwebkitgtk-6.0-4` no Debian e no Ubuntu 24.04+,
-  `webkitgtk6.0` no Fedora). Aberto sem argumentos (ou com `--hidden` ou um link), ele a carrega da memória
-  quando o WebKitGTK 6 existe; sem ele, diz no terminal e por notificação qual
-  pacote instalar. O serviço não depende da janela e sobe nos dois casos.
+- **Linux (amd64):** um arquivo só, o `shade`, que leva a janela dentro.
+  Aberto sem argumentos (ou com `--hidden` ou um link), ele a carrega da memória
+  quando o WebKitGTK 6 existe (`libwebkitgtk-6.0-4` no Debian e no Ubuntu
+  24.04+, `webkitgtk6.0` no Fedora, `webkitgtk-6.0` no Arch); sem ele, diz no
+  terminal e por notificação qual pacote instalar. O serviço não depende da
+  janela e sobe nos dois casos. O Linux arm64 fica na v1: o `install.sh` instala
+  a `v1.1.3` ali.
 - **Windows:** o app é o próprio `shade.exe`, que também é o serviço e se
   instala sozinho na primeira abertura. Precisa do WebView2, que já vem no
   Windows 10 e 11.
@@ -272,31 +274,28 @@ curl -fsSL https://raw.githubusercontent.com/bumaruf/discord-go-vpn/main/install
 ```
 
 O instalador (`install.sh`) baixa a versão mais nova e a entrega ao próprio
-programa (`shade system install`), que se põe em `/opt/shade` e cria três
-coisas (uma release de antes do Shade ainda é instalada pelo script, em
-`/opt/govpn` e `govpn.service`):
+programa (`shade system install`), que se põe em `/opt/shade/shade`, um
+arquivo só (uma release de antes do Shade ainda é instalada pelo script, em
+`/opt/govpn` e `govpn.service`), e cria:
 
-- **um serviço systemd** (`shade.service`), que roda como root e é o
-  único que mexe na rede. Ele fica parado até alguém pedir para conectar, e
-  então faz o que o `sudo ./shade` faz avulso: atualização, acesso, túnel e
-  Discord, aberto como o seu usuário, na sua sessão;
-- **o [app](#o-app)**, onde há WebKitGTK 6 em amd64, que abre na bandeja a
-  cada login; em outros casos,
-- **um ícone na bandeja**, que abre sozinho a cada login e conecta o túnel. O
-  ícone é o Eclipse, na cor do estado: azul conectado, amarelo reconectando,
-  vermelho com o Discord na rede normal, cinza desconectado. O menu tem
-  conectar/desconectar, tentar agora, abrir o painel e fechar o Shade;
-- **o painel**: `shade` num terminal, sem `sudo`, mostra o túnel do
-  serviço. Fechar o painel não derruba nada.
+- **um serviço systemd** (`shade.service`), que roda o próprio `shade` como
+  root e é o único que mexe na rede. Ele fica parado até alguém pedir para
+  conectar, e então cuida da atualização, do acesso, do túnel e do Discord,
+  aberto como o seu usuário, na sua sessão;
+- **uma entrada no menu de aplicativos**, que abre o [app](#o-app) e também os
+  links `shade://` e `govpn://`.
 
-Sem token salvo, o serviço pede um e a bandeja abre o painel para colar. Um
-token salvo por um `sudo ./govpn` ou `sudo ./shade` anterior é aproveitado.
-Com o serviço instalado, `-c` ainda roda um túnel avulso; `-token` entrega o
-token ao serviço.
+Ao terminar, o instalador abre o app na bandeja da sua sessão (instalando por
+SSH, sem sessão aberta, abra pelo menu); aberto uma vez, o app liga o próprio
+início no login (dá para desligar nas configurações).
+Sem o WebKitGTK 6, o serviço é instalado assim mesmo e o instalador diz qual
+pacote instalar para a janela abrir. Em Linux arm64, onde a v2 não existe,
+ele avisa e instala a `v1.1.3`.
 
-O ícone aparece em barras que seguem o StatusNotifierItem (Waybar, KDE, a
-extensão AppIndicator do GNOME). Para remover: `sudo sh install.sh --uninstall`
-(`--purge` apaga também o token).
+Para remover: `sudo sh install.sh --uninstall`. Saem o programa, o serviço, a
+entrada de menu e os links; a sua conta e as configurações do app ficam, para
+uma reinstalação já entrar logada, e o início no login fica desligado até lá.
+`--purge` apaga também o token salvo pelo serviço.
 
 Quem instalou com um nome antigo (`govpn` ou `discord-go-vpn`) não precisa
 fazer nada: quando o update automático traz a versão do Shade, o serviço

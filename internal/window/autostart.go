@@ -55,8 +55,10 @@ func (a Autostart) Set(on bool) error {
 	if err := os.MkdirAll(a.Dir, 0o755); err != nil {
 		return err
 	}
+	// TryExec makes the session skip the entry while the file is uninstalled,
+	// keeping the person's choice for a reinstall.
 	entry := "[Desktop Entry]\nType=Application\nName=Shade\n" + a.execLine() +
-		"\nX-GNOME-Autostart-enabled=true\nTerminal=false\n"
+		"\nTryExec=" + a.Executable + "\nX-GNOME-Autostart-enabled=true\nTerminal=false\n"
 	return os.WriteFile(a.path(), []byte(entry), 0o644)
 }
 
