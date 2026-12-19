@@ -6,11 +6,7 @@
 // dynamic loader finds every library the window links.
 package window
 
-import (
-	"os"
-
-	"github.com/bumaruf/discord-go-vpn/internal/desktop"
-)
+import "os"
 
 // ExecutableEnv names, in the window's environment, the shade file that ran it:
 // run from memory, the window's own path is a memfd nothing can start again.
@@ -23,15 +19,4 @@ const HiddenFlag = "--hidden"
 func Launched() (string, bool) {
 	exe := os.Getenv(ExecutableEnv)
 	return exe, exe != ""
-}
-
-// Wanted reports whether args, os.Args[1:], open the window: none, as the menu
-// entry does, HiddenFlag, or the app's links.
-func Wanted(args []string) bool {
-	for _, a := range args {
-		if a != HiddenFlag && !desktop.IsAppLink(a) {
-			return false
-		}
-	}
-	return true
 }

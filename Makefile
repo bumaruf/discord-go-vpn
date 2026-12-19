@@ -1,5 +1,5 @@
-#   make           client for this system; on Linux amd64 it carries the window, built first
-#   make app       desktop app for this system (needs Node, and GTK 4 + WebKitGTK 6 on Linux)
+#   make           the Linux client (cmd/shade); on amd64 it carries the window, built first
+#   make app       the window alone (shade-app) for this system (needs Node, and GTK 4 + WebKitGTK 6 on Linux)
 #   make window    the Linux window (as make app) where shade embeds it
 #   make dist      the release's executables (update.ReleaseFiles: Linux amd64, Windows amd64 and arm64), Windows installers and Linux packages, with SHA256SUMS; VERSION=v1.2.3 for a release
 #   make packages  the .deb, .rpm and Arch packages of dist/shade-linux-amd64 (dist runs it)

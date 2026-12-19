@@ -164,12 +164,6 @@ func New(opts Options) *Supervisor {
 // Updates carries each new Status; frames a slow reader misses are dropped.
 func (s *Supervisor) Updates() <-chan Status { return s.updates }
 
-func (s *Supervisor) Status() Status {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.status
-}
-
 // Refresh renews now, picking up rooms joined or left elsewhere. It never blocks.
 func (s *Supervisor) Refresh() {
 	select {
