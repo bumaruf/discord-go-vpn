@@ -6,7 +6,7 @@ arch: amd64
 platform: linux
 version: ${PACKAGE_VERSION}
 section: net
-maintainer: bumaruf <bumaruf@users.noreply.github.com>
+maintainer: &maintainer bumaruf <bumaruf@users.noreply.github.com>
 description: O Discord num túnel WireGuard só dele, e salas para jogar em rede.
 homepage: https://github.com/bumaruf/discord-go-vpn
 license: GPL-3.0-or-later
@@ -20,9 +20,9 @@ scripts:
   postinstall: build/package/postinstall.sh
   preremove: build/package/preremove.sh
 rpm:
-  packager: bumaruf <bumaruf@users.noreply.github.com>
+  packager: *maintainer
 archlinux:
-  packager: bumaruf <bumaruf@users.noreply.github.com>
+  packager: *maintainer
   scripts:
     postupgrade: build/package/postinstall.sh
 # The window links WebKitGTK 6; the service runs ip and opens Discord through sudo.

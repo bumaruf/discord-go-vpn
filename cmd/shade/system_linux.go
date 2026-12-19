@@ -67,7 +67,7 @@ func systemInstall(in *sysinstall.Installer, args []string) error {
 	binary := fs.String("binary", "", "o programa a instalar (o padrão é este)")
 	_ = fs.Parse(args)
 	if *owner == "" {
-		*owner, _ = in.Owner(ownerHints())
+		*owner = in.Owner(ownerHints())
 	}
 	u, err := user.Lookup(*owner)
 	if *owner == "" || *owner == "root" || err != nil {
@@ -104,8 +104,7 @@ func systemInstall(in *sysinstall.Installer, args []string) error {
 	return nil
 }
 
-// ownerHints is who asked for an install without -user: a package's
-// (build/package/postinstall.sh).
+// ownerHints is for an install without -user: a package's.
 func ownerHints() sysinstall.OwnerHints {
 	h := sysinstall.OwnerHints{SudoUser: os.Getenv("SUDO_USER")}
 	if uid := os.Getenv("PKEXEC_UID"); uid != "" {

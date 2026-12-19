@@ -46,8 +46,9 @@ same "$deb" "$(dpkg-deb --fsys-tarfile "$deb" | tar -xO ./opt/shade/shade | sum)
 rpm=$dir/shade-linux-amd64.rpm
 executable "$rpm" "$(rpm -qplv "$rpm")"
 has "$rpm" Requires "$(rpm -qpR "$rpm")" "webkitgtk6.0"
-has "$rpm" scripts "$(rpm -qp --scripts "$rpm")" "/opt/shade/shade system install"
-has "$rpm" scripts "$(rpm -qp --scripts "$rpm")" "/opt/shade/shade system uninstall"
+scripts=$(rpm -qp --scripts "$rpm")
+has "$rpm" scripts "$scripts" "/opt/shade/shade system install"
+has "$rpm" scripts "$scripts" "/opt/shade/shade system uninstall"
 same "$rpm" "$(bsdtar -xPOf "$rpm" /opt/shade/shade | sum)"
 
 arch=$dir/shade-linux-amd64.pkg.tar.zst
