@@ -130,14 +130,36 @@ func TestMoveFromGovpnToShade(t *testing.T) {
 	})
 }
 
+// build compiles the shade.exe a release ships: the window program, which the SCM runs as the
+// service.
 func build(t *testing.T, out string) {
 	t.Helper()
+	root := filepath.Join("..", "..")
+	embedFrontend(t, root)
 	// Any release version moves; the dead URL keeps the updater off GitHub.
-	ldflags := "-X " + updatePkg + ".Version=" + version + " -X " + updatePkg + ".releasesURL=http://127.0.0.1:9"
-	cmd := exec.Command("go", "build", "-ldflags", ldflags, "-o", out, "./cmd/shade")
-	cmd.Dir = filepath.Join("..", "..")
+	ldflags := "-H windowsgui -X " + updatePkg + ".Version=" + version + " -X " + updatePkg + ".releasesURL=http://127.0.0.1:9"
+	cmd := exec.Command("go", "build", "-tags", "app", "-ldflags", ldflags, "-o", out, "./cmd/shade-app")
+	cmd.Dir = root
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, output)
+	}
+}
+
+// embedFrontend stands in for the app's built frontend, which the job doesn't build and the
+// service never shows.
+func embedFrontend(t *testing.T, root string) {
+	t.Helper()
+	dist := filepath.Join(root, "cmd", "shade-app", "frontend", "dist")
+	if _, err := os.Stat(dist); err == nil {
+		return
+	}
+	if err := os.MkdirAll(dist, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dist) })
+	if err := os.WriteFile(filepath.Join(dist, "index.html"), []byte("<!doctype html>"), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
 
