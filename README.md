@@ -28,6 +28,7 @@ downloads — continua na rede normal. No celular, o app Android faz o mesmo.
 - [Android](#android)
 - [Compilando](#compilando)
 - [Atualização automática](#atualização-automática)
+  - [Arquivos da release](#arquivos-da-release)
 - [Quando o Windows acusa o executável](#quando-o-windows-acusa-o-executável)
 - [Decisões de projeto](#decisões-de-projeto)
 - [Estrutura do repositório](#estrutura-do-repositório)
@@ -311,11 +312,9 @@ ele, como a bandeja e o `shade`, e empresta a sessão da conta para a rede das
 salas subir. Depois do login, as salas sobem sozinhas; ao abrir, o túnel do
 Discord liga se a opção estiver marcada (padrão).
 
-- **Linux:** o instalador põe o app em `/opt/shade/shade-app` quando acha o
-  WebKitGTK 6 (`libwebkitgtk-6.0-4` no Debian e no Ubuntu 24.04+, `webkitgtk6.0`
-  no Fedora) em amd64. Sem ele, ou em arm64, fica a bandeja de sempre.
-- **Linux, um arquivo só:** além disso, em amd64 o próprio `shade` leva a janela dentro.
-  Aberto sem argumentos (ou com `--hidden` ou um link), ele a carrega da memória
+- **Linux, um arquivo só:** em amd64 o próprio `shade` leva a janela dentro
+  (precisa do WebKitGTK 6: `libwebkitgtk-6.0-4` no Debian e no Ubuntu 24.04+,
+  `webkitgtk6.0` no Fedora). Aberto sem argumentos (ou com `--hidden` ou um link), ele a carrega da memória
   quando o WebKitGTK 6 existe; sem ele, diz no terminal e por notificação qual
   pacote instalar. O serviço não depende da janela e sobe nos dois casos.
 - **Windows:** o app é o próprio `shade.exe`, que também é o serviço (instalado
@@ -325,8 +324,8 @@ Discord liga se a opção estiver marcada (padrão).
   (`govpn://invite/<código>` e `govpn://room/<código>`; o app também abre
   `shade://`); colar o link da página
   também funciona.
-- **Atualização:** o serviço atualiza o app junto com ele; um app instalado
-  numa pasta do próprio usuário também se atualiza sozinho ao abrir.
+- **Atualização:** a janela é o próprio executável, que o serviço atualiza
+  (veja [Atualização automática](#atualização-automática)).
 
 ### Na tela
 
@@ -476,7 +475,7 @@ Como instalar, usar e compilar: [`android/README.md`](android/README.md).
 ```sh
 make          # binário para este sistema; no Linux amd64 ele leva a janela, compilada antes (precisa do mesmo que o make app)
 make app      # o app de janela para este sistema (precisa de Node e, no Linux, de GTK 4 e WebKitGTK 6 de desenvolvimento)
-make dist     # Linux e Windows amd64/arm64, com SHA256SUMS (VERSION=v1.2.3 numa versão publicada)
+make dist     # os executáveis da release (Linux amd64, Windows amd64 e arm64), com SHA256SUMS (VERSION=v1.2.3 numa versão publicada)
 make test     # gofmt + go vet (Linux, Windows e Android) + gobind do mobile/ + testes
 make lint     # golangci-lint (Linux e Windows), configurado em .golangci.yml
 make e2e      # ponta a ponta: o cliente real contra um provisiond real (veja abaixo)
@@ -590,13 +589,21 @@ Outros alvos: `make syso` regera os recursos do Windows (manifest, metadados e
 
 ## Atualização automática
 
-Ao abrir, antes de levantar o túnel, o cliente de Linux e Windows procura a
-versão mais nova nas [Releases](https://github.com/bumaruf/discord-go-vpn/releases)
-deste repositório. Achando uma maior que a sua, baixa o binário da sua
-plataforma, troca o próprio executável e se reabre com os mesmos argumentos.
-Como isso acontece antes de conectar, uma atualização nunca derruba uma chamada.
-Se o GitHub não responder em 10 s, ou se algo falhar, o cliente avisa numa linha
-e segue com a versão atual. `-no-update` pula a verificação.
+Quem atualiza o Shade instalado no Linux e no Windows é o serviço: quando uma conexão o
+tira do ócio, antes de levantar o túnel, ele procura a versão mais nova nas
+[Releases](https://github.com/bumaruf/discord-go-vpn/releases) deste repositório.
+Achando uma maior que a sua, baixa o executável da sua plataforma, troca o
+arquivo que ele mesmo roda e se reabre nele. Como isso acontece antes de
+conectar, uma atualização nunca derruba uma chamada. Se o GitHub não responder
+em 10 s, ou se algo falhar, ele segue com a versão atual.
+
+É um arquivo só por plataforma, o mesmo que o serviço roda: `/opt/shade/shade` no
+Linux e `%ProgramFiles%\Shade\shade.exe` no Windows. Por isso o Shade se atualiza
+venha de onde vier a instalação (instalador, `install.sh`, pacote ou
+autoinstalação), desde que ela deixe o serviço rodando esse arquivo. A janela
+nunca se atualiza sozinha: ela é desse mesmo arquivo e abre na versão nova na
+próxima vez que for aberta. O `shade` aberto no terminal ainda procura uma
+versão nova ao abrir; `-no-update` pula essa verificação.
 
 **Por que dá para confiar.** Cada release traz um `update.json`, com a versão e
 o SHA-256 de cada binário, e o `update.json.sig`, a assinatura ed25519 dele. O
@@ -612,14 +619,37 @@ clientes: para isso precisaria da chave privada, que existe só como secret do C
   serviço, a cada conexão e antes do túnel subir; a bandeja vê a versão nova do
   serviço e se reabre nela.
 - **Windows:** um `.exe` em execução não pode ser sobrescrito, mas pode ser
-  renomeado: o antigo vira `shade.exe.old`, que a próxima abertura
-  apaga. A versão nova roda como processo filho na mesma janela.
+  renomeado: o antigo vira `shade.exe.old`, que a próxima verificação apaga. O
+  serviço sai com erro, e o Windows o reinicia já no arquivo novo.
 - **Android:** fica de fora por enquanto; o APK sai em cada release, mas se
   instala à mão.
 
 Um binário compilado sem `VERSION` (o `make` comum, ou `go build`) nunca se
 atualiza. Uma release publicada sem `update.json`, como todas as anteriores ao
 auto-update, é tratada como "nada a fazer", sem aviso.
+
+### Arquivos da release
+
+Os nomes não mudam de uma versão para outra, então
+`https://github.com/bumaruf/discord-go-vpn/releases/latest/download/<nome>`
+sempre entrega a versão mais nova:
+
+| Arquivo | O que é |
+|---|---|
+| `shade-linux-amd64` | o Shade do Linux amd64, com a janela dentro |
+| `shade-windows-amd64.exe` | o Shade do Windows x64 |
+| `shade-windows-arm64.exe` | o Shade do Windows arm64 |
+| `shade.apk` | o app Android |
+| `SHA256SUMS` | o SHA-256 de cada executável e do APK |
+| `update.json`, `update.json.sig` | o manifesto de atualização e a sua assinatura |
+
+O `update.json` traz as plataformas `linux/amd64`, `windows/amd64` e
+`windows/arm64`, cada uma apontando para o seu executável; a lista está em
+`ReleaseFiles` (`internal/update/manifest.go`), que o `make sign` assina. A
+`v1.1.3` lê as mesmas chaves e é assim que ela chega na v2. O Linux arm64 fica
+na v1: nenhuma release da v2 tem arquivo nem chave `linux/arm64` para ele, então
+quem está lá não recebe a v2, e o `install.sh` instala a `v1.1.3` nessa
+arquitetura.
 
 ### Publicando uma versão
 
@@ -670,7 +700,7 @@ disparam a heurística.
 **Não desligue o antivírus nem crie uma exclusão às cegas.** Confira o arquivo:
 
 ```powershell
-Get-FileHash .\shade.exe -Algorithm SHA256
+Get-FileHash .\shade-windows-amd64.exe -Algorithm SHA256
 ```
 
 O resultado tem de bater com a linha do `SHA256SUMS` publicado junto do binário.
