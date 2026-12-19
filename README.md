@@ -480,8 +480,9 @@ em 10 s, ou se algo falhar, ele segue com a versão atual.
 Linux e `%ProgramFiles%\Shade\shade.exe` no Windows. Por isso o Shade se atualiza
 venha de onde vier a instalação (instalador, `install.sh`, pacote ou
 autoinstalação), desde que ela deixe o serviço rodando esse arquivo. A janela
-nunca se atualiza sozinha: ela é desse mesmo arquivo e abre na versão nova na
-próxima vez que for aberta.
+nunca se atualiza sozinha: ela é desse mesmo arquivo e, quando o serviço volta
+numa versão diferente da dela, se reabre dele na versão nova, escondida se
+estava na bandeja e aberta na mesma tela se estava aberta.
 
 **Por que dá para confiar.** Cada release traz um `update.json`, com a versão e
 o SHA-256 de cada binário, e o `update.json.sig`, a assinatura ed25519 dele. O
