@@ -286,6 +286,7 @@ app/
 components/
   live-provider.tsx       provider do stream, compartilhado por cabeçalho e telas
   charts/                 Throughput (ao vivo) e DailyBars (consumo por dia do período), em Recharts
+  public/                 a moldura das páginas públicas e o "Baixar o app", que segue o sistema de quem abre
   ui/                     componentes do shadcn/ui e os do painel (PageHeader, StatusDot, TrafficPair)
 hooks/
   use-live.ts             SSE, fallback e backoff atrás de uma interface só
@@ -304,7 +305,8 @@ lib/
   settings.ts, overview.ts,
   signup-links.ts
   account-api.ts          as rotas públicas /v2/auth/* e /v2/signup-links, que o login e as páginas públicas usam
-  app-links.ts            os links govpn:// e o endereço de download
+  app-links.ts            os links govpn:// que o app abre
+  downloads.ts            o que "Baixar o app" oferece a cada sistema, pelos nomes fixos dos arquivos da release
   invites.ts, devices.ts  repositórios: páginas, rotas e ações leem e gravam os dados só
                           por eles, que chamam as rotas de dados do provisiond
   audit.ts                grava a auditoria das ações

@@ -1,11 +1,11 @@
-import { Download } from 'lucide-react'
 import type { Metadata } from 'next'
+import { GetTheApp } from '@/components/public/get-the-app'
 import { PublicShell } from '@/components/public/public-shell'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { readSignupLink } from '@/lib/account-api'
-import { appLink, DOWNLOAD_URL } from '@/lib/app-links'
+import { appLink } from '@/lib/app-links'
 
 export const dynamic = 'force-dynamic'
 
@@ -35,18 +35,9 @@ export default async function InvitePage({ params }: { params: Promise<{ code: s
               <Button asChild size="lg" className="w-full">
                 <a href={appLink('invite', code)}>Abrir no Shade</a>
               </Button>
-              <div className="flex w-full flex-col gap-2 border-t pt-5">
-                <p className="text-sm text-muted-foreground">Ainda não tem o app?</p>
-                <Button asChild variant="outline" className="w-full">
-                  <a href={DOWNLOAD_URL} target="_blank" rel="noreferrer">
-                    <Download aria-hidden />
-                    Baixar para Windows ou Linux
-                  </a>
-                </Button>
-                <p className="text-xs text-muted-foreground">
-                  Depois de instalar, abra este link de novo: o servidor já vem configurado.
-                </p>
-              </div>
+              <GetTheApp>
+                Depois de instalar, abra este link de novo: o servidor já vem configurado.
+              </GetTheApp>
             </>
           ) : (
             <div className="flex flex-col gap-2 py-4">
