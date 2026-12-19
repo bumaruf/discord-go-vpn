@@ -1,7 +1,7 @@
 // Package connectiontoken reads the connection token the panel hands out, which carries
 // everything the client needs to lease: the server, its certificate fingerprint and the
-// invite. The binary has nothing built in, so it asks for the token in the terminal
-// instead of requiring a flag, since the Windows .exe is started by double click.
+// invite. The binary has nothing built in: v1 installs saved the token, and the
+// Android app still takes one.
 package connectiontoken
 
 import (

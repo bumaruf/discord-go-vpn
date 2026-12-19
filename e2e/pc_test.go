@@ -70,7 +70,7 @@ func startPC(t *testing.T, n int) *pc {
 		filepath.Join(env.bin, "shade"), "service", "-user", "root", "-discord", newDiscordStub(t, home).path)
 	p.service.Env = append(withoutSudo(os.Environ()),
 		"HOME="+home,
-		"XDG_CONFIG_HOME="+filepath.Join(home, "config"),
+		"XDG_CONFIG_HOME="+configHome(home),
 		"RUNTIME_DIRECTORY="+p.runtime,
 		"SSL_CERT_FILE="+env.publicCA,
 	)
@@ -185,16 +185,16 @@ func reach(t *testing.T, from, to *pc, addr string) {
 	}
 }
 
-// shade runs a shade command in the pc as account's person, talking to the pc's service: the
-// socket's fixed path is bound to the pc's own in the mount namespace ip netns exec makes.
-func (p *pc) shade(t *testing.T, account *client, args ...string) *client {
+// app runs an appdriver command in the pc as account's person, talking to the pc's service:
+// the socket's fixed path is bound to the pc's own in the mount namespace ip netns exec makes.
+func (p *pc) app(t *testing.T, account *client, args ...string) *client {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(control.SocketPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	via := []string{"ip", "netns", "exec", p.netns, "sh", "-c",
 		`mount --bind "$0" ` + filepath.Dir(control.SocketPath) + ` && exec "$@"`, p.runtime}
-	return startShadeVia(t, account.home, via, args...)
+	return startAppVia(t, account.home, via, args...)
 }
 
 // slowDown caps what reaches the pc, so a transfer lasts long enough to cut it midway.

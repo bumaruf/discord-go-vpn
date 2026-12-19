@@ -19,7 +19,7 @@ A **seam** is the public boundary you observe behaviour at. Test only at seams a
 
 Seams this repo already has, and their fakes:
 
-- Client: `supervisor` with a `transport.Transport`; `profile` against `profile/profiletest`; `apiclient` against an `httptest` server; `startup.Reporter`; `ui` models; `internal/desktop` (the app without Wails); `mobile` (the Android API).
+- Client: `supervisor` with a `transport.Transport`; `profile` against `profile/profiletest`; `apiclient` against an `httptest` server; `service.Run` over its control socket; `internal/desktop` (the app without Wails); `mobile` (the Android API).
 - provisiond: `httpapi.New` with the fakes in `wireguardtest`, `authtest`, `accounttest`, `roomstest`, `mailtest`; Mongo through the integration tests.
 - Go ↔ TypeScript: the fixtures in `testdata/contracts/`.
 - End to end: `make e2e`, the real client against a real provisiond.

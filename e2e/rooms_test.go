@@ -10,7 +10,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 )
 
-var roomCode = regexp.MustCompile(`código (\S+) para`)
+var roomCode = regexp.MustCompile(`room code (\S+)`)
 
 // TestRoomMembersReachEachOtherDirectly is two people in one room, each on a pc of their own:
 // both services come up, reach the other without the relay, and carry TCP between them.
@@ -42,22 +42,22 @@ func TestRoomMembersMeetThroughTheRelayWithoutADirectPath(t *testing.T) {
 	reach(t, pcB, pcA, roomAddress(t, statusA))
 }
 
-// joinRoom has owner create a room and the others join it by its code, with the CLI.
+// joinRoom has owner create a room and the others join it by its code, in the app.
 func joinRoom(t *testing.T, owner *client, others ...*client) {
 	t.Helper()
 
-	create := owner.next(t, "rooms", "create", "Jogo")
+	create := owner.next(t, "create-room", "Jogo")
 	if code := create.exitCode(t); code != 0 {
-		t.Fatalf("shade rooms create exited %d:\n%s", code, create.out.String())
+		t.Fatalf("creating the room exited %d:\n%s", code, create.out.String())
 	}
 	m := roomCode.FindStringSubmatch(create.out.String())
 	if m == nil {
-		t.Fatalf("shade rooms create printed no code:\n%s", create.out.String())
+		t.Fatalf("creating the room printed no code:\n%s", create.out.String())
 	}
 	for _, c := range others {
-		join := c.next(t, "rooms", "join", m[1])
+		join := c.next(t, "join-room", m[1])
 		if code := join.exitCode(t); code != 0 {
-			t.Fatalf("shade rooms join exited %d:\n%s", code, join.out.String())
+			t.Fatalf("joining the room exited %d:\n%s", code, join.out.String())
 		}
 	}
 }

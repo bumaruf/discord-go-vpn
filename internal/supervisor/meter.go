@@ -10,8 +10,8 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/wg"
 )
 
-// Reading is the live tunnel's numbers. The screen polls it instead of getting
-// it through Updates, which would wake every other reader once a second.
+// Reading is the live tunnel's numbers. Readers poll it instead of getting it
+// through Updates, which would wake every other reader once a second.
 type Reading struct {
 	Traffic wg.Traffic
 	// Metered says the session's transport counts traffic, which WireSock
