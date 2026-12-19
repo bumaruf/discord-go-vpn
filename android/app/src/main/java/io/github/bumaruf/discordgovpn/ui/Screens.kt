@@ -93,6 +93,7 @@ fun MainScreen(actions: ScreenActions) {
         if (account != null) {
             signingIn = false
             opened = null
+            confirmed = null
         }
     }
     LaunchedEffect(loginLink, account) {
@@ -138,8 +139,7 @@ fun MainScreen(actions: ScreenActions) {
             val tunnelOn = current != null
             Prompt(
                 title = stringResource(R.string.link_confirm_title, target.host),
-                text = stringResource(R.string.link_confirm_text) +
-                    if (tunnelOn) " " + stringResource(R.string.link_confirm_stops_tunnel) else "",
+                text = stringResource(if (tunnelOn) R.string.link_confirm_text_tunnel else R.string.link_confirm_text),
                 confirm = stringResource(R.string.link_confirm),
                 onConfirm = {
                     opened = null

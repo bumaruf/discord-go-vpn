@@ -46,7 +46,7 @@ object Account {
 
     private val _redeeming = MutableStateFlow(false)
 
-    /** A login QR is being redeemed; an opened link waits to ask until it ends. */
+    /** A login QR is being redeemed. */
     val redeeming: StateFlow<Boolean> = _redeeming
 
     /**
