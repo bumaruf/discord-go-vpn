@@ -17,11 +17,10 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/wg"
 )
 
-// Paths promotes a member once its peer shows a handshake, so a handshake must mean a session
-// that carries traffic both ways. When two members open their direct peers at once, a device
-// can get the other's initiation and the response to its own together; wireguard-go before
-// 2631ce9 then built a session whose receiving index was gone: it sent, and dropped every
-// reply, while both sides showed a handshake.
+// When two members open their direct peers at once, a device can get the other's initiation
+// and the response to its own together; wireguard-go before 2631ce9 then built a session whose
+// receiving index was gone: it sent, and dropped every reply, while both sides showed the
+// handshake Paths promotes on. Its handshake workers race only with GOMAXPROCS above 1.
 func TestAHandshakeAfterCrossedInitiationsCarriesTrafficBothWays(t *testing.T) {
 	a, b := newDevicePair(t)
 	a.initiate(t, b)
@@ -31,14 +30,21 @@ func TestAHandshakeAfterCrossedInitiationsCarriesTrafficBothWays(t *testing.T) {
 	a.close()
 	b.close()
 
-	for i := range 20 {
-		a, b := newDevicePair(t)
-		crossHandshakes(t, a, b)
-		if a.handshaken() && (!a.reaches(b) || !b.reaches(a)) {
-			t.Fatalf("crossed handshake %d left a session that doesn't carry traffic both ways", i+1)
-		}
-		a.close()
-		b.close()
+	for i := range 8 {
+		t.Run(fmt.Sprint(i), func(t *testing.T) {
+			t.Parallel()
+			a, b := newDevicePair(t)
+			defer a.close()
+			defer b.close()
+			crossHandshakes(t, a, b)
+			// Crossed initiations may both fail, more than once; wireguard-go retries every 5 s or so.
+			if !a.handshaken(20 * time.Second) {
+				t.Fatal("the crossed handshakes never converged")
+			}
+			if !a.reaches(b) || !b.reaches(a) {
+				t.Fatal("the handshake left a session that doesn't carry traffic both ways")
+			}
+		})
 	}
 }
 
@@ -84,13 +90,24 @@ func newMemberDevice(t *testing.T, bind *pipeBind, addr netip.Addr) *memberDevic
 	return m
 }
 
+// addPeer leaves the keepalive off, unlike Apply, so that nothing initiates before the test does.
 func (m *memberDevice) addPeer(t *testing.T, other *memberDevice) {
+	t.Helper()
+	m.setPeer(t, other, fmt.Sprintf("endpoint=pipe\nallowed_ip=%s/32\n", other.addr))
+}
+
+func (m *memberDevice) initiate(t *testing.T, other *memberDevice) {
+	t.Helper()
+	m.setPeer(t, other, fmt.Sprintf("persistent_keepalive_interval=%d\n", keepaliveSeconds))
+}
+
+func (m *memberDevice) setPeer(t *testing.T, other *memberDevice, uapi string) {
 	t.Helper()
 	key, err := wg.HexKey(other.pub)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := m.dev.IpcSet(fmt.Sprintf("public_key=%s\nendpoint=pipe\nallowed_ip=%s/32\n", key, other.addr)); err != nil {
+	if err := m.dev.IpcSet("public_key=" + key + "\n" + uapi); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -107,20 +124,9 @@ func crossHandshakes(t *testing.T, a, b *memberDevice) {
 	}
 }
 
-func (m *memberDevice) initiate(t *testing.T, other *memberDevice) {
-	t.Helper()
-	key, err := wg.HexKey(other.pub)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := m.dev.IpcSet("public_key=" + key + "\npersistent_keepalive_interval=25\n"); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// handshaken says whether m's peer shows a handshake within a moment, as Paths reads it.
-func (m *memberDevice) handshaken() bool {
-	for end := time.Now().Add(50 * time.Millisecond); time.Now().Before(end); time.Sleep(time.Millisecond) {
+// handshaken says whether m's peer shows a handshake within timeout, as Paths reads it.
+func (m *memberDevice) handshaken(timeout time.Duration) bool {
+	for end := time.Now().Add(timeout); time.Now().Before(end); time.Sleep(time.Millisecond) {
 		uapi, err := m.dev.IpcGet()
 		if err == nil && len(parseHandshakes(uapi)) > 0 {
 			return true
