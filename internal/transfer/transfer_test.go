@@ -626,27 +626,42 @@ func TestSenderStallsWhenTheReceiverStopsReading(t *testing.T) {
 
 // transferflow takes the path down as soon as Receive returns.
 func TestSenderHearsTheAnswerBeforeTheReceiverTakesThePathDown(t *testing.T) {
-	src := t.TempDir()
-	write(t, filepath.Join(src, "a.txt"), "conteúdo")
-	bundle, _ := Collect([]string{filepath.Join(src, "a.txt")})
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	ln := listen(t)
-	sent := make(chan error, 1)
-	go func() { sent <- Serve(ctx, ln, secret, bundle, Options{StallTimeout: time.Second}) }()
+	for name, tc := range map[string]struct {
+		// flipAt, when set, corrupts the received bytes there, so the answer is a problem.
+		flipAt int
+		want   error
+	}{
+		"saved":   {want: nil},
+		"corrupt": {flipAt: 4 + 50, want: ErrCorrupt},
+	} {
+		t.Run(name, func(t *testing.T) {
+			src := t.TempDir()
+			write(t, filepath.Join(src, "a.txt"), "conteúdo")
+			bundle, _ := Collect([]string{filepath.Join(src, "a.txt")})
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			ln := listen(t)
+			sent := make(chan error, 1)
+			go func() { sent <- Serve(ctx, ln, secret, bundle, Options{StallTimeout: time.Second}) }()
 
-	conn, err := net.Dial("tcp", ln.Addr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := newLaggyConn(conn, 50*time.Millisecond)
-	t.Cleanup(func() { close(path.queue); conn.Close() })
-	if _, err := Receive(ctx, path, secret, t.TempDir(), Options{}); err != nil {
-		t.Fatal(err)
-	}
-	path.takeDown()
-	if err := <-sent; err != nil {
-		t.Errorf("send = %v, want nil", err)
+			conn, err := net.Dial("tcp", ln.Addr().String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := newLaggyConn(conn, 50*time.Millisecond)
+			t.Cleanup(func() { close(path.queue); conn.Close() })
+			var received net.Conn = path
+			if tc.flipAt > 0 {
+				received = &flipConn{Conn: path, at: tc.flipAt}
+			}
+			if _, err := Receive(ctx, received, secret, t.TempDir(), Options{}); !errors.Is(err, tc.want) {
+				t.Fatalf("receive = %v, want %v", err, tc.want)
+			}
+			path.takeDown()
+			if err := <-sent; !errors.Is(err, tc.want) {
+				t.Errorf("send = %v, want %v", err, tc.want)
+			}
+		})
 	}
 }
 

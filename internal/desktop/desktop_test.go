@@ -454,12 +454,13 @@ func TestLogoutReleasesTheTunnelAndTheRoomsBeforeRevokingTheSession(t *testing.T
 	if !ops[control.OpRoomsDown] || !ops[control.OpDisconnect] {
 		t.Fatalf("logout sent %v, want rooms down and disconnect", ops)
 	}
+	// Logout wakes at each change it sees, so a wrong revoke follows within moments.
 	notRevoked := func(still string) {
 		t.Helper()
 		select {
 		case <-revoked:
 			t.Fatalf("the session was revoked while %s", still)
-		default:
+		case <-time.After(200 * time.Millisecond):
 		}
 	}
 	notRevoked("the service still held both")
