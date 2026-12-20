@@ -37,6 +37,8 @@ const (
 	// caDropIn, under each unit's drop-in folder, lets the service trust the public front, where
 	// the account it is lent leases.
 	caDropIn = "e2e-ca.conf"
+	// handoffUnit runs the handoff; systemd collects it once the handoff is over.
+	handoffUnit = "shade-handoff.service"
 )
 
 // TestUpgradeFromAGovpnInstall is the move of a govpn install to shade at the update, as a
@@ -86,7 +88,7 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 
 		marker := "/var/lib/govpn/shade-migration-failed"
 		if err := waitUntil(handoffTimeout, func() bool { data, _ := os.ReadFile(marker); return strings.TrimSpace(string(data)) == newRelease }); err != nil {
-			t.Fatalf("no %s naming %s: %v\n%s", marker, newRelease, err, journal("govpn.service", "shade.service", "shade-handoff.service"))
+			t.Fatalf("no %s naming %s: %v\n%s", marker, newRelease, err, journal("govpn.service", "shade.service", handoffUnit))
 		}
 		waitUnit(t, "govpn.service", "active")
 		if _, err := os.Stat("/etc/systemd/system/shade.service"); !os.IsNotExist(err) {
@@ -122,10 +124,13 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 		// As on a machine whose account never carried Discord: the move keeps the token.
 		writeFile(t, "/var/lib/govpn/shade/token", inv.Token, 0o600)
 		boot(t, "govpn.service")
-		if err := waitUntil(handoffTimeout, func() bool { return unitState("shade.service") == "active" && !unitExists("govpn.service") }); err != nil {
-			t.Fatalf("shade.service %s, govpn.service still there: %v\n%s",
-				unitState("shade.service"), unitExists("govpn.service"),
-				journal("govpn.service", "shade.service", "shade-handoff.service"))
+		// The handoff retires the rest after shade.service answers and govpn.service goes.
+		if err := waitUntil(handoffTimeout, func() bool {
+			return unitState("shade.service") == "active" && !unitExists("govpn.service") && !unitExists(handoffUnit)
+		}); err != nil {
+			t.Fatalf("shade.service %s, govpn.service still there %v, handoff still there %v: %v\n%s",
+				unitState("shade.service"), unitExists("govpn.service"), unitExists(handoffUnit), err,
+				journal("govpn.service", "shade.service", handoffUnit))
 		}
 		for _, gone := range []string{
 			"/etc/systemd/system/govpn.service", "/var/lib/govpn", filepath.Dir(discordDropIn),
@@ -352,7 +357,7 @@ func waitHello(t *testing.T, dial func() (*control.Conn, error), version string)
 	})
 	if err != nil {
 		t.Fatalf("no service answered as %s (last: %q): %v\n%s", version, seen, err,
-			journal("govpn.service", "shade.service", "shade-handoff.service"))
+			journal("govpn.service", "shade.service", handoffUnit))
 	}
 }
 
