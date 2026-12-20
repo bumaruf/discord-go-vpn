@@ -14,11 +14,13 @@
     "@fontsource-variable/geist-mono": "^5.3.1",
     "@wailsio/runtime": "^3.1.0",
     "lucide-react": "^1.90.0",
+    "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.0.0",
