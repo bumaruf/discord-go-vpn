@@ -153,7 +153,8 @@ o túnel e as salas.
 Na v2 de PC, o túnel do Discord e as salas vêm só da conta: o token de conexão
 (`dgv1_`) e um `.conf` na pasta não valem mais. Quem vem da v1 com um token
 salvo vê na tela de entrada que precisa pedir a quem o convidou um link para
-criar a conta. As chaves
+criar a conta; quando a conta liga o túnel do Discord pela primeira vez, o
+token é apagado e o aviso não volta. As chaves
 WireGuard são geradas a cada conexão e descartadas ao sair. No painel, a
 máquina aparece pelo nome do computador e pelo usuário do sistema que abriu o
 Discord.
@@ -429,7 +430,8 @@ aberto pelo serviço, confere que só alcança o servidor pelo túnel; ao deslig
 o lease é liberado, o namespace some e o Discord reabre fora do túnel. Também
 confere a conta suspensa e a máquina que vem da v1: o token salvo para o
 serviço não liga nada, o app avisa que é preciso pedir um link, e a conta criada
-por ele liga o túnel. As salas também sobem
+por ele liga o túnel e apaga o token, de modo que o aviso não volta ao sair da
+conta. As salas também sobem
 (uma segunda interface no lugar da `wg1`, com o `rooms-firewall.sh`): dois
 "computadores", cada um num namespace de rede com o próprio serviço, entram na
 mesma sala, se alcançam direto, sem o relay, e trocam uma conexão TCP; com o

@@ -50,8 +50,8 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 	release.publish(t, buildNewRelease(t, release))
 	t.Cleanup(uninstallEverything)
 
-	// The token a v1 install saved, which the update must keep for the app's notice; the tunnel
-	// comes from the account.
+	// The token a v1 install saved, which the update keeps for the app's notice until the
+	// account carries Discord; the tunnel comes from the account.
 	inv := createInvite(t)
 	session := signUp(t, "upgrade@e2e.test").sessionToken(t)
 	trustPublicCA(t)
@@ -65,7 +65,19 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 	tray.send(t, control.Request{Op: control.OpConnect})
 	waitRestartOrClose(t, tray)
 	waitHello(t, control.Dial, newRelease)
+	conn, err := control.Dial()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hello := attach(t, conn).waitEvent(t, "its hello", func(e control.Event) bool { return e.Hello != nil }); !hello.Hello.SavedConnectionToken {
+		t.Error("the updated service holds no connection token before the account connects")
+	}
 	connectAndDisconnect(t, control.Dial, session)
+	for _, path := range []string{"/var/lib/govpn/govpn/token", "/var/lib/govpn/shade/token"} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("%s outlived the account's tunnel: %v", path, err)
+		}
+	}
 
 	t.Run("a new service that fails keeps the old one", func(t *testing.T) {
 		writeFile(t, failDropIn, "[Service]\nExecStartPre=/bin/false\n", 0o644)
@@ -107,6 +119,8 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 		runCmd(t, "chown", "-R", owner+":", home+"/.config")
 		runCmd(t, "systemctl", "daemon-reload")
 
+		// As on a machine whose account never carried Discord: the move keeps the token.
+		writeFile(t, "/var/lib/govpn/shade/token", inv.Token, 0o600)
 		boot(t, "govpn.service")
 		if err := waitUntil(handoffTimeout, func() bool { return unitState("shade.service") == "active" && !unitExists("govpn.service") }); err != nil {
 			t.Fatalf("shade.service %s, govpn.service still there: %v\n%s",
@@ -148,10 +162,10 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 		for _, path := range control.SocketPaths()[:2] {
 			waitHello(t, func() (*control.Conn, error) { return control.DialPath(path) }, newRelease)
 		}
-		connectAndDisconnect(t, func() (*control.Conn, error) { return control.DialPath(control.SocketPath) }, session)
 		if token, _ := os.ReadFile("/var/lib/shade/shade/token"); strings.TrimSpace(string(token)) != inv.Token {
 			t.Errorf("the token did not come along: %q", token)
 		}
+		connectAndDisconnect(t, func() (*control.Conn, error) { return control.DialPath(control.SocketPath) }, session)
 
 		// And the boot after that starts shade.service by itself.
 		boot(t, "shade.service")

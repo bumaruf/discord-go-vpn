@@ -278,6 +278,11 @@ func (s *Service) run(ctx context.Context, account profile.Provisioning) {
 	go func() {
 		defer close(forwarded)
 		for st := range sup.Updates() {
+			if st.State == supervisor.StateHealthy {
+				// The account carries Discord now: the connection token only kept the window's
+				// sign-in notice alive, which must not come back after a logout.
+				connectiontoken.Forget()
+			}
 			status := control.StatusFrom(st)
 			s.mu.Lock()
 			s.status = &status

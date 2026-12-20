@@ -168,6 +168,43 @@ func TestARefusedSessionSaysWhy(t *testing.T) {
 	if len(prov.Calls("/lease")) != 0 {
 		t.Error("the service fell back to the saved token")
 	}
+	if connectiontoken.Saved() == "" {
+		t.Error("a refused session dropped the saved token")
+	}
+}
+
+func TestAnAccountTunnelForgetsTheSavedToken(t *testing.T) {
+	socket := serve(t, Options{})
+	saveToken(t)
+
+	first := dialWhenUp(t, socket)
+	connect(t, first, control.Request{Op: control.OpConnect, Account: leasingAccount(t)})
+	nextEvent(t, first, "a healthy tunnel", func(e control.Event) bool {
+		return e.Status != nil && e.Status.State == supervisor.StateHealthy
+	})
+	if connectiontoken.Saved() != "" {
+		t.Error("the saved token outlived the account's tunnel")
+	}
+	hello := nextEvent(t, dialWhenUp(t, socket), "its hello", func(e control.Event) bool { return e.Hello != nil })
+	if hello.Hello.SavedConnectionToken {
+		t.Errorf("hello = %+v, want no saved token", hello.Hello)
+	}
+}
+
+func TestAnAccountWhoseServerDoesNotAnswerKeepsTheSavedToken(t *testing.T) {
+	socket := serve(t, Options{})
+	saveToken(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(srv.Close)
+
+	conn := dialWhenUp(t, socket)
+	connect(t, conn, control.Request{Op: control.OpConnect, Account: &control.AccountSession{Server: srv.URL, Session: "gvs_test", Label: "pc"}})
+	nextEvent(t, conn, "a failed attempt", func(e control.Event) bool { return e.Status != nil && e.Status.LastError != "" })
+	if connectiontoken.Saved() == "" {
+		t.Error("a server that didn't answer dropped the saved token")
+	}
 }
 
 // The window tells someone coming from v1 to ask for a signup link, and only the service can
