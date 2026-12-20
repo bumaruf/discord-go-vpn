@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -234,9 +235,10 @@ func (f *fakeSender) file(content string) {
 	f.write(append([]byte(content), sum[:]...))
 }
 
-// readFrame reads one message from the receiver.
-func (f *fakeSender) readFrame() {
+// readAnswer reads the receiver's answer and hangs up, as a sender does.
+func (f *fakeSender) readAnswer() {
 	f.readHello()
+	f.conn.Close()
 }
 
 func (f *fakeSender) readHello() {
@@ -288,6 +290,7 @@ func TestCorruptFileIsDeleted(t *testing.T) {
 		f.write([]byte("oi"))
 		sum := sha256.Sum256([]byte("ok"))
 		f.write(sum[:])
+		f.readAnswer()
 	}()
 	if err := receiveFrom(t, conn, dst, Options{}); !errors.Is(err, ErrCorrupt) {
 		t.Errorf("receive = %v, want ErrCorrupt", err)
@@ -410,7 +413,7 @@ func TestTopLevelNamesNeverLandOnTheSameFile(t *testing.T) {
 		f.frame(map[string]any{"items": []map[string]any{{"path": "a.txt", "size": 1}, {"path": "a (1).txt", "size": 1}}})
 		f.file("1")
 		f.file("2")
-		f.readFrame()
+		f.readAnswer()
 	}()
 	if err := receiveFrom(t, conn, dst, Options{}); err != nil {
 		t.Fatal(err)
@@ -619,4 +622,72 @@ func TestSenderStallsWhenTheReceiverStopsReading(t *testing.T) {
 	if err := <-sent; !errors.Is(err, ErrStalled) {
 		t.Errorf("send = %v, want ErrStalled", err)
 	}
+}
+
+// The receiver's side takes the direct path down as soon as Receive returns: an answer still
+// on its way is lost with it, and the sender, with every byte sent, would stall.
+func TestSenderHearsTheAnswerBeforeTheReceiverTakesThePathDown(t *testing.T) {
+	src := t.TempDir()
+	write(t, filepath.Join(src, "a.txt"), "conteúdo")
+	bundle, _ := Collect([]string{filepath.Join(src, "a.txt")})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	ln := listen(t)
+	sent := make(chan error, 1)
+	go func() { sent <- Serve(ctx, ln, secret, bundle, Options{StallTimeout: time.Second}) }()
+
+	conn, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := newLaggyConn(conn, 50*time.Millisecond)
+	t.Cleanup(func() { conn.Close() })
+	if _, err := Receive(ctx, path, secret, t.TempDir(), Options{}); err != nil {
+		t.Fatal(err)
+	}
+	path.takeDown()
+	if err := <-sent; err != nil {
+		t.Errorf("send = %v, want nil", err)
+	}
+}
+
+// laggyConn is a path that delivers what is written to it lag later, and loses what it still
+// carries, a hang-up included, once taken down.
+type laggyConn struct {
+	net.Conn
+	queue chan func()
+	mu    sync.Mutex
+	down  bool
+}
+
+func newLaggyConn(c net.Conn, lag time.Duration) *laggyConn {
+	l := &laggyConn{Conn: c, queue: make(chan func(), 1024)}
+	go func() {
+		for deliver := range l.queue {
+			time.Sleep(lag)
+			l.mu.Lock()
+			if !l.down {
+				deliver()
+			}
+			l.mu.Unlock()
+		}
+	}()
+	return l
+}
+
+func (l *laggyConn) Write(p []byte) (int, error) {
+	b := bytes.Clone(p)
+	l.queue <- func() { _, _ = l.Conn.Write(b) }
+	return len(p), nil
+}
+
+func (l *laggyConn) Close() error {
+	l.queue <- func() { _ = l.Conn.Close() }
+	return nil
+}
+
+func (l *laggyConn) takeDown() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.down = true
 }

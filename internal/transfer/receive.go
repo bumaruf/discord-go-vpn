@@ -12,9 +12,14 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
-const maxItems = 100_000
+const (
+	maxItems = 100_000
+	// answerWait bounds how long a receiver waits for the sender to hang up after the answer.
+	answerWait = 5 * time.Second
+)
 
 // Receive proves the secret over conn, takes the sender's files into dir and returns the
 // paths of what it saved there: one per file or folder the sender dragged. A file under way
@@ -42,14 +47,26 @@ func Receive(ctx context.Context, conn net.Conn, secret, dir string, opt Options
 			if errors.Is(err, ErrCorrupt) {
 				problem = problemCorrupt
 			}
-			_ = writeFrame(c, finished{Problem: problem})
+			_ = answer(c, finished{Problem: problem})
 		}
 		return nil, err
 	}
-	if err := writeFrame(c, finished{OK: true}); err != nil {
+	if err := answer(c, finished{OK: true}); err != nil {
 		return nil, c.fail(err)
 	}
 	return saved, nil
+}
+
+// answer tells the sender how it went and waits, up to answerWait, for the sender to hang up,
+// which it does once it read the answer: the caller takes the direct path down next, and the
+// answer still on its way would be lost with it, leaving the sender to stall.
+func answer(c *stallConn, f finished) error {
+	if err := writeFrame(c, f); err != nil {
+		return err
+	}
+	_ = c.Conn.SetReadDeadline(time.Now().Add(answerWait))
+	_, _ = io.Copy(io.Discard, c.Conn)
+	return nil
 }
 
 type receiver struct {
