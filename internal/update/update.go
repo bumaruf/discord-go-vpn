@@ -25,10 +25,6 @@ var publicKey = "UmfK2XPQGeVCI6k2aF9feMhN32NCnFQ4ogeQqtZ+xL4="
 
 var releasesURL = "https://github.com/bumaruf/discord-go-vpn/releases"
 
-// appNames are the desktop app's executable, without .exe, current name first;
-// each one installed is updated.
-var appNames = []string{"shade-app", "govpn-app"}
-
 // relaunchedEnv marks the process Relaunch started, so a release whose binary still
 // reports the old version cannot loop.
 const relaunchedEnv = "VPN_UPDATE_RELAUNCHED"
@@ -68,16 +64,6 @@ type Installed struct {
 // runs it with Relaunch. Without a newer release, in a dev build, or in the
 // process a relaunch started, it returns nil. progress may be nil.
 func Install(ctx context.Context, progress Progress) (*Installed, error) {
-	return install(ctx, Platform(runtime.GOOS, runtime.GOARCH), progress)
-}
-
-// InstallApp is Install for the desktop app (cmd/shade-app), a binary of its
-// own in the same release.
-func InstallApp(ctx context.Context, progress Progress) (*Installed, error) {
-	return install(ctx, AppPlatform(runtime.GOOS, runtime.GOARCH), progress)
-}
-
-func install(ctx context.Context, platform string, progress Progress) (*Installed, error) {
 	if os.Getenv(relaunchedEnv) != "" {
 		_ = os.Unsetenv(relaunchedEnv)
 		return nil, nil
@@ -87,7 +73,7 @@ func install(ctx context.Context, platform string, progress Progress) (*Installe
 		releasesURL: releasesURL,
 		version:     Version,
 		publicKey:   publicKey,
-		platform:    platform,
+		platform:    Platform(runtime.GOOS, runtime.GOARCH),
 	}
 	if !u.enabled() {
 		return nil, nil
@@ -123,38 +109,7 @@ func (u updater) installOver(ctx context.Context, exe string, progress Progress)
 		_ = os.Remove(downloaded)
 		return nil, fmt.Errorf("não consegui substituir %s: %w", exe, err)
 	}
-	u.installApp(ctx, m, exe)
 	return &Installed{Version: m.Version, exe: exe}, nil
-}
-
-// installApp brings the desktop app installed beside exe to the same release:
-// where it is installed for every user (Linux), only the service may write it.
-// Failing leaves the app to update itself.
-func (u updater) installApp(ctx context.Context, m Manifest, exe string) {
-	if u.platform != Platform(runtime.GOOS, runtime.GOARCH) {
-		return
-	}
-	asset, ok := m.Assets[AppPlatform(runtime.GOOS, runtime.GOARCH)]
-	if !ok {
-		return
-	}
-	for _, name := range appNames {
-		u.replaceApp(ctx, m.Version, asset, filepath.Join(filepath.Dir(exe), name+filepath.Ext(exe)))
-	}
-}
-
-func (u updater) replaceApp(ctx context.Context, version string, asset Asset, app string) {
-	if _, err := os.Stat(app); err != nil {
-		return
-	}
-	removeLeftovers(app)
-	downloaded, err := u.download(ctx, version, asset, filepath.Dir(app), nil)
-	if err != nil {
-		return
-	}
-	if replace(app, downloaded) != nil {
-		_ = os.Remove(downloaded)
-	}
 }
 
 // Relaunch runs the installed release in this process's place and returns the

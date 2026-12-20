@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs Shade on Linux amd64: one file, /opt/shade/shade, which is the root
+# Installs Shade on Linux: one file, /opt/shade/shade, which is the root
 # systemd service that holds the Discord tunnel and the room interface, and the
 # window, opened from the menu and the app's links. Updates come through the
 # client's own signed updater, which the service runs before each connection.
@@ -8,7 +8,8 @@
 # installs itself ("shade system install", internal/sysinstall), moving an
 # install made under an old name. A release from before it (v1, the latest
 # until v2 is out) is installed by legacy_install below, which goes with the
-# old names (docs/legacy.md). v2 has no Linux arm64 build.
+# old names (docs/legacy.md). Linux arm64 stays on v1 ($V1_RELEASE): no v2
+# release builds it.
 #
 #   curl -fsSL https://raw.githubusercontent.com/bumaruf/discord-go-vpn/main/install.sh | sudo sh
 #
@@ -20,6 +21,7 @@
 set -eu
 
 REPO=bumaruf/discord-go-vpn
+V1_RELEASE=v1.1.3
 SHADE=/opt/shade/shade
 
 # legacy_install's names, and the ones from before its own rename.
@@ -77,20 +79,19 @@ pick_asset() {
 # installs_itself BINARY: whether it is a release from the Shade rename on.
 installs_itself() { grep -q 'shade system install' "$1"; }
 
-# no_build MACHINE says why the latest release has nothing for this machine.
-no_build() {
-	case $1 in
-	aarch64 | arm64) echo "o Shade v2 não tem versão para Linux arm64; quem já usa a v1 continua com ela" ;;
-	*) echo "a release mais nova não tem build para $1" ;;
-	esac
-}
-
-# release_files MACHINE sets the release files to look for: a v2 release has
-# only shade; the names after it are v1's, for legacy_install.
+# release_files MACHINE sets the release to fetch from (base), the files to
+# look for and what to tell first (notice): a v2 release has only
+# shade-linux-amd64; the names after it are v1's, for legacy_install.
 release_files() {
 	case $1 in
-	x86_64 | amd64) assets="shade govpn" app_assets=govpn-app ;;
-	aarch64 | arm64) assets=govpn-arm64 app_assets= ;;
+	x86_64 | amd64)
+		base=https://github.com/$REPO/releases/latest/download
+		assets="shade-linux-amd64 govpn" app_assets=govpn-app notice=
+		;;
+	aarch64 | arm64)
+		base=https://github.com/$REPO/releases/download/$V1_RELEASE
+		assets=govpn-arm64 app_assets='' notice="o Shade v2 não tem versão para Linux arm64: instalo a $V1_RELEASE"
+		;;
 	*) return 1 ;;
 	esac
 }
@@ -281,22 +282,22 @@ for cmd in ip sudo; do
 	command -v "$cmd" >/dev/null || die "falta o comando $cmd (pacotes iproute2 e sudo)"
 done
 
-release_files "$(uname -m)" || die "$(no_build "$(uname -m)")"
+release_files "$(uname -m)" || die "não há build do Shade para $(uname -m)"
 
 echo
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-base=https://github.com/$REPO/releases/latest/download
 
 if [ -n "$binary" ]; then
 	asset=shade
 	cp "$binary" "$tmp/$asset"
 else
 	command -v curl >/dev/null || die "falta o comando curl"
+	[ -z "$notice" ] || say "$notice"
 	say "baixando a versão mais nova…"
 	curl -fsSL -o "$tmp/SHA256SUMS" "$base/SHA256SUMS" || die "não consegui baixar o SHA256SUMS da release"
 	# shellcheck disable=SC2086 # assets is a list of names
-	asset=$(pick_asset "$tmp/SHA256SUMS" $assets) || die "$(no_build "$(uname -m)")"
+	asset=$(pick_asset "$tmp/SHA256SUMS" $assets) || die "a release não tem build para $(uname -m)"
 	fetch "$asset"
 fi
 chmod +x "$tmp/$asset"

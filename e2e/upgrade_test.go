@@ -208,13 +208,14 @@ func (r *release) ldflags(version string) string {
 // publish serves bin as the latest release, under the name the release files carry.
 func (r *release) publish(t *testing.T, bin string) {
 	t.Helper()
-	const name = "shade"
+	platform := update.Platform(runtime.GOOS, runtime.GOARCH)
+	name := update.ReleaseFiles[platform]
 	data, err := os.ReadFile(bin)
 	if err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(r.dir, name), string(data), 0o755)
-	m, err := update.BuildManifest(newRelease, r.dir, map[string]string{update.Platform(runtime.GOOS, runtime.GOARCH): name})
+	m, err := update.BuildManifest(newRelease, r.dir, map[string]string{platform: name})
 	if err != nil {
 		t.Fatal(err)
 	}
