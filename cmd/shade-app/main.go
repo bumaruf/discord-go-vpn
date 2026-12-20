@@ -20,7 +20,6 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/platform/console"
 	"github.com/bumaruf/discord-go-vpn/internal/servicemode"
-	"github.com/bumaruf/discord-go-vpn/internal/ui"
 	"github.com/bumaruf/discord-go-vpn/internal/window"
 )
 
@@ -131,7 +130,7 @@ func main() {
 	})
 
 	tray := app.SystemTray.New()
-	tray.SetIcon(ui.EclipsePNG(idleColor, trayIconSize))
+	tray.SetIcon(desktop.EclipsePNG(idleColor, trayIconSize))
 	tray.SetTooltip("Shade")
 	tray.SetMenu(trayMenu(app, core, sh))
 	tray.OnClick(sh.show)
@@ -181,7 +180,7 @@ func followTray(app *application.App, tray *application.SystemTray) {
 		if label != last {
 			last = label
 			tray.SetTooltip(label)
-			tray.SetIcon(ui.EclipsePNG(c, trayIconSize))
+			tray.SetIcon(desktop.EclipsePNG(c, trayIconSize))
 		}
 	})
 }

@@ -4,50 +4,58 @@ package e2e
 
 import (
 	"net/http"
-	"strings"
+	"os"
 	"testing"
+
+	"github.com/bumaruf/discord-go-vpn/internal/control"
 )
 
+// TestDiscordReachesTheServerOnlyThroughTheTunnel is the app turning Discord's tunnel on and off
+// through the service, with the account it lends.
 func TestDiscordReachesTheServerOnlyThroughTheTunnel(t *testing.T) {
-	inv := createInvite(t)
-	c := startClient(t, inv.Token)
+	session := signUp(t, "conta@e2e.test").sessionToken(t)
+	s := startService(t)
+	app := dialService(t)
 
-	c.waitOutput(t, "token aceito pelo servidor")
-	c.waitOutput(t, "conectado")
-	inside := c.discord.waitRuns(t, 1)[0]
+	app.send(t, control.Request{Op: control.OpConnect, Account: &control.AccountSession{
+		Server: "https://" + publicAPI, Session: session, Label: "e2e-pc",
+	}})
+	app.waitEvent(t, "a healthy tunnel with Discord in it", connected)
+	inside := s.discord.waitRuns(t, 1)[0]
 	assertTunneled(t, inside)
 	if peers := serverPeers(t); len(peers) != 1 {
-		t.Fatalf("server peers while connected = %q, want the client's lease", peers)
+		t.Fatalf("server peers while connected = %q, want the account's lease", peers)
 	}
 
-	c.stop(t)
+	app.send(t, control.Request{Op: control.OpDisconnect})
 
-	if !strings.Contains(c.out.String(), "encerrado.") {
-		t.Fatalf("shade did not say it ended:\n%s", c.out.String())
+	if err := waitFor(func() bool { return len(serverPeers(t)) == 0 && !netnsExists(clientNetns) }); err != nil {
+		t.Fatalf("after disconnect: server peers %q, namespace left: %v", serverPeers(t), netnsExists(clientNetns))
 	}
-	if peers := serverPeers(t); len(peers) != 0 {
-		t.Fatalf("server peers after exit = %q, want the lease released", peers)
+	if err := waitFor(func() bool { return !inside.alive() }); err != nil {
+		t.Fatal("the Discord inside the tunnel is still running after disconnect")
 	}
-	if netnsExists(clientNetns) {
-		t.Fatalf("namespace %s left behind", clientNetns)
-	}
-	if inside.alive() {
-		t.Fatal("the Discord inside the tunnel is still running after exit")
-	}
-	assertOutside(t, c.discord.waitRuns(t, 2)[1])
+	assertOutside(t, s.discord.waitRuns(t, 2)[1])
 }
 
+// TestRevokedInviteIsRefusedAndNothingIsLeftBehind is a v1 token saved for the service whose
+// invite the panel revoked: the start ends asking for the account, and the token goes.
 func TestRevokedInviteIsRefusedAndNothingIsLeftBehind(t *testing.T) {
 	inv := createInvite(t)
 	admin(t, http.MethodPost, "/admin/invites/"+inv.ID+"/revoke", nil, nil)
+	s := startService(t)
+	saved := s.saveToken(t, inv.Token)
+	app := dialService(t)
 
-	c := startClient(t, inv.Token)
-
-	if code := c.exitCode(t); code == 0 {
-		t.Fatalf("shade exited 0 with a revoked invite:\n%s", c.out.String())
+	app.send(t, control.Request{Op: control.OpConnect})
+	ended := app.waitEvent(t, "the start ending with the reason", func(e control.Event) bool {
+		return e.Session != nil && e.Session.Error != ""
+	})
+	if ended.Session.Error != "entre na sua conta para ligar o túnel do Discord" {
+		t.Errorf("the start failed with %q, want it to ask for the account", ended.Session.Error)
 	}
-	if !strings.Contains(c.out.String(), "o acesso pode ter sido revogado") {
-		t.Fatalf("shade did not tell the person the access was revoked:\n%s", c.out.String())
+	if _, err := os.Stat(saved); !os.IsNotExist(err) {
+		t.Errorf("the revoked token is still saved: %v", err)
 	}
 	if peers := serverPeers(t); len(peers) != 0 {
 		t.Fatalf("server peers = %q, want none", peers)
@@ -55,7 +63,7 @@ func TestRevokedInviteIsRefusedAndNothingIsLeftBehind(t *testing.T) {
 	if netnsExists(clientNetns) {
 		t.Fatalf("namespace %s left behind", clientNetns)
 	}
-	if runs := c.discord.runs(t); len(runs) != 0 {
+	if runs := s.discord.runs(t); len(runs) != 0 {
 		t.Fatalf("Discord was opened %+v, want untouched", runs)
 	}
 }

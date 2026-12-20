@@ -2,24 +2,21 @@
 
 // Package service holds the tunnels with the privileges they need, as root
 // under systemd or as a Windows service, so the person runs nothing elevated.
-// It stays idle until a client, the tray, the screen or the app, asks to
-// connect, and streams what happens to every client on the control channel.
+// It stays idle until a client, the app, asks to connect, and streams what
+// happens to every client on the control channel.
 package service
 
 import (
 	"context"
-	"errors"
 	"net"
 	"sync"
 	"time"
 
-	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/profile"
 	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/routing"
-	"github.com/bumaruf/discord-go-vpn/internal/startup"
 	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/transport"
 	"github.com/bumaruf/discord-go-vpn/internal/update"
@@ -67,9 +64,6 @@ type Service struct {
 	cancel  context.CancelFunc // ends the current start or tunnel
 	done    chan struct{}      // closed when it has ended
 	sup     *supervisor.Supervisor
-	leasing bool
-	answers chan string // tokens typed while startup asks
-	asking  bool
 	restart *update.Installed
 
 	rooms       *roomsRun
@@ -78,8 +72,6 @@ type Service struct {
 	pairs map[string]ownedPair
 
 	// What a client connecting midway needs to catch up.
-	steps   [2]*control.Step
-	tell    string
 	session *control.Session
 	status  *control.Status
 }
@@ -89,7 +81,7 @@ type client struct {
 	out  chan control.Event
 }
 
-// Run serves until ctx ends or startup installs a newer release, which it
+// Run serves until ctx ends or a start installs a newer release, which it
 // returns for the caller to relaunch once the tunnel is down.
 func Run(ctx context.Context, opts Options) (*update.Installed, error) {
 	ln, gate, err := listen(&opts)
@@ -173,17 +165,6 @@ func (s *Service) serve(conn *control.Conn) {
 // replay is what has happened in the current phase. Callers hold mu.
 func (s *Service) replay() []control.Event {
 	var out []control.Event
-	for _, st := range s.steps {
-		if st != nil {
-			out = append(out, control.Event{Step: st})
-		}
-	}
-	if s.tell != "" {
-		out = append(out, control.Event{Tell: s.tell})
-	}
-	if s.asking {
-		out = append(out, control.Event{Ask: true})
-	}
 	if s.session != nil {
 		out = append(out, control.Event{Session: s.session})
 	}
@@ -212,18 +193,9 @@ func (s *Service) broadcast(ev control.Event) {
 func (s *Service) handle(cl *client, req control.Request) {
 	switch req.Op {
 	case control.OpConnect:
-		s.connect(req.Env, req.Account, req.Token)
+		s.connect(req.Env, req.Account)
 	case control.OpDisconnect:
 		s.disconnect()
-	case control.OpReconnect:
-		s.mu.Lock()
-		sup := s.sup
-		s.mu.Unlock()
-		if sup != nil {
-			sup.Reconnect()
-		}
-	case control.OpToken:
-		s.useToken(req.Token)
 	case control.OpRoomsUp:
 		s.roomsUp(req.Rooms)
 	case control.OpRoomsDown:
@@ -237,29 +209,7 @@ func (s *Service) handle(cl *client, req control.Request) {
 	}
 }
 
-func (s *Service) useToken(typed string) {
-	s.mu.Lock()
-	asking, answers, sup, leasing := s.asking, s.answers, s.sup, s.leasing
-	s.mu.Unlock()
-
-	switch {
-	case asking:
-		select {
-		case answers <- typed:
-		default:
-		}
-	case sup != nil && leasing:
-		token, err := connectiontoken.Parse(typed)
-		if err != nil {
-			s.broadcast(control.Event{Tell: errtext.Translate(err)})
-			return
-		}
-		connectiontoken.Save(token)
-		sup.UseToken(token.Provisioning())
-	}
-}
-
-func (s *Service) connect(env map[string]string, account *control.AccountSession, token string) {
+func (s *Service) connect(env map[string]string, account *control.AccountSession) {
 	s.mu.Lock()
 	if s.phase != control.PhaseIdle {
 		s.mu.Unlock()
@@ -268,15 +218,14 @@ func (s *Service) connect(env map[string]string, account *control.AccountSession
 	s.gate.useSession(env)
 	ctx, cancel := context.WithCancel(s.ctx)
 	s.phase, s.cancel, s.done = control.PhaseStarting, cancel, make(chan struct{})
-	s.steps, s.tell, s.session, s.status = [2]*control.Step{}, "", nil, nil
-	s.answers = make(chan string, 1)
+	s.session, s.status = nil, nil
 	done := s.done
 	s.mu.Unlock()
 
 	s.broadcast(control.Event{Hello: &control.Hello{Version: s.opts.Version, Phase: control.PhaseStarting}})
 	go func() {
 		defer close(done)
-		s.run(ctx, account.Provisioning(), token)
+		s.run(ctx, account.Provisioning())
 		s.mu.Lock()
 		s.phase, s.sup, s.cancel = control.PhaseIdle, nil, nil
 		s.mu.Unlock()
@@ -284,21 +233,20 @@ func (s *Service) connect(env map[string]string, account *control.AccountSession
 	}()
 }
 
-// run is one start: startup, then the tunnel until ctx ends.
-func (s *Service) run(ctx context.Context, account profile.Provisioning, token string) {
-	res, err := startup.Run(ctx, startup.Options{
-		ConfigPath: s.opts.ConfigPath, CheckUpdate: s.opts.CheckUpdate, Account: account, TokenFlag: token,
-	}, reporter{s, ctx})
+// run is one start: the update, the access, then the tunnel until ctx ends.
+func (s *Service) run(ctx context.Context, account profile.Provisioning) {
+	if installed := s.checkUpdate(ctx); installed != nil {
+		s.endStart(&control.Session{Restart: installed.Version})
+		s.mu.Lock()
+		s.restart = installed
+		s.mu.Unlock()
+		s.stopServing.Do(func() { close(s.quit) })
+		return
+	}
+	res, err := openAccess(s.opts.ConfigPath, account)
 	switch {
 	case err != nil:
 		s.endStart(&control.Session{Error: errtext.Translate(err)})
-		return
-	case res.Restart != nil:
-		s.endStart(&control.Session{Restart: res.Restart.Version})
-		s.mu.Lock()
-		s.restart = res.Restart
-		s.mu.Unlock()
-		s.stopServing.Do(func() { close(s.quit) })
 		return
 	case ctx.Err() != nil:
 		if res.Source != nil {
@@ -316,11 +264,10 @@ func (s *Service) run(ctx context.Context, account profile.Provisioning, token s
 		NewTransport:   s.opts.NewTransport,
 		RestartDiscord: s.opts.RestartDiscord,
 	})
-	leasing := s.opts.ConfigPath == "" && res.Provision.Configured()
 	s.mu.Lock()
-	s.sup, s.leasing, s.phase = sup, leasing, control.PhaseRunning
+	s.sup, s.phase = sup, control.PhaseRunning
 	s.mu.Unlock()
-	s.endStart(&control.Session{Profile: res.Origin, Leasing: leasing})
+	s.endStart(&control.Session{Profile: res.Origin})
 
 	forwarded := make(chan struct{})
 	go func() {
@@ -353,6 +300,19 @@ func (s *Service) run(ctx context.Context, account profile.Provisioning, token s
 	<-forwarded
 }
 
+// checkUpdate installs a newer release before the tunnel exists, so updating never
+// drops a call; a failure only means running this version.
+func (s *Service) checkUpdate(ctx context.Context) *update.Installed {
+	if !s.opts.CheckUpdate || !update.Enabled() {
+		return nil
+	}
+	installed, err := update.Install(ctx, nil)
+	if err != nil {
+		return nil
+	}
+	return installed
+}
+
 func (s *Service) endStart(sess *control.Session) {
 	s.mu.Lock()
 	s.session = sess
@@ -371,45 +331,4 @@ func (s *Service) disconnect() {
 	}
 	cancel()
 	<-done
-}
-
-// reporter streams startup's steps to the clients and takes a token from any.
-type reporter struct {
-	s   *Service
-	ctx context.Context
-}
-
-func (r reporter) Step(step startup.Step, state startup.State, detail string, fraction float64) {
-	ev := &control.Step{Step: int(step), State: int(state), Detail: detail, Fraction: fraction}
-	r.s.mu.Lock()
-	r.s.steps[step] = ev
-	r.s.mu.Unlock()
-	r.s.broadcast(control.Event{Step: ev})
-}
-
-func (r reporter) Tell(msg string) {
-	r.s.mu.Lock()
-	r.s.tell = msg
-	r.s.mu.Unlock()
-	r.s.broadcast(control.Event{Tell: msg})
-}
-
-func (r reporter) Ask() (string, error) {
-	r.s.mu.Lock()
-	r.s.asking = true
-	answers := r.s.answers
-	r.s.mu.Unlock()
-	r.s.broadcast(control.Event{Ask: true})
-
-	defer func() {
-		r.s.mu.Lock()
-		r.s.asking, r.s.tell = false, ""
-		r.s.mu.Unlock()
-	}()
-	select {
-	case typed := <-answers:
-		return typed, nil
-	case <-r.ctx.Done():
-		return "", errors.New("conexão cancelada")
-	}
 }

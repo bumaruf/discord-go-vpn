@@ -4,19 +4,21 @@ package service
 
 import (
 	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/user"
 	"path/filepath"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
+	"github.com/bumaruf/discord-go-vpn/internal/profile"
 	"github.com/bumaruf/discord-go-vpn/internal/profile/profiletest"
 	"github.com/bumaruf/discord-go-vpn/internal/routing"
-	"github.com/bumaruf/discord-go-vpn/internal/startup"
 	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/transport"
 	"github.com/bumaruf/discord-go-vpn/internal/wg"
@@ -32,91 +34,96 @@ func (f *fakeTransport) Traffic() (wg.Traffic, error) {
 	return wg.Traffic{RxBytes: f.rx.Add(1000)}, nil
 }
 
-type recorder struct {
-	mu    sync.Mutex
-	steps []startup.State
-}
-
-func (r *recorder) Step(_ startup.Step, state startup.State, _ string, _ float64) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.steps = append(r.steps, state)
-}
-func (r *recorder) Tell(string)          {}
-func (r *recorder) Ask() (string, error) { return "", context.Canceled }
-
-func TestServiceRunsTheTunnelForItsClients(t *testing.T) {
+// serve runs the service on a socket of its own with fake transports, in a config folder with
+// no saved token, until the test ends; opts' zero fields take the test's defaults.
+func serve(t *testing.T, opts Options) string {
+	t.Helper()
 	t.Setenv("SUDO_USER", "")
 	t.Setenv("SUDO_UID", "")
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	me, err := user.Current()
 	if err != nil {
 		t.Fatal(err)
 	}
+	opts.User, opts.Version, opts.Socket = me.Username, "v1.0.0", filepath.Join(t.TempDir(), "control.sock")
+	if opts.NewTransport == nil {
+		opts.NewTransport = func(routing.Mode, transport.Reporter) (transport.Transport, error) { return &fakeTransport{}, nil }
+	}
+	if opts.RestartDiscord == nil {
+		opts.RestartDiscord = func(string) (string, error) { return "", nil }
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	served := make(chan struct{})
+	go func() {
+		defer close(served)
+		_, _ = Run(ctx, opts)
+	}()
+	t.Cleanup(func() { cancel(); <-served })
+	return opts.Socket
+}
+
+func TestServiceRunsTheTunnelForItsClients(t *testing.T) {
 	dir := t.TempDir()
 	conf := filepath.Join(dir, "wg0.conf")
 	if err := os.WriteFile(conf, []byte("[Interface]\nPrivateKey = yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=\nAddress = 10.9.0.12/32\n"+
 		"[Peer]\nPublicKey = xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=\nEndpoint = 203.0.113.10:51820\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	socket := filepath.Join(dir, "control.sock")
-
+	me, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
 	var discordOutside atomic.Bool
-	ctx, cancel := context.WithCancel(context.Background())
-	served := make(chan struct{})
-	go func() {
-		defer close(served)
-		_, _ = Run(ctx, Options{
-			User: me.Username, ConfigPath: conf, Version: "v1.0.0", Socket: socket,
-			NewTransport: func(routing.Mode, transport.Reporter) (transport.Transport, error) {
-				return &fakeTransport{}, nil
-			},
-			RestartDiscord: func(string) (string, error) { discordOutside.Store(true); return "", nil },
-		})
-	}()
+	socket := serve(t, Options{
+		ConfigPath:     conf,
+		RestartDiscord: func(string) (string, error) { discordOutside.Store(true); return "", nil },
+	})
 
 	first := dialWhenUp(t, socket)
-	rec := &recorder{}
-	rm, sess, err := control.Attach(first, rec)
-	if err != nil {
-		t.Fatalf("Attach: %v", err)
-	}
-	if sess.Profile != "arquivo próprio (wg0.conf)" || sess.Leasing {
+	if sess := connect(t, first, control.Request{Op: control.OpConnect}); sess.Profile != "arquivo próprio (wg0.conf)" {
 		t.Errorf("session = %+v", sess)
 	}
-	healthy := waitFor(t, rm.Updates(), func(st supervisor.Status) bool {
-		return st.State == supervisor.StateHealthy && st.DiscordTunneled
+	healthy := nextEvent(t, first, "a healthy tunnel with Discord in it", func(e control.Event) bool {
+		return e.Status != nil && e.Status.State == supervisor.StateHealthy && e.Status.DiscordTunneled
 	})
-	if healthy.Endpoint != "203.0.113.10:51820" {
-		t.Errorf("endpoint = %q", healthy.Endpoint)
-	}
-	if len(rec.steps) == 0 {
-		t.Error("the client saw none of startup's steps")
+	if healthy.Status.Endpoint != "203.0.113.10:51820" {
+		t.Errorf("endpoint = %q", healthy.Status.Endpoint)
 	}
 	if os.Getenv("SUDO_USER") != me.Username {
 		t.Error("Discord must open as the service's user")
 	}
 
 	// A client arriving later catches up without starting a second tunnel.
-	late, _, err := control.Attach(dialWhenUp(t, socket), &recorder{})
-	if err != nil {
-		t.Fatalf("late Attach: %v", err)
-	}
-	deadline := time.Now().Add(3 * time.Second)
-	for !late.Reading().Metered && time.Now().Before(deadline) {
-		time.Sleep(50 * time.Millisecond)
-	}
-	if !late.Reading().Metered {
-		t.Error("the late client never got a reading")
-	}
+	late := dialWhenUp(t, socket)
+	nextEvent(t, late, "the running phase", func(e control.Event) bool {
+		return e.Hello != nil && e.Hello.Phase == control.PhaseRunning
+	})
+	nextEvent(t, late, "a reading", func(e control.Event) bool { return e.Reading != nil && e.Reading.Metered })
 
 	if err := first.Send(control.Request{Op: control.OpDisconnect}); err != nil {
 		t.Fatal(err)
 	}
-	for range rm.Updates() {
-	}
+	nextEvent(t, first, "the idle phase", func(e control.Event) bool {
+		return e.Hello != nil && e.Hello.Phase == control.PhaseIdle
+	})
 	if !discordOutside.Load() {
 		t.Error("disconnecting must give Discord back to the normal network")
 	}
+}
+
+func TestServiceStopsWithItsContextAndTakesItsSocket(t *testing.T) {
+	me, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	socket := filepath.Join(t.TempDir(), "control.sock")
+	ctx, cancel := context.WithCancel(context.Background())
+	served := make(chan struct{})
+	go func() {
+		defer close(served)
+		_, _ = Run(ctx, Options{User: me.Username, Version: "v1.0.0", Socket: socket})
+	}()
+	dialWhenUp(t, socket)
 
 	cancel()
 	select {
@@ -129,45 +136,119 @@ func TestServiceRunsTheTunnelForItsClients(t *testing.T) {
 	}
 }
 
-// asker types a malformed token, then gives up.
-type asker struct {
-	recorder
-	asked atomic.Int32
-	told  chan string
-}
+// Nobody types a token into the service: without an account and a saved token, the start
+// ends saying how to get in.
+func TestServiceWithoutAnAccountSaysToSignIn(t *testing.T) {
+	socket := serve(t, Options{})
 
-func (a *asker) Tell(msg string) { a.told <- msg }
-func (a *asker) Ask() (string, error) {
-	if a.asked.Add(1) == 1 {
-		return "nao-e-token", nil
+	sess := connect(t, dialWhenUp(t, socket), control.Request{Op: control.OpConnect})
+	if sess.Error != "entre na sua conta para ligar o túnel do Discord" {
+		t.Errorf("session = %+v, want it to say to sign in", sess)
 	}
-	return "", context.Canceled
 }
 
-func TestServiceAsksAClientForTheToken(t *testing.T) {
-	t.Setenv("SUDO_USER", "")
-	t.Setenv("SUDO_UID", "")
-	t.Setenv("VPN_TOKEN", "")
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	me, err := user.Current()
-	if err != nil {
+// The token a v1 install left keeps leasing until the legacy cutoff.
+func TestServiceLeasesWithTheSavedToken(t *testing.T) {
+	socket := serve(t, Options{})
+	prov := saveToken(t)
+
+	sess := connect(t, dialWhenUp(t, socket), control.Request{Op: control.OpConnect})
+	if sess.Error != "" || sess.Profile != profile.LeaseOrigin || len(prov.Calls("/lease")) != 1 {
+		t.Errorf("session = %+v after %d leases, want the saved token's lease", sess, len(prov.Calls("/lease")))
+	}
+}
+
+func TestServiceForgetsARevokedSavedToken(t *testing.T) {
+	socket := serve(t, Options{})
+	saveToken(t).LeaseStatus = http.StatusUnauthorized
+
+	sess := connect(t, dialWhenUp(t, socket), control.Request{Op: control.OpConnect})
+	if sess.Error != "entre na sua conta para ligar o túnel do Discord" {
+		t.Errorf("session = %+v, want it to say to sign in", sess)
+	}
+	if connectiontoken.Saved() != "" {
+		t.Error("the refused token is still saved")
+	}
+}
+
+func TestAnExpiredSessionFallsBackToTheSavedToken(t *testing.T) {
+	socket := serve(t, Options{})
+	prov := saveToken(t)
+
+	sess := connect(t, dialWhenUp(t, socket), control.Request{Op: control.OpConnect, Account: refusingAccount(t, "sessão expirada; entre de novo")})
+	if sess.Error != "" || len(prov.Calls("/lease")) != 1 {
+		t.Errorf("session = %+v after %d leases, want the saved token's lease", sess, len(prov.Calls("/lease")))
+	}
+}
+
+func TestARefusedSessionSaysWhy(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		refused bool // a saved token, refused too
+	}{
+		{"without a saved token", false},
+		{"with a refused saved token", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			socket := serve(t, Options{})
+			if tc.refused {
+				saveToken(t).LeaseStatus = http.StatusUnauthorized
+			}
+
+			sess := connect(t, dialWhenUp(t, socket), control.Request{Op: control.OpConnect, Account: refusingAccount(t, "esta conta está suspensa")})
+			if sess.Error != "esta conta está suspensa" {
+				t.Errorf("session = %+v, want the server's reason", sess)
+			}
+			if connectiontoken.Saved() != "" {
+				t.Error("the refused token is still saved")
+			}
+		})
+	}
+}
+
+// refusingAccount is an account whose server refuses every session with reason.
+func refusingAccount(t *testing.T, reason string) *control.AccountSession {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, reason, http.StatusUnauthorized)
+	}))
+	t.Cleanup(srv.Close)
+	return &control.AccountSession{Server: srv.URL, Session: "gvs_test", Label: "pc"}
+}
+
+// saveToken saves a connection token for a fake provisiond, as a v1 install left it.
+func saveToken(t *testing.T) *profiletest.Provisiond {
+	t.Helper()
+	p := profiletest.NewProvisiond(t)
+	connectiontoken.Save(connectiontoken.Token{Server: p.URL, Fingerprint: p.Fingerprint(), Invite: "vpn_test"})
+	return p
+}
+
+// connect sends req and returns the session its start ends with.
+func connect(t *testing.T, conn *control.Conn, req control.Request) control.Session {
+	t.Helper()
+	if err := conn.Send(req); err != nil {
 		t.Fatal(err)
 	}
-	socket := filepath.Join(t.TempDir(), "control.sock")
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go func() { _, _ = Run(ctx, Options{User: me.Username, Version: "v1.0.0", Socket: socket}) }()
+	return *nextEvent(t, conn, "the start's end", func(e control.Event) bool { return e.Session != nil }).Session
+}
 
-	a := &asker{told: make(chan string, 4)}
-	go func() { _, _, _ = control.Attach(dialWhenUp(t, socket), a) }()
-
-	select {
-	case msg := <-a.told:
-		if msg != connectiontoken.MalformedHelp {
-			t.Errorf("told %q, want why the token was refused", msg)
+// nextEvent returns the first event from conn that match accepts.
+func nextEvent(t *testing.T, conn *control.Conn, what string, match func(control.Event) bool) control.Event {
+	t.Helper()
+	_ = conn.Raw().SetReadDeadline(time.Now().Add(5 * time.Second))
+	defer func() { _ = conn.Raw().SetReadDeadline(time.Time{}) }()
+	for {
+		var ev control.Event
+		if err := conn.Receive(&ev); err != nil {
+			if errors.Is(err, os.ErrDeadlineExceeded) {
+				t.Fatalf("the service never sent %s", what)
+			}
+			t.Fatalf("waiting for %s: %v", what, err)
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the service never asked the client for a token")
+		if match(ev) {
+			return ev
+		}
 	}
 }
 
@@ -184,73 +265,5 @@ func dialWhenUp(t *testing.T, socket string) *control.Conn {
 			t.Fatalf("the service never listened: %v", err)
 		}
 		time.Sleep(20 * time.Millisecond)
-	}
-}
-
-func waitFor(t *testing.T, updates <-chan supervisor.Status, ok func(supervisor.Status) bool) supervisor.Status {
-	t.Helper()
-	timeout := time.After(5 * time.Second)
-	for {
-		select {
-		case st, open := <-updates:
-			if !open {
-				t.Fatal("updates closed before the state was reached")
-			}
-			if ok(st) {
-				return st
-			}
-		case <-timeout:
-			t.Fatal("the state was never reached")
-		}
-	}
-}
-
-// shade -token with the service installed hands the token over instead of raising a second tunnel,
-// and a later one switches the running tunnel.
-func TestServiceTakesTheTokenTheClientBrings(t *testing.T) {
-	t.Setenv("SUDO_USER", "")
-	t.Setenv("SUDO_UID", "")
-	t.Setenv("VPN_TOKEN", "")
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	me, err := user.Current()
-	if err != nil {
-		t.Fatal(err)
-	}
-	prov := profiletest.NewProvisiond(t)
-	token := connectiontoken.Token{Server: prov.URL, Fingerprint: prov.Fingerprint(), Invite: "vpn_64wu72y2-4vjhv8yv-hmanr9te"}
-	socket := filepath.Join(t.TempDir(), "control.sock")
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go func() {
-		_, _ = Run(ctx, Options{
-			User: me.Username, Version: "v1.0.0", Socket: socket,
-			NewTransport: func(routing.Mode, transport.Reporter) (transport.Transport, error) {
-				return &fakeTransport{}, nil
-			},
-			RestartDiscord: func(string) (string, error) { return "", nil },
-		})
-	}()
-
-	a := &asker{told: make(chan string, 4)}
-	_, sess, err := control.AttachWithToken(dialWhenUp(t, socket), a, token.String())
-	if err != nil {
-		t.Fatalf("AttachWithToken: %v", err)
-	}
-	if !sess.Leasing || a.asked.Load() != 0 {
-		t.Errorf("session %+v after %d asks; want a leasing session and no ask", sess, a.asked.Load())
-	}
-	if got := connectiontoken.Saved(); got != token.String() {
-		t.Errorf("saved token = %q, want the one the client brought", got)
-	}
-
-	other := token
-	other.Invite = "vpn_9x2kq7mz-3hd8wq1c-p5tr6ne4"
-	if _, _, err := control.AttachWithToken(dialWhenUp(t, socket), a, other.String()); err != nil {
-		t.Fatalf("AttachWithToken on the running tunnel: %v", err)
-	}
-	for deadline := time.Now().Add(5 * time.Second); connectiontoken.Saved() != other.String(); time.Sleep(20 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatalf("saved token = %q, want the running tunnel switched to %q", connectiontoken.Saved(), other.String())
-		}
 	}
 }

@@ -22,7 +22,6 @@ func isolateConfigDir(t *testing.T) string {
 	for _, env := range []string{"XDG_CONFIG_HOME", "APPDATA", "HOME"} {
 		t.Setenv(env, tmp)
 	}
-	t.Setenv("VPN_TOKEN", "")
 	dir, err := os.UserConfigDir()
 	if err != nil || !strings.HasPrefix(dir, tmp) {
 		t.Fatalf("os.UserConfigDir() = %q, %v; want a dir inside %q", dir, err, tmp)
@@ -34,14 +33,12 @@ func tokenFor(prov *profiletest.Provisiond) Token {
 	return Token{Server: prov.URL, Fingerprint: prov.Fingerprint(), Invite: testInvite}
 }
 
-func TestEnsureHandsOverValidationLease(t *testing.T) {
-	isolateConfigDir(t)
+func TestValidateHandsOverItsLease(t *testing.T) {
 	prov := profiletest.NewProvisiond(t)
-	want := tokenFor(prov)
 
-	token, lease, err := Ensure(want.String(), Terminal())
-	if token != want || lease == nil || err != nil {
-		t.Fatalf("Ensure = (%+v, %v, %v), want (%+v, a lease, nil)", token, lease, err, want)
+	result, lease := Validate(tokenFor(prov).Provisioning())
+	if result != Accepted || lease == nil {
+		t.Fatalf("Validate = (%v, %v), want (Accepted, a lease)", result, lease)
 	}
 	if n := len(prov.Calls("/release")); n != 0 {
 		t.Fatalf("validation released its lease (%d /release calls) instead of handing it over", n)
@@ -50,36 +47,6 @@ func TestEnsureHandsOverValidationLease(t *testing.T) {
 	lease.Close()
 	if leases, releases := len(prov.Calls("/lease")), len(prov.Calls("/release")); leases != 1 || releases != 1 {
 		t.Errorf("got %d /lease and %d /release calls, want 1 and 1", leases, releases)
-	}
-	if saved := Saved(); saved != want.String() {
-		t.Errorf("saved %q, want the accepted token", saved)
-	}
-}
-
-func TestEnsureReadsTokenFromEnv(t *testing.T) {
-	isolateConfigDir(t)
-	prov := profiletest.NewProvisiond(t)
-	want := tokenFor(prov)
-	t.Setenv("VPN_TOKEN", want.String())
-
-	token, lease, err := Ensure("", Terminal())
-	if lease != nil {
-		lease.Close()
-	}
-	if token != want || err != nil {
-		t.Errorf("Ensure = (%+v, %v), want (%+v, nil)", token, err, want)
-	}
-}
-
-func TestEnsureWithUnavailableServerHandsOverNoLease(t *testing.T) {
-	isolateConfigDir(t)
-	prov := profiletest.NewProvisiond(t)
-	prov.LeaseStatus = http.StatusServiceUnavailable
-	want := tokenFor(prov)
-
-	token, lease, err := Ensure(want.String(), Terminal())
-	if token != want || lease != nil || err != nil {
-		t.Errorf("Ensure = (%+v, %v, %v), want (%+v, nil, nil)", token, lease, err, want)
 	}
 }
 
