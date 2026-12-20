@@ -141,6 +141,13 @@ type harness struct {
 	done   chan error
 }
 
+// current is the status now; the service only reads Updates.
+func (s *Supervisor) current() Status {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.status
+}
+
 func start(t *testing.T, api *fakeAPI) *harness {
 	t.Helper()
 	h := &harness{api: api, ifaces: make(chan *fakeIface, 8), ticks: make(chan time.Time), done: make(chan error, 1)}
@@ -176,7 +183,7 @@ func (h *harness) waitState(t *testing.T, want State) Status {
 }
 
 // waitStatus waits for a status, never for the interface: the status is published after the
-// interface is configured. It also polls Status, because Updates drops frames while its buffer
+// interface is configured. It also polls the status, because Updates drops frames while its buffer
 // is full: retries that never wait can fill it and drop the frame the test waits for.
 func (h *harness) waitStatus(t *testing.T, ok func(Status) bool) Status {
 	t.Helper()
@@ -193,11 +200,11 @@ func (h *harness) waitStatus(t *testing.T, ok func(Status) bool) Status {
 				return st
 			}
 		case <-poll.C:
-			if st := h.sup.Status(); ok(st) {
+			if st := h.sup.current(); ok(st) {
 				return st
 			}
 		case <-deadline:
-			t.Fatalf("status never came; last %+v", h.sup.Status())
+			t.Fatalf("status never came; last %+v", h.sup.current())
 		}
 	}
 }
@@ -272,7 +279,7 @@ func TestRejectedSessionStops(t *testing.T) {
 	if err := <-h.done; !errors.Is(err, ErrSignedOut) {
 		t.Fatalf("Run = %v, want ErrSignedOut", err)
 	}
-	if st := h.sup.Status(); st.State != StateSignedOut {
+	if st := h.sup.current(); st.State != StateSignedOut {
 		t.Fatalf("state = %d", st.State)
 	}
 }
@@ -293,7 +300,7 @@ func TestRoomsOffOnTheServerStops(t *testing.T) {
 	if err := <-h.done; !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("Run = %v, want ErrUnavailable", err)
 	}
-	if st := h.sup.Status(); st.State != StateUnavailable {
+	if st := h.sup.current(); st.State != StateUnavailable {
 		t.Fatalf("state = %d, want StateUnavailable", st.State)
 	}
 	if api.connects != 1 {
@@ -419,7 +426,7 @@ func TestPairIsReachedOnlyDirectlyAndNeverThroughTheRelay(t *testing.T) {
 			t.Errorf("the relay carries %s", ip)
 		}
 	}
-	if st := h.sup.Status(); len(st.Addresses) != 1 || len(st.DirectPairs) != 0 {
+	if st := h.sup.current(); len(st.Addresses) != 1 || len(st.DirectPairs) != 0 {
 		t.Errorf("status = %+v, want the room address alone and no direct pair", st)
 	}
 

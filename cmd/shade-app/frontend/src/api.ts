@@ -148,7 +148,6 @@ export const api = {
   dismissTransfer: (id: string): Promise<void> => core('DismissTransfer', id),
   settings: (): Promise<Settings> => core('Settings'),
   saveSettings: (s: Settings): Promise<void> => core('SaveSettings', s),
-  openURL: (url: string): Promise<void> => shell('OpenURL', url),
   copyText: (text: string): Promise<boolean> => shell('CopyText', text),
   autostart: (): Promise<boolean> => shell('Autostart'),
   setAutostart: (on: boolean): Promise<void> => shell('SetAutostart', on),

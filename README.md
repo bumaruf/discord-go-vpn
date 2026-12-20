@@ -398,8 +398,8 @@ Como instalar, usar e compilar: [`android/README.md`](android/README.md).
 ## Compilando
 
 ```sh
-make          # binário para este sistema; no Linux amd64 ele leva a janela, compilada antes (precisa do mesmo que o make app)
-make app      # o app de janela para este sistema (precisa de Node e, no Linux, de GTK 4 e WebKitGTK 6 de desenvolvimento)
+make          # o shade do Linux; no amd64 ele leva a janela, compilada antes (precisa do mesmo que o make app)
+make app      # a janela sozinha (shade-app) para este sistema (precisa de Node e, no Linux, de GTK 4 e WebKitGTK 6 de desenvolvimento)
 make dist     # os executáveis da release (Linux amd64, Windows amd64 e arm64), os instaladores do Windows e os pacotes do Linux, com SHA256SUMS (VERSION=v1.2.3 numa versão publicada; precisa também do makensis e do 7z, pacotes nsis e p7zip-full)
 make test     # gofmt + go vet (Linux, Windows e Android) + gobind do mobile/ + testes
 make lint     # golangci-lint (Linux e Windows), configurado em .golangci.yml
@@ -409,11 +409,11 @@ make android  # APK do app Android em dist/ (precisa do Android SDK e do NDK)
 
 O CI (`.github/workflows/ci.yml`) roda `make test`, os testes Go no Windows, `make lint`, `make e2e` e o lint,
 typecheck, Prettier, Vitest e build do painel em todo pull request e em todo
-push no `main`. Os clientes, o app de janela e o APK só são compilados na
+push no `main`. O Shade de PC com a janela, os pacotes e o APK só são compilados na
 release (tag `v*`) e nos builds de teste
 ([`test-build.yml`](.github/workflows/test-build.yml), por push na branch
 `test-build` ou em *Actions → Run workflow*): um erro que só aparece ao compilar
-o app ou o Kotlin surge ali.
+a janela ou o Kotlin surge ali.
 
 ### Testes de ponta a ponta
 
@@ -471,9 +471,9 @@ passa a abrir a instalação.
 O CI não cobre (confira numa VM antes de uma release, nunca no PC de quem usa
 o cliente):
 
-- **O app de janela** (`shade-app`): o dono decidiu que o CI não compila o app,
-  então nem o WebView2 no Windows, nem o WebKitGTK no Linux, nem a bandeja do
-  app são exercitados. Use os binários do `test-build.yml`.
+- **A janela:** o dono decidiu que o CI não compila o app (a janela do `shade`
+  e o `shade.exe`), então nem o WebView2 no Windows, nem o WebKitGTK no Linux,
+  nem a bandeja do app são exercitados. Use os binários do `test-build.yml`.
 - **O clique em qualquer ícone de bandeja.**
 - **A `v1.1.3` de verdade se atualizando:** o teste põe a v2 no lugar do
   `govpn.exe` sem o atualizador da v1, e abre o `govpn.exe` sem o console da v1
@@ -681,7 +681,7 @@ internal/rooms/        a interface das salas (shade0) com wireguard-go
 internal/roomsupervisor/ mantém a conexão de sala de pé, segue as mudanças de sala e reconecta
 internal/routing/      os modos de rota (netns, wiresock)
 internal/service/      o serviço: segura o túnel com privilégio, atualiza e atende o app
-internal/servicemode/  a entrada do serviço (`shade service`), a mesma no shade e no app de janela
+internal/servicemode/  a entrada do serviço (`shade service`), a mesma no shade do Linux e no shade.exe
 internal/sysinstall/   a instalação do Linux (unidade, /opt, menu) e a troca de uma instalação de nome antigo
 internal/supervisor/   mantém o túnel de pé, reconecta e faz o fallback
 internal/statustext/   os nomes dos estados e os textos que o app de PC e o app Android mostram
