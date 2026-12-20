@@ -1,5 +1,5 @@
 // Package statustext holds the words a person reads about the tunnel's state, shared
-// by the screen, the plain text mode, the tray and the Android app.
+// by the desktop app and the Android app.
 package statustext
 
 import (

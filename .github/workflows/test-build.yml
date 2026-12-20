@@ -44,8 +44,6 @@ jobs:
         with:
           name: shade-test
           path: |
-            dist/shade
-            dist/shade.exe
-            dist/shade-app
-            dist/shade-app.exe
+            dist/shade-linux-amd64
+            dist/shade-windows-amd64.exe
             dist/shade.apk

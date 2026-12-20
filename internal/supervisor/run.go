@@ -160,8 +160,8 @@ func tokenAsk(byToken bool, err error, gaveUp bool) TokenAsk {
 	}
 }
 
-// statusReporter keeps what a transport reports in the status: while Start
-// runs the TUI owns the terminal, and writing there garbles the screen.
+// statusReporter keeps what a transport reports in the status, which is how
+// the app and the Android app read it.
 type statusReporter struct{ s *Supervisor }
 
 func (r statusReporter) Progress(msg string) { r.s.set(func(st *Status) { st.Progress = msg }) }

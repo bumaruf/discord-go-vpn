@@ -1,7 +1,7 @@
 // Command updatesign makes the update key pair and signs a release's manifest.
 //
 //	updatesign keygen
-//	UPDATE_SIGNING_KEY=... updatesign sign -version v1.2.3 -dir dist linux/amd64=discord-go-vpn ...
+//	UPDATE_SIGNING_KEY=... updatesign sign -version v1.2.3 -dir dist
 package main
 
 import (
@@ -9,14 +9,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
 
 func main() {
 	if len(os.Args) < 2 {
-		fail(fmt.Errorf("usage: updatesign keygen | updatesign sign -version vX.Y.Z -dir DIR GOOS/GOARCH=FILE [...]"))
+		fail(fmt.Errorf("usage: updatesign keygen | updatesign sign -version vX.Y.Z -dir DIR"))
 	}
 	switch os.Args[1] {
 	case "keygen":
@@ -31,23 +30,17 @@ func main() {
 func sign(args []string) error {
 	fs := flag.NewFlagSet("sign", flag.ExitOnError)
 	version := fs.String("version", "", "release tag, such as v1.2.3")
-	dir := fs.String("dir", "dist", "folder with the binaries; the manifest and signature are written there")
+	dir := fs.String("dir", "dist", "folder with the release files (update.ReleaseFiles); the manifest and signature are written there")
 	_ = fs.Parse(args)
+	if fs.NArg() > 0 {
+		return fmt.Errorf("unexpected arguments %q: the release files are update.ReleaseFiles", fs.Args())
+	}
 
 	key, err := update.ParsePrivateKey(os.Getenv("UPDATE_SIGNING_KEY"))
 	if err != nil {
 		return err
 	}
-	files := make(map[string]string, fs.NArg())
-	for _, arg := range fs.Args() {
-		platform, name, ok := strings.Cut(arg, "=")
-		if !ok {
-			return fmt.Errorf("%q is not GOOS/GOARCH=FILE", arg)
-		}
-		files[platform] = name
-	}
-
-	m, err := update.BuildManifest(*version, *dir, files)
+	m, err := update.BuildManifest(*version, *dir, update.ReleaseFiles)
 	if err != nil {
 		return err
 	}

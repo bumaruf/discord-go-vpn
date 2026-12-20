@@ -1,10 +1,11 @@
-#   make           client for this system
+#   make           client for this system; on Linux amd64 it carries the window, built first
 #   make app       desktop app for this system (needs Node, and GTK 4 + WebKitGTK 6 on Linux)
-#   make dist      Linux and Windows (amd64 and arm64), with SHA256SUMS; VERSION=v1.2.3 for a release
+#   make window    the Linux window (as make app) where shade embeds it
+#   make dist      the release's executables (update.ReleaseFiles: Linux amd64, Windows amd64 and arm64), with SHA256SUMS; VERSION=v1.2.3 for a release
 #   make wintun    download wintun.dll (pinned) for the Windows build to embed; dist runs it
 #   make sign      update.json and its signature for dist/ (needs VERSION and UPDATE_SIGNING_KEY)
 #   make icon      regenerate build/icon.ico from build/brand/shade-icon.svg
-#   make syso      regenerate the Windows resources (manifest, version info, icon)
+#   make syso      regenerate shade.exe's Windows resources (manifest, version info, icon)
 #   make test      gofmt, go vet (Linux, Windows, Android), the gobind check and the test suites
 #   make e2e       the real client against a real provisiond (root, ip, iptables, wg, curl and a MongoDB)
 #   make lint      golangci-lint on Linux and Windows
@@ -19,6 +20,7 @@ PKG     := ./cmd/shade
 APP     := shade-app
 APP_PKG := ./cmd/shade-app
 APP_WEB := cmd/shade-app/frontend
+WINDOW  := internal/window/embedded/bin/window
 DIST    := dist
 
 # Reproducible build: unsigned binaries are verified by hash (README.md). A build
@@ -33,8 +35,11 @@ ifneq ($(PAGES),)
 LDFLAGS += -X github.com/bumaruf/discord-go-vpn/internal/apiclient.DefaultPages=$(PAGES)
 endif
 
-.PHONY: all app app-web dist wintun sign icon syso lint check-names test e2e clean provisiond android
+.PHONY: all app app-web window dist wintun sign icon syso lint check-names test e2e clean provisiond android
 
+ifeq ($(shell go env GOOS)/$(shell go env GOARCH),linux/amd64)
+all: window
+endif
 all:
 	@echo "· $(BIN) (this system)"
 	@go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN) $(PKG)
@@ -46,6 +51,12 @@ app-web:
 app: app-web
 	@echo "· $(APP) (this system)"
 	@go build -tags app $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(APP) $(APP_PKG)
+
+# The Linux window links WebKitGTK through CGO; shade carries it and runs it only
+# where the library exists (internal/window), so shade itself stays CGO-free.
+window: app-web
+	@echo "· window linux/amd64"
+	@GOOS=linux GOARCH=amd64 CGO_ENABLED=1 go build -tags app $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(WINDOW) $(APP_PKG)
 
 # Wintun's prebuilt DLLs, signed by WireGuard LLC and free to ship with an app.
 WINTUN_VERSION := 0.14.1
@@ -64,25 +75,22 @@ $(WINTUN_DIR)/%.dll: $(WINTUN_ZIP)
 	@unzip -p $< wintun/bin/$*/wintun.dll > $@
 	@echo "· wintun $(WINTUN_VERSION) ($*)"
 
-# The Linux app links WebKitGTK through CGO, so dist builds it only for the
-# machine it runs on (amd64 in release.yml); Windows' needs no CGO.
-dist: wintun app-web
+# The Linux window links WebKitGTK through CGO, so dist builds it only for the
+# machine it runs on (amd64 in release.yml). Windows' shade.exe is the app's
+# package, without CGO. RELEASE is update.ReleaseFiles' names, and what release.yml
+# publishes through SHA256SUMS.
+WINDOWS_APP := GOOS=windows CGO_ENABLED=0 go build -tags app $(GOFLAGS) -ldflags "$(LDFLAGS) -H windowsgui"
+RELEASE     := $(BIN)-linux-amd64 $(BIN)-windows-amd64.exe $(BIN)-windows-arm64.exe
+
+dist: wintun window
 	@mkdir -p $(DIST)
 	@echo "· linux/amd64"
-	@GOOS=linux   GOARCH=amd64 CGO_ENABLED=0 go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(DIST)/$(BIN)           $(PKG)
-	@echo "· linux/arm64"
-	@GOOS=linux   GOARCH=arm64 CGO_ENABLED=0 go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(DIST)/$(BIN)-arm64     $(PKG)
+	@GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(DIST)/$(BIN)-linux-amd64 $(PKG)
 	@echo "· windows/amd64"
-	@GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(DIST)/$(BIN).exe       $(PKG)
+	@GOARCH=amd64 $(WINDOWS_APP) -o $(DIST)/$(BIN)-windows-amd64.exe $(APP_PKG)
 	@echo "· windows/arm64"
-	@GOOS=windows GOARCH=arm64 CGO_ENABLED=0 go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(DIST)/$(BIN)-arm64.exe $(PKG)
-	@echo "· app linux/amd64"
-	@GOOS=linux   GOARCH=amd64 CGO_ENABLED=1 go build -tags app $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(DIST)/$(APP)       $(APP_PKG)
-	@echo "· app windows/amd64"
-	@GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags app $(GOFLAGS) -ldflags "$(LDFLAGS) -H windowsgui" -o $(DIST)/$(APP).exe       $(APP_PKG)
-	@echo "· app windows/arm64"
-	@GOOS=windows GOARCH=arm64 CGO_ENABLED=0 go build -tags app $(GOFLAGS) -ldflags "$(LDFLAGS) -H windowsgui" -o $(DIST)/$(APP)-arm64.exe $(APP_PKG)
-	@cd $(DIST) && sha256sum $(BIN) $(BIN)-arm64 $(BIN).exe $(BIN)-arm64.exe $(APP) $(APP).exe $(APP)-arm64.exe > SHA256SUMS
+	@GOARCH=arm64 $(WINDOWS_APP) -o $(DIST)/$(BIN)-windows-arm64.exe $(APP_PKG)
+	@cd $(DIST) && sha256sum $(RELEASE) > SHA256SUMS
 	@ls -lh $(DIST)
 	@echo
 	@echo "publish SHA256SUMS with the binaries -- it is how anyone"
@@ -90,9 +98,7 @@ dist: wintun app-web
 	@cat $(DIST)/SHA256SUMS
 
 sign:
-	@go run ./cmd/updatesign sign -version $(VERSION) -dir $(DIST) \
-	  linux/amd64=$(BIN) linux/arm64=$(BIN)-arm64 windows/amd64=$(BIN).exe windows/arm64=$(BIN)-arm64.exe \
-	  linux/amd64/app=$(APP) windows/amd64/app=$(APP).exe windows/arm64/app=$(APP)-arm64.exe
+	@go run ./cmd/updatesign sign -version $(VERSION) -dir $(DIST)
 	@echo "· $(DIST)/update.json, $(DIST)/update.json.sig"
 
 # Needs ImageMagick; build/icon.ico is committed. The source is the
@@ -111,21 +117,16 @@ icon:
 	  build/icon.ico
 	@echo "· build/icon.ico"
 
-# The .syso files are committed: without them a build would lack the elevation manifest, the
-# version info antivirus heuristics look for, and the icon.
+# The .syso files are committed: without them shade.exe would lack its manifest (common
+# controls and DPI for the window, asInvoker), the version info antivirus heuristics look
+# for, and the icon.
 syso:
 	@go run github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0 \
 	  -64 -manifest build/app.manifest -icon build/icon.ico \
-	  -o cmd/$(BIN)/rsrc_windows_amd64.syso build/versioninfo.json
+	  -o cmd/$(APP)/rsrc_windows_amd64.syso build/versioninfo.json
 	@go run github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0 \
 	  -64 -arm -manifest build/app.manifest -icon build/icon.ico \
-	  -o cmd/$(BIN)/rsrc_windows_arm64.syso build/versioninfo.json
-	@go run github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0 \
-	  -64 -manifest build/app-desktop.manifest -icon build/icon.ico \
-	  -o cmd/$(APP)/rsrc_windows_amd64.syso build/app-versioninfo.json
-	@go run github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0 \
-	  -64 -arm -manifest build/app-desktop.manifest -icon build/icon.ico \
-	  -o cmd/$(APP)/rsrc_windows_arm64.syso build/app-versioninfo.json
+	  -o cmd/$(APP)/rsrc_windows_arm64.syso build/versioninfo.json
 
 GOLANGCI_LINT := github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.2
 
@@ -185,5 +186,5 @@ e2e:
 	go test -tags e2e -count=1 -v ./e2e/
 
 clean:
-	rm -f $(BIN) $(BIN).exe $(BIN)-arm64.exe $(APP)
+	rm -f $(BIN) $(BIN).exe $(APP) $(WINDOW)
 	rm -rf $(DIST) android/build android/app/build android/app/libs

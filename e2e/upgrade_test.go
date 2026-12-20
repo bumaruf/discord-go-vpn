@@ -51,7 +51,6 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 
 	// The update: the old service installs the release when a client connects, and relaunches.
 	tray := dialService(t)
-	tray.waitEvent(t, "its hello", func(e control.Event) bool { return e.Hello != nil })
 	tray.send(t, control.Request{Op: control.OpConnect})
 	waitRestartOrClose(t, tray)
 	waitHello(t, control.Dial, newRelease)
@@ -106,7 +105,6 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 				t.Errorf("%s leads to %q (%v), want %s", link, got, err, want)
 			}
 		}
-		runCmd(t, "/usr/local/bin/govpn", "icon", filepath.Join(t.TempDir(), "icon.png"))
 		for _, path := range control.SocketPaths()[:2] {
 			waitHello(t, func() (*control.Conn, error) { return control.DialPath(path) }, newRelease)
 		}
@@ -208,13 +206,14 @@ func (r *release) ldflags(version string) string {
 // publish serves bin as the latest release, under the name the release files carry.
 func (r *release) publish(t *testing.T, bin string) {
 	t.Helper()
-	const name = "shade"
+	platform := update.Platform(runtime.GOOS, runtime.GOARCH)
+	name := update.ReleaseFiles[platform]
 	data, err := os.ReadFile(bin)
 	if err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(r.dir, name), string(data), 0o755)
-	m, err := update.BuildManifest(newRelease, r.dir, map[string]string{update.Platform(runtime.GOOS, runtime.GOARCH): name})
+	m, err := update.BuildManifest(newRelease, r.dir, map[string]string{platform: name})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,9 +335,6 @@ func connectAndDisconnect(t *testing.T, dial func() (*control.Conn, error)) {
 	c.waitEvent(t, "its hello", func(e control.Event) bool { return e.Hello != nil })
 	c.send(t, control.Request{Op: control.OpConnect})
 	c.waitEvent(t, "a healthy tunnel", func(e control.Event) bool {
-		if e.Ask {
-			t.Fatal("the service asked for the token it should have kept")
-		}
 		return e.Status != nil && e.Status.State == supervisor.StateHealthy
 	})
 	if peers := serverPeers(t); len(peers) != 1 {

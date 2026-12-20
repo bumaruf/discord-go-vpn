@@ -10,7 +10,7 @@ import (
 
 // Settings are this PC's choices, saved beside the session.
 type Settings struct {
-	// AutoDiscord connects Discord's tunnel when the app opens, as the tray always did.
+	// AutoDiscord connects Discord's tunnel when the app opens.
 	AutoDiscord bool `json:"auto_discord"`
 	// AutostartSet says the app already turned its start at login on once;
 	// from then on it is the person's to change.

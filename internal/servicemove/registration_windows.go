@@ -48,19 +48,36 @@ func StartElevated() error {
 	return console.RunElevated(exe, "service start", windows.SW_HIDE)
 }
 
+// Registered tells which services are registered, with the rights any user has: the SCM a
+// Mover drives needs an administrator's.
+type Registered struct{}
+
+func (Registered) Exists(name string) bool {
+	s, ok := open(name)
+	if ok {
+		_ = windows.CloseServiceHandle(s)
+	}
+	return ok
+}
+
 // openRegistered opens the current service, or the old one: during a move both may be
 // registered, and the current one is the install.
 func openRegistered() (windows.Handle, bool) {
+	for _, name := range Names {
+		if s, ok := open(name); ok {
+			return s, true
+		}
+	}
+	return 0, false
+}
+
+func open(name string) (windows.Handle, bool) {
 	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
 	if err != nil {
 		return 0, false
 	}
 	defer func() { _ = windows.CloseServiceHandle(m) }()
-	for _, name := range Names {
-		n, _ := windows.UTF16PtrFromString(name)
-		if s, err := windows.OpenService(m, n, windows.SERVICE_QUERY_STATUS|windows.SERVICE_QUERY_CONFIG); err == nil {
-			return s, true
-		}
-	}
-	return 0, false
+	n, _ := windows.UTF16PtrFromString(name)
+	s, err := windows.OpenService(m, n, windows.SERVICE_QUERY_STATUS|windows.SERVICE_QUERY_CONFIG)
+	return s, err == nil
 }
