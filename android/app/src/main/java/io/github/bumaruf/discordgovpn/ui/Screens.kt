@@ -76,12 +76,34 @@ fun MainScreen(actions: ScreenActions) {
     val status by Tunnel.status.collectAsStateWithLifecycle()
     val connectError by Tunnel.connectError.collectAsStateWithLifecycle()
     val account by Account.info.collectAsStateWithLifecycle()
+    val loginLink by Account.loginLink.collectAsStateWithLifecycle()
+    val redeeming by Account.redeeming.collectAsStateWithLifecycle()
     var forgotten by remember { mutableIntStateOf(0) }
     var signingIn by rememberSaveable { mutableStateOf(false) }
     // Read again whenever a session ends or a connect fails: a refusal forgets the token.
     val hasProfile = remember(status == null, connectError, forgotten, account) { actions.hasProfile() }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(account) { if (account != null) signingIn = false }
+
+    // A link from outside the app asks first, since any web page can open one. It asks over
+    // any screen, the token's tunnel included: the QR behind it expires in minutes.
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
+    var refused by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmed by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(account) {
+        if (account != null) {
+            signingIn = false
+            opened = null
+            confirmed = null
+        }
+    }
+    LaunchedEffect(loginLink, account) {
+        if (account != null) return@LaunchedEffect
+        val raw = Account.takeLoginLink() ?: return@LaunchedEffect
+        if (Tunnel.status.value == null) signingIn = true
+        runCatching { Mobile.parseOpenedLoginLink(raw) }
+            .onSuccess { opened = raw; refused = null }
+            .onFailure { opened = null; refused = it.message }
+    }
 
     Box(
         Modifier
@@ -92,6 +114,13 @@ fun MainScreen(actions: ScreenActions) {
         val current = status
         when {
             current != null -> StatusScreen(current, actions)
+            // Before hasProfile: a login link also reaches a phone that only has a token.
+            signingIn && account == null -> LoginScreen(
+                actions,
+                confirmed = remember(confirmed) { confirmed?.let(Mobile::parseOpenedLoginLink) },
+                onConfirmedTaken = { confirmed = null },
+                onBack = { signingIn = false },
+            )
             hasProfile -> StoppedScreen(
                 connectError,
                 account,
@@ -101,9 +130,44 @@ fun MainScreen(actions: ScreenActions) {
                     forgotten++
                 },
                 onLogout = { scope.launch { withContext(Dispatchers.IO) { Account.logout() } } },
+                onSignIn = { signingIn = true },
             )
-            signingIn -> LoginScreen(actions, onBack = { signingIn = false })
             else -> TokenScreen(connectError, actions, onSignIn = { signingIn = true })
+        }
+        opened?.takeIf { account == null && !redeeming }?.let { raw ->
+            val target = remember(raw) { Mobile.parseOpenedLoginLink(raw) }
+            val tunnelOn = current != null
+            Prompt(
+                title = stringResource(R.string.link_confirm_title, target.host),
+                text = stringResource(if (tunnelOn) R.string.link_confirm_text_tunnel else R.string.link_confirm_text),
+                confirm = stringResource(R.string.link_confirm),
+                onConfirm = {
+                    opened = null
+                    if (tunnelOn) actions.disconnect()
+                    signingIn = true
+                    confirmed = raw
+                },
+                onDismiss = { opened = null },
+                dismiss = stringResource(R.string.cancel),
+            )
+        }
+        refused?.let { reason ->
+            Prompt(
+                title = stringResource(R.string.link_refused_title),
+                text = reason,
+                confirm = stringResource(R.string.understood),
+                onConfirm = { refused = null },
+                onDismiss = { refused = null },
+            )
+        }
+        if (account != null && loginLink != null) {
+            Prompt(
+                title = stringResource(R.string.already_signed_in_title),
+                text = stringResource(R.string.already_signed_in_text),
+                confirm = stringResource(R.string.understood),
+                onConfirm = { Account.takeLoginLink() },
+                onDismiss = { Account.takeLoginLink() },
+            )
         }
     }
 }
@@ -203,6 +267,7 @@ private fun StoppedScreen(
     actions: ScreenActions,
     onChangeToken: () -> Unit,
     onLogout: () -> Unit,
+    onSignIn: () -> Unit,
 ) {
     Screen(
         buttons = {
@@ -211,6 +276,7 @@ private fun StoppedScreen(
                 OutlineButton(stringResource(R.string.logout), onClick = onLogout)
             } else {
                 OutlineButton(stringResource(R.string.change_token), onClick = onChangeToken)
+                OutlineButton(stringResource(R.string.sign_in_instead), onClick = onSignIn)
             }
         },
     ) {
