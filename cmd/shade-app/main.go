@@ -1,37 +1,32 @@
 //go:build app
 
-// Command shade-app is the desktop window and tray over internal/desktop. It
-// needs CGO and WebKitGTK on Linux, so it builds only with -tags app, apart
-// from the static shade binary; the frontend in frontend/ is built first
-// (make app).
+// Command shade-app is the desktop window and tray over internal/desktop, and
+// on Windows the whole client: built as shade.exe, a window program that the SCM
+// also runs as the service. It needs CGO and WebKitGTK on Linux, so it builds
+// only with -tags app, apart from the static shade binary; the frontend in
+// frontend/ is built first (make app).
 package main
 
 import (
 	"context"
 	"embed"
-	"fmt"
 	"image/color"
 	"os"
-	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"github.com/bumaruf/discord-go-vpn/internal/desktop"
-	"github.com/bumaruf/discord-go-vpn/internal/ui"
-	"github.com/bumaruf/discord-go-vpn/internal/update"
+	"github.com/bumaruf/discord-go-vpn/internal/errtext"
+	"github.com/bumaruf/discord-go-vpn/internal/platform/console"
+	"github.com/bumaruf/discord-go-vpn/internal/servicemode"
+	"github.com/bumaruf/discord-go-vpn/internal/window"
 )
 
 //go:embed all:frontend/dist
 var assets embed.FS
 
-// hiddenFlag starts in the tray, as autostart does.
-const hiddenFlag = "--hidden"
-
-const (
-	trayIconSize  = 32
-	updateTimeout = 2 * time.Minute
-)
+const trayIconSize = 32
 
 var (
 	idleColor    = color.NRGBA{0x8F, 0x8F, 0x8F, 0xFF}
@@ -63,7 +58,17 @@ func (s *service) ServiceShutdown() error {
 }
 
 func main() {
-	selfUpdate()
+	if args, ok := servicemode.Args(os.Args[1:]); ok {
+		os.Exit(servicemode.Run(args))
+	}
+	if here, code := servicemode.OpenFromInstall(os.Args[1:]); !here {
+		os.Exit(code)
+	}
+	// The window never updates itself: the service replaces the executable (internal/update).
+	shadeFile, fromMemory := window.Launched()
+	if fromMemory {
+		window.NameProcess()
+	}
 
 	em := &emitter{}
 	core := desktop.New(em)
@@ -95,6 +100,12 @@ func main() {
 	})
 	em.app = app
 	sh.app = app
+	sh.autostart = wailsAutostart{app.Autostart}
+	if fromMemory {
+		if dir, err := window.AutostartDir(); err == nil {
+			sh.autostart = window.Autostart{Dir: dir, Executable: shadeFile}
+		}
+	}
 
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             "main",
@@ -105,7 +116,7 @@ func main() {
 		MinHeight:        560,
 		BackgroundColour: application.NewRGB(0, 0, 0),
 		URL:              "/",
-		Hidden:           hasArg(os.Args[1:], hiddenFlag),
+		Hidden:           hasArg(os.Args[1:], window.HiddenFlag),
 		EnableFileDrop:   true,
 	})
 	sh.window = window
@@ -119,13 +130,12 @@ func main() {
 	})
 
 	tray := app.SystemTray.New()
-	tray.SetIcon(ui.EclipsePNG(idleColor, trayIconSize))
+	tray.SetIcon(desktop.EclipsePNG(idleColor, trayIconSize))
 	tray.SetTooltip("Shade")
 	tray.SetMenu(trayMenu(app, core, sh))
 	tray.OnClick(sh.show)
 	go followTray(app, tray)
 
-	registerScheme()
 	if prefs := core.Settings(); !prefs.AutostartSet {
 		if sh.SetAutostart(true) == nil {
 			prefs.AutostartSet = true
@@ -135,25 +145,9 @@ func main() {
 	openLinks(core, os.Args[1:])
 
 	if err := app.Run(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		console.Report(errtext.Translate(err), true)
 		os.Exit(1)
 	}
-}
-
-// selfUpdate replaces the app with a newer signed release before anything
-// opens, as the CLI does; any failure only means running this version.
-func selfUpdate() {
-	ctx, cancel := context.WithTimeout(context.Background(), updateTimeout)
-	defer cancel()
-	installed, err := update.InstallApp(ctx, nil)
-	if err != nil || installed == nil {
-		return
-	}
-	code, err := installed.Relaunch()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-	}
-	os.Exit(code)
 }
 
 func trayMenu(app *application.App, core *desktop.App, sh *shell) *application.Menu {
@@ -186,7 +180,7 @@ func followTray(app *application.App, tray *application.SystemTray) {
 		if label != last {
 			last = label
 			tray.SetTooltip(label)
-			tray.SetIcon(ui.EclipsePNG(c, trayIconSize))
+			tray.SetIcon(desktop.EclipsePNG(c, trayIconSize))
 		}
 	})
 }

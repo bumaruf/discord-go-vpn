@@ -8,7 +8,7 @@ import (
 )
 
 // Dial reaches the service. It fails when the service isn't installed or
-// running, which callers take as "run on your own".
+// running.
 func Dial() (*Conn, error) { return dialFirst(SocketPaths(), DialPath) }
 
 func DialPath(path string) (*Conn, error) {

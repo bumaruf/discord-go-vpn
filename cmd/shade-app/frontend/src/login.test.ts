@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { codeBoxes, codeLabel, countdownText, serverLabel } from './login'
+import loginLinks from '../../../../testdata/contracts/login-qr-link.json'
+import {
+  codeBoxes,
+  codeLabel,
+  countdownText,
+  loginLink,
+  loginQRCountdown,
+  loginQRExpiry,
+  needsNewLoginQR,
+  serverLabel,
+} from './login'
 
 describe('codeBoxes', () => {
   it('puts each digit of the code in its own box', () => {
@@ -53,5 +63,65 @@ describe('countdownText', () => {
   it('says the request expired once the time is up', () => {
     expect(countdownText(expires, at('2026-12-18T12:10:00Z'))).toBe('O pedido expirou: peça um novo.')
     expect(countdownText(expires, at('2026-12-18T12:30:00Z'))).toBe('O pedido expirou: peça um novo.')
+  })
+})
+
+describe('loginLink', () => {
+  // Go's apiclient.ParseLoginLink reads the same fixture.
+  it.each(loginLinks)('carries $server and the code', ({ server, code, link }) => {
+    expect(loginLink(server, code)).toBe(link)
+  })
+})
+
+describe('loginQRExpiry', () => {
+  const asked = Date.parse('2026-12-18T18:00:00Z')
+  const twoMinutesLater = Date.parse('2026-12-18T18:02:00Z')
+
+  it("is the server's expiry when the clocks agree", () => {
+    expect(loginQRExpiry('2026-12-18T18:02:00Z', asked)).toBe(twoMinutesLater)
+    expect(loginQRExpiry('2026-12-18T18:01:30Z', asked)).toBe(Date.parse('2026-12-18T18:01:30Z'))
+  })
+
+  it('never outlives the two minutes a login QR holds, on a clock behind the server', () => {
+    expect(loginQRExpiry('2026-12-18T18:02:40Z', asked)).toBe(twoMinutesLater)
+    expect(loginQRExpiry('2026-12-18T21:02:00Z', asked)).toBe(twoMinutesLater)
+  })
+
+  it('holds two minutes from the ask when it arrives already expired, on a clock ahead', () => {
+    expect(loginQRExpiry('2026-12-18T17:00:00Z', asked)).toBe(twoMinutesLater)
+  })
+})
+
+describe('loginQRCountdown', () => {
+  const expiry = Date.parse('2026-12-18T18:02:00Z')
+  const at = (iso: string) => Date.parse(iso)
+
+  it('says how long the QR still holds', () => {
+    expect(loginQRCountdown(expiry, at('2026-12-18T18:00:00Z'))).toBe('Vale por mais 2:00')
+    expect(loginQRCountdown(expiry, at('2026-12-18T18:01:51.400Z'))).toBe('Vale por mais 0:08')
+  })
+
+  it('says a new one is on its way once it expired', () => {
+    expect(loginQRCountdown(expiry, at('2026-12-18T18:02:00Z'))).toBe('Gerando outro QR…')
+    expect(loginQRCountdown(expiry, at('2026-12-18T18:05:00Z'))).toBe('Gerando outro QR…')
+  })
+})
+
+describe('needsNewLoginQR', () => {
+  const asked = Date.parse('2026-12-18T18:00:00Z')
+  const at = (iso: string) => Date.parse(iso)
+
+  it('keeps the QR while it holds', () => {
+    expect(needsNewLoginQR(at('2026-12-18T18:02:00Z'), asked, at('2026-12-18T18:01:59Z'))).toBe(false)
+  })
+
+  it('asks for another once it expired', () => {
+    expect(needsNewLoginQR(at('2026-12-18T18:02:00Z'), asked, at('2026-12-18T18:02:00Z'))).toBe(true)
+  })
+
+  it('waits between asks when QRs expire at once, as on a clock just under two minutes ahead', () => {
+    const expiry = asked + 1_000
+    expect(needsNewLoginQR(expiry, asked, asked + 9_000)).toBe(false)
+    expect(needsNewLoginQR(expiry, asked, asked + 10_000)).toBe(true)
   })
 })

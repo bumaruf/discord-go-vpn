@@ -1,0 +1,17 @@
+[
+  {
+    "server": "https://vpn-api.bumaruf.dev",
+    "code": "bG9naW4tcXItY29kZS10aGF0LWlzLTMyLWJ5dGVzLWxvbmc",
+    "link": "shade://login?server=vpn-api.bumaruf.dev&code=bG9naW4tcXItY29kZS10aGF0LWlzLTMyLWJ5dGVzLWxvbmc"
+  },
+  {
+    "server": "https://vpn.exemplo.com:8443",
+    "code": "c0de",
+    "link": "shade://login?server=vpn.exemplo.com%3A8443&code=c0de"
+  },
+  {
+    "server": "http://10.0.0.1:8080",
+    "code": "c0de",
+    "link": "shade://login?server=http%3A%2F%2F10.0.0.1%3A8080&code=c0de"
+  }
+]

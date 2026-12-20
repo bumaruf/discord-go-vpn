@@ -1,0 +1,193 @@
+// Command appdriver drives internal/desktop, everything the window does apart from drawing,
+// for the end-to-end tests: each command is what a person clicks in the window.
+//
+//	appdriver login -server URL [-invite CODE -nickname NAME] EMAIL
+//	appdriver logout
+//	appdriver create-room NAME
+//	appdriver join-room CODE
+//	appdriver send PATH...
+//	appdriver receive CODE
+//
+// It reads and saves the account where the app does, under XDG_CONFIG_HOME, and reaches the
+// service on its socket. It prints what happens and exits nonzero when the click fails.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/bumaruf/discord-go-vpn/internal/desktop"
+)
+
+// roomsTimeout bounds the wait for the service's room interface, which the test brings up first.
+const roomsTimeout = 30 * time.Second
+
+// events keeps what the app emits for the commands that wait on it.
+type events struct {
+	login     chan desktop.LoginResult
+	transfers chan []desktop.Transfer
+}
+
+func (e *events) Emit(name string, data any) {
+	switch name {
+	case desktop.EventLogin:
+		e.login <- data.(desktop.LoginResult)
+	case desktop.EventTransfers:
+		select {
+		case e.transfers <- data.([]desktop.Transfer):
+		default:
+		}
+	}
+}
+
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Fprintln(os.Stderr, "usage: appdriver login|logout|create-room|join-room|send|receive ...")
+		os.Exit(2)
+	}
+	ev := &events{login: make(chan desktop.LoginResult, 1), transfers: make(chan []desktop.Transfer, 1024)}
+	app := desktop.New(ev)
+	if err := run(app, ev, os.Args[1], os.Args[2:]); err != nil {
+		fmt.Println("failed:", err)
+		os.Exit(1)
+	}
+}
+
+func run(app *desktop.App, ev *events, cmd string, args []string) error {
+	switch cmd {
+	case "login":
+		return login(app, ev, args)
+	case "logout":
+		if err := app.Logout(); err != nil {
+			return err
+		}
+		fmt.Println("signed out")
+		return nil
+	case "create-room":
+		room, err := app.CreateRoom(args[0], 0)
+		if err != nil {
+			return err
+		}
+		fmt.Println("room code", room.Code)
+		return nil
+	case "join-room":
+		room, err := app.JoinRoom(args[0])
+		if err != nil {
+			return err
+		}
+		fmt.Println("joined", room.Name)
+		return nil
+	case "send":
+		return send(app, ev, args)
+	case "receive":
+		return receive(app, ev, args[0])
+	}
+	return fmt.Errorf("unknown command %q", cmd)
+}
+
+func login(app *desktop.App, ev *events, args []string) error {
+	fs := flag.NewFlagSet("login", flag.ExitOnError)
+	server := fs.String("server", "", "")
+	invite := fs.String("invite", "", "")
+	nickname := fs.String("nickname", "", "")
+	_ = fs.Parse(args)
+	started, err := app.StartLogin(desktop.LoginForm{Server: *server, Email: fs.Arg(0), InviteCode: *invite, Nickname: *nickname})
+	if err != nil {
+		return err
+	}
+	fmt.Println("email sent to", started.Email)
+	if res := <-ev.login; res.Error != "" {
+		return errors.New(res.Error)
+	}
+	fmt.Println("signed in as", app.State().Account.Nickname)
+	return nil
+}
+
+func send(app *desktop.App, ev *events, paths []string) error {
+	if err := start(app); err != nil {
+		return err
+	}
+	t, err := app.SendFiles(paths, false)
+	if err != nil {
+		return err
+	}
+	fmt.Println("code", t.Code)
+	claimed := false
+	t, err = follow(ev, t.ID, func(t desktop.Transfer) {
+		if !claimed && t.Peer != "" {
+			claimed = true
+			fmt.Println("claimed by", t.Peer)
+		}
+	})
+	if err != nil {
+		return err
+	}
+	fmt.Printf("sent %d files to %s\n", t.Files, t.Peer)
+	return nil
+}
+
+func receive(app *desktop.App, ev *events, code string) error {
+	if err := start(app); err != nil {
+		return err
+	}
+	t, err := app.ClaimTransfer(code, false)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("offer from %s: %d files\n", t.Peer, t.Files)
+	if err := app.AcceptTransfer(t.ID); err != nil {
+		return err
+	}
+	t, err = follow(ev, t.ID, func(t desktop.Transfer) {
+		if p := t.Progress; p != nil && p.Total > 0 {
+			fmt.Printf("progress %d%%\n", p.Done*100/p.Total)
+		}
+	})
+	if err != nil {
+		return err
+	}
+	fmt.Println("saved in", t.Dir)
+	return nil
+}
+
+// start follows the service, without the Discord tunnel a person may have the app start,
+// until its room interface is up.
+func start(app *desktop.App) error {
+	settings := app.Settings()
+	settings.AutoDiscord = false
+	if err := app.SaveSettings(settings); err != nil {
+		return err
+	}
+	app.Start(context.Background())
+	for deadline := time.Now().Add(roomsTimeout); app.State().Network.State != desktop.NetworkConnected; time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			return fmt.Errorf("the room interface is %q", app.State().Network.State)
+		}
+	}
+	return nil
+}
+
+// follow reports each change of the transfer id until it ends, which it returns.
+func follow(ev *events, id string, change func(desktop.Transfer)) (desktop.Transfer, error) {
+	for list := range ev.transfers {
+		for _, t := range list {
+			if t.ID != id {
+				continue
+			}
+			change(t)
+			switch t.Stage {
+			case desktop.StageDone:
+				return t, nil
+			case desktop.StageFailed:
+				return t, errors.New(t.Error)
+			case desktop.StageCancelled:
+				return t, errors.New("cancelled")
+			}
+		}
+	}
+	return desktop.Transfer{}, errors.New("the app stopped reporting")
+}

@@ -86,6 +86,7 @@ export type RoomEvent = {
 export type LoginForm = { server: string; email: string; invite_code: string; nickname: string }
 export type LoginStarted = { email: string; code: string; expires_at: string }
 export type LoginResult = { error?: string }
+export type LoginQR = { code: string; expires_at: string }
 export type Link = { kind: 'signup' | 'room'; code: string; server?: string; server_host?: string }
 export type Settings = { auto_discord: boolean; autostart_set: boolean }
 
@@ -115,6 +116,7 @@ export const api = {
   startLogin: (form: LoginForm): Promise<LoginStarted> => core('StartLogin', form),
   cancelLogin: (): Promise<void> => core('CancelLogin'),
   logout: (): Promise<void> => core('Logout'),
+  createLoginQR: (): Promise<LoginQR> => core('CreateLoginQR'),
   signupLink: (server: string, code: string): Promise<{ label: string }> => core('SignupLink', server, code),
   rooms: async (): Promise<Room[]> => (await core('Rooms')) ?? [],
   createRoom: (name: string, max: number): Promise<Room> => core('CreateRoom', name, max),
