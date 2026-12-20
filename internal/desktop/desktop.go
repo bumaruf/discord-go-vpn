@@ -189,7 +189,7 @@ func (a *App) publish() {
 	a.emit.Emit(EventState, a.State())
 }
 
-// await waits until ok, called with mu held, holds, or ctx ends; it says whether ok held.
+// await waits until ok holds or ctx ends, saying whether ok held. It calls ok with mu held.
 func (a *App) await(ctx context.Context, ok func() bool) bool {
 	for {
 		a.mu.Lock()

@@ -272,6 +272,14 @@ func discordFrom(prev Discord, st control.Status) Discord {
 	return d
 }
 
+// down says the service holds no room connection.
+func (n Network) down() bool {
+	return n.State == NetworkOff || n.State == NetworkNoService || n.State == NetworkUnavailable
+}
+
+// idle says the service runs no Discord tunnel, nor any start of one.
+func (d Discord) idle() bool { return d.Phase == control.PhaseIdle || d.Phase == "" }
+
 func networkFrom(st control.RoomsStatus) Network {
 	n := Network{Addresses: st.Addresses, Direct: st.Direct, Error: st.LastError}
 	switch st.State {

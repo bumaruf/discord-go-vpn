@@ -422,8 +422,7 @@ func TestSignedOutOfARunInProgressForgetsTheSession(t *testing.T) {
 	eventually(t, func() bool { return !app.State().LoggedIn })
 }
 
-// The tunnel and the rooms lease with the account, and the server releases a lease only with
-// the session: revoking it first would leave their peers on the server until the lease ran out.
+// Revoking the session first would leave the tunnel's and the rooms' peers on the server.
 func TestLogoutReleasesTheTunnelAndTheRoomsBeforeRevokingTheSession(t *testing.T) {
 	revoked := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

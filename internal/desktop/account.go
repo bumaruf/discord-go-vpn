@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
-	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 )
 
@@ -98,17 +97,13 @@ func (a *App) CancelLogin() {
 func (a *App) Logout() error {
 	_ = a.NetworkDown()
 	a.mu.Lock()
-	tunnelUp := a.discord.Phase != control.PhaseIdle && a.discord.Phase != ""
+	tunnelUp := !a.discord.idle()
 	a.mu.Unlock()
 	if tunnelUp {
 		_ = a.DiscordDisconnect()
 	}
 	waitCtx, cancel := a.request()
-	a.await(waitCtx, func() bool {
-		n := a.network.State
-		return (a.discord.Phase == control.PhaseIdle || a.discord.Phase == "") &&
-			(n == NetworkOff || n == NetworkNoService || n == NetworkUnavailable)
-	})
+	a.await(waitCtx, func() bool { return a.discord.idle() && a.network.down() })
 	cancel()
 
 	ctx, cancel := a.request()

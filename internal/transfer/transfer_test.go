@@ -624,8 +624,7 @@ func TestSenderStallsWhenTheReceiverStopsReading(t *testing.T) {
 	}
 }
 
-// The receiver's side takes the direct path down as soon as Receive returns: an answer still
-// on its way is lost with it, and the sender, with every byte sent, would stall.
+// transferflow takes the path down as soon as Receive returns.
 func TestSenderHearsTheAnswerBeforeTheReceiverTakesThePathDown(t *testing.T) {
 	src := t.TempDir()
 	write(t, filepath.Join(src, "a.txt"), "conteúdo")
@@ -641,7 +640,7 @@ func TestSenderHearsTheAnswerBeforeTheReceiverTakesThePathDown(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := newLaggyConn(conn, 50*time.Millisecond)
-	t.Cleanup(func() { conn.Close() })
+	t.Cleanup(func() { close(path.queue); conn.Close() })
 	if _, err := Receive(ctx, path, secret, t.TempDir(), Options{}); err != nil {
 		t.Fatal(err)
 	}
