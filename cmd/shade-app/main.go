@@ -62,6 +62,9 @@ func main() {
 	if args, ok := servicemode.Args(os.Args[1:]); ok {
 		os.Exit(servicemode.Run(args))
 	}
+	if here, code := servicemode.OpenFromInstall(os.Args[1:]); !here {
+		os.Exit(code)
+	}
 	// The window never updates itself: the service replaces the executable (internal/update).
 	shadeFile, fromMemory := window.Launched()
 	if fromMemory {
@@ -134,7 +137,6 @@ func main() {
 	tray.OnClick(sh.show)
 	go followTray(app, tray)
 
-	registerScheme()
 	if prefs := core.Settings(); !prefs.AutostartSet {
 		if sh.SetAutostart(true) == nil {
 			prefs.AutostartSet = true

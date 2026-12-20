@@ -5,6 +5,7 @@ package servicemode
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log"
 	"os"
@@ -38,9 +39,9 @@ func Run(args []string) int {
 	// In a console build, elevated, these run in a console of their own, which would close
 	// before the result could be read.
 	case Install:
-		return holdWindow(installService())
+		return holdWindow(installService(args[1:]))
 	case Uninstall:
-		return holdWindow(uninstallService())
+		return holdWindow(uninstallService(args[1:]))
 	case Start:
 		return startService()
 	case Foreground:
@@ -178,7 +179,11 @@ func StartStoppedService() error {
 
 var errServiceMissing = errors.New("o serviço do Shade não está instalado")
 
-func installService() int {
+func installService(args []string) int {
+	quiet, err := quietFlag(args)
+	if err != nil {
+		return failWith(err)
+	}
 	console.EnsureElevated()
 	exe, err := os.Executable()
 	if err != nil {
@@ -192,8 +197,20 @@ func installService() int {
 	if err := mover.Install(plan); err != nil {
 		return failWith(err)
 	}
-	console.Report(fmt.Sprintf("Serviço do Shade instalado em %s e iniciado.", plan.To.Exe), false)
+	if err := registerShell(plan.To.Exe); err != nil {
+		return failWith(err)
+	}
+	if !quiet {
+		console.Report(fmt.Sprintf("Shade instalado em %s.", filepath.Dir(plan.To.Exe)), false)
+	}
 	return 0
+}
+
+func quietFlag(args []string) (bool, error) {
+	flags := flag.NewFlagSet(Command, flag.ContinueOnError)
+	quiet := flags.Bool("quiet", false, "report only a failure, for the installer")
+	err := flags.Parse(args)
+	return *quiet, err
 }
 
 // moveService swaps the service under the old name, which this process runs
@@ -221,13 +238,16 @@ func moveService() bool {
 }
 
 func servicePlan(exe string) (*servicemove.Mover, servicemove.Plan, func(), error) {
-	m, err := mgr.Connect()
+	installed, err := installedExe()
 	if err != nil {
 		return nil, servicemove.Plan{}, nil, err
 	}
-	programFiles, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
+	legacyDir, err := programFiles("Go VPN") // old folder, docs/legacy.md
 	if err != nil {
-		_ = m.Disconnect()
+		return nil, servicemove.Plan{}, nil, err
+	}
+	m, err := mgr.Connect()
+	if err != nil {
 		return nil, servicemove.Plan{}, nil, err
 	}
 	mover := &servicemove.Mover{
@@ -235,10 +255,10 @@ func servicePlan(exe string) (*servicemove.Mover, servicemove.Plan, func(), erro
 	}
 	plan := servicemove.Plan{
 		From:    legacyServiceName,
-		FromDir: filepath.Join(programFiles, "Go VPN"), // old folder, docs/legacy.md
+		FromDir: legacyDir,
 		To: servicemove.Service{
 			Name:        serviceName,
-			Exe:         filepath.Join(programFiles, "Shade", "shade.exe"),
+			Exe:         installed,
 			DisplayName: "Shade",
 			Description: "Segura o túnel do Discord e a rede das salas do Shade.",
 		},
@@ -283,30 +303,40 @@ func servicePID(m *mgr.Mgr) uint32 {
 	return st.ProcessId
 }
 
-func uninstallService() int {
+// uninstallService removes the program, its service and registerShell's entries, keeping
+// each person's config folder, so a reinstall finds their session.
+func uninstallService(args []string) int {
+	quiet, err := quietFlag(args)
+	if err != nil {
+		return failWith(err)
+	}
 	console.EnsureElevated()
+	exe, err := installedExe()
+	if err != nil {
+		return failWith(err)
+	}
 	m, err := mgr.Connect()
 	if err != nil {
 		return failWith(err)
 	}
 	defer func() { _ = m.Disconnect() }()
 	c := scm{m}
-	found := false
 	for _, name := range servicemove.Names {
 		if !c.Exists(name) {
 			continue
 		}
-		found = true
 		_ = c.Stop(name)
 		if err := c.Delete(name); err != nil {
 			return failWith(err)
 		}
 	}
-	if !found {
-		console.Report("O serviço do Shade não está instalado.", false)
-		return 0
+	// After the service, whose recovery actions would start it again.
+	closeWindows(exe)
+	removeShell()
+	removeFolder(filepath.Dir(exe))
+	if !quiet {
+		console.Report("Shade removido. A sua sessão e as suas configurações ficam guardadas para quando instalar de novo.", false)
 	}
-	console.Report("Serviço do Shade removido.", false)
 	return 0
 }
 

@@ -1,0 +1,44 @@
+package servicemode
+
+import (
+	"os"
+
+	"github.com/bumaruf/discord-go-vpn/internal/servicemove"
+)
+
+// Opening is the Windows window's start: the window opens only from the install, so
+// shade.exe opened from anywhere else installs itself, or reopens the install there is.
+type Opening struct {
+	// Exe is this executable; Installed is the install's.
+	Exe, Installed string
+	Services       interface{ Exists(name string) bool }
+	// Install installs from Exe, as administrator, and returns once it's done.
+	Install func() error
+	// Reopen starts Installed with the window's arguments.
+	Reopen func(args []string) error
+}
+
+// Here reports whether this process opens the window; otherwise Installed was reopened
+// with args, after installing it if it wasn't.
+func (o Opening) Here(args []string) (bool, error) {
+	here, err := servicemove.SamePath(o.Exe, o.Installed)
+	if err != nil {
+		return false, err
+	}
+	if !o.installed() {
+		if err := o.Install(); err != nil {
+			return false, err
+		}
+	}
+	if here {
+		return true, nil
+	}
+	return false, o.Reopen(args)
+}
+
+// installed needs the service under the current name: the old one is a v1 install, which
+// installing moves.
+func (o Opening) installed() bool {
+	_, err := os.Stat(o.Installed)
+	return err == nil && o.Services.Exists(servicemove.Name)
+}
