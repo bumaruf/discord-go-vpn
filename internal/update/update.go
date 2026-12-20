@@ -113,10 +113,6 @@ func (u updater) installOver(ctx context.Context, exe string, progress Progress)
 	return &Installed{Version: m.Version, exe: exe}, nil
 }
 
-// Relaunched reports whether Relaunch started this process, until Install
-// runs in it.
-func Relaunched() bool { return os.Getenv(relaunchedEnv) != "" }
-
 // Enabled reports whether this build looks for updates at all.
 func Enabled() bool {
 	return updater{version: Version, publicKey: publicKey}.enabled()

@@ -1,3 +1,5 @@
+//go:build linux && !android
+
 package window
 
 import (
@@ -7,8 +9,20 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/bumaruf/discord-go-vpn/internal/desktop"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 )
+
+// Wanted reports whether args, os.Args[1:], open the window: none, as the menu
+// entry does, HiddenFlag, or the app's links.
+func Wanted(args []string) bool {
+	for _, a := range args {
+		if a != HiddenFlag && !desktop.IsAppLink(a) {
+			return false
+		}
+	}
+	return true
+}
 
 // Loader is the window's executable, ready to run.
 type Loader interface {
