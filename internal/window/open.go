@@ -1,13 +1,28 @@
+//go:build linux && !android
+
 package window
 
 import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
+	"github.com/bumaruf/discord-go-vpn/internal/desktop"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 )
+
+// Wanted reports whether args, os.Args[1:], open the window: none, as the menu
+// entry does, HiddenFlag, or the app's links.
+func Wanted(args []string) bool {
+	for _, a := range args {
+		if a != HiddenFlag && !desktop.IsAppLink(a) {
+			return false
+		}
+	}
+	return true
+}
 
 // Loader is the window's executable, ready to run.
 type Loader interface {
@@ -45,7 +60,7 @@ func (o Opener) Open(args []string) int {
 	if err != nil {
 		return o.fail(err)
 	}
-	if err := o.Loader.Exec(args, withEnv(o.Env, ExecutableEnv, o.Executable)); err != nil {
+	if err := o.Loader.Exec(args, WithEnv(o.Env, ExecutableEnv+"="+o.Executable)); err != nil {
 		return o.fail(err)
 	}
 	return 0
@@ -80,15 +95,20 @@ func (o Opener) fail(err error) int {
 	return 1
 }
 
-// withEnv sets key in env, dropping the value it had: the first one wins.
-func withEnv(env []string, key, value string) []string {
-	out := make([]string, 0, len(env)+1)
+// WithEnv sets each key=value of set in env, dropping the values it had: the first one wins.
+func WithEnv(env []string, set ...string) []string {
+	out := make([]string, 0, len(env)+len(set))
 	for _, kv := range env {
-		if !strings.HasPrefix(kv, key+"=") {
+		if !slices.ContainsFunc(set, func(s string) bool { return envKey(s) == envKey(kv) }) {
 			out = append(out, kv)
 		}
 	}
-	return append(out, key+"="+value)
+	return append(out, set...)
+}
+
+func envKey(kv string) string {
+	key, _, _ := strings.Cut(kv, "=")
+	return key
 }
 
 type notice struct{ summary, terminal, body string }

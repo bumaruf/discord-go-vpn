@@ -64,7 +64,7 @@ flowchart LR
     ADMIN["🧑‍💼 Administrador<br/>navegador"]
     NET(("Internet<br/>servidores do Discord"))
 
-    CLI -- "① pede acesso com o token<br/>HTTPS, certificado fixado" --> PROV
+    CLI -- "① pede acesso com a conta<br/>HTTPS /v2" --> CADDY
     PROV -- "② cria o peer<br/>wg set" --> WG
     CLI -. "③ sobe o túnel e<br/>abre o Discord dentro" .-> ISO
     DC == "④ todo o tráfego<br/>TCP e UDP" ==> WG
@@ -75,14 +75,15 @@ flowchart LR
     ADMIN -- "HTTPS" --> PANEL
     ADMIN -- "ao vivo, SSE 1/s" --> CADDY
     PANEL -- "dados e ações:<br/>convites, dispositivos, histórico" --> CADDY
-    CADDY -- "/admin/*" --> PROV
+    CADDY -- "/v2/*, /admin/*" --> PROV
 ```
 
 **Lendo o diagrama:**
 
 1. O cliente gera um par de chaves **na memória** e pede um acesso ao
-   `provisiond` indicado no token de conexão, apresentando o convite que vem
-   dentro dele, o nome da máquina e o usuário do sistema.
+   `provisiond`, pelo Caddy, com a sessão da conta, o nome da máquina e o
+   usuário do sistema. (A v1 e o app Android ainda pedem direto ao
+   `provisiond`, com o convite que vem no token de conexão.)
 2. O `provisiond` confere o acesso, registra a máquina no MongoDB e registra a
    chave pública como um peer da `wg0`, com um endereço só dele.
 3. O cliente sobe o túnel e **fecha e reabre o Discord dentro dele**. No Linux
@@ -111,16 +112,16 @@ sequenceDiagram
 
     U->>C: liga o túnel no app
     C->>C: gera o par de chaves só na memória
-    C->>P: POST /lease com token, chave pública, nome da máquina e usuário
+    C->>P: POST /v2/lease com a sessão da conta, chave pública, nome da máquina e usuário
     P->>W: wg set, peer novo com IP 10.9.0.x
     P-->>C: endereço, chave do servidor, endpoint e prazo de 180 s
     C->>C: sobe o túnel (netns ou WireSock)
     C->>D: fecha e reabre o Discord dentro do túnel
     loop a cada 60 s
-        C->>P: POST /renew
+        C->>P: POST /v2/renew
     end
     U->>C: desliga o túnel
-    C->>P: POST /release
+    C->>P: POST /v2/release
     P->>W: remove o peer
     C->>D: reabre o Discord na rede normal
 ```
@@ -132,9 +133,10 @@ acesso morre sozinho: sem renovação, o servidor remove o peer em até cerca de
 ## Começando
 
 O Shade de PC é um programa só, com janela: o `shade` no Linux (instale pelo
-`install.sh`, em [Instalando no Linux](#instalando-no-linux)) e o `shade.exe`
-no Windows (duplo clique e aceite o aviso de administrador: ele se instala e
-abre já instalado, veja [Particularidades do Windows](#particularidades-do-windows)).
+`install.sh` ou pelo pacote da sua distro, em [Instalando no Linux](#instalando-no-linux))
+e o `shade.exe` no Windows (pelo instalador, `shade-setup-windows-amd64.exe` ou
+`-arm64.exe`, ou pelo próprio `shade.exe`: duplo clique e aceite o aviso de
+administrador, e ele se instala e abre já instalado, veja [Particularidades do Windows](#particularidades-do-windows)).
 Quem mexe na rede é um serviço em segundo plano, com privilégio, que o mesmo
 arquivo roda; a janela só conversa com ele. Não há tela de terminal nem
 comandos para o dia a dia: tudo fica no [app](#o-app).
@@ -148,8 +150,11 @@ Autorizar. A sessão fica em `session.json`, na sua pasta de configuração
 antigo é movida na primeira vez), e o serviço só a pega emprestada para subir
 o túnel e as salas.
 
-Um token de conexão (`dgv1_`) que a v1 salvou para o serviço ainda liga o túnel
-do Discord sem conta; a v2 não pede nem aceita um token novo. As chaves
+Na v2 de PC, o túnel do Discord e as salas vêm só da conta: o token de conexão
+(`dgv1_`) e um `.conf` na pasta não valem mais. Quem vem da v1 com um token
+salvo vê na tela de entrada que precisa pedir a quem o convidou um link para
+criar a conta; quando a conta liga o túnel do Discord pela primeira vez, o
+token é apagado e o aviso não volta. As chaves
 WireGuard são geradas a cada conexão e descartadas ao sair. No painel, a
 máquina aparece pelo nome do computador e pelo usuário do sistema que abriu o
 Discord.
@@ -273,7 +278,7 @@ app próprio o usa (abaixo).
 curl -fsSL https://raw.githubusercontent.com/bumaruf/discord-go-vpn/main/install.sh | sudo sh
 ```
 
-O instalador (`install.sh`) baixa a versão mais nova e a entrega ao próprio
+O `install.sh` baixa a versão mais nova e a entrega ao próprio
 programa (`shade system install`), que se põe em `/opt/shade/shade`, um
 arquivo só (uma release de antes do Shade ainda é instalada pelo script, em
 `/opt/govpn` e `govpn.service`), e cria:
@@ -285,10 +290,10 @@ arquivo só (uma release de antes do Shade ainda é instalada pelo script, em
 - **uma entrada no menu de aplicativos**, que abre o [app](#o-app) e também os
   links `shade://` e `govpn://`.
 
-Ao terminar, o instalador abre o app na bandeja da sua sessão (instalando por
+Ao terminar, o `install.sh` abre o app na bandeja da sua sessão (instalando por
 SSH, sem sessão aberta, abra pelo menu); aberto uma vez, o app liga o próprio
 início no login (dá para desligar nas configurações).
-Sem o WebKitGTK 6, o serviço é instalado assim mesmo e o instalador diz qual
+Sem o WebKitGTK 6, o serviço é instalado assim mesmo e o `install.sh` diz qual
 pacote instalar para a janela abrir. Em Linux arm64, onde a v2 não existe,
 ele avisa e instala a `v1.1.3`.
 
@@ -297,11 +302,43 @@ entrada de menu e os links; a sua conta e as configurações do app ficam, para
 uma reinstalação já entrar logada, e o início no login fica desligado até lá.
 `--purge` apaga também o token salvo pelo serviço.
 
+#### Por pacote
+
+Cada release traz o Shade em pacote para o Debian e o Ubuntu 24.04+ (`.deb`),
+o Fedora (`.rpm`) e o Arch (`.pkg.tar.zst`), só para amd64. O gerenciador de
+pacotes instala junto o WebKitGTK 6, o `iproute2` e o `sudo`:
+
+```sh
+curl -fLO https://github.com/bumaruf/discord-go-vpn/releases/latest/download/shade-linux-amd64.deb
+sudo apt install ./shade-linux-amd64.deb        # Fedora: sudo dnf install ./shade-linux-amd64.rpm
+                                                 # Arch:   sudo pacman -U shade-linux-amd64.pkg.tar.zst
+```
+
+O pacote traz só o `/opt/shade/shade` e, depois de instalado, roda a mesma
+instalação do `install.sh` (`shade system install`): serviço, entrada de menu e
+a janela aberta na bandeja. O Discord que o túnel leva é o de quem pediu a
+instalação: quem rodou o `sudo` (ou o `pkexec`), ou, numa instalação pela loja
+de aplicativos, a única pessoa com sessão aberta. Numa atualização do pacote,
+fica o mesmo de antes. Sem como saber (duas pessoas logadas, ou sem o
+systemd), o pacote fica instalado e diz como terminar:
+`sudo /opt/shade/shade system install -user SEU_USUARIO`.
+
+O serviço atualiza o `/opt/shade/shade` sozinho, como em qualquer instalação;
+por isso o gerenciador de pacotes vê o arquivo como modificado depois da
+primeira atualização (`rpm -V`, `pacman -Qkk`), e a versão do pacote fica na
+que você instalou. Remover o pacote (`apt remove shade`, `dnf remove shade`,
+`pacman -R shade`) roda o `shade system uninstall`: saem o programa, o serviço
+e a entrada de menu, e ficam a sua conta e as configurações do app. No Arch,
+sobre uma instalação feita pelo `install.sh`, o `pacman` recusa o
+`/opt/shade/shade` que já existe: rode `sudo sh install.sh --uninstall` antes.
+
+#### De um nome antigo
+
 Quem instalou com um nome antigo (`govpn` ou `discord-go-vpn`) não precisa
 fazer nada: quando o update automático traz a versão do Shade, o serviço
 passa a instalação para `shade.service` sozinho, com o token, e só remove o
 antigo quando o novo responde; se algo falhar, o antigo segue rodando. Rodar o
-instalador de novo faz a mesma troca ([nomes antigos](docs/legacy.md)).
+`install.sh` de novo faz a mesma troca ([nomes antigos](docs/legacy.md)).
 
 ### Particularidades do Windows
 
@@ -309,8 +346,12 @@ instalador de novo faz a mesma troca ([nomes antigos](docs/legacy.md)).
   app; o Windows roda o mesmo arquivo como o serviço `shade`. Sem console, o
   resultado de `shade.exe service install` e `uninstall` aparece numa caixa de
   mensagem (com `-quiet`, só se falhar, para o instalador).
-- **Instalação.** Aberto de qualquer pasta que não seja a da instalação, o
-  `shade.exe` pede o UAC uma vez, roda `service install` e reabre de
+- **Instalação.** O instalador (`shade-setup-windows-<arquitetura>.exe`, feito
+  com o NSIS no Linux pelo `make dist`) pede o UAC uma vez, roda o
+  `shade.exe service install -quiet` que leva dentro e abre o app como a
+  pessoa logada; recusa a arquitetura errada. Ele não tem desinstalador
+  próprio: o do `service install` é o mesmo. Aberto de qualquer pasta que não
+  seja a da instalação, o `shade.exe` também pede o UAC uma vez, roda `service install` e reabre de
   `C:\Program Files\Shade\shade.exe`; já instalado, abre direto, e uma cópia
   baixada de novo só reabre a instalação. O `service install` copia o
   programa para lá, registra o serviço, o atalho no menu Iniciar, os links
@@ -328,7 +369,9 @@ instalador de novo faz a mesma troca ([nomes antigos](docs/legacy.md)).
   Quem tem o serviço `govpn` não precisa fazer nada: a versão do Shade, ao
   subir, registra e sobe o serviço `shade` e só remove o `govpn` quando o
   novo responde; se algo falhar, o `govpn` segue rodando
-  ([nomes antigos](docs/legacy.md)). O serviço da `v1.1.3` fica parado
+  ([nomes antigos](docs/legacy.md)). Depois só sobra a instalação: o
+  `govpn.exe` que a pessoa baixou sai, e o `govpn-app.exe` ao lado sai no
+  login seguinte, já abrindo o Shade. O serviço da `v1.1.3` fica parado
   depois dessa atualização até o próximo boot; o app mostra "Reiniciar
   serviço" (pede o UAC) para a troca acontecer na hora, e `shade service
   start` faz o mesmo pelo terminal.
@@ -355,9 +398,9 @@ Como instalar, usar e compilar: [`android/README.md`](android/README.md).
 ## Compilando
 
 ```sh
-make          # binário para este sistema; no Linux amd64 ele leva a janela, compilada antes (precisa do mesmo que o make app)
-make app      # o app de janela para este sistema (precisa de Node e, no Linux, de GTK 4 e WebKitGTK 6 de desenvolvimento)
-make dist     # os executáveis da release (Linux amd64, Windows amd64 e arm64), com SHA256SUMS (VERSION=v1.2.3 numa versão publicada)
+make          # o shade do Linux; no amd64 ele leva a janela, compilada antes (precisa do mesmo que o make app)
+make app      # a janela sozinha (shade-app) para este sistema (precisa de Node e, no Linux, de GTK 4 e WebKitGTK 6 de desenvolvimento)
+make dist     # os executáveis da release (Linux amd64, Windows amd64 e arm64), os instaladores do Windows e os pacotes do Linux, com SHA256SUMS (VERSION=v1.2.3 numa versão publicada; precisa também do makensis e do 7z, pacotes nsis e p7zip-full)
 make test     # gofmt + go vet (Linux, Windows e Android) + gobind do mobile/ + testes
 make lint     # golangci-lint (Linux e Windows), configurado em .golangci.yml
 make e2e      # ponta a ponta: o cliente real contra um provisiond real (veja abaixo)
@@ -366,11 +409,11 @@ make android  # APK do app Android em dist/ (precisa do Android SDK e do NDK)
 
 O CI (`.github/workflows/ci.yml`) roda `make test`, os testes Go no Windows, `make lint`, `make e2e` e o lint,
 typecheck, Prettier, Vitest e build do painel em todo pull request e em todo
-push no `main`. Os clientes, o app de janela e o APK só são compilados na
+push no `main`. O Shade de PC com a janela, os pacotes e o APK só são compilados na
 release (tag `v*`) e nos builds de teste
 ([`test-build.yml`](.github/workflows/test-build.yml), por push na branch
 `test-build` ou em *Actions → Run workflow*): um erro que só aparece ao compilar
-o app ou o Kotlin surge ali.
+a janela ou o Kotlin surge ali.
 
 ### Testes de ponta a ponta
 
@@ -385,8 +428,10 @@ por um proxy TLS no lugar do Caddy: o app pede o link, o teste "clica" nele, e
 a conta aparece no painel. Com a conta emprestada pelo app, um `Discord` falso,
 aberto pelo serviço, confere que só alcança o servidor pelo túnel; ao desligar,
 o lease é liberado, o namespace some e o Discord reabre fora do túnel. Também
-confere a conta suspensa, o token da v1 salvo para o serviço e o token de um
-convite revogado, que o serviço esquece. As salas também sobem
+confere a conta suspensa e a máquina que vem da v1: o token salvo para o
+serviço não liga nada, o app avisa que é preciso pedir um link, e a conta criada
+por ele liga o túnel e apaga o token, de modo que o aviso não volta ao sair da
+conta. As salas também sobem
 (uma segunda interface no lugar da `wg1`, com o `rooms-firewall.sh`): dois
 "computadores", cada um num namespace de rede com o próprio serviço, entram na
 mesma sala, se alcançam direto, sem o relay, e trocam uma conexão TCP; com o
@@ -410,22 +455,29 @@ depois desse. O boot é simulado: o teste para a unidade e sobe o
 CI.
 
 No Windows, o job de testes do CI roda `go test -tags e2e ./e2e/winservice/`,
-com o `shade.exe` de janela que a release publica: registra o serviço `govpn` como a `v1.1.3` fazia, da pasta onde a pessoa
-baixou o programa, e confere a troca pelo `shade` no gerenciador de serviços
-de verdade, também com o pipe novo ocupado por outro processo. A troca parte
-da mesma função do botão "Reiniciar serviço" do app
-(`servicemove.StartElevated`), e o `govpn.exe` baixado continua alcançando o
-serviço `shade` depois dela (`govpn.exe service start`). 
+com o `shade.exe` de janela que a release publica, no lugar do `govpn.exe` da
+`v1.1.3` (com o `govpn-app.exe` e o `govpn.exe.old` ao lado), na pasta onde a
+pessoa baixou o programa. Ele registra o serviço `govpn` como a `v1.1.3` fazia
+e confere a troca pelo `shade` no gerenciador de serviços de verdade, também
+com o pipe novo ocupado por outro processo; a troca parte da mesma função do
+botão "Reiniciar serviço" do app (`servicemove.StartElevated`). Também abre o
+`govpn.exe` à mão, com o serviço `govpn` parado e sem ele. Nos dois caminhos,
+confere que só sobra a instalação, igual à do `service install` (serviço,
+atalho, links e a entrada na lista de apps), que a pasta do `govpn.exe` fica
+vazia (depois da troca do serviço, só quando o app antigo, que virou cópia da
+instalação, roda como no login) e que o início com a sessão do app antigo
+passa a abrir a instalação.
 
 O CI não cobre (confira numa VM antes de uma release, nunca no PC de quem usa
 o cliente):
 
-- **O app de janela** (`shade-app`): o dono decidiu que o CI não compila o app,
-  então nem o WebView2 no Windows, nem o WebKitGTK no Linux, nem a bandeja do
-  app são exercitados. Use os binários do `test-build.yml`.
+- **A janela:** o dono decidiu que o CI não compila o app (a janela do `shade`
+  e o `shade.exe`), então nem o WebView2 no Windows, nem o WebKitGTK no Linux,
+  nem a bandeja do app são exercitados. Use os binários do `test-build.yml`.
 - **O clique em qualquer ícone de bandeja.**
-- **Um atalho de verdade:** ele abre o `govpn.exe` sem argumentos, ou seja, a
-  janela; o teste só confere que o mesmo programa fala com o serviço.
+- **A `v1.1.3` de verdade se atualizando:** o teste põe a v2 no lugar do
+  `govpn.exe` sem o atualizador da v1, e abre o `govpn.exe` sem o console da v1
+  que o relança segurando o `govpn.exe.old`. Fica para o ensaio da migração.
 - **O prompt do UAC:** o runner já é administrador, então o teste não vê o
   prompt nem a recusa, que deve manter o botão na tela.
 - **Um boot de verdade:** no Linux ele é simulado (sem a ordem do boot nem uma
@@ -480,8 +532,9 @@ em 10 s, ou se algo falhar, ele segue com a versão atual.
 Linux e `%ProgramFiles%\Shade\shade.exe` no Windows. Por isso o Shade se atualiza
 venha de onde vier a instalação (instalador, `install.sh`, pacote ou
 autoinstalação), desde que ela deixe o serviço rodando esse arquivo. A janela
-nunca se atualiza sozinha: ela é desse mesmo arquivo e abre na versão nova na
-próxima vez que for aberta.
+nunca se atualiza sozinha: ela é desse mesmo arquivo e, quando o serviço volta
+numa versão diferente da dela, se reabre dele na versão nova, escondida se
+estava na bandeja e aberta na mesma tela se estava aberta.
 
 **Por que dá para confiar.** Cada release traz um `update.json`, com a versão e
 o SHA-256 de cada binário, e o `update.json.sig`, a assinatura ed25519 dele. O
@@ -513,11 +566,17 @@ sempre entrega a versão mais nova:
 | Arquivo | O que é |
 |---|---|
 | `shade-linux-amd64` | o Shade do Linux amd64, com a janela dentro |
+| `shade-linux-amd64.deb`, `shade-linux-amd64.rpm`, `shade-linux-amd64.pkg.tar.zst` | o mesmo Shade em pacote para Debian e Ubuntu, Fedora e Arch |
 | `shade-windows-amd64.exe` | o Shade do Windows x64 |
 | `shade-windows-arm64.exe` | o Shade do Windows arm64 |
+| `shade-setup-windows-amd64.exe` | o instalador do Shade para Windows x64 |
+| `shade-setup-windows-arm64.exe` | o instalador do Shade para Windows arm64 |
 | `shade.apk` | o app Android |
-| `SHA256SUMS` | o SHA-256 de cada executável e do APK |
+| `SHA256SUMS` | o SHA-256 de cada executável, instalador e pacote e do APK |
 | `update.json`, `update.json.sig` | o manifesto de atualização e a sua assinatura |
+
+Os pacotes ficam fora do `update.json`: um Shade instalado por pacote se
+atualiza pelo `shade-linux-amd64`, como qualquer outro.
 
 O `update.json` traz as plataformas `linux/amd64`, `windows/amd64` e
 `windows/arm64`, cada uma apontando para o seu executável; a lista está em
@@ -557,7 +616,7 @@ ao auto-update e não contam.
 
 O workflow `.github/workflows/release.yml` roda `make test`, compila com
 `make dist VERSION=<tag>`, assina com `make sign` e publica a release com os
-binários, o APK do Android, o `SHA256SUMS`, o `update.json` e a assinatura. O `make sign` falha se o
+binários, os instaladores do Windows, os pacotes do Linux, o APK do Android, o `SHA256SUMS`, o `update.json` e a assinatura. O `make sign` falha se o
 secret não corresponder à `publicKey` do código, para nunca publicar uma versão
 que os clientes recusariam.
 
@@ -603,7 +662,7 @@ acesso morre junto.
 
 ```
 android/               o app Android (Kotlin, Jetpack Compose)
-build/                 manifest, ícone e metadados do .exe (viram rsrc_windows_*.syso)
+build/                 manifest, ícone e metadados do .exe (viram rsrc_windows_*.syso); em package/, os pacotes do Linux (nfpm)
 cmd/shade/             o cliente do Linux: o serviço, a instalação (system install) e a janela que ele leva
 cmd/shade-app/         o app de janela (Wails, só com -tags app) e a sua interface em frontend/; no Windows, o shade.exe inteiro
 cmd/provisiond/        o servidor de acessos: flags e a ligação dos pacotes de internal/provisiond/
@@ -622,7 +681,7 @@ internal/rooms/        a interface das salas (shade0) com wireguard-go
 internal/roomsupervisor/ mantém a conexão de sala de pé, segue as mudanças de sala e reconecta
 internal/routing/      os modos de rota (netns, wiresock)
 internal/service/      o serviço: segura o túnel com privilégio, atualiza e atende o app
-internal/servicemode/  a entrada do serviço (`shade service`), a mesma no shade e no app de janela
+internal/servicemode/  a entrada do serviço (`shade service`), a mesma no shade do Linux e no shade.exe
 internal/sysinstall/   a instalação do Linux (unidade, /opt, menu) e a troca de uma instalação de nome antigo
 internal/supervisor/   mantém o túnel de pé, reconecta e faz o fallback
 internal/statustext/   os nomes dos estados e os textos que o app de PC e o app Android mostram
@@ -635,7 +694,7 @@ panel/                 painel de administração (Next.js num Cloudflare Worker)
 server/                o que roda na VPS (Docker Compose, Caddy, scripts)
 testdata/contracts/    os formatos de rede que o Go e o painel conferem
 docs/                  glossário dos termos do domínio e notas de suporte
-install.sh             o instalador do Linux: baixa a release e a entrega ao programa (internal/sysinstall)
+install.sh             o script de instalação do Linux: baixa a release e a entrega ao programa (internal/sysinstall)
 ```
 
 ## Limites conhecidos

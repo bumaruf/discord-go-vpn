@@ -7,10 +7,12 @@ package desktop
 import (
 	"context"
 	"errors"
+	"os"
 	"sync"
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
+	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/rooms"
@@ -48,6 +50,11 @@ type App struct {
 	// registration is the service's entry in the system, where it can be restarted; nil
 	// where there is none to restart.
 	registration registration
+	// window reopens in the service's version; nil never reopens.
+	window  Window
+	version string
+	// reopenedFor and reopenedScreen are what the reopen that started this window carried.
+	reopenedFor, reopenedScreen string
 
 	mu          sync.Mutex
 	session     apiclient.Session
@@ -63,8 +70,13 @@ type App struct {
 	autoDone bool
 	// serviceStopped says the service is installed but not running.
 	serviceStopped bool
-	// networkChanged is closed, and replaced, whenever network changes.
-	networkChanged chan struct{}
+	// tokenInUserConfig and tokenInService are State.SavedConnectionToken's two places.
+	tokenInUserConfig, tokenInService bool
+	// changed is closed, and replaced, at every publish.
+	changed chan struct{}
+	// screen is the one the window shows; reopenTried says this run already tried a reopen.
+	screen      string
+	reopenTried bool
 	// pairs is the room interface over the service connection, for the transfers.
 	pairs     *transferflow.ServicePairs
 	transfers []*transferRun
@@ -76,12 +88,15 @@ type App struct {
 	ctx context.Context
 }
 
-func New(emit Emitter) *App {
+// New is the app inside win, which may be nil.
+func New(emit Emitter, win Window) *App {
 	a := &App{
-		emit: emit, dial: control.Dial, registration: platformRegistration(),
-		ctx: context.Background(), settings: loadSettings(), networkChanged: make(chan struct{}),
+		emit: emit, dial: control.Dial, registration: platformRegistration(), window: win,
+		version: update.Version, reopenedFor: os.Getenv(ReopenedEnv), reopenedScreen: os.Getenv(ScreenEnv),
+		ctx: context.Background(), settings: loadSettings(), changed: make(chan struct{}),
 	}
 	a.session, a.loggedIn = apiclient.LoadSession()
+	a.tokenInUserConfig = connectiontoken.Saved() != ""
 	return a
 }
 
@@ -146,6 +161,8 @@ type State struct {
 	HostName string `json:"host_name,omitempty"`
 	// ServiceStopped offers RestartService.
 	ServiceStopped bool `json:"service_stopped"`
+	// SavedConnectionToken is control.Hello's, or a token in the person's own config folder.
+	SavedConnectionToken bool `json:"saved_connection_token"`
 }
 
 func (a *App) State() State {
@@ -158,12 +175,36 @@ func (a *App) State() State {
 	return State{
 		LoggedIn: a.loggedIn, Account: a.session.Account, Server: server, ServerHost: apiclient.Host(server),
 		DefaultServer: apiclient.DefaultServer, Network: a.network, Discord: a.discord,
-		Version: update.Version, Pages: apiclient.PagesFor(server),
+		Version: a.version, Pages: apiclient.PagesFor(server),
 		HostName: hostName(a.session.Account.Nickname), ServiceStopped: a.serviceStopped,
+		SavedConnectionToken: a.tokenInUserConfig || a.tokenInService,
 	}
 }
 
-func (a *App) publish() { a.emit.Emit(EventState, a.State()) }
+func (a *App) publish() {
+	a.mu.Lock()
+	close(a.changed)
+	a.changed = make(chan struct{})
+	a.mu.Unlock()
+	a.emit.Emit(EventState, a.State())
+}
+
+// await waits until ok holds or ctx ends, saying whether ok held. It calls ok with mu held.
+func (a *App) await(ctx context.Context, ok func() bool) bool {
+	for {
+		a.mu.Lock()
+		held, changed := ok(), a.changed
+		a.mu.Unlock()
+		if held {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-changed:
+		}
+	}
+}
 
 func hostName(nickname string) string {
 	if label := rooms.HostLabel(nickname); label != "" {

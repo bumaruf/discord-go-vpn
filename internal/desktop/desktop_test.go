@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
+	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
@@ -50,7 +51,14 @@ type fakeService struct {
 
 func newApp(t *testing.T, settings Settings) (*App, *recorder, *fakeService) {
 	t.Helper()
+	return startApp(t, func(a *App) { a.settings = settings })
+}
+
+// startApp starts an app on a fake service, after setup changed it.
+func startApp(t *testing.T, setup func(*App)) (*App, *recorder, *fakeService) {
+	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("APPDATA", os.Getenv("XDG_CONFIG_HOME"))
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", os.Getenv("HOME"))
 	ours, theirs := net.Pipe()
@@ -65,8 +73,8 @@ func newApp(t *testing.T, settings Settings) (*App, *recorder, *fakeService) {
 		}
 	}()
 	rec := &recorder{}
-	app := New(rec)
-	app.settings = settings
+	app := New(rec, nil)
+	setup(app)
 	dialed := false
 	app.dial = func() (*control.Conn, error) {
 		if dialed {
@@ -131,7 +139,7 @@ func TestStateFollowsTheService(t *testing.T) {
 }
 
 func TestWithoutTheServiceActionsSaySo(t *testing.T) {
-	app := New(&recorder{})
+	app := New(&recorder{}, nil)
 	if err := app.DiscordConnect(); err != errNoService {
 		t.Fatalf("err = %v", err)
 	}
@@ -217,7 +225,7 @@ func TestParseLink(t *testing.T) {
 
 // The window tells a room link from another server by comparing Link.Server with State.Server.
 func TestARoomLinkAndTheStateSpellTheServerAlike(t *testing.T) {
-	app := New(&recorder{})
+	app := New(&recorder{}, nil)
 	app.loggedIn = true
 	app.session.Server = "https://VPN-API.bumaruf.dev:443"
 	for raw, same := range map[string]bool{
@@ -292,7 +300,7 @@ func TestIsAppLink(t *testing.T) {
 }
 
 func TestALinkWaitsForTheWindow(t *testing.T) {
-	app := New(&recorder{})
+	app := New(&recorder{}, nil)
 	if !app.OpenLink("shade://room/K7Q4MX") {
 		t.Fatal("link refused")
 	}
@@ -414,10 +422,14 @@ func TestSignedOutOfARunInProgressForgetsTheSession(t *testing.T) {
 	eventually(t, func() bool { return !app.State().LoggedIn })
 }
 
-// The tunnel leased with the account, which logging out revokes: leaving it up would only
-// retry with a dead session.
-func TestLogoutStopsTheDiscordTunnel(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+// Revoking the session first would leave the tunnel's and the rooms' peers on the server.
+func TestLogoutReleasesTheTunnelAndTheRoomsBeforeRevokingTheSession(t *testing.T) {
+	revoked := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v2/auth/logout" {
+			close(revoked)
+		}
+	}))
 	defer srv.Close()
 	app, _, svc := newApp(t, Settings{})
 	app.mu.Lock()
@@ -427,17 +439,47 @@ func TestLogoutStopsTheDiscordTunnel(t *testing.T) {
 	if req := svc.next(t); req.Op != control.OpRoomsUp {
 		t.Fatalf("first request = %+v, want rooms up", req)
 	}
-	eventually(t, func() bool { return app.State().Discord.Phase == control.PhaseRunning })
+	svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateConnected}})
+	eventually(t, func() bool {
+		st := app.State()
+		return st.Discord.Phase == control.PhaseRunning && st.Network.State == NetworkConnected
+	})
 
-	if err := app.Logout(); err != nil {
-		t.Fatal(err)
-	}
+	done := make(chan error, 1)
+	go func() { done <- app.Logout() }()
 	ops := map[string]bool{}
 	for range 2 {
 		ops[svc.next(t).Op] = true
 	}
 	if !ops[control.OpRoomsDown] || !ops[control.OpDisconnect] {
-		t.Errorf("logout sent %v, want rooms down and disconnect", ops)
+		t.Fatalf("logout sent %v, want rooms down and disconnect", ops)
+	}
+	// Logout wakes at each change it sees, so a wrong revoke follows within moments.
+	notRevoked := func(still string) {
+		t.Helper()
+		select {
+		case <-revoked:
+			t.Fatalf("the session was revoked while %s", still)
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	notRevoked("the service still held both")
+
+	svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateStopped}})
+	eventually(t, func() bool { return app.State().Network.State == NetworkOff })
+	notRevoked("the tunnel was still up")
+
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
+	select {
+	case <-revoked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the session was never revoked")
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if app.State().LoggedIn {
+		t.Error("still logged in")
 	}
 }
 
@@ -463,5 +505,55 @@ func TestLogoutLeavesAnIdleServiceAlone(t *testing.T) {
 		case <-time.After(2 * replayWait):
 			return
 		}
+	}
+}
+
+// The sign-in screen tells someone coming from v1 to ask for a signup link: the service
+// says whether it holds their connection token.
+func TestStateSaysTheServiceHoldsAConnectionToken(t *testing.T) {
+	app, _, svc := newApp(t, Settings{})
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
+	eventually(t, func() bool { return app.State().Discord.Phase == control.PhaseIdle })
+	if app.State().SavedConnectionToken {
+		t.Fatal("a token was reported before the service said so")
+	}
+
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle, SavedConnectionToken: true}})
+	eventually(t, func() bool { return app.State().SavedConnectionToken })
+}
+
+// A v1 run that held the tunnel itself, without the service, saved its token in the person's
+// own config folder.
+func TestStateSaysAConnectionTokenIsSavedHere(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("APPDATA", os.Getenv("XDG_CONFIG_HOME"))
+	connectiontoken.Save(connectiontoken.Token{Server: "https://203.0.113.10:51821", Fingerprint: "x", Invite: "vpn_test"})
+
+	if !New(&recorder{}, nil).State().SavedConnectionToken {
+		t.Fatal("the token saved here went unnoticed")
+	}
+}
+
+func TestAnAccountTunnelForgetsTheSavedTokens(t *testing.T) {
+	app, _, svc := newApp(t, Settings{})
+	connectiontoken.Save(connectiontoken.Token{Server: "https://203.0.113.10:51821", Fingerprint: "x", Invite: "vpn_test"})
+	app.mu.Lock()
+	app.tokenInUserConfig = true
+	app.mu.Unlock()
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseRunning, SavedConnectionToken: true}})
+
+	svc.send(t, control.Event{Status: &control.Status{State: supervisor.StateDegraded, LastError: "sem resposta"}})
+	eventually(t, func() bool { return app.State().Discord.Error == "sem resposta" })
+	if !app.State().SavedConnectionToken || connectiontoken.Saved() == "" {
+		t.Fatal("a tunnel that never came up dropped the token")
+	}
+
+	svc.send(t, control.Event{Status: &control.Status{State: supervisor.StateHealthy, DiscordTunneled: true}})
+	eventually(t, func() bool { return app.State().Discord.Healthy })
+	if app.State().SavedConnectionToken {
+		t.Error("the state still reports a saved token")
+	}
+	if connectiontoken.Saved() != "" {
+		t.Error("the token saved here outlived the account's tunnel")
 	}
 }

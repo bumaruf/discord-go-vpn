@@ -70,9 +70,20 @@ func startService(t *testing.T) *service {
 // saveToken leaves a connection token where a v1 install saved it for the service.
 func (s *service) saveToken(t *testing.T, token string) string {
 	t.Helper()
-	path := filepath.Join(configHome(s.home), "shade", "token")
+	return saveTokenIn(t, s.home, token)
+}
+
+// saveTokenIn leaves a connection token in home's config folder and returns its path.
+func saveTokenIn(t *testing.T, home, token string) string {
+	t.Helper()
+	path := filepath.Join(configHome(home), "shade", "token")
 	writeFile(t, path, token+"\n", 0o600)
 	return path
+}
+
+// lent is the account session the app lends the service with OpConnect.
+func lent(session string) *control.AccountSession {
+	return &control.AccountSession{Server: "https://" + publicAPI, Session: session, Label: "e2e-pc"}
 }
 
 // controlClient is what the app is to the service.
@@ -162,19 +173,35 @@ func connected(e control.Event) bool {
 	return e.Status != nil && e.Status.State == supervisor.StateHealthy && e.Status.DiscordTunneled
 }
 
-// The token a v1 install saved keeps carrying Discord until the legacy cutoff.
-func TestServiceCarriesDiscordWithTheSavedToken(t *testing.T) {
+// A machine coming from v1: the app tells the person to ask for a signup link, and the account
+// that link makes carries Discord, where the saved token no longer does.
+func TestAV1MachineCarriesDiscordWithTheAccountMadeByLink(t *testing.T) {
 	inv := createInvite(t)
 	s := startService(t)
-	s.saveToken(t, inv.Token)
-	app := dialService(t)
+	saved := s.saveToken(t, inv.Token)
 
-	app.send(t, control.Request{Op: control.OpConnect})
-	app.waitEvent(t, "a healthy tunnel with Discord in it", connected)
+	notice := startApp(t, t.TempDir(), "saved-token")
+	notice.waitOutput(t, "saved connection token: true")
+
+	login := signUp(t, "veio-da-v1@e2e.test")
+	// A v1 run without the service left its token in the person's own folder too.
+	savedHere := saveTokenIn(t, login.home, inv.Token)
+	on := login.next(t, "discord")
+	if code := on.exitCode(t); code != 0 || !strings.Contains(on.out.String(), "discord tunneled") {
+		t.Fatalf("turning Discord on exited %d:\n%s", code, on.out.String())
+	}
 	assertTunneled(t, s.discord.waitRuns(t, 1)[0])
 	if peers := serverPeers(t); len(peers) != 1 {
-		t.Fatalf("server peers while connected = %q, want the token's lease", peers)
+		t.Fatalf("server peers while connected = %q, want the account's lease", peers)
 	}
+	for _, path := range []string{saved, savedHere} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("%s outlived the account's tunnel: %v", path, err)
+		}
+	}
+
+	// Signed out, as after a logout, the app has no notice to show.
+	startApp(t, t.TempDir(), "saved-token").waitOutput(t, "saved connection token: false")
 }
 
 func TestServiceSaysASuspendedAccountIsSuspended(t *testing.T) {
@@ -192,9 +219,7 @@ func TestServiceSaysASuspendedAccountIsSuspended(t *testing.T) {
 
 	startService(t)
 	app := dialService(t)
-	app.send(t, control.Request{Op: control.OpConnect, Account: &control.AccountSession{
-		Server: "https://" + publicAPI, Session: session, Label: "e2e-pc",
-	}})
+	app.send(t, control.Request{Op: control.OpConnect, Account: lent(session)})
 	ended := app.waitEvent(t, "the start ending with the reason", func(e control.Event) bool {
 		return e.Session != nil && e.Session.Error != ""
 	})

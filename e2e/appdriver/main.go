@@ -7,6 +7,8 @@
 //	appdriver join-room CODE
 //	appdriver send PATH...
 //	appdriver receive CODE
+//	appdriver discord
+//	appdriver saved-token
 //
 // It reads and saves the account where the app does, under XDG_CONFIG_HOME, and reaches the
 // service on its socket. It prints what happens and exits nonzero when the click fails.
@@ -20,11 +22,12 @@ import (
 	"os"
 	"time"
 
+	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/desktop"
 )
 
-// roomsTimeout bounds the wait for the service's room interface, which the test brings up first.
-const roomsTimeout = 30 * time.Second
+// waitTimeout bounds each wait on the service: its hello, its room interface, Discord's tunnel.
+const waitTimeout = 30 * time.Second
 
 // events keeps what the app emits for the commands that wait on it.
 type events struct {
@@ -46,11 +49,11 @@ func (e *events) Emit(name string, data any) {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: appdriver login|logout|create-room|join-room|send|receive ...")
+		fmt.Fprintln(os.Stderr, "usage: appdriver login|logout|create-room|join-room|send|receive|discord|saved-token ...")
 		os.Exit(2)
 	}
 	ev := &events{login: make(chan desktop.LoginResult, 1), transfers: make(chan []desktop.Transfer, 1024)}
-	app := desktop.New(ev)
+	app := desktop.New(ev, nil)
 	if err := run(app, ev, os.Args[1], os.Args[2:]); err != nil {
 		fmt.Println("failed:", err)
 		os.Exit(1)
@@ -85,6 +88,14 @@ func run(app *desktop.App, ev *events, cmd string, args []string) error {
 		return send(app, ev, args)
 	case "receive":
 		return receive(app, ev, args[0])
+	case "discord":
+		return discord(app)
+	case "saved-token":
+		if err := greet(app); err != nil {
+			return err
+		}
+		fmt.Println("saved connection token:", app.State().SavedConnectionToken)
+		return nil
 	}
 	return fmt.Errorf("unknown command %q", cmd)
 }
@@ -154,21 +165,61 @@ func receive(app *desktop.App, ev *events, code string) error {
 	return nil
 }
 
-// start follows the service, without the Discord tunnel a person may have the app start,
-// until its room interface is up.
-func start(app *desktop.App) error {
+// greet follows the service, without the Discord tunnel a person may have the app start, until
+// the service says hello.
+func greet(app *desktop.App) error {
 	settings := app.Settings()
 	settings.AutoDiscord = false
 	if err := app.SaveSettings(settings); err != nil {
 		return err
 	}
 	app.Start(context.Background())
-	for deadline := time.Now().Add(roomsTimeout); app.State().Network.State != desktop.NetworkConnected; time.Sleep(100 * time.Millisecond) {
+	return until(app, "the service's hello", func(st desktop.State) (bool, error) {
+		return st.Discord.Phase != "" && st.Network.State != desktop.NetworkNoService, nil
+	})
+}
+
+// start follows the service until its room interface is up.
+func start(app *desktop.App) error {
+	if err := greet(app); err != nil {
+		return err
+	}
+	return until(app, "the room interface", func(st desktop.State) (bool, error) {
+		return st.Network.State == desktop.NetworkConnected, nil
+	})
+}
+
+// discord turns Discord's tunnel on, as its button does, until Discord is in it.
+func discord(app *desktop.App) error {
+	if err := greet(app); err != nil {
+		return err
+	}
+	if err := app.DiscordConnect(); err != nil {
+		return err
+	}
+	if err := until(app, "Discord in the tunnel", func(st desktop.State) (bool, error) {
+		if d := st.Discord; d.Phase == control.PhaseIdle && d.Error != "" {
+			return false, errors.New(d.Error)
+		}
+		return st.Discord.Healthy && st.Discord.Tunneled, nil
+	}); err != nil {
+		return err
+	}
+	fmt.Println("discord tunneled")
+	return nil
+}
+
+// until polls the app's state until done says so or fails.
+func until(app *desktop.App, what string, done func(desktop.State) (bool, error)) error {
+	for deadline := time.Now().Add(waitTimeout); ; time.Sleep(100 * time.Millisecond) {
+		ok, err := done(app.State())
+		if ok || err != nil {
+			return err
+		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("the room interface is %q", app.State().Network.State)
+			return fmt.Errorf("never saw %s: %+v", what, app.State())
 		}
 	}
-	return nil
 }
 
 // follow reports each change of the transfer id until it ends, which it returns.

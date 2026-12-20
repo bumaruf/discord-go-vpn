@@ -176,6 +176,10 @@ convite. Um convite **individual** é de uma pessoa; um **global** é
 compartilhado por várias. A diferença é só de organização, e revogar um convite
 derruba todas as máquinas que entraram por ele.
 
+O token é o acesso da v1, que segue no Linux arm64 e em quem não atualizou, e
+do app Android. O Shade v2 de PC não aceita token: entra com uma conta, criada
+por um **link de convite** que o painel gera ([Liberando a v2 aos poucos](#liberando-a-v2-aos-poucos)).
+
 ### 6. Confira
 
 ```sh
@@ -379,11 +383,12 @@ estiver definida, então o seu acesso a ele não muda.
 
 **2. Clientes de teste.** `git push origin main:test-build` roda o
 [`test-build.yml`](../.github/workflows/test-build.yml), que gera o artefato
-`shade-test`: os binários de Linux e Windows, o app e o APK, com a versão `dev`,
-que nunca se atualiza. O APK se instala ao lado do app de verdade, como
-**Shade (teste)**. Num PC que usa a v1, não rode o `install.sh` nem o
-`shade service install` da v2, que substituem o cliente instalado; teste o
-serviço e o app numa VM ou em outro PC. Os dois clientes usam a mesma
+`shade-test`: o Shade de Linux (o executável e os pacotes), o de Windows (o
+`.exe` e o instalador) e o APK, com a versão `dev`, que nunca se atualiza. O
+APK se instala ao lado do app de verdade, como **Shade (teste)**. Num PC que
+usa a v1, não rode o `install.sh`, um pacote, o instalador nem o `shade.exe`
+da v2 (que se instala sozinho ao abrir): eles substituem o cliente instalado;
+teste a v2 numa VM ou em outro PC. Os dois clientes usam a mesma
 interface no PC, então pare o túnel da v1 antes de subir o da v2.
 
 **3. Salas.** Elas precisam da `wg1` no host. Copie o

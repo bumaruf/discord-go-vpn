@@ -141,6 +141,13 @@ type harness struct {
 	done   chan error
 }
 
+// current is the status now; the service only reads Updates.
+func (s *Supervisor) current() Status {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.status
+}
+
 func start(t *testing.T, api *fakeAPI) *harness {
 	t.Helper()
 	h := &harness{api: api, ifaces: make(chan *fakeIface, 8), ticks: make(chan time.Time), done: make(chan error, 1)}
@@ -170,28 +177,34 @@ func start(t *testing.T, api *fakeAPI) *harness {
 	return h
 }
 
-// waitState also polls Status, because Updates drops frames while its buffer is full: retries
-// that never wait can fill it and drop the frame of the state the test waits for.
 func (h *harness) waitState(t *testing.T, want State) Status {
+	t.Helper()
+	return h.waitStatus(t, func(st Status) bool { return st.State == want })
+}
+
+// waitStatus waits for a status, never for the interface: the status is published after the
+// interface is configured. It also polls the status, because Updates drops frames while its buffer
+// is full: retries that never wait can fill it and drop the frame the test waits for.
+func (h *harness) waitStatus(t *testing.T, ok func(Status) bool) Status {
 	t.Helper()
 	deadline := time.After(5 * time.Second)
 	poll := time.NewTicker(5 * time.Millisecond)
 	defer poll.Stop()
 	for {
 		select {
-		case st, ok := <-h.sup.Updates():
-			if !ok {
-				t.Fatalf("updates closed before state %d", want)
+		case st, open := <-h.sup.Updates():
+			if !open {
+				t.Fatal("updates closed before the status")
 			}
-			if st.State == want {
+			if ok(st) {
 				return st
 			}
 		case <-poll.C:
-			if st := h.sup.Status(); st.State == want {
+			if st := h.sup.current(); ok(st) {
 				return st
 			}
 		case <-deadline:
-			t.Fatalf("no state %d; last %+v", want, h.sup.Status())
+			t.Fatalf("status never came; last %+v", h.sup.current())
 		}
 	}
 }
@@ -226,14 +239,7 @@ func TestConnectsRenewsOnRoomChangeAndClosesOnStop(t *testing.T) {
 	api.mu.Unlock()
 	api.events <- event{name: apiclient.EventRooms, data: "{}"}
 	<-api.renewSeen
-	deadline := time.After(5 * time.Second)
-	for len(h.sup.Status().Addresses) != 2 {
-		select {
-		case <-deadline:
-			t.Fatalf("addresses after the room change = %v", h.sup.Status().Addresses)
-		case <-time.After(10 * time.Millisecond):
-		}
-	}
+	h.waitStatus(t, func(st Status) bool { return len(st.Addresses) == 2 })
 
 	h.cancel()
 	if err := <-h.done; err != nil {
@@ -273,7 +279,7 @@ func TestRejectedSessionStops(t *testing.T) {
 	if err := <-h.done; !errors.Is(err, ErrSignedOut) {
 		t.Fatalf("Run = %v, want ErrSignedOut", err)
 	}
-	if st := h.sup.Status(); st.State != StateSignedOut {
+	if st := h.sup.current(); st.State != StateSignedOut {
 		t.Fatalf("state = %d", st.State)
 	}
 }
@@ -294,7 +300,7 @@ func TestRoomsOffOnTheServerStops(t *testing.T) {
 	if err := <-h.done; !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("Run = %v, want ErrUnavailable", err)
 	}
-	if st := h.sup.Status(); st.State != StateUnavailable {
+	if st := h.sup.current(); st.State != StateUnavailable {
 		t.Fatalf("state = %d, want StateUnavailable", st.State)
 	}
 	if api.connects != 1 {
@@ -361,9 +367,7 @@ func TestHandshakeMakesAMemberDirect(t *testing.T) {
 	if got := iface.last().Peers[1].AllowedIPs[0].String(); got != "10.20.7.3/32" {
 		t.Fatalf("promoted to %s", got)
 	}
-	if d := h.sup.Status().Direct; len(d) != 1 || d[0] != "bia" {
-		t.Fatalf("Status.Direct = %v", d)
-	}
+	h.waitStatus(t, func(st Status) bool { return slices.Equal(st.Direct, []string{"bia"}) })
 
 	h.sup.Refresh()
 	if req := <-api.renewSeen; len(req.Direct) != 1 || req.Direct[0] != biaKey {
@@ -422,7 +426,7 @@ func TestPairIsReachedOnlyDirectlyAndNeverThroughTheRelay(t *testing.T) {
 			t.Errorf("the relay carries %s", ip)
 		}
 	}
-	if st := h.sup.Status(); len(st.Addresses) != 1 || len(st.DirectPairs) != 0 {
+	if st := h.sup.current(); len(st.Addresses) != 1 || len(st.DirectPairs) != 0 {
 		t.Errorf("status = %+v, want the room address alone and no direct pair", st)
 	}
 
@@ -434,14 +438,14 @@ func TestPairIsReachedOnlyDirectlyAndNeverThroughTheRelay(t *testing.T) {
 	if p, _ := peerOf(iface.last(), pairKey); p.AllowedIPs[0] != netip.MustParsePrefix("10.20.0.3/32") {
 		t.Errorf("direct pair peer = %+v", p)
 	}
-	waitFor(t, func() bool { return slices.Equal(h.sup.Status().DirectPairs, []string{"t1"}) })
+	h.waitStatus(t, func(st Status) bool { return slices.Equal(st.DirectPairs, []string{"t1"}) })
 
 	h.sup.RemovePair("t1")
 	waitFor(t, func() bool { _, ok := peerOf(iface.last(), pairKey); return !ok })
 	if slices.Contains(iface.last().Addresses, netip.MustParsePrefix("10.20.0.2/32")) {
 		t.Error("the pair address outlived the pair")
 	}
-	waitFor(t, func() bool { return len(h.sup.Status().DirectPairs) == 0 })
+	h.waitStatus(t, func(st Status) bool { return len(st.DirectPairs) == 0 })
 }
 
 func TestPairWithARoomMatesKeySharesItsPeer(t *testing.T) {
@@ -471,9 +475,9 @@ func TestPairWithARoomMatesKeySharesItsPeer(t *testing.T) {
 	if peers != 1 {
 		t.Errorf("%d peers for one key", peers)
 	}
-	if st := h.sup.Status(); !slices.Equal(st.DirectPairs, []string{"t1"}) || !slices.Equal(st.Direct, []string{"bia"}) {
-		t.Errorf("status = %+v", st)
-	}
+	h.waitStatus(t, func(st Status) bool {
+		return slices.Equal(st.DirectPairs, []string{"t1"}) && slices.Equal(st.Direct, []string{"bia"})
+	})
 
 	h.sup.RemovePair("t1")
 	waitFor(t, func() bool {

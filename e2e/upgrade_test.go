@@ -10,9 +10,12 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -30,6 +33,12 @@ const (
 	// A handoff waits for services to stop and answer, longer than a tunnel takes.
 	handoffTimeout = 2 * time.Minute
 	failDropIn     = "/etc/systemd/system/shade.service.d/e2e-fail.conf"
+	discordDropIn  = "/etc/systemd/system/govpn.service.d/e2e-discord.conf"
+	// caDropIn, under each unit's drop-in folder, lets the service trust the public front, where
+	// the account it is lent leases.
+	caDropIn = "e2e-ca.conf"
+	// handoffUnit runs the handoff; systemd collects it once the handoff is over.
+	handoffUnit = "shade-handoff.service"
 )
 
 // TestUpgradeFromAGovpnInstall is the move of a govpn install to shade at the update, as a
@@ -43,7 +52,11 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 	release.publish(t, buildNewRelease(t, release))
 	t.Cleanup(uninstallEverything)
 
+	// The token a v1 install saved, which the update keeps for the app's notice until the
+	// account carries Discord; the tunnel comes from the account.
 	inv := createInvite(t)
+	session := signUp(t, "upgrade@e2e.test").sessionToken(t)
+	trustPublicCA(t)
 	runCmd(t, "sh", filepath.Join(old.src, "install.sh"), "--binary", old.bin, "--user", owner)
 	writeFile(t, "/var/lib/govpn/govpn/token", inv.Token, 0o600)
 	waitUnit(t, "govpn.service", "active")
@@ -54,7 +67,19 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 	tray.send(t, control.Request{Op: control.OpConnect})
 	waitRestartOrClose(t, tray)
 	waitHello(t, control.Dial, newRelease)
-	connectAndDisconnect(t, control.Dial)
+	conn, err := control.Dial()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hello := attach(t, conn).waitEvent(t, "its hello", func(e control.Event) bool { return e.Hello != nil }); !hello.Hello.SavedConnectionToken {
+		t.Error("the updated service holds no connection token before the account connects")
+	}
+	connectAndDisconnect(t, control.Dial, session)
+	for _, path := range []string{"/var/lib/govpn/govpn/token", "/var/lib/govpn/shade/token"} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("%s outlived the account's tunnel: %v", path, err)
+		}
+	}
 
 	t.Run("a new service that fails keeps the old one", func(t *testing.T) {
 		writeFile(t, failDropIn, "[Service]\nExecStartPre=/bin/false\n", 0o644)
@@ -63,14 +88,14 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 
 		marker := "/var/lib/govpn/shade-migration-failed"
 		if err := waitUntil(handoffTimeout, func() bool { data, _ := os.ReadFile(marker); return strings.TrimSpace(string(data)) == newRelease }); err != nil {
-			t.Fatalf("no %s naming %s: %v\n%s", marker, newRelease, err, journal("govpn.service", "shade.service", "shade-handoff.service"))
+			t.Fatalf("no %s naming %s: %v\n%s", marker, newRelease, err, journal("govpn.service", "shade.service", handoffUnit))
 		}
 		waitUnit(t, "govpn.service", "active")
 		if _, err := os.Stat("/etc/systemd/system/shade.service"); !os.IsNotExist(err) {
 			t.Errorf("shade.service left behind: %v", err)
 		}
 		waitHello(t, control.Dial, newRelease)
-		connectAndDisconnect(t, control.Dial)
+		connectAndDisconnect(t, control.Dial, session)
 
 		// The marked version isn't tried again.
 		runCmd(t, "systemctl", "restart", "govpn.service")
@@ -80,25 +105,59 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 				unitExists("shade.service"), unitState("govpn.service"))
 		}
 
-		_ = os.RemoveAll(filepath.Dir(failDropIn))
+		_ = os.Remove(failDropIn)
 		_ = os.Remove(marker)
 		runCmd(t, "systemctl", "daemon-reload")
 	})
 
 	t.Run("the next boot moves the install", func(t *testing.T) {
+		// What a person adds to a v1 install: a -discord in a drop-in, and the v1 app, which
+		// starts with their session.
+		writeFile(t, discordDropIn, "[Service]\nExecStart=\nExecStart=/opt/govpn/govpn service -user "+owner+" -discord /bin/true\n", 0o644)
+		writeFile(t, "/opt/govpn/govpn-app", "#!/bin/sh\n", 0o755)
+		home := "/home/" + owner
+		sessionStart := home + "/.config/autostart/go-vpn.desktop"
+		writeFile(t, sessionStart, "[Desktop Entry]\nType=Application\nName=Go VPN\nExec=/opt/govpn/govpn-app --hidden\n", 0o644)
+		runCmd(t, "chown", "-R", owner+":", home+"/.config")
+		runCmd(t, "systemctl", "daemon-reload")
+
+		// As on a machine whose account never carried Discord: the move keeps the token.
+		writeFile(t, "/var/lib/govpn/shade/token", inv.Token, 0o600)
 		boot(t, "govpn.service")
-		if err := waitUntil(handoffTimeout, func() bool { return unitState("shade.service") == "active" && !unitExists("govpn.service") }); err != nil {
-			t.Fatalf("shade.service %s, govpn.service still there: %v\n%s",
-				unitState("shade.service"), unitExists("govpn.service"),
-				journal("govpn.service", "shade.service", "shade-handoff.service"))
+		// The handoff retires the rest after shade.service answers and govpn.service goes.
+		if err := waitUntil(handoffTimeout, func() bool {
+			return unitState("shade.service") == "active" && !unitExists("govpn.service") && !unitExists(handoffUnit)
+		}); err != nil {
+			t.Fatalf("shade.service %s, govpn.service still there %v, handoff still there %v: %v\n%s",
+				unitState("shade.service"), unitExists("govpn.service"), unitExists(handoffUnit), err,
+				journal("govpn.service", "shade.service", handoffUnit))
 		}
-		for _, gone := range []string{"/etc/systemd/system/govpn.service", "/var/lib/govpn"} {
+		for _, gone := range []string{
+			"/etc/systemd/system/govpn.service", "/var/lib/govpn", filepath.Dir(discordDropIn),
+			"/opt/govpn/govpn-app", sessionStart, "/etc/xdg/autostart/govpn-tray.desktop",
+		} {
 			if _, err := os.Stat(gone); !os.IsNotExist(err) {
 				t.Errorf("%s was not retired: %v", gone, err)
 			}
 		}
 		if unit, _ := os.ReadFile("/etc/systemd/system/shade.service"); !strings.Contains(string(unit), " -user "+owner) {
 			t.Errorf("shade.service lost whose Discord it carries:\n%s", unit)
+		}
+		// The drop-in exists only under govpn.service.d, so finding it here proves the copy.
+		carried := "/etc/systemd/system/shade.service.d/" + filepath.Base(discordDropIn)
+		if data, err := os.ReadFile(carried); err != nil || !strings.Contains(string(data), "ExecStart=/opt/shade/shade service ") {
+			t.Errorf("%s doesn't run /opt/shade/shade (%v):\n%s", carried, err, data)
+		}
+		execStart, _ := exec.Command("systemctl", "show", "-P", "ExecStart", "shade.service").Output()
+		if !strings.Contains(string(execStart), "argv[]=/opt/shade/shade service -user "+owner+" -discord /bin/true ") {
+			t.Errorf("shade.service doesn't run the drop-in's -discord: %s", execStart)
+		}
+		window, err := os.ReadFile(home + "/.config/autostart/shade.desktop")
+		if !strings.Contains(string(window), "\nExec=/opt/shade/shade --hidden\n") {
+			t.Errorf("the window doesn't start with the session (%v):\n%s", err, window)
+		}
+		if info, err := os.Stat(home + "/.config/autostart/shade.desktop"); err == nil && info.Sys().(*syscall.Stat_t).Uid != ownerUID(t, owner) {
+			t.Errorf("the window's session entry isn't %s's", owner)
 		}
 		for link, want := range map[string]string{"/usr/local/bin/govpn": "/opt/shade/shade", "/usr/local/bin/shade": "/opt/shade/shade"} {
 			if got, err := filepath.EvalSymlinks(link); err != nil || got != want {
@@ -108,10 +167,10 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 		for _, path := range control.SocketPaths()[:2] {
 			waitHello(t, func() (*control.Conn, error) { return control.DialPath(path) }, newRelease)
 		}
-		connectAndDisconnect(t, func() (*control.Conn, error) { return control.DialPath(control.SocketPath) })
 		if token, _ := os.ReadFile("/var/lib/shade/shade/token"); strings.TrimSpace(string(token)) != inv.Token {
 			t.Errorf("the token did not come along: %q", token)
 		}
+		connectAndDisconnect(t, func() (*control.Conn, error) { return control.DialPath(control.SocketPath) }, session)
 
 		// And the boot after that starts shade.service by itself.
 		boot(t, "shade.service")
@@ -298,12 +357,10 @@ func waitHello(t *testing.T, dial func() (*control.Conn, error), version string)
 	})
 	if err != nil {
 		t.Fatalf("no service answered as %s (last: %q): %v\n%s", version, seen, err,
-			journal("govpn.service", "shade.service", "shade-handoff.service"))
+			journal("govpn.service", "shade.service", handoffUnit))
 	}
 }
 
-// connectAndDisconnect brings the tunnel up through the service dial reaches, with the saved
-// token, and down again.
 // waitRestartOrClose waits for the old service to announce the restart, or to
 // close the connection without it: v1.1.3 drops an event a busy client hasn't
 // read, so the announcement may be lost. The new version's hello is the proof.
@@ -325,7 +382,9 @@ func waitRestartOrClose(t *testing.T, c *controlClient) {
 	}
 }
 
-func connectAndDisconnect(t *testing.T, dial func() (*control.Conn, error)) {
+// connectAndDisconnect brings the tunnel up through the service dial reaches, with the account
+// session lent, and down again.
+func connectAndDisconnect(t *testing.T, dial func() (*control.Conn, error), session string) {
 	t.Helper()
 	conn, err := dial()
 	if err != nil {
@@ -333,7 +392,7 @@ func connectAndDisconnect(t *testing.T, dial func() (*control.Conn, error)) {
 	}
 	c := attach(t, conn)
 	c.waitEvent(t, "its hello", func(e control.Event) bool { return e.Hello != nil })
-	c.send(t, control.Request{Op: control.OpConnect})
+	c.send(t, control.Request{Op: control.OpConnect, Account: lent(session)})
 	c.waitEvent(t, "a healthy tunnel", func(e control.Event) bool {
 		return e.Status != nil && e.Status.State == supervisor.StateHealthy
 	})
@@ -344,6 +403,15 @@ func connectAndDisconnect(t *testing.T, dial func() (*control.Conn, error)) {
 	if err := waitFor(func() bool { return len(serverPeers(t)) == 0 && !netnsExists(clientNetns) }); err != nil {
 		t.Fatalf("after disconnect: server peers %q, namespace left: %v", serverPeers(t), netnsExists(clientNetns))
 	}
+}
+
+// trustPublicCA gives both units, the old and the new, the public front's CA.
+func trustPublicCA(t *testing.T) {
+	t.Helper()
+	for _, unit := range []string{"govpn", "shade"} {
+		writeFile(t, "/etc/systemd/system/"+unit+".service.d/"+caDropIn, "[Service]\nEnvironment=SSL_CERT_FILE="+env.publicCA+"\n", 0o644)
+	}
+	runCmd(t, "systemctl", "daemon-reload")
 }
 
 func unitState(unit string) string {
@@ -386,9 +454,24 @@ func uninstallEverything() {
 		_ = os.Remove("/usr/local/bin/" + name)
 	}
 	_ = os.Remove("/usr/local/bin/discord-go-vpn")
-	_ = os.RemoveAll(filepath.Dir(failDropIn))
+	for _, name := range []string{"shade", "govpn"} {
+		_ = os.RemoveAll("/etc/systemd/system/" + name + ".service.d")
+	}
 	_ = exec.Command("systemctl", "daemon-reload").Run()
 	_ = exec.Command("ip", "netns", "del", clientNetns).Run()
+}
+
+func ownerUID(t *testing.T, name string) uint32 {
+	t.Helper()
+	u, err := user.Lookup(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	uid, err := strconv.ParseUint(u.Uid, 10, 32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return uint32(uid)
 }
 
 func runCmd(t *testing.T, name string, args ...string) {

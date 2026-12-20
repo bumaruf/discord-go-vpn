@@ -8,6 +8,7 @@ import { RoomView } from './screens/RoomView'
 import { Rooms } from './screens/Rooms'
 import { Settings } from './screens/Settings'
 import { Transfers } from './screens/Transfers'
+import { restoredScreen } from './screen'
 import { useAppState, useRooms } from './store'
 
 export type Screen =
@@ -26,6 +27,14 @@ export function App() {
   const [invite, setInvite] = useState<Link | null>(null)
   // The server of a room link opened before signing in, where its account is.
   const [roomServer, setRoomServer] = useState('')
+
+  useEffect(() => {
+    api.reopenedScreen().then((saved) => saved && setScreen(restoredScreen(saved)))
+  }, [])
+
+  useEffect(() => {
+    api.setScreen(JSON.stringify(screen))
+  }, [screen])
 
   useEffect(() => {
     const open = (link: Link) => {

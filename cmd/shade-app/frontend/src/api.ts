@@ -41,6 +41,7 @@ export type State = {
   host_name?: string
   /** The service is installed but stopped: restartService starts it. */
   service_stopped: boolean
+  saved_connection_token: boolean
 }
 
 export type Member = {
@@ -130,6 +131,9 @@ export const api = {
   deleteRoom: (id: string): Promise<void> => core('DeleteRoom', id),
   activity: async (): Promise<RoomEvent[]> => (await core('Activity')) ?? [],
   takeLink: (): Promise<Link | null> => core('TakeLink'),
+  /** The screen the window showed before reopening in a new version, or empty. */
+  reopenedScreen: (): Promise<string> => core('ReopenedScreen'),
+  setScreen: (screen: string): Promise<void> => core('SetScreen', screen),
   /** A pasted room link (or the invitation text around it) opens like a clicked one. */
   openLink: (text: string): Promise<boolean> => core('OpenLink', text),
   networkUp: (): Promise<void> => core('NetworkUp'),
@@ -146,7 +150,6 @@ export const api = {
   dismissTransfer: (id: string): Promise<void> => core('DismissTransfer', id),
   settings: (): Promise<Settings> => core('Settings'),
   saveSettings: (s: Settings): Promise<void> => core('SaveSettings', s),
-  openURL: (url: string): Promise<void> => shell('OpenURL', url),
   copyText: (text: string): Promise<boolean> => shell('CopyText', text),
   autostart: (): Promise<boolean> => shell('Autostart'),
   setAutostart: (on: boolean): Promise<void> => shell('SetAutostart', on),

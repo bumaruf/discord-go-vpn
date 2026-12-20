@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
-	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 )
 
@@ -92,20 +91,25 @@ func (a *App) CancelLogin() {
 	}
 }
 
-// Logout ends the session here and on the server, and takes down the rooms and the Discord
-// tunnel, which lease with it.
+// Logout takes down the rooms and the Discord tunnel, which lease with the session, then ends
+// the session on the server and here. The server releases a lease only with the session, so it
+// is revoked once the service reports both down, or when that takes too long.
 func (a *App) Logout() error {
-	ctx, cancel := a.request()
-	defer cancel()
-	// A server that doesn't answer still loses the session here.
-	_ = a.client().Logout(ctx)
 	_ = a.NetworkDown()
 	a.mu.Lock()
-	tunnelUp := a.discord.Phase != control.PhaseIdle && a.discord.Phase != ""
+	tunnelUp := !a.discord.idle()
 	a.mu.Unlock()
 	if tunnelUp {
 		_ = a.DiscordDisconnect()
 	}
+	waitCtx, cancel := a.request()
+	a.await(waitCtx, func() bool { return a.discord.idle() && a.network.down() })
+	cancel()
+
+	ctx, cancel := a.request()
+	defer cancel()
+	// A server that doesn't answer still loses the session here.
+	_ = a.client().Logout(ctx)
 	a.signedOut()
 	return nil
 }

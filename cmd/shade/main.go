@@ -1,3 +1,5 @@
+//go:build linux && !android
+
 // Command shade is the Linux client: the service systemd runs, the install
 // install.sh hands over to, and the window it carries (internal/window). On
 // Windows the client is cmd/shade-app's shade.exe.

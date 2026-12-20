@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
+	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/statustext"
@@ -108,7 +109,7 @@ func (a *App) followService(ctx context.Context) {
 		a.service = nil
 		a.serviceStopped = stopped && stoppedBefore
 		stoppedBefore = stopped
-		a.setNetwork(Network{State: NetworkNoService})
+		a.network = Network{State: NetworkNoService}
 		a.discord = Discord{Phase: control.PhaseIdle, Label: statustext.StateLabel(supervisor.StateStopped)}
 		a.pairs = nil
 		a.mu.Unlock()
@@ -138,7 +139,7 @@ func (a *App) listen(conn *control.Conn) {
 	a.mu.Lock()
 	a.service = conn
 	a.serviceStopped = false
-	a.setNetwork(Network{State: NetworkOff})
+	a.network = Network{State: NetworkOff}
 	a.pairs = pairs
 	a.mu.Unlock()
 	var m meter
@@ -153,6 +154,9 @@ func (a *App) listen(conn *control.Conn) {
 		}
 		switch {
 		case ev.Hello != nil:
+			if a.reopenFor(ev.Hello.Version) {
+				return
+			}
 			a.mu.Lock()
 			reason := ""
 			if ev.Hello.Phase == control.PhaseIdle {
@@ -161,10 +165,14 @@ func (a *App) listen(conn *control.Conn) {
 			}
 			a.discord = idleDiscord(reason)
 			a.discord.Phase, a.discord.Label = ev.Hello.Phase, phaseLabel(ev.Hello.Phase)
+			a.tokenInService = ev.Hello.SavedConnectionToken
 			a.mu.Unlock()
 		case ev.Status != nil:
 			a.mu.Lock()
 			a.discord = discordFrom(a.discord, *ev.Status)
+			if a.discord.Healthy {
+				a.forgetConnectionTokens()
+			}
 			a.mu.Unlock()
 		case ev.Reading != nil:
 			a.mu.Lock()
@@ -186,7 +194,7 @@ func (a *App) listen(conn *control.Conn) {
 			roomsSeen = true
 			pairs.Update(*ev.Rooms)
 			a.mu.Lock()
-			a.setNetwork(networkFrom(*ev.Rooms))
+			a.network = networkFrom(*ev.Rooms)
 			a.mu.Unlock()
 		default:
 			continue
@@ -239,6 +247,16 @@ func phaseLabel(phase string) string {
 	return statustext.StateLabel(supervisor.StateStopped)
 }
 
+// forgetConnectionTokens deletes the connection token in the person's folder once the account
+// carries Discord, and stops reporting the service's, which it deletes on the same status.
+// Callers hold mu.
+func (a *App) forgetConnectionTokens() {
+	if a.tokenInUserConfig {
+		connectiontoken.Forget()
+	}
+	a.tokenInUserConfig, a.tokenInService = false, false
+}
+
 // discordFrom keeps the last reading, which arrives apart from the status.
 func discordFrom(prev Discord, st control.Status) Discord {
 	d := prev
@@ -254,12 +272,13 @@ func discordFrom(prev Discord, st control.Status) Discord {
 	return d
 }
 
-// setNetwork wakes whoever waits on the network. Callers hold mu.
-func (a *App) setNetwork(n Network) {
-	a.network = n
-	close(a.networkChanged)
-	a.networkChanged = make(chan struct{})
+// down says the service holds no room connection.
+func (n Network) down() bool {
+	return n.State == NetworkOff || n.State == NetworkNoService || n.State == NetworkUnavailable
 }
+
+// idle says the service runs no Discord tunnel, nor any start of one.
+func (d Discord) idle() bool { return d.Phase == control.PhaseIdle || d.Phase == "" }
 
 func networkFrom(st control.RoomsStatus) Network {
 	n := Network{Addresses: st.Addresses, Direct: st.Direct, Error: st.LastError}

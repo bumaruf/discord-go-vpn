@@ -1,11 +1,10 @@
-import { Download } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { BrandMark } from '@/components/ui/brand-mark'
-import { Button } from '@/components/ui/button'
-import { DOWNLOAD_URL } from '@/lib/app-links'
+import { DownloadButton, visitorDownload } from './download-button'
 
 /** The frame of the pages anyone with a link opens: invite, room and email authorization. */
-export function PublicShell({ children }: { children: ReactNode }) {
+export async function PublicShell({ children }: { children: ReactNode }) {
+  const choice = await visitorDownload()
   return (
     <div className="flex min-h-screen flex-col">
       <header className="border-b bg-background">
@@ -14,12 +13,12 @@ export function PublicShell({ children }: { children: ReactNode }) {
             <BrandMark />
             Shade
           </span>
-          <Button asChild variant="outline" className="ml-auto">
-            <a href={DOWNLOAD_URL} target="_blank" rel="noreferrer">
-              <Download aria-hidden />
-              Baixar o app
-            </a>
-          </Button>
+          <DownloadButton
+            choice={choice}
+            variant="outline"
+            className="ml-auto"
+            label="Baixar o app"
+          />
         </div>
       </header>
       <main className="flex flex-1 items-center justify-center px-4 py-12">

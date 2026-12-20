@@ -1,3 +1,5 @@
+import type { State } from './api'
+
 /** The login code split into its boxes, one digit each. */
 export function codeBoxes(code: string): string[] {
   return code.replace(/\s/g, '').split('')
@@ -62,4 +64,13 @@ const loginQRRetryMs = 10_000
 /** Whether to ask for another login QR: the one shown, asked at askedAt, expired. */
 export function needsNewLoginQR(expiry: number, askedAt: number, now: number): boolean {
   return secondsLeft(expiry, now) === 0 && now - askedAt >= loginQRRetryMs
+}
+
+/**
+ * What the sign-in screen tells someone a v1 install left a connection token for, which no
+ * longer gets them in; nothing once they are signed in or already holding a signup link.
+ */
+export function v1Notice(state: Pick<State, 'logged_in' | 'saved_connection_token'>, invite: boolean): string | null {
+  if (state.logged_in || invite || !state.saved_connection_token) return null
+  return 'O Shade mudou: peça a quem te convidou um link para criar sua conta'
 }

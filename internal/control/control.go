@@ -110,6 +110,9 @@ const (
 type Hello struct {
 	Version string `json:"version"`
 	Phase   string `json:"phase"`
+	// SavedConnectionToken says a v1 install left its connection token for the service, which
+	// leases nothing with it: the window only tells that person to ask for a signup link.
+	SavedConnectionToken bool `json:"saved_connection_token,omitempty"`
 }
 
 // Session ends a start: a profile to draw, a failure, or a new version the

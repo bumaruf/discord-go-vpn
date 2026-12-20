@@ -399,22 +399,16 @@ func (a *App) roomsUp(turnOn bool) error {
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, roomsUpTimeout)
 	defer cancel()
-	for {
-		a.mu.Lock()
-		n, changed := a.network, a.networkChanged
-		a.mu.Unlock()
-		if n.State == NetworkConnected {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			if n.Error != "" {
-				return errors.Join(errRoomsNotUp, errors.New(n.Error))
-			}
-			return errRoomsNotUp
-		case <-changed:
-		}
+	if a.await(ctx, func() bool { return a.network.State == NetworkConnected }) {
+		return nil
 	}
+	a.mu.Lock()
+	why := a.network.Error
+	a.mu.Unlock()
+	if why != "" {
+		return errors.Join(errRoomsNotUp, errors.New(why))
+	}
+	return errRoomsNotUp
 }
 
 // startTransfer readies r's flow to run: it reports into r and counts in flows, and
