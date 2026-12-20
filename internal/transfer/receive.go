@@ -64,7 +64,7 @@ func answer(c *stallConn, f finished) error {
 	if err := writeFrame(c, f); err != nil {
 		return err
 	}
-	_ = c.Conn.SetReadDeadline(time.Now().Add(answerWait))
+	_ = c.SetReadDeadline(time.Now().Add(answerWait))
 	_, _ = io.Copy(io.Discard, c.Conn)
 	return nil
 }
