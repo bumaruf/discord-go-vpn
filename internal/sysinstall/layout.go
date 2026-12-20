@@ -18,9 +18,11 @@ var legacyNames = []string{"govpn", "discord-go-vpn"}
 
 // Layout is where an install under one name keeps its files.
 type Layout struct {
-	Name      string
-	Prefix    string
-	Bin       string
+	Name   string
+	Prefix string
+	Bin    string
+	// App and Autostart are what builds before v2 put beside Bin: the window,
+	// and the tray started with every session.
 	App       string
 	Link      string
 	Unit      string

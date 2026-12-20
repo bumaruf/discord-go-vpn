@@ -24,6 +24,10 @@ func TestAutostartStartsTheShadeFileNotTheMemfd(t *testing.T) {
 	if !strings.Contains(string(data), "\nExec=/opt/shade/shade --hidden\n") {
 		t.Errorf("entry:\n%s", data)
 	}
+	// Uninstalled, the session skips the entry, which a reinstall brings back.
+	if !strings.Contains(string(data), "\nTryExec=/opt/shade/shade\n") {
+		t.Errorf("entry without TryExec:\n%s", data)
+	}
 	if !a.Enabled() {
 		t.Error("not enabled after Set(true)")
 	}

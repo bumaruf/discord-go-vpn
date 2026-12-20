@@ -194,3 +194,19 @@ VERSION_ID=41
 ID=fedora
 `
 )
+
+// The install runs as root, outside the session, and only tells what is
+// missing: the service is installed either way.
+func TestTheInstallLearnsWhichPackageTheWindowLacks(t *testing.T) {
+	hint, lacking := InstallHint(&fakeLoader{checkErr: missingWebKit}, fedora)
+	if !lacking || !strings.Contains(hint, "sudo dnf install webkitgtk6.0") {
+		t.Errorf("hint = %q, %v", hint, lacking)
+	}
+	if hint, lacking := InstallHint(&fakeLoader{}, fedora); lacking {
+		t.Errorf("with WebKitGTK 6: hint = %q", hint)
+	}
+	glibc := errors.New("/lib/x86_64-linux-gnu/libc.so.6: version `GLIBC_2.39' not found")
+	if hint, lacking := InstallHint(&fakeLoader{checkErr: glibc}, fedora); lacking {
+		t.Errorf("a glibc too old is blamed on WebKit: %q", hint)
+	}
+}

@@ -52,6 +52,7 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | conta | account | Quem usa o Shade a partir da v2: um e-mail com apelido, papel (`user` ou `admin`) e estado (ativa ou suspensa). Nasce de um link de convite, ou sem convite para um e-mail listado em `ADMIN_EMAILS`. |
 | apelido | nickname | Como a conta aparece para os outros nas salas e no painel. |
 | pedido de login | login request | Uma entrada por e-mail em andamento: o código de 4 dígitos, o link do e-mail e o segredo que o app usa para consultar. Vale 10 minutos e uma vez só. |
+| QR de entrada | login QR | O QR que o app do PC, já logado, mostra para o celular entrar na mesma conta sem e-mail. Leva o link `shade://login?server=<servidor>&code=<código>`; o código tem alta entropia, vale 2 minutos e uma vez só, e o servidor guarda só o hash. A troca dá ao celular uma sessão de conta nova, independente da do PC. |
 | código de confirmação | login code | Os 4 dígitos mostrados no app e no e-mail, para a pessoa conferir que o pedido é dela. |
 | sessão de conta | account session | O token `gvs_` que o app e o painel guardam depois do login; o servidor guarda só o hash. Diferente de *sessão*, que é o uso de um lease. |
 | código do convite | invite code | A parte final do link de convite (`/i/<código>`). Fica guardado no banco, para o painel copiar o link a qualquer hora. |

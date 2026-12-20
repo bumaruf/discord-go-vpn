@@ -16,6 +16,7 @@ downloads — continua na rede normal. No celular, o app Android faz o mesmo.
 - [Android](#android)
 - [Compilando](#compilando)
 - [Atualização automática](#atualização-automática)
+  - [Arquivos da release](#arquivos-da-release)
 - [Quando o Windows acusa o executável](#quando-o-windows-acusa-o-executável)
 - [Decisões de projeto](#decisões-de-projeto)
 - [Estrutura do repositório](#estrutura-do-repositório)
@@ -132,8 +133,10 @@ acesso morre sozinho: sem renovação, o servidor remove o peer em até cerca de
 
 O Shade de PC é um programa só, com janela: o `shade` no Linux (instale pelo
 `install.sh`, em [Instalando no Linux](#instalando-no-linux)) e o `shade.exe`
-no Windows. Quem mexe na rede é um serviço em segundo plano, com privilégio, que
-o mesmo arquivo roda; a janela só conversa com ele. Não há tela de terminal nem
+no Windows (duplo clique e aceite o aviso de administrador: ele se instala e
+abre já instalado, veja [Particularidades do Windows](#particularidades-do-windows)).
+Quem mexe na rede é um serviço em segundo plano, com privilégio, que o mesmo
+arquivo roda; a janela só conversa com ele. Não há tela de terminal nem
 comandos para o dia a dia: tudo fica no [app](#o-app).
 
 Para entrar, é preciso uma conta. Quem administra o servidor cria um **link de
@@ -217,22 +220,22 @@ Quem segura a rede é sempre o serviço (Linux ou Windows): o app só conversa c
 ele e empresta a sessão da conta para o túnel e a rede das salas subirem. Depois do login, as salas sobem sozinhas; ao abrir, o túnel do
 Discord liga se a opção estiver marcada (padrão).
 
-- **Linux:** o instalador põe o app em `/opt/shade/shade-app` quando acha o
-  WebKitGTK 6 (`libwebkitgtk-6.0-4` no Debian e no Ubuntu 24.04+, `webkitgtk6.0`
-  no Fedora) em amd64. Sem ele, ou em arm64, fica a bandeja de sempre.
-- **Linux, um arquivo só:** além disso, em amd64 o próprio `shade` leva a janela dentro.
+- **Linux (amd64):** um arquivo só, o `shade`, que leva a janela dentro.
   Aberto sem argumentos (ou com `--hidden` ou um link), ele a carrega da memória
-  quando o WebKitGTK 6 existe; sem ele, diz no terminal e por notificação qual
-  pacote instalar. O serviço não depende da janela e sobe nos dois casos.
-- **Windows:** o app é o próprio `shade.exe`, que também é o serviço (instalado
-  com `shade.exe service install`). Precisa do WebView2, que já vem no Windows
-  10 e 11.
+  quando o WebKitGTK 6 existe (`libwebkitgtk-6.0-4` no Debian e no Ubuntu
+  24.04+, `webkitgtk6.0` no Fedora, `webkitgtk-6.0` no Arch); sem ele, diz no
+  terminal e por notificação qual pacote instalar. O serviço não depende da
+  janela e sobe nos dois casos. O Linux arm64 fica na v1: o `install.sh` instala
+  a `v1.1.3` ali.
+- **Windows:** o app é o próprio `shade.exe`, que também é o serviço e se
+  instala sozinho na primeira abertura. Precisa do WebView2, que já vem no
+  Windows 10 e 11.
 - **Links:** os links de convite e de sala do painel abrem o app
   (`govpn://invite/<código>` e `govpn://room/<código>`; o app também abre
   `shade://`); colar o link da página
   também funciona.
-- **Atualização:** o serviço atualiza o app junto com ele; um app instalado
-  numa pasta do próprio usuário também se atualiza sozinho ao abrir.
+- **Atualização:** a janela é o próprio executável, que o serviço atualiza
+  (veja [Atualização automática](#atualização-automática)).
 
 ### Quando a conexão cai
 
@@ -271,31 +274,28 @@ curl -fsSL https://raw.githubusercontent.com/bumaruf/discord-go-vpn/main/install
 ```
 
 O instalador (`install.sh`) baixa a versão mais nova e a entrega ao próprio
-programa (`shade system install`), que se põe em `/opt/shade` e cria três
-coisas (uma release de antes do Shade ainda é instalada pelo script, em
-`/opt/govpn` e `govpn.service`):
+programa (`shade system install`), que se põe em `/opt/shade/shade`, um
+arquivo só (uma release de antes do Shade ainda é instalada pelo script, em
+`/opt/govpn` e `govpn.service`), e cria:
 
-- **um serviço systemd** (`shade.service`), que roda como root e é o
-  único que mexe na rede. Ele fica parado até alguém pedir para conectar, e
-  então faz o que o `sudo ./shade` faz avulso: atualização, acesso, túnel e
-  Discord, aberto como o seu usuário, na sua sessão;
-- **o [app](#o-app)**, onde há WebKitGTK 6 em amd64, que abre na bandeja a
-  cada login; em outros casos,
-- **um ícone na bandeja**, que abre sozinho a cada login e conecta o túnel. O
-  ícone é o Eclipse, na cor do estado: azul conectado, amarelo reconectando,
-  vermelho com o Discord na rede normal, cinza desconectado. O menu tem
-  conectar/desconectar, tentar agora, abrir o painel e fechar o Shade;
-- **o painel**: `shade` num terminal, sem `sudo`, mostra o túnel do
-  serviço. Fechar o painel não derruba nada.
+- **um serviço systemd** (`shade.service`), que roda o próprio `shade` como
+  root e é o único que mexe na rede. Ele fica parado até alguém pedir para
+  conectar, e então cuida da atualização, do acesso, do túnel e do Discord,
+  aberto como o seu usuário, na sua sessão;
+- **uma entrada no menu de aplicativos**, que abre o [app](#o-app) e também os
+  links `shade://` e `govpn://`.
 
-Sem token salvo, o serviço pede um e a bandeja abre o painel para colar. Um
-token salvo por um `sudo ./govpn` ou `sudo ./shade` anterior é aproveitado.
-Com o serviço instalado, `-c` ainda roda um túnel avulso; `-token` entrega o
-token ao serviço.
+Ao terminar, o instalador abre o app na bandeja da sua sessão (instalando por
+SSH, sem sessão aberta, abra pelo menu); aberto uma vez, o app liga o próprio
+início no login (dá para desligar nas configurações).
+Sem o WebKitGTK 6, o serviço é instalado assim mesmo e o instalador diz qual
+pacote instalar para a janela abrir. Em Linux arm64, onde a v2 não existe,
+ele avisa e instala a `v1.1.3`.
 
-O ícone aparece em barras que seguem o StatusNotifierItem (Waybar, KDE, a
-extensão AppIndicator do GNOME). Para remover: `sudo sh install.sh --uninstall`
-(`--purge` apaga também o token).
+Para remover: `sudo sh install.sh --uninstall`. Saem o programa, o serviço, a
+entrada de menu e os links; a sua conta e as configurações do app ficam, para
+uma reinstalação já entrar logada, e o início no login fica desligado até lá.
+`--purge` apaga também o token salvo pelo serviço.
 
 Quem instalou com um nome antigo (`govpn` ou `discord-go-vpn`) não precisa
 fazer nada: quando o update automático traz a versão do Shade, o serviço
@@ -308,15 +308,23 @@ instalador de novo faz a mesma troca ([nomes antigos](docs/legacy.md)).
 - **Um programa só.** O `shade.exe` é um programa de janela: aberto, mostra o
   app; o Windows roda o mesmo arquivo como o serviço `shade`. Sem console, o
   resultado de `shade.exe service install` e `uninstall` aparece numa caixa de
-  mensagem.
-- **O serviço do Windows** tira o UAC do dia a dia: `shade.exe service install`
-  (uma vez, como administrador) copia o programa para
-  `C:\Program Files\Shade\shade.exe` e registra de lá o serviço `shade`,
-  que roda como SYSTEM: numa pasta sua, qualquer programa seu poderia trocar
-  o `.exe` e rodar como SYSTEM. O serviço segura o túnel do Discord e a rede
+  mensagem (com `-quiet`, só se falhar, para o instalador).
+- **Instalação.** Aberto de qualquer pasta que não seja a da instalação, o
+  `shade.exe` pede o UAC uma vez, roda `service install` e reabre de
+  `C:\Program Files\Shade\shade.exe`; já instalado, abre direto, e uma cópia
+  baixada de novo só reabre a instalação. O `service install` copia o
+  programa para lá, registra o serviço, o atalho no menu Iniciar, os links
+  `shade://` e `govpn://` e a entrada na lista de apps do Windows, cujo
+  "Desinstalar" roda `shade.exe service uninstall`: ele fecha o app aberto e
+  remove o programa, o serviço, o atalho, os links e a entrada. A pasta de
+  configuração de cada pessoa (`%AppData%\shade`, com a sessão da conta e as
+  configurações do app) fica, e quem reinstala entra já logado. O
+  `shade.exe` em uso pela própria desinstalação é apagado no próximo boot.
+- **O serviço do Windows** tira o UAC do dia a dia: ele roda como SYSTEM de
+  `C:\Program Files\Shade`, onde só um administrador escreve: numa pasta sua,
+  qualquer programa seu poderia trocar o `.exe` e rodar como SYSTEM. O serviço segura o túnel do Discord e a rede
   das salas e abre o Discord na sua sessão. O app não pede elevação e fala com
   ele pelo pipe `\\.\pipe\shade`, que só aceita quem está logado no computador.
-  `shade service uninstall` remove o serviço; a pasta no Program Files fica.
   Quem tem o serviço `govpn` não precisa fazer nada: a versão do Shade, ao
   subir, registra e sobe o serviço `shade` e só remove o `govpn` quando o
   novo responde; se algo falhar, o `govpn` segue rodando
@@ -349,7 +357,7 @@ Como instalar, usar e compilar: [`android/README.md`](android/README.md).
 ```sh
 make          # binário para este sistema; no Linux amd64 ele leva a janela, compilada antes (precisa do mesmo que o make app)
 make app      # o app de janela para este sistema (precisa de Node e, no Linux, de GTK 4 e WebKitGTK 6 de desenvolvimento)
-make dist     # Linux e Windows amd64/arm64, com SHA256SUMS (VERSION=v1.2.3 numa versão publicada)
+make dist     # os executáveis da release (Linux amd64, Windows amd64 e arm64), com SHA256SUMS (VERSION=v1.2.3 numa versão publicada)
 make test     # gofmt + go vet (Linux, Windows e Android) + gobind do mobile/ + testes
 make lint     # golangci-lint (Linux e Windows), configurado em .golangci.yml
 make e2e      # ponta a ponta: o cliente real contra um provisiond real (veja abaixo)
@@ -460,13 +468,20 @@ Outros alvos: `make syso` regera os recursos do Windows (manifest, metadados e
 
 ## Atualização automática
 
-A cada pedido de conexão, antes de levantar o túnel, o serviço de Linux e
-Windows procura a versão mais nova nas [Releases](https://github.com/bumaruf/discord-go-vpn/releases)
-deste repositório. Achando uma maior que a sua, baixa o binário da sua
-plataforma, troca o próprio executável e se reabre com os mesmos argumentos.
-Como isso acontece antes de conectar, uma atualização nunca derruba uma chamada.
-Se o GitHub não responder em 10 s, ou se algo falhar, o serviço segue com a
-versão atual.
+Quem atualiza o Shade instalado no Linux e no Windows é o serviço: quando uma conexão o
+tira do ócio, antes de levantar o túnel, ele procura a versão mais nova nas
+[Releases](https://github.com/bumaruf/discord-go-vpn/releases) deste repositório.
+Achando uma maior que a sua, baixa o executável da sua plataforma, troca o
+arquivo que ele mesmo roda e se reabre nele. Como isso acontece antes de
+conectar, uma atualização nunca derruba uma chamada. Se o GitHub não responder
+em 10 s, ou se algo falhar, ele segue com a versão atual.
+
+É um arquivo só por plataforma, o mesmo que o serviço roda: `/opt/shade/shade` no
+Linux e `%ProgramFiles%\Shade\shade.exe` no Windows. Por isso o Shade se atualiza
+venha de onde vier a instalação (instalador, `install.sh`, pacote ou
+autoinstalação), desde que ela deixe o serviço rodando esse arquivo. A janela
+nunca se atualiza sozinha: ela é desse mesmo arquivo e abre na versão nova na
+próxima vez que for aberta.
 
 **Por que dá para confiar.** Cada release traz um `update.json`, com a versão e
 o SHA-256 de cada binário, e o `update.json.sig`, a assinatura ed25519 dele. O
@@ -480,14 +495,37 @@ clientes: para isso precisaria da chave privada, que existe só como secret do C
   dono do antigo, e o serviço se troca pelo novo via `exec`. A janela, que o
   `shade` carrega da memória, vem junto no arquivo novo.
 - **Windows:** um `.exe` em execução não pode ser sobrescrito, mas pode ser
-  renomeado: o antigo vira `shade.exe.old`, que a próxima abertura
-  apaga. A versão nova roda como processo filho na mesma janela.
+  renomeado: o antigo vira `shade.exe.old`, que a próxima verificação apaga. O
+  serviço sai com erro, e o Windows o reinicia já no arquivo novo.
 - **Android:** fica de fora por enquanto; o APK sai em cada release, mas se
   instala à mão.
 
 Um binário compilado sem `VERSION` (o `make` comum, ou `go build`) nunca se
 atualiza. Uma release publicada sem `update.json`, como todas as anteriores ao
 auto-update, é tratada como "nada a fazer", sem aviso.
+
+### Arquivos da release
+
+Os nomes não mudam de uma versão para outra, então
+`https://github.com/bumaruf/discord-go-vpn/releases/latest/download/<nome>`
+sempre entrega a versão mais nova:
+
+| Arquivo | O que é |
+|---|---|
+| `shade-linux-amd64` | o Shade do Linux amd64, com a janela dentro |
+| `shade-windows-amd64.exe` | o Shade do Windows x64 |
+| `shade-windows-arm64.exe` | o Shade do Windows arm64 |
+| `shade.apk` | o app Android |
+| `SHA256SUMS` | o SHA-256 de cada executável e do APK |
+| `update.json`, `update.json.sig` | o manifesto de atualização e a sua assinatura |
+
+O `update.json` traz as plataformas `linux/amd64`, `windows/amd64` e
+`windows/arm64`, cada uma apontando para o seu executável; a lista está em
+`ReleaseFiles` (`internal/update/manifest.go`), que o `make sign` assina. A
+`v1.1.3` lê as mesmas chaves e é assim que ela chega na v2. O Linux arm64 fica
+na v1: nenhuma release da v2 tem arquivo nem chave `linux/arm64` para ele, então
+quem está lá não recebe a v2, e o `install.sh` instala a `v1.1.3` nessa
+arquitetura.
 
 ### Publicando uma versão
 
@@ -538,7 +576,7 @@ disparam a heurística.
 **Não desligue o antivírus nem crie uma exclusão às cegas.** Confira o arquivo:
 
 ```powershell
-Get-FileHash .\shade.exe -Algorithm SHA256
+Get-FileHash .\shade-windows-amd64.exe -Algorithm SHA256
 ```
 
 O resultado tem de bater com a linha do `SHA256SUMS` publicado junto do binário.

@@ -1,26 +1,27 @@
 #!/bin/sh
-# Installs Shade on Linux: a root systemd service that holds the Discord tunnel
-# and the room interface, and the desktop app (amd64 with WebKitGTK 6; the
-# tray icon elsewhere) in the desktop session. Updates come
-# through the client's own signed updater, which the service runs before each
-# connection.
+# Installs Shade on Linux: one file, /opt/shade/shade, which is the root
+# systemd service that holds the Discord tunnel and the room interface, and the
+# window, opened from the menu and the app's links. Updates come through the
+# client's own signed updater, which the service runs before each connection.
 #
 # This script only fetches the program: from the Shade rename on, the program
 # installs itself ("shade system install", internal/sysinstall), moving an
-# install made under an old name. A release from before it is installed by
-# legacy_install below, which goes with the old names (docs/legacy.md).
+# install made under an old name. A release from before it (v1, the latest
+# until v2 is out) is installed by legacy_install below, which goes with the
+# old names (docs/legacy.md). Linux arm64 stays on v1 ($V1_RELEASE): no v2
+# release builds it.
 #
 #   curl -fsSL https://raw.githubusercontent.com/bumaruf/discord-go-vpn/main/install.sh | sudo sh
 #
 # Options (after "sh -s --" when piped):
 #   --user NAME      whose Discord the tunnel carries (default: who ran sudo)
 #   --binary PATH    install this build instead of downloading the latest release
-#   --app PATH       with --binary, the desktop app build to install beside it
-#   --uninstall      remove everything but the saved token
+#   --uninstall      remove everything but the person's settings and the saved token
 #   --purge          with --uninstall, the saved token too
 set -eu
 
 REPO=bumaruf/discord-go-vpn
+V1_RELEASE=v1.1.3
 SHADE=/opt/shade/shade
 
 # legacy_install's names, and the ones from before its own rename.
@@ -44,7 +45,6 @@ LEGACY_ICON=/usr/share/icons/hicolor/256x256/apps/discord-go-vpn.png
 
 owner=${SUDO_USER:-}
 binary=
-app_binary=
 action=install
 purge=
 
@@ -55,7 +55,6 @@ while [ $# -gt 0 ]; do
 	case $1 in
 	--user) owner=${2:?--user precisa de um nome}; shift ;;
 	--binary) binary=${2:?--binary precisa de um caminho}; shift ;;
-	--app) app_binary=${2:?--app precisa de um caminho}; shift ;;
 	--uninstall) action=uninstall ;;
 	--purge) purge=1 ;;
 	*) die "opção desconhecida: $1" ;;
@@ -79,6 +78,29 @@ pick_asset() {
 
 # installs_itself BINARY: whether it is a release from the Shade rename on.
 installs_itself() { grep -q 'shade system install' "$1"; }
+
+# release_files MACHINE sets the release to fetch from (base), the files to
+# look for and what to tell first (notice): a v2 release has only
+# shade-linux-amd64; the names after it are v1's, for legacy_install.
+release_files() {
+	case $1 in
+	x86_64 | amd64)
+		base=https://github.com/$REPO/releases/latest/download
+		assets="shade-linux-amd64 govpn" app_assets=govpn-app notice=
+		;;
+	aarch64 | arm64)
+		base=https://github.com/$REPO/releases/download/$V1_RELEASE
+		assets=govpn-arm64 app_assets='' notice="o Shade v2 não tem versão para Linux arm64: instalo a $V1_RELEASE"
+		;;
+	*) return 1 ;;
+	esac
+}
+
+# fetch NAME downloads a release file into $tmp and checks it against SHA256SUMS.
+fetch() {
+	curl -fsSL -o "$tmp/$1" "$base/$1" || die "não consegui baixar $base/$1"
+	(cd "$tmp" && grep " $1\$" SHA256SUMS | sha256sum -c --status) || die "o arquivo $1 baixado não confere com o SHA256SUMS"
+}
 
 # remove_legacy takes down the install from before the rename, keeping its state.
 remove_legacy() {
@@ -260,57 +282,37 @@ for cmd in ip sudo; do
 	command -v "$cmd" >/dev/null || die "falta o comando $cmd (pacotes iproute2 e sudo)"
 done
 
-case $(uname -m) in
-x86_64 | amd64) assets="shade govpn" app_assets="shade-app govpn-app" ;;
-aarch64 | arm64) assets="shade-arm64 govpn-arm64" app_assets= ;;
-*) die "arquitetura $(uname -m) sem build publicado" ;;
-esac
-
-# The app links GTK 4 and WebKitGTK 6 from the system; without them the tray
-# icon stands in.
-if [ -n "$app_assets" ] && ! ldconfig -p 2>/dev/null | grep -q 'libwebkitgtk-6.0.so'; then
-	say "sem WebKitGTK 6 (pacote libwebkitgtk-6.0-4 ou webkitgtk-6.0): instalo só a bandeja"
-	app_assets=
-fi
+release_files "$(uname -m)" || die "não há build do Shade para $(uname -m)"
 
 echo
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-asset=
-app_asset=
 if [ -n "$binary" ]; then
 	asset=shade
 	cp "$binary" "$tmp/$asset"
-	if [ -n "$app_assets" ] && [ -n "$app_binary" ]; then
-		app_asset=shade-app
-		cp "$app_binary" "$tmp/$app_asset"
-	fi
 else
 	command -v curl >/dev/null || die "falta o comando curl"
-	base=https://github.com/$REPO/releases/latest/download
+	[ -z "$notice" ] || say "$notice"
 	say "baixando a versão mais nova…"
 	curl -fsSL -o "$tmp/SHA256SUMS" "$base/SHA256SUMS" || die "não consegui baixar o SHA256SUMS da release"
 	# shellcheck disable=SC2086 # assets is a list of names
-	asset=$(pick_asset "$tmp/SHA256SUMS" $assets) || die "a release mais nova não tem build para $(uname -m)"
-	curl -fsSL -o "$tmp/$asset" "$base/$asset" || die "não consegui baixar $base/$asset"
-	(cd "$tmp" && grep " $asset\$" SHA256SUMS | sha256sum -c --status) || die "o arquivo baixado não confere com o SHA256SUMS"
-	# A release from before the app has none.
-	# shellcheck disable=SC2086
-	if [ -n "$app_assets" ] && app_asset=$(pick_asset "$tmp/SHA256SUMS" $app_assets); then
-		curl -fsSL -o "$tmp/$app_asset" "$base/$app_asset" || die "não consegui baixar $base/$app_asset"
-		(cd "$tmp" && grep " $app_asset\$" SHA256SUMS | sha256sum -c --status) || die "o app baixado não confere com o SHA256SUMS"
-	else
-		app_asset=
-	fi
+	asset=$(pick_asset "$tmp/SHA256SUMS" $assets) || die "a release não tem build para $(uname -m)"
+	fetch "$asset"
 fi
 chmod +x "$tmp/$asset"
 
 if installs_itself "$tmp/$asset"; then
-	set -- system install -user "$owner" -binary "$tmp/$asset"
-	[ -z "$app_asset" ] || set -- "$@" -app "$tmp/$app_asset"
-	"$tmp/$asset" "$@"
+	"$tmp/$asset" system install -user "$owner" -binary "$tmp/$asset"
 else
+	# The v1 app links GTK 4 and WebKitGTK 6 from the system; without them its
+	# tray icon stands in.
+	app_asset=
+	# shellcheck disable=SC2086
+	if [ -z "$binary" ] && [ -n "$app_assets" ] && ldconfig -p 2>/dev/null | grep -q 'libwebkitgtk-6.0.so' &&
+		app_asset=$(pick_asset "$tmp/SHA256SUMS" $app_assets); then
+		fetch "$app_asset"
+	fi
 	legacy_install
 fi
 echo

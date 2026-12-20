@@ -134,10 +134,15 @@ func (w *world) govpnInstall(withApp bool) {
 	}
 }
 
-func (w *world) checkShadeInstalled(withApp bool) {
+// checkShadeInstalled checks the install is one file, /opt/shade/shade, which
+// the service and the menu entry both run.
+func (w *world) checkShadeInstalled() {
 	w.t.Helper()
 	if got := w.read("/opt/shade/shade"); got != "new binary" {
 		w.t.Errorf("binary = %q", got)
+	}
+	if files, _ := os.ReadDir(w.path("/opt/shade")); len(files) != 1 {
+		w.t.Errorf("/opt/shade holds %d files, want only shade", len(files))
 	}
 	unit := w.read("/etc/systemd/system/shade.service")
 	for _, want := range []string{
@@ -160,17 +165,13 @@ func (w *world) checkShadeInstalled(withApp bool) {
 		w.t.Errorf("icon = %q", got)
 	}
 	entry := w.read("/usr/share/applications/shade.desktop")
-	if withApp {
-		if !strings.Contains(entry, "Exec=/opt/shade/shade-app %u\n") || !strings.Contains(entry, "MimeType=x-scheme-handler/shade;x-scheme-handler/govpn;\n") {
-			w.t.Errorf("app entry:\n%s", entry)
+	for _, want := range []string{"Exec=/opt/shade/shade %u\n", "MimeType=x-scheme-handler/shade;x-scheme-handler/govpn;\n"} {
+		if !strings.Contains(entry, want) {
+			w.t.Errorf("desktop entry lacks %q:\n%s", want, entry)
 		}
-		if w.exists("/etc/xdg/autostart/shade-tray.desktop") {
-			w.t.Error("tray autostart beside the app")
-		}
-	} else {
-		if !strings.Contains(entry, "Exec=/usr/local/bin/shade tray\n") || !w.exists("/etc/xdg/autostart/shade-tray.desktop") {
-			w.t.Errorf("tray entry or autostart missing:\n%s", entry)
-		}
+	}
+	if w.exists("/etc/xdg/autostart/shade-tray.desktop") {
+		w.t.Error("a session tray starts beside the window")
 	}
 }
 
@@ -215,10 +216,10 @@ func TestMigrationMovesAGovpnInstall(t *testing.T) {
 			if err := w.migrate("/opt/govpn/govpn"); err != nil || w.handoffErr != nil {
 				t.Fatal(err, w.handoffErr)
 			}
-			w.checkShadeInstalled(withApp)
+			w.checkShadeInstalled()
 			w.checkGovpnRetired()
-			if withApp && (w.read("/opt/shade/shade-app") != "new app" || !w.linksTo("/opt/govpn/govpn-app", "/opt/shade/shade-app")) {
-				t.Error("app not moved")
+			if w.exists("/opt/govpn/govpn-app") {
+				t.Error("the old app beside the one file")
 			}
 			want := []string{"stop govpn.service", "daemon-reload", "enable shade.service", "start shade.service", "disable govpn.service", "daemon-reload"}
 			if !slices.Equal(w.systemd.calls, want) {
@@ -416,12 +417,11 @@ func TestInstallOverAGovpnInstall(t *testing.T) {
 	w := newWorld(t)
 	w.govpnInstall(true)
 	w.write("/tmp/dl/shade", "new binary", 0o755)
-	w.write("/tmp/dl/shade-app", "new app", 0o755)
-	err := w.in.Install(Options{Owner: "bia", Binary: w.path("/tmp/dl/shade"), App: w.path("/tmp/dl/shade-app")})
+	err := w.in.Install(Options{Owner: "bia", Binary: w.path("/tmp/dl/shade")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.checkShadeInstalled(true)
+	w.checkShadeInstalled()
 	w.checkGovpnRetired()
 	if !w.systemd.running["shade.service"] || w.systemd.running["govpn.service"] {
 		t.Errorf("running = %v", w.systemd.running)
@@ -436,10 +436,24 @@ func TestFreshInstallTakesATokenFromAHome(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.checkShadeInstalled(false)
+	w.checkShadeInstalled()
 	if info, err := os.Stat(w.path("/var/lib/shade/shade/token")); err != nil || info.Mode().Perm() != 0o600 {
 		t.Errorf("token file: %v, %v", info, err)
 	}
+}
+
+// A build from before v2 put the window beside shade, or a tray in the
+// session; installing the single file takes them out.
+func TestInstallOverAnInstallWithTheAppOrTrayLeavesOneFile(t *testing.T) {
+	w := newWorld(t)
+	w.write("/opt/shade/shade-app", "old app", 0o755)
+	w.write("/etc/xdg/autostart/shade-tray.desktop", "[Desktop Entry]\nExec=/usr/local/bin/shade tray\n", 0o644)
+	w.write("/var/lib/shade/shade/token", "dgv1_saved", 0o600)
+	w.write("/tmp/dl/shade", "new binary", 0o755)
+	if err := w.in.Install(Options{Owner: "bia", Binary: w.path("/tmp/dl/shade")}); err != nil {
+		t.Fatal(err)
+	}
+	w.checkShadeInstalled()
 }
 
 func TestReinstallKeepsTheState(t *testing.T) {
@@ -465,6 +479,7 @@ func TestUninstallRemovesEveryName(t *testing.T) {
 		w.govpnInstall(true)
 		w.write("/tmp/dl/shade", "new binary", 0o755)
 		w.write("/var/lib/discord-go-vpn/govpn/token", "dgv1_v1", 0o600)
+		w.write("/home/bia/.config/shade/session.json", "{}", 0o600)
 		if err := w.in.Install(Options{Owner: "bia", Binary: w.path("/tmp/dl/shade")}); err != nil {
 			t.Fatal(err)
 		}
@@ -481,6 +496,9 @@ func TestUninstallRemovesEveryName(t *testing.T) {
 		}
 		if purge && w.exists("/var/lib/discord-go-vpn") {
 			t.Error("purge left the v1 state")
+		}
+		if !w.exists("/home/bia/.config/shade/session.json") {
+			t.Errorf("purge=%v: the person's account session went", purge)
 		}
 	}
 }
