@@ -4,7 +4,7 @@ package sysinstall
 
 import "fmt"
 
-// appWMClass is the window class cmd/shade-app's window carries.
+// appWMClass is the window class the window carries (cmd/shade-app).
 const appWMClass = "govpn"
 
 func unitFile(l Layout, owner string) string {
@@ -36,9 +36,8 @@ WantedBy=multi-user.target
 // before the rename dial.
 func runtimeDirs(l Layout) string { return l.Name + " " + legacyNames[0] }
 
-// appEntry opens the app from the menu; the app turns its own start at login
-// on, per user, so each can turn it off.
-func appEntry(l Layout) string {
+// desktopEntry opens the window from the menu, and the app's links.
+func desktopEntry(l Layout) string {
 	return fmt.Sprintf(`[Desktop Entry]
 Type=Application
 Name=Shade
@@ -49,28 +48,5 @@ Categories=Network;
 Keywords=discord;vpn;wireguard;lan;salas;
 MimeType=x-scheme-handler/shade;x-scheme-handler/govpn;
 StartupWMClass=%s
-`, l.App, l.Name, appWMClass)
-}
-
-func trayEntry(l Layout) string {
-	return fmt.Sprintf(`[Desktop Entry]
-Type=Application
-Name=Shade
-Comment=O Discord num túnel WireGuard só dele, e salas para jogar em rede
-Exec=%s tray
-Icon=%s
-Categories=Network;
-Keywords=discord;vpn;wireguard;lan;
-`, l.Link, l.Name)
-}
-
-func trayAutostart(l Layout) string {
-	return fmt.Sprintf(`[Desktop Entry]
-Type=Application
-Name=Shade
-Comment=Ícone na bandeja; conecta o túnel ao entrar
-Exec=%s tray
-Icon=%s
-X-GNOME-Autostart-enabled=true
-`, l.Link, l.Name)
+`, l.Bin, l.Name, appWMClass)
 }
