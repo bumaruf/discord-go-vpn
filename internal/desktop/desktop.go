@@ -72,8 +72,8 @@ type App struct {
 	serviceStopped bool
 	// tokenInUserConfig and tokenInService are State.SavedConnectionToken's two places.
 	tokenInUserConfig, tokenInService bool
-	// networkChanged is closed, and replaced, whenever network changes.
-	networkChanged chan struct{}
+	// changed is closed, and replaced, at every publish.
+	changed chan struct{}
 	// screen is the one the window shows; reopenTried says this run already tried a reopen.
 	screen      string
 	reopenTried bool
@@ -93,7 +93,7 @@ func New(emit Emitter, win Window) *App {
 	a := &App{
 		emit: emit, dial: control.Dial, registration: platformRegistration(), window: win,
 		version: update.Version, reopenedFor: os.Getenv(ReopenedEnv), reopenedScreen: os.Getenv(ScreenEnv),
-		ctx: context.Background(), settings: loadSettings(), networkChanged: make(chan struct{}),
+		ctx: context.Background(), settings: loadSettings(), changed: make(chan struct{}),
 	}
 	a.session, a.loggedIn = apiclient.LoadSession()
 	a.tokenInUserConfig = connectiontoken.Saved() != ""
@@ -181,7 +181,30 @@ func (a *App) State() State {
 	}
 }
 
-func (a *App) publish() { a.emit.Emit(EventState, a.State()) }
+func (a *App) publish() {
+	a.mu.Lock()
+	close(a.changed)
+	a.changed = make(chan struct{})
+	a.mu.Unlock()
+	a.emit.Emit(EventState, a.State())
+}
+
+// await waits until ok, called with mu held, holds, or ctx ends; it says whether ok held.
+func (a *App) await(ctx context.Context, ok func() bool) bool {
+	for {
+		a.mu.Lock()
+		held, changed := ok(), a.changed
+		a.mu.Unlock()
+		if held {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-changed:
+		}
+	}
+}
 
 func hostName(nickname string) string {
 	if label := rooms.HostLabel(nickname); label != "" {

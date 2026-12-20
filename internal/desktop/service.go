@@ -109,7 +109,7 @@ func (a *App) followService(ctx context.Context) {
 		a.service = nil
 		a.serviceStopped = stopped && stoppedBefore
 		stoppedBefore = stopped
-		a.setNetwork(Network{State: NetworkNoService})
+		a.network = Network{State: NetworkNoService}
 		a.discord = Discord{Phase: control.PhaseIdle, Label: statustext.StateLabel(supervisor.StateStopped)}
 		a.pairs = nil
 		a.mu.Unlock()
@@ -139,7 +139,7 @@ func (a *App) listen(conn *control.Conn) {
 	a.mu.Lock()
 	a.service = conn
 	a.serviceStopped = false
-	a.setNetwork(Network{State: NetworkOff})
+	a.network = Network{State: NetworkOff}
 	a.pairs = pairs
 	a.mu.Unlock()
 	var m meter
@@ -194,7 +194,7 @@ func (a *App) listen(conn *control.Conn) {
 			roomsSeen = true
 			pairs.Update(*ev.Rooms)
 			a.mu.Lock()
-			a.setNetwork(networkFrom(*ev.Rooms))
+			a.network = networkFrom(*ev.Rooms)
 			a.mu.Unlock()
 		default:
 			continue
@@ -270,13 +270,6 @@ func discordFrom(prev Discord, st control.Status) Discord {
 		d.Since = st.Since.Format(time.RFC3339)
 	}
 	return d
-}
-
-// setNetwork wakes whoever waits on the network. Callers hold mu.
-func (a *App) setNetwork(n Network) {
-	a.network = n
-	close(a.networkChanged)
-	a.networkChanged = make(chan struct{})
 }
 
 func networkFrom(st control.RoomsStatus) Network {

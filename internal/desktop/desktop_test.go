@@ -422,10 +422,15 @@ func TestSignedOutOfARunInProgressForgetsTheSession(t *testing.T) {
 	eventually(t, func() bool { return !app.State().LoggedIn })
 }
 
-// The tunnel leased with the account, which logging out revokes: leaving it up would only
-// retry with a dead session.
-func TestLogoutStopsTheDiscordTunnel(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+// The tunnel and the rooms lease with the account, and the server releases a lease only with
+// the session: revoking it first would leave their peers on the server until the lease ran out.
+func TestLogoutReleasesTheTunnelAndTheRoomsBeforeRevokingTheSession(t *testing.T) {
+	revoked := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v2/auth/logout" {
+			close(revoked)
+		}
+	}))
 	defer srv.Close()
 	app, _, svc := newApp(t, Settings{})
 	app.mu.Lock()
@@ -435,17 +440,46 @@ func TestLogoutStopsTheDiscordTunnel(t *testing.T) {
 	if req := svc.next(t); req.Op != control.OpRoomsUp {
 		t.Fatalf("first request = %+v, want rooms up", req)
 	}
-	eventually(t, func() bool { return app.State().Discord.Phase == control.PhaseRunning })
+	svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateConnected}})
+	eventually(t, func() bool {
+		st := app.State()
+		return st.Discord.Phase == control.PhaseRunning && st.Network.State == NetworkConnected
+	})
 
-	if err := app.Logout(); err != nil {
-		t.Fatal(err)
-	}
+	done := make(chan error, 1)
+	go func() { done <- app.Logout() }()
 	ops := map[string]bool{}
 	for range 2 {
 		ops[svc.next(t).Op] = true
 	}
 	if !ops[control.OpRoomsDown] || !ops[control.OpDisconnect] {
-		t.Errorf("logout sent %v, want rooms down and disconnect", ops)
+		t.Fatalf("logout sent %v, want rooms down and disconnect", ops)
+	}
+	notRevoked := func(still string) {
+		t.Helper()
+		select {
+		case <-revoked:
+			t.Fatalf("the session was revoked while %s", still)
+		default:
+		}
+	}
+	notRevoked("the service still held both")
+
+	svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateStopped}})
+	eventually(t, func() bool { return app.State().Network.State == NetworkOff })
+	notRevoked("the tunnel was still up")
+
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
+	select {
+	case <-revoked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the session was never revoked")
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if app.State().LoggedIn {
+		t.Error("still logged in")
 	}
 }
 
