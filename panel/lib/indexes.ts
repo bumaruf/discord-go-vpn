@@ -24,7 +24,8 @@ const ROOM_EVENTS_TTL_SECONDS = 90 * 24 * 60 * 60
 
 export async function ensureIndexes(db: Db): Promise<string[]> {
   const { invites, devices, sessions, dailyUsage, auditLog } = COLLECTION
-  const { accounts, loginRequests, accountSessions, rooms, roomMembers, roomEvents } = COLLECTION
+  const { accounts, loginRequests, accountSessions, loginQrs, rooms, roomMembers, roomEvents } =
+    COLLECTION
   const done: string[] = []
 
   // provisiond looks legacy invites up by hash on every lease request; signup links have none.
@@ -66,6 +67,10 @@ export async function ensureIndexes(db: Db): Promise<string[]> {
 
   await db.collection(accountSessions).createIndex({ [FIELD.accountId]: 1 })
   done.push(`${accountSessions}.${FIELD.accountId}`)
+
+  // Expired login QRs go away on their own; provisiond finds one by its hash, the _id.
+  await db.collection(loginQrs).createIndex({ [FIELD.expiresAt]: 1 }, { expireAfterSeconds: 0 })
+  done.push(`${loginQrs}.${FIELD.expiresAt} (TTL)`)
 
   // Only invites made as signup links have a code.
   await db

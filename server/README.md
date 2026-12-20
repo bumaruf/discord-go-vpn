@@ -559,6 +559,8 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `POST` | `/v2/auth/link` | token do link no corpo | o que a página do botão Autorizar mostra (e-mail, PC, código); não muda nada |
 | `POST` | `/v2/auth/confirm` | token do link no corpo | aprova o pedido e cria a conta no cadastro |
 | `POST` | `/v2/auth/logout` | `Bearer gvs_…` | encerra a sessão |
+| `POST` | `/v2/auth/login-qr` | `Bearer gvs_…` | cria um QR de entrada: → `code` e `expires_at` |
+| `POST` | `/v2/auth/login-qr/redeem` | o código no corpo | `{code, device_name}`: gasta o QR de entrada e devolve, como o `poll` aprovado, uma sessão `gvs_` nova da mesma conta; `410` vencido, usado ou desconhecido, sem dizer qual; `403` conta suspensa |
 | `GET` | `/v2/me` | `Bearer gvs_…` | a conta da sessão |
 | `GET` | `/v2/signup-links/{código}` | — | o nome do convite, se ele ainda aceita cadastros; `404` se não (conta para o limite de códigos errados) |
 | `GET`, `POST` | `/v2/rooms` | `Bearer gvs_…` | lista as salas da conta, com membros, endereços e quem está conectado; cria uma sala `{name, max_members}` com a conta como dona no `.1` |
@@ -607,6 +609,7 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 | Leitura dos endpoints na `wg1` | a cada 2 s |
 | Feed de atividade (`room_events`) | apagado depois de 90 dias |
 | Validade de um pedido de login (link e código) | 10 min, uma vez só |
+| Validade de um QR de entrada | 2 min, uma vez só |
 | Duração de um acesso | 180 s, renovado pelo cliente a cada 60 s |
 | Limpeza de acessos vencidos | a cada 30 s (um cliente morto sai em ~3,5 min) |
 | Restart | ao parar (`SIGTERM`), o `provisiond` grava os acessos em `leases.json`; o seguinte readota os que não venceram e cujo peer continua na `wg0` com o mesmo endereço, e ninguém reconecta. O tráfego dos segundos em que nenhum dos dois roda não entra no consumo |
@@ -615,7 +618,7 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 | Conexões por convite | o limite do convite, definido no painel (sem limite quando vazio) — acima dele, `429`; baixar o limite não derruba quem já está conectado |
 | Dispositivo bloqueado | `423` no `/lease` e no `/v2/rooms/connection`, que não apaga o token guardado no cliente (um `401` ou `403` apagaria); ele segue tentando e volta sozinho ao ser desbloqueado. Com o banco fora do ar a checagem não acontece e o acesso é concedido |
 | Tokens recusados | 20 por minuto por IP em `/lease`, `/renew` e `/release`; depois disso, `429` sem consultar o banco até o minuto acabar. Um token fora do formato `vpn_…` é recusado sem consulta |
-| Segredos recusados na v2 | 20 por minuto por IP para cada tipo, contados à parte: sessões de conta, links de entrada, códigos de sala, códigos de convite. Errar um código de sala não trava o túnel, a entrada nem a página de convite. Nas rotas que o painel chama do Worker, o IP contado é o do visitante, que o painel manda em `X-Visitor-Addr` com uma assinatura feita com o `VPN_PANEL_SECRET` e válida por até 5 minutos (`X-Visitor-Signature`); sem assinatura válida, vale o endereço da conexão |
+| Segredos recusados na v2 | 20 por minuto por IP para cada tipo, contados à parte: sessões de conta, links de entrada, QRs de entrada, códigos de sala, códigos de convite. Errar um código de sala não trava o túnel, a entrada nem a página de convite. Nas rotas que o painel chama do Worker, o IP contado é o do visitante, que o painel manda em `X-Visitor-Addr` com uma assinatura feita com o `VPN_PANEL_SECRET` e válida por até 5 minutos (`X-Visitor-Signature`); sem assinatura válida, vale o endereço da conexão |
 | Faixa de endereços | `.10` a `.250` de `WG_SUBNET` (`10.9.0.10` a `10.9.0.250` no padrão) — esgotada, `503` |
 | Cache de convites | 60 s (revogar, apagar ou mudar o limite pelo painel limpa na hora; falha do banco não entra no cache) |
 | Métricas | leitura a cada 1 s; gravação no Mongo a cada 5 s (servidor) e 30 s (por máquina), em segundo plano |

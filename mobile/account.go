@@ -102,6 +102,48 @@ func (l *Login) Cancel() {
 	}
 }
 
+// LoginLink is what a login QR the PC shows carries; Host is the server as a person reads it.
+type LoginLink struct {
+	Server string
+	Code   string
+	Host   string
+}
+
+// ParseLoginLink reads a login QR the app's own reader read.
+func ParseLoginLink(raw string) (*LoginLink, error) {
+	server, code, ok := apiclient.ParseLoginLink(raw)
+	if !ok {
+		return nil, errors.New("este QR não é um QR de entrada do Shade")
+	}
+	return &LoginLink{Server: server, Code: code, Host: apiclient.Host(server)}, nil
+}
+
+// ParseOpenedLoginLink reads a shade://login link another app (a web page, the camera) opened
+// the app with. Nothing vouches for where it came from, so its server must use HTTPS.
+func ParseOpenedLoginLink(raw string) (*LoginLink, error) {
+	link, err := ParseLoginLink(raw)
+	if err != nil {
+		return nil, err
+	}
+	if !strings.HasPrefix(link.Server, "https://") {
+		return nil, errors.New("este link de entrada não usa HTTPS; para entrar nesse servidor, leia o QR pelo botão Ler QR do PC")
+	}
+	return link, nil
+}
+
+// RedeemLoginQR logs this phone into the account of a login QR and saves the session, which is
+// independent of the PC's.
+func RedeemLoginQR(server, code, device string) error {
+	client := &apiclient.Client{Server: server}
+	ctx, cancel := request()
+	defer cancel()
+	token, account, err := client.RedeemLoginQR(ctx, code, device)
+	if err != nil {
+		return translated(err)
+	}
+	return translated(apiclient.SaveSession(apiclient.Session{Server: server, Token: token, Account: account}))
+}
+
 // Logout ends the session here and, when it answers, on the server.
 func Logout() {
 	if sess, ok := apiclient.LoadSession(); ok {
