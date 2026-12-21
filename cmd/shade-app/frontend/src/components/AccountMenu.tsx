@@ -95,7 +95,7 @@ export function AccountMenu({ state, go }: { state: State; go: (s: Screen) => vo
           onMouseDown={(e) => e.preventDefault()}
           className="absolute top-full right-0 mt-1 flex w-[248px] origin-top-right animate-pop flex-col rounded-[14px] border border-border bg-surface-overlay p-1.5 shadow-menu"
         >
-          <div className="mb-1 flex flex-col border-b border-muted px-2.5 pt-2 pb-2.5">
+          <div className="mb-1.5 flex flex-col border-b border-muted px-2.5 pt-2 pb-2.5">
             <span className="truncate font-medium">{nickname}</span>
             <span className="truncate text-xs text-muted-foreground">{email}</span>
           </div>
@@ -116,7 +116,7 @@ export function AccountMenu({ state, go }: { state: State; go: (s: Screen) => vo
                   'flex h-10 items-center gap-2.5 rounded-[9px] px-2.5 text-left press focus-visible:-outline-offset-2! [&_svg]:size-4',
                   value === 'logout'
                     ? // The line above it, in the middle of the gap it opens.
-                      'relative mt-[9px] text-danger before:absolute before:inset-x-0 before:-top-[6px] before:h-px before:bg-muted focus:bg-destructive/12'
+                      'relative mt-[11px] text-danger before:absolute before:inset-x-0 before:-top-[7px] before:h-px before:bg-muted focus:bg-destructive/12'
                     : 'focus:bg-surface-hover [&_svg]:text-muted-foreground',
                 )}
               >
