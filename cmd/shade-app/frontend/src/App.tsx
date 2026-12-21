@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, on, type Link } from './api'
+import { api, on, type Link, type Room } from './api'
 import { Shell } from './components/Shell'
 import { Home } from './screens/Home'
 import { Login } from './screens/Login'
@@ -20,10 +20,11 @@ export type Screen =
 export function App() {
   const state = useAppState()
   const loggedIn = state?.logged_in ?? false
-  const { rooms, error, reload } = useRooms(loggedIn)
+  const roomList = useRooms(loggedIn)
+  const { rooms } = roomList
   const [screen, setScreen] = useState<Screen>({ name: 'home' })
-  // The room last on screen, which the rooms go back to from the other tabs.
-  const [lastRoom, setLastRoom] = useState('')
+  // Outlives the rooms screen, which comes back from another tab on the same room.
+  const [lastRoom, setLastRoom] = useState<Room | null>(null)
   const [invite, setInvite] = useState<Link | null>(null)
   // The server of a room link opened before signing in, where its account is.
   const [roomServer, setRoomServer] = useState('')
@@ -34,7 +35,6 @@ export function App() {
 
   useEffect(() => {
     api.setScreen(JSON.stringify(screen))
-    if (screen.name === 'room') setLastRoom(screen.id)
   }, [screen])
 
   useEffect(() => {
@@ -56,7 +56,10 @@ export function App() {
       setInvite(null)
       setRoomServer('')
     }
-    else setScreen((s) => (s.name === 'new' ? s : { name: 'home' }))
+    else {
+      setLastRoom(null)
+      setScreen((s) => (s.name === 'new' ? s : { name: 'home' }))
+    }
   }, [loggedIn])
 
   if (!state) return null
@@ -70,15 +73,7 @@ export function App() {
     <Shell state={state} rooms={rooms} section={section} go={setScreen}>
       {screen.name === 'home' && <Home state={state} rooms={rooms} go={setScreen} />}
       {section === 'rooms' && (
-        <Rooms
-          state={state}
-          rooms={rooms}
-          error={error}
-          reload={reload}
-          screen={screen}
-          chosen={screen.name === 'room' ? screen.id : lastRoom}
-          go={setScreen}
-        />
+        <Rooms state={state} list={roomList} screen={screen} last={lastRoom} onShown={setLastRoom} go={setScreen} />
       )}
       {screen.name === 'transfers' && <Transfers state={state} />}
       {screen.name === 'settings' && <Settings state={state} />}

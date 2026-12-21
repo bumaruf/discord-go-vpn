@@ -1,5 +1,5 @@
 import { KeyRound, Plus } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import type { Room, State } from '../api'
 import type { Screen } from '../App'
 import { Button, IconButton } from '../components/Button'
@@ -9,29 +9,39 @@ import { Notice } from '../components/Notice'
 import { RoomCard } from '../components/RoomCard'
 import { toast } from '../components/toast'
 import { shownRoom } from '../rooms'
+import type { RoomList } from '../store'
 import { NewRoom } from './NewRoom'
 import { RoomView } from './RoomView'
 
 /** The rooms on the left and the chosen one beside them; creating and joining open over both. */
 export function Rooms({
   state,
-  rooms,
-  error,
-  reload,
+  list,
   screen,
-  chosen,
+  last,
+  onShown,
   go,
 }: {
   state: State
-  rooms: Room[] | null
-  error: string
-  reload: () => Promise<void>
+  list: RoomList
   screen: Screen
-  chosen: string
+  /** The room this screen last showed, kept while another is open. */
+  last: Room | null
+  onShown: (room: Room | null) => void
   go: (s: Screen) => void
 }) {
-  const room = shownRoom(rooms, chosen)
-  const expectGone = useGoneNotice(rooms, room)
+  const { rooms, error, reload } = list
+  const room = shownRoom(rooms, screen.name === 'room' ? screen.id : (last?.id ?? ''))
+
+  // Pins what is shown, so a list in another order doesn't change the room, and tells the person
+  // when the one that was shown is no longer theirs.
+  useEffect(() => {
+    if (!rooms) return
+    if (last && !rooms.some((r) => r.id === last.id)) toast(`Você não está mais em ${last.name}`, 'news')
+    if (room !== last) onShown(room)
+    if (screen.name === 'room' && screen.id !== room?.id) go(room ? { name: 'room', id: room.id } : { name: 'rooms' })
+  }, [rooms, room, last, screen, onShown, go])
+
   const pick = (id: string) => go({ name: 'room', id })
   const create = () => go({ name: 'new', mode: 'create' })
   const join = () => go({ name: 'new', mode: 'join' })
@@ -114,8 +124,8 @@ export function Rooms({
                 room={room}
                 reload={reload}
                 onGone={() => {
-                  expectGone(room.id)
-                  reload()
+                  onShown(null)
+                  list.remove(room.id)
                 }}
               />
             )}
@@ -129,30 +139,12 @@ export function Rooms({
           initial={screen}
           state={state}
           onClose={() => go({ name: 'rooms' })}
-          onEntered={async (entered) => {
-            await reload()
+          onEntered={(entered) => {
+            list.add(entered)
             pick(entered.id)
           }}
         />
       )}
     </>
   )
-}
-
-/**
- * Tells the person when the room on screen is no longer theirs: deleted, or they were taken out.
- * The returned function names a room they leave or delete themselves, which needs no telling.
- */
-function useGoneNotice(rooms: Room[] | null, shown: Room | null): (id: string) => void {
-  const last = useRef<Room | null>(null)
-  const expected = useRef('')
-  useEffect(() => {
-    const before = last.current
-    last.current = shown
-    if (!before || !rooms || before.id === expected.current || rooms.some((r) => r.id === before.id)) return
-    toast(`Você não está mais em ${before.name}`, 'news')
-  }, [rooms, shown])
-  return (id) => {
-    expected.current = id
-  }
 }

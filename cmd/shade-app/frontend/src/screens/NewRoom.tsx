@@ -11,7 +11,7 @@ import { invitationText, seats } from '../rooms'
 
 const codeLength = 6
 
-type Entered = (room: Room) => Promise<void>
+type Entered = (room: Room) => void
 
 /** Create a room, or join one by its code; a room link opens the second half filled in. Covers the rooms until it is closed. */
 export function NewRoom({
@@ -62,7 +62,7 @@ function Create({ onEntered, onClose, focus }: { onEntered: Entered; onClose: ()
       const state = await api.state()
       const copied = await api.copyText(invitationText(room, state.pages))
       toast(copied ? 'Sala criada, convite copiado' : 'Sala criada')
-      await onEntered(room)
+      onEntered(room)
     } catch (err) {
       setError(errorText(err))
       setBusy(false)
@@ -144,7 +144,7 @@ function Join({
     setError('')
     try {
       const room = await api.joinRoom(showCode(code))
-      await onEntered(room)
+      onEntered(room)
     } catch (err) {
       setError(errorText(err))
       setBusy(false)

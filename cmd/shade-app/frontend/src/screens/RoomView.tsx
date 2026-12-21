@@ -137,14 +137,10 @@ function MyAddress({ address, hostName, network }: { address: string; hostName?:
 
 function AddressHint({ hostName, network }: { hostName?: string; network: Network }) {
   if (network.state === 'connecting' || network.state === 'retrying') return 'Entrando na rede da sala…'
-  if (network.state !== 'connected') return 'Sem a rede das salas, ninguém alcança você neste IP.'
-  if (!hostName) return 'Passe este IP para entrarem no seu jogo.'
-  return (
-    <>
-      Passe este IP, ou <span className="selectable font-mono break-all text-muted-foreground">{hostName}</span>, para
-      entrarem no seu jogo.
-    </>
-  )
+  const name = hostName && <span className="selectable font-mono break-all text-muted-foreground">{hostName}</span>
+  if (network.state !== 'connected')
+    return <>Sem a rede das salas, ninguém alcança você neste IP{name && <> nem em {name}</>}.</>
+  return <>Passe este IP{name && <>, ou {name},</>} para entrarem no seu jogo.</>
 }
 
 const statusLook: Record<MemberStatus['kind'], { dot: string; text: string }> = {

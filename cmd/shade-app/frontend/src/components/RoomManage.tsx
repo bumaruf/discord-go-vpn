@@ -1,10 +1,11 @@
 import { RefreshCw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { api, errorText, type Member, type Room } from '../api'
+import { showCode } from '../format'
 import { Drawer } from './Drawer'
 import { Limits } from './Limits'
 import { toast } from './toast'
-import { Button, ErrorText, Field, Input } from './ui'
+import { Button, CodeText, ErrorText, Field, Input } from './ui'
 
 /** What the owner changes in a room: its name, limit and code, who is in it, and deleting it. */
 export function RoomManage({
@@ -68,7 +69,7 @@ export function RoomManage({
         <Input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
       </Field>
       <Limits value={max} min={room.members.length} onChange={setMax} />
-      <div className="flex gap-2">
+      <div className="flex items-center gap-2">
         <Button disabled={!changed || !name.trim()} onClick={() => run(() => api.updateRoom(room.id, name.trim(), max))}>
           Salvar
         </Button>
@@ -76,6 +77,7 @@ export function RoomManage({
           <RefreshCw />
           Trocar o código
         </Button>
+        <CodeText>{showCode(room.code)}</CodeText>
       </div>
       <ul aria-label="Pessoas" className="flex flex-col">
         {others.map((m) => (

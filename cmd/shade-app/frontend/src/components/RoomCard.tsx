@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import type { Room } from '../api'
 import { roomSummary } from '../rooms'
 import { cn } from './cn'
@@ -5,8 +6,14 @@ import { cn } from './cn'
 /** A room in the list beside the one on screen: its name and who else is online in it. */
 export function RoomCard({ room, me, current, onPick }: { room: Room; me: string; current: boolean; onPick: () => void }) {
   const { text, online } = roomSummary(room, me)
+  const button = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (current) button.current?.scrollIntoView({ block: 'nearest' })
+  }, [current])
+
   return (
     <button
+      ref={button}
       type="button"
       aria-current={current ? 'true' : undefined}
       title={room.name}
