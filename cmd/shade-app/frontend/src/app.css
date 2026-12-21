@@ -1,4 +1,6 @@
-@import 'tailwindcss';
+/* Only src/: the development boards in dev/ bring their own classes (dev/boards.css). */
+@import 'tailwindcss' source('.');
+@import './motion.css';
 
 /* The panel's tokens (panel/app/globals.css): keep them in step. */
 :root {
@@ -38,6 +40,77 @@
   --color-upload: var(--upload);
   --color-success: var(--success);
   --color-warning: var(--warning);
+}
+
+/* The app's own: the panel and the Android app don't have them. */
+:root {
+  --app-bar: 52px;
+
+  --surface-sunken: #050505;
+  --surface-inset: #080808;
+  --surface-overlay: #0b0b0b;
+  --surface-live: #0a0d0b;
+  --surface-hover: #141414;
+  --surface-raised: #161616;
+
+  --line-faint: #161616;
+  --line-segment: #1c1c1c;
+  --line: #1f1f1f;
+  --line-medallion: #222222;
+  --line-overlay: #232323;
+  --line-control: #262626;
+  --line-toast: #2a2a2a;
+  --line-hover: #363636;
+
+  --faint: #8f8f8f;
+  --disabled: #5c5c5c;
+  --placeholder: #7d7d7d;
+  --idle: #3a3a3a;
+
+  --success-ink: #03140a;
+  --success-line: rgb(69 212 131 / 0.22);
+  --warning-line: #3a2c12;
+  --danger: #ff8a8e;
+  --danger-ink: #1a0203;
+  --danger-line: #4a1f22;
+  --danger-field: #7a2e31;
+  --danger-hover: #ff7a7e;
+}
+
+@theme inline {
+  --color-surface-sunken: var(--surface-sunken);
+  --color-surface-inset: var(--surface-inset);
+  --color-surface-overlay: var(--surface-overlay);
+  --color-surface-live: var(--surface-live);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-raised: var(--surface-raised);
+  --color-line-faint: var(--line-faint);
+  --color-line-segment: var(--line-segment);
+  --color-line: var(--line);
+  --color-line-medallion: var(--line-medallion);
+  --color-line-overlay: var(--line-overlay);
+  --color-line-control: var(--line-control);
+  --color-line-toast: var(--line-toast);
+  --color-line-hover: var(--line-hover);
+  --color-faint: var(--faint);
+  --color-disabled: var(--disabled);
+  --color-placeholder: var(--placeholder);
+  --color-idle: var(--idle);
+  --color-success-ink: var(--success-ink);
+  --color-success-line: var(--success-line);
+  --color-warning-line: var(--warning-line);
+  --color-danger: var(--danger);
+  --color-danger-ink: var(--danger-ink);
+  --color-danger-line: var(--danger-line);
+  --color-danger-field: var(--danger-field);
+  --color-danger-hover: var(--danger-hover);
+
+  --shadow-raised: inset 0 1px 0 rgb(255 255 255 / 0.05);
+  --shadow-tab: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.6);
+  --shadow-medallion: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 10px 30px rgb(0 0 0 / 0.6);
+  --shadow-overlay: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 32px 90px rgb(0 0 0 / 0.85);
+  --shadow-drawer: -32px 0 80px rgb(0 0 0 / 0.7);
+  --shadow-toast: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 16px 40px rgb(0 0 0 / 0.7);
 }
 
 @layer base {
@@ -84,8 +157,7 @@
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    animation: none !important;
+    transition: none !important;
   }
 }

@@ -1,0 +1,39 @@
+import { emit } from './runtime'
+
+const patienceMs = 2000
+
+async function until<T>(what: string, find: () => T | undefined): Promise<T> {
+  for (const start = Date.now(); Date.now() - start < patienceMs; ) {
+    const found = find()
+    if (found) return found
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  throw new Error(`no ${what} on this board`)
+}
+
+const nameOf = (el: Element) => (el.getAttribute('aria-label') ?? el.textContent ?? '').trim()
+
+/** Uses the screen like a person would, waiting for each thing to be there. */
+export const actor = {
+  async click(name: string) {
+    const el = await until(`button "${name}"`, () =>
+      [...document.querySelectorAll<HTMLElement>('button, a, [role]')].find((b) => nameOf(b) === name),
+    )
+    el.focus()
+    el.click()
+  },
+  async fill(label: string, text: string) {
+    const input = await until(`field "${label}"`, () =>
+      [...document.querySelectorAll('input')].find((i) =>
+        [...(i.labels ?? [])].some((l) => l.textContent?.trim().startsWith(label)),
+      ),
+    )
+    // React ignores a value set on the node itself.
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  },
+  /** Sends an event as the Go side does: actor.emit('state', {...}). */
+  emit,
+}
+
+export type Actor = typeof actor
