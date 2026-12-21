@@ -94,14 +94,12 @@ func writeSettings(data []byte) error {
 	return os.Rename(path+".tmp", path)
 }
 
-// AutostartSet says the app already turned its start at login on once.
 func (a *App) AutostartSet() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.settings.AutostartSet
 }
 
-// MarkAutostartSet makes AutostartSet true from now on.
 func (a *App) MarkAutostartSet() error {
 	return a.changeSettings(func(s *Settings) { s.AutostartSet = true })
 }

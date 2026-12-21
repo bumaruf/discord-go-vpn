@@ -56,8 +56,8 @@ type App struct {
 	// reopenedFor and reopenedScreen are what the reopen that started this window carried.
 	reopenedFor, reopenedScreen string
 
-	// lending orders what lends the service the session and the rooms turned off, so the last
-	// selection it hears is the current one.
+	// lending orders what asks the service for a tunnel or a selection of rooms, so the last one it
+	// hears is the current one. It is taken before savingSettings.
 	lending sync.Mutex
 	// savingSettings orders the writes of app.json; it is taken before mu.
 	savingSettings sync.Mutex

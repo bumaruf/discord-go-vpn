@@ -15,6 +15,8 @@ func (a *App) DiscordConnect() error {
 	if !loggedIn {
 		return errSignedOut
 	}
+	a.lending.Lock()
+	defer a.lending.Unlock()
 	if err := a.connectDiscord(); err != nil {
 		return err
 	}
@@ -23,6 +25,8 @@ func (a *App) DiscordConnect() error {
 
 // DiscordDisconnect turns Discord's tunnel off and remembers it as the account's choice.
 func (a *App) DiscordDisconnect() error {
+	a.lending.Lock()
+	defer a.lending.Unlock()
 	if err := a.disconnectDiscord(); err != nil {
 		return err
 	}
@@ -77,6 +81,19 @@ func (a *App) restoreDiscord() {
 	if want {
 		_ = a.connectDiscord()
 	}
+}
+
+// replaceTunnel restores the tunnel of the account that just signed in. One still up runs on the
+// session before it: it goes down first, and the service's Hello after that restores the choice.
+func (a *App) replaceTunnel() {
+	a.mu.Lock()
+	up := !a.discord.idle()
+	a.mu.Unlock()
+	if up {
+		_ = a.disconnectDiscord()
+		return
+	}
+	a.restoreDiscord()
 }
 
 // SwitchRoom turns a room of the account on or off on this PC and remembers it. A service that

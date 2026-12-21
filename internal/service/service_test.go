@@ -105,6 +105,37 @@ func TestServiceRunsTheTunnelForItsClients(t *testing.T) {
 	}
 }
 
+// The app takes a status as a tunnel up, and an error as about the account signed in now.
+func TestAnEndedTunnelIsNotReplayed(t *testing.T) {
+	for name, account := range map[string]*control.AccountSession{
+		"after a disconnect":    leasingAccount(t),
+		"after a refused start": refusingAccount(t, "sua sessão expirou"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			socket := serve(t, Options{})
+			first := dialWhenUp(t, socket)
+			if sess := connect(t, first, control.Request{Op: control.OpConnect, Account: account}); sess.Error == "" {
+				nextEvent(t, first, "a status", func(e control.Event) bool { return e.Status != nil })
+				if err := first.Send(control.Request{Op: control.OpDisconnect}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			idle := func(e control.Event) bool { return e.Hello != nil && e.Hello.Phase == control.PhaseIdle }
+			nextEvent(t, first, "the idle phase", idle)
+
+			late := dialWhenUp(t, socket)
+			nextEvent(t, late, "the idle phase", idle)
+			if err := late.Send(control.Request{Op: control.OpConnect, Account: account}); err != nil {
+				t.Fatal(err)
+			}
+			next := nextEvent(t, late, "the next start", func(control.Event) bool { return true })
+			if next.Hello == nil || next.Hello.Phase != control.PhaseStarting {
+				t.Errorf("a client that came after the end was told %+v", next)
+			}
+		})
+	}
+}
+
 func TestServiceStopsWithItsContextAndTakesItsSocket(t *testing.T) {
 	me, err := user.Current()
 	if err != nil {

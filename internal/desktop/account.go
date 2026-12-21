@@ -75,7 +75,7 @@ func (a *App) StartLogin(form LoginForm) (LoginStarted, error) {
 		a.publish()
 		a.startFeed()
 		_ = a.NetworkUp()
-		a.restoreDiscord()
+		a.replaceTunnel()
 	}()
 	return LoginStarted{Email: form.Email, Code: login.Code, ExpiresAt: login.ExpiresAt}, nil
 }

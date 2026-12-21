@@ -468,3 +468,36 @@ func TestSigningInClearsAFailureFromBefore(t *testing.T) {
 		t.Errorf("the card still says %q", got)
 	}
 }
+
+// A tunnel still up at a sign-in runs on the session before it, such as one that was revoked.
+func TestSigningInReplacesTheTunnelOfTheSessionBefore(t *testing.T) {
+	srv := newAccountServer(t)
+	app, svc := signedInApp(t, srv)
+	if err := app.DiscordConnect(); err != nil {
+		t.Fatal(err)
+	}
+	svc.expect(t, control.OpConnect)
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseRunning}})
+	eventually(t, func() bool { return app.State().Discord.Phase == control.PhaseRunning })
+	revoke := func() {
+		t.Helper()
+		svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateSignedOut}})
+		eventually(t, func() bool { return !app.State().LoggedIn })
+	}
+	revoke()
+
+	srv.signIn(t, app, "ana")
+	svc.expect(t, control.OpRoomsUp)
+	svc.expect(t, control.OpDisconnect)
+	svc.idle(t)
+	svc.expect(t, control.OpConnect)
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseRunning}})
+	eventually(t, func() bool { return app.State().Discord.Phase == control.PhaseRunning })
+	revoke()
+
+	srv.signIn(t, app, "bia")
+	svc.expect(t, control.OpRoomsUp)
+	svc.expect(t, control.OpDisconnect)
+	svc.idle(t)
+	svc.quiet(t)
+}
