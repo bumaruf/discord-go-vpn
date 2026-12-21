@@ -640,8 +640,9 @@ ficam em [`_headers`](site/public/_headers). O workflow
 Os secrets são os do painel (`CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID`,
 em [`panel/README.md`](panel/README.md#montando-do-zero)). O primeiro deploy cria o
 Worker e o domínio, com o DNS e o certificado: o token precisa de *Workers
-Scripts: Edit* na conta e *Workers Routes: Edit* na zona `bumaruf.dev`, e
-`shade` não pode ter um registro de DNS antes disso.
+Scripts: Edit* na conta e *Workers Routes: Edit* na zona `bumaruf.dev`. Antes dele,
+confira que `shade` não tem um registro de DNS: no CI, o wrangler tenta
+substituí-lo sem perguntar.
 
 Para ver o site no computador: `cd site && npm ci && npm run dev`.
 

@@ -187,7 +187,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      # The paths deploy-site.yml deletes the preview for.
       - id: diff
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
@@ -200,7 +199,7 @@ jobs:
 
   preview-site:
     name: Preview site
-    # go-test runs the site's tests, which keep the domain out of the config a preview deploys.
+    # go-test runs the site's tests, which check the config a preview deploys.
     needs: [go-test, site-changed]
     # Forks get no secrets.
     if: >-

@@ -135,6 +135,7 @@ func TestTheFaviconIsTheBrandIcon(t *testing.T) {
 type deployConfig struct {
 	Name       string `json:"name"`
 	WorkersDev bool   `json:"workers_dev"`
+	Route      string `json:"route"`
 	Routes     []struct {
 		Pattern      string `json:"pattern"`
 		CustomDomain bool   `json:"custom_domain"`
@@ -151,8 +152,7 @@ func TestOnlyProductionClaimsTheDomain(t *testing.T) {
 	}
 	var config struct {
 		deployConfig
-		Route string                  `json:"route"`
-		Env   map[string]deployConfig `json:"env"`
+		Env map[string]deployConfig `json:"env"`
 	}
 	comments := regexp.MustCompile(`(?m)^\s*//.*$`)
 	if err := json.Unmarshal(comments.ReplaceAll(data, nil), &config); err != nil {
@@ -172,7 +172,7 @@ func TestOnlyProductionClaimsTheDomain(t *testing.T) {
 	if production.WorkersDev {
 		t.Error("production also answers on workers.dev")
 	}
-	if len(production.Routes) != 1 || production.Routes[0].Pattern != "shade.bumaruf.dev" || !production.Routes[0].CustomDomain {
+	if production.Route != "" || len(production.Routes) != 1 || production.Routes[0].Pattern != "shade.bumaruf.dev" || !production.Routes[0].CustomDomain {
 		t.Errorf("production's routes are %+v, want the custom domain shade.bumaruf.dev", production.Routes)
 	}
 }
@@ -201,7 +201,7 @@ func TestThePageHasNothingInline(t *testing.T) {
 	if policy == nil {
 		t.Fatal("public/_headers sends no Content-Security-Policy")
 	}
-	if !bytes.HasPrefix(policy[1], []byte("default-src 'none'; ")) || bytes.Contains(policy[1], []byte("unsafe-")) || bytes.Contains(policy[1], []byte("http")) {
+	if !regexp.MustCompile(`^default-src 'none'(; [a-z-]+ '(self|none)')+$`).Match(policy[1]) {
 		t.Errorf("the policy %q lets in more than the site's own files", policy[1])
 	}
 }
