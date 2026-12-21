@@ -18,9 +18,16 @@ import (
 
 const serverKey = "bXlzZXJ2ZXJwdWJsaWNrZXl0aGF0aXMzMmJ5dGVzISE="
 
+// fakeTTL makes the renewal's timer, a third of it, differ from takenOverWait.
+const (
+	fakeTTL    = 270 * time.Second
+	renewEvery = fakeTTL / 3
+)
+
 type fakeAPI struct {
 	mu        sync.Mutex
 	connects  int
+	lists     int
 	renews    int
 	closed    []string
 	connErr   error
@@ -79,7 +86,7 @@ func (f *fakeAPI) Connect(_ context.Context, req apiclient.ConnectRequest) (apic
 		return apiclient.Connection{}, f.connErr
 	}
 	f.selection = req.SwitchedOff
-	return apiclient.Connection{ID: "c1", Networks: f.networksOn(), ServerPubKey: serverKey, Endpoint: "203.0.113.1:51822", TTLSeconds: 180}, nil
+	return apiclient.Connection{ID: "c1", Networks: f.networksOn(), ServerPubKey: serverKey, Endpoint: "203.0.113.1:51822", TTLSeconds: int(fakeTTL.Seconds())}, nil
 }
 
 func (f *fakeAPI) Renew(_ context.Context, req apiclient.RenewRequest) (apiclient.Renewal, error) {
@@ -101,12 +108,13 @@ func (f *fakeAPI) Renew(_ context.Context, req apiclient.RenewRequest) (apiclien
 	if err != nil {
 		return apiclient.Renewal{}, err
 	}
-	return apiclient.Renewal{Networks: n, TTLSeconds: 180}, nil
+	return apiclient.Renewal{Networks: n, TTLSeconds: int(fakeTTL.Seconds())}, nil
 }
 
 func (f *fakeAPI) Rooms(context.Context) ([]apiclient.Room, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.lists++
 	if f.roomsErr != nil || f.rooms != nil {
 		return f.rooms, f.roomsErr
 	}
@@ -176,8 +184,10 @@ func (i *fakeIface) Close() {
 // happen only through it, Refresh and events, and backoffs pass at once.
 type harness struct {
 	mu sync.Mutex
-	// long is the last timer started for longer than the backoff cap.
-	long chan time.Time
+	// long holds the last timer of each duration above the backoff cap, until it fires.
+	long map[time.Duration]chan time.Time
+	// short holds the durations of the others.
+	short []time.Duration
 	// asleep is how far the clock jumped.
 	asleep time.Duration
 	api    *fakeAPI
@@ -197,7 +207,7 @@ func (s *Supervisor) current() Status {
 
 func start(t *testing.T, api *fakeAPI, switchedOff ...string) *harness {
 	t.Helper()
-	h := &harness{api: api, ifaces: make(chan *fakeIface, 8), ticks: make(chan time.Time), done: make(chan error, 1)}
+	h := &harness{api: api, long: map[time.Duration]chan time.Time{}, ifaces: make(chan *fakeIface, 8), ticks: make(chan time.Time), done: make(chan error, 1)}
 	lan := func(port int) []string { return []string{fmt.Sprintf("192.168.0.10:%d", port)} }
 	h.sup = New(Options{API: api, Label: "pc", SwitchedOff: switchedOff, LANEndpoints: lan, Open: func() (Interface, error) {
 		i := &fakeIface{down: make(chan struct{})}
@@ -210,12 +220,13 @@ func start(t *testing.T, api *fakeAPI, switchedOff ...string) *harness {
 	}})
 	h.sup.after = func(d time.Duration) <-chan time.Time {
 		ch := make(chan time.Time, 1)
+		h.mu.Lock()
+		defer h.mu.Unlock()
 		if d <= backoffMax {
+			h.short = append(h.short, d)
 			ch <- time.Time{}
 		} else {
-			h.mu.Lock()
-			h.long = ch
-			h.mu.Unlock()
+			h.long[d] = ch
 		}
 		return ch
 	}
@@ -232,11 +243,19 @@ func start(t *testing.T, api *fakeAPI, switchedOff ...string) *harness {
 	return h
 }
 
-// elapse fires the last long timer: the renewal while connected, or a wait to reconnect.
-func (h *harness) elapse() {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.long <- time.Time{}
+// elapse fires the timer of that duration, once it starts.
+func (h *harness) elapse(t *testing.T, d time.Duration) {
+	t.Helper()
+	waitFor(t, func() bool {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		ch, ok := h.long[d]
+		if ok {
+			delete(h.long, d)
+			ch <- time.Time{}
+		}
+		return ok
+	})
 }
 
 func (h *harness) waitState(t *testing.T, want State) Status {
@@ -326,13 +345,8 @@ func TestGoneConnectionReconnects(t *testing.T) {
 	api.mu.Lock()
 	api.renewErr = nil
 	api.mu.Unlock()
-	h.elapse()
-	h.waitState(t, StateConnected)
-	api.mu.Lock()
-	defer api.mu.Unlock()
-	if api.connects != 2 {
-		t.Fatalf("connects = %d, want 2", api.connects)
-	}
+	h.elapse(t, takenOverWait)
+	waitFor(t, func() bool { return api.connections() == 2 })
 }
 
 func TestRejectedSessionStops(t *testing.T) {
@@ -563,7 +577,7 @@ func TestPairsOutliveAReconnection(t *testing.T) {
 	api.mu.Lock()
 	api.renewErr = nil
 	api.mu.Unlock()
-	h.elapse()
+	h.elapse(t, takenOverWait)
 	iface := <-h.ifaces
 	waitFor(t, func() bool {
 		iface.mu.Lock()

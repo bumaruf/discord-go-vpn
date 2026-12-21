@@ -365,10 +365,10 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 		return false, err
 	}
 	var addresses []netip.Prefix
+	var on func(netip.Addr) bool // set by configure
 	var roomMates []apiclient.Peer
 	var pairs []Pair
 	setMembers := func() {
-		on := turnedOn(s.roomList, s.currentSelection())
 		var mates []rooms.Member
 		clear(accounts)
 		for _, p := range roomMates {
@@ -412,7 +412,7 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 	}
 	// configure puts the rooms turned on, and nothing of the others, on the interface.
 	configure := func() error {
-		on := turnedOn(s.roomList, s.currentSelection())
+		on = turnedOn(s.roomList, s.currentSelection())
 		addresses = nil
 		for _, a := range received {
 			if on(a.Addr()) {
@@ -451,21 +451,17 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 	renewals := newInquiry[apiclient.Renewal](sessionCtx)
 	var asked []string // the selection the renewal in flight carries
 	renew := func() {
-		if renewals.busy() {
-			return
+		req := apiclient.RenewRequest{ID: conn.ID, Direct: paths.Direct(), SwitchedOff: s.currentSelection()}
+		if renewals.start(func(ctx context.Context) (apiclient.Renewal, error) { return s.opts.API.Renew(ctx, req) }) {
+			asked, renewAt = req.SwitchedOff, nil
 		}
-		asked, renewAt = s.currentSelection(), nil
-		req := apiclient.RenewRequest{ID: conn.ID, Direct: paths.Direct(), SwitchedOff: asked}
-		renewals.start(func(ctx context.Context) (apiclient.Renewal, error) { return s.opts.API.Renew(ctx, req) })
 	}
 	lists := newInquiry[[]apiclient.Room](sessionCtx)
 	var listAt <-chan time.Time
 	readRooms := func() {
-		if lists.busy() {
-			return
+		if lists.start(s.opts.API.Rooms) {
+			listAt = nil
 		}
-		listAt = nil
-		lists.start(s.opts.API.Rooms)
 	}
 	// unsure: a renewal with another selection failed, and the server may have taken it or not.
 	unsure := false
@@ -501,6 +497,8 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 			if err := configure(); err != nil {
 				return true, err
 			}
+			// The list may miss a room that is on, which stays out until it is there.
+			readRooms()
 			if outdated() {
 				renew()
 			}
@@ -591,13 +589,12 @@ func newInquiry[T any](ctx context.Context) *inquiry[T] {
 	return &inquiry[T]{ctx: ctx, answers: make(chan answer[T], 1)}
 }
 
-// busy says a request is in flight, and if so remembers that another was wanted.
-func (q *inquiry[T]) busy() bool {
-	q.wanted = q.inFlight
-	return q.inFlight
-}
-
-func (q *inquiry[T]) start(ask func(context.Context) (T, error)) {
+// start asks, or with a request already in flight only notes, for finish, that another is wanted.
+func (q *inquiry[T]) start(ask func(context.Context) (T, error)) bool {
+	if q.inFlight {
+		q.wanted = true
+		return false
+	}
 	q.inFlight = true
 	go func() {
 		ctx, cancel := context.WithTimeout(q.ctx, requestTimeout)
@@ -605,6 +602,7 @@ func (q *inquiry[T]) start(ask func(context.Context) (T, error)) {
 		value, err := ask(ctx)
 		q.answers <- answer[T]{value, err}
 	}()
+	return true
 }
 
 // finish takes note of an answer and says whether another request was wanted meanwhile.

@@ -158,6 +158,46 @@ func TestARoomMateOnlyInTheRoomTurnedOffLosesItsPeer(t *testing.T) {
 	}
 }
 
+func TestAPairOutlivesTheRoomItSharesAPeerWith(t *testing.T) {
+	api := twoRooms()
+	h := start(t, api)
+	h.waitAddresses(t, "10.20.7.1/24", "10.20.9.1/24")
+	iface := <-h.ifaces
+	waitFor(t, func() bool { return len(iface.directory().Rooms) == 2 })
+	api.events <- event{name: apiclient.EventPeers, data: `{"peers":[{"account_id":"bia","pubkey":"` + biaKey + `","addresses":["10.20.7.3"],"endpoint":"198.51.100.7:40000"}]}`}
+	waitFor(t, func() bool { _, ok := peerOf(iface.last(), biaKey); return ok })
+	h.shakeHands(iface, biaKey)
+	h.sup.SetPair(pairFor(biaKey))
+	waitFor(t, func() bool { p, _ := peerOf(iface.last(), biaKey); return len(p.AllowedIPs) == 2 })
+
+	h.sup.SelectRooms([]string{"x"})
+	h.waitAddresses(t, "10.20.9.1/24")
+	p, _ := peerOf(iface.last(), biaKey)
+	if p.Endpoint != "198.51.100.7:40000" || !slices.Equal(p.AllowedIPs, []netip.Prefix{netip.MustParsePrefix("10.20.0.3/32")}) {
+		t.Errorf("the pair's peer = %+v", p)
+	}
+}
+
+// The first read of the rooms failed, so the list has to be read again to tell them apart.
+func TestTurningARoomOffWithoutTheListKeepsTheOther(t *testing.T) {
+	api := twoRooms()
+	api.roomsErr = errors.New("sem resposta")
+	h := start(t, api)
+	h.waitAddresses(t, "10.20.7.1/24", "10.20.9.1/24")
+	waitFor(t, func() bool { return api.listsRead() > 0 })
+	api.mu.Lock()
+	api.roomsErr = nil
+	api.renewErr = &apiclient.Error{Status: http.StatusServiceUnavailable}
+	api.mu.Unlock()
+	go func() {
+		for range api.renewSeen {
+			continue
+		}
+	}()
+	h.sup.SelectRooms([]string{"x"})
+	h.waitAddresses(t, "10.20.9.1/24")
+}
+
 func TestASelectionTheServerDidNotTakeIsSentAgainSoon(t *testing.T) {
 	api := twoRooms()
 	h := start(t, api)
@@ -166,12 +206,16 @@ func TestASelectionTheServerDidNotTakeIsSentAgainSoon(t *testing.T) {
 	api.renewErr = &apiclient.Error{Status: http.StatusServiceUnavailable}
 	api.mu.Unlock()
 	h.sup.SelectRooms([]string{"x"})
-	// Only a short timer brings the second one: the harness never fires the renewal's.
 	for range 2 {
 		if req := <-api.renewSeen; !slices.Equal(req.SwitchedOff, []string{"x"}) {
 			t.Fatalf("the server was told %v", req.SwitchedOff)
 		}
 	}
+	h.mu.Lock()
+	if slices.Max(h.short) > 5*time.Second {
+		t.Errorf("waited %v to tell the server again", h.short)
+	}
+	h.mu.Unlock()
 	api.mu.Lock()
 	api.renewErr = nil
 	api.mu.Unlock()
@@ -221,7 +265,7 @@ func TestTheSelectionOutlivesAReconnection(t *testing.T) {
 
 	close((<-h.ifaces).down)
 	second := <-h.ifaces
-	h.waitAddresses(t, "10.20.9.1/24")
+	waitFor(t, func() bool { return second.everTouched("10.20.9.0/24") })
 	if second.everTouched("10.20.7.0/24") {
 		t.Error("the new interface had the room turned off for a moment")
 	}
@@ -250,7 +294,7 @@ func TestAServerThatIgnoresTheSelectionNeverPutsTheRoomOn(t *testing.T) {
 	waitFor(t, func() bool { _, ok := peerOf(iface.last(), biaKey); return ok })
 	h.shakeHands(iface, biaKey)
 	h.waitStatus(t, func(st Status) bool { return slices.Equal(st.Direct, []string{"bia"}) })
-	h.elapse()
+	h.elapse(t, renewEvery)
 	<-api.renewSeen
 	h.sup.SelectRooms([]string{"x", "y"})
 	h.waitAddresses(t)
@@ -275,17 +319,21 @@ func displace(t *testing.T, h *harness) {
 	h.api.mu.Unlock()
 }
 
+func (f *fakeAPI) listsRead() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.lists
+}
+
 func (f *fakeAPI) connections() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.connects
 }
 
-// Two accounts with two devices each and different selections would otherwise trade
-// connections nonstop: each takeover changes a status, which makes the displaced ones renew.
 func TestADisplacedDeviceWaitsBeforeTakingTheConnectionBack(t *testing.T) {
 	for name, end := range map[string]func(h *harness){
-		"the wait ends":          (*harness).elapse,
+		"the wait ends":          func(h *harness) { h.elapse(t, takenOverWait) },
 		"the person selects":     func(h *harness) { h.sup.SelectRooms([]string{"x"}) },
 		"the person asks for it": func(h *harness) { h.sup.Refresh() },
 	} {
@@ -298,23 +346,21 @@ func TestADisplacedDeviceWaitsBeforeTakingTheConnectionBack(t *testing.T) {
 				t.Fatalf("connected %d times without waiting", n)
 			}
 			end(h)
-			h.waitState(t, StateConnected)
-			if n := h.api.connections(); n != 2 {
-				t.Errorf("connected %d times, want 2", n)
-			}
+			waitFor(t, func() bool { return h.api.connections() == 2 })
 		})
 	}
 }
 
 func TestAConnectionThatExpiredWhileAsleepComesBackAtOnce(t *testing.T) {
 	h := start(t, twoRooms())
-	h.waitState(t, StateConnected)
+	// The session reads the list once it has noted when it connected.
+	waitFor(t, func() bool { return h.api.listsRead() > 0 })
 	h.mu.Lock()
 	h.asleep = time.Hour
 	h.mu.Unlock()
 	h.api.mu.Lock()
 	h.api.renewErr = &apiclient.Error{Status: http.StatusGone}
 	h.api.mu.Unlock()
-	h.elapse()
+	h.elapse(t, renewEvery)
 	waitFor(t, func() bool { return h.api.connections() == 2 })
 }

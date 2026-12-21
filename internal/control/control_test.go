@@ -9,7 +9,6 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 )
 
-// The app tells a service that can't turn rooms off by the missing list.
 func TestRoomsStatusSaysNoRoomIsOff(t *testing.T) {
 	raw, err := json.Marshal(RoomsStatusFrom(roomsupervisor.Status{SwitchedOff: []string{}}))
 	if err != nil {

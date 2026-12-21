@@ -30,8 +30,7 @@ const (
 	OpRoomsDown    = "rooms_down"
 	OpRoomsRefresh = "rooms_refresh"
 	// OpRoomsSelect replaces the rooms turned off with SwitchedOff, keeping the interface and
-	// the other rooms up; without a room interface it does nothing. A service from before it
-	// ignores it, and SwitchedOff too: its RoomsStatus.SwitchedOff is nil.
+	// the other rooms up; without a room interface it does nothing.
 	OpRoomsSelect = "rooms_select"
 	// OpPairSet puts a file transfer's pair on the room interface until OpPairRemove,
 	// or until the client that set it leaves.
