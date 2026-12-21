@@ -6,7 +6,7 @@
 #   make check-packages check their files, dependencies and scripts (needs dpkg-deb, rpm and bsdtar)
 #   make wintun    download wintun.dll (pinned) for the Windows build to embed; dist runs it
 #   make sign      update.json and its signature for dist/ (needs VERSION and UPDATE_SIGNING_KEY)
-#   make icon      regenerate build/icon.ico from build/brand/shade-icon.svg
+#   make icon      regenerate build/icon.ico and the login email's icon (panel/public/mail) from build/brand/shade-icon.svg
 #   make syso      regenerate shade.exe's Windows resources (manifest, version info, icon)
 #   make test      gofmt, go vet (Linux, Windows, Android), the gobind check and the test suites
 #   make e2e       the real client against a real provisiond (root, ip, iptables, wg, curl and a MongoDB)
@@ -130,9 +130,11 @@ sign:
 	@go run ./cmd/updatesign sign -version $(VERSION) -dir $(DIST)
 	@echo "· $(DIST)/update.json, $(DIST)/update.json.sig"
 
-# Needs ImageMagick; build/icon.ico is committed. The source is the
+# Needs ImageMagick; build/icon.ico and MAIL_ICON are committed. The source is the
 # brand icon in build/brand, rendered once at 1024px and scaled down to each size.
-ICON_SVG := build/brand/shade-icon.svg
+# The email shows MAIL_ICON at 28px, so it is 56px for 2x screens.
+ICON_SVG  := build/brand/shade-icon.svg
+MAIL_ICON := panel/public/mail/shade-icon.png
 
 icon:
 	@convert -background none -density 2304 $(ICON_SVG) -resize 1024x1024 -write mpr:icon +delete \
@@ -145,6 +147,8 @@ icon:
 	  \( mpr:icon -filter Lanczos -resize 256x256 \) \
 	  build/icon.ico
 	@echo "· build/icon.ico"
+	@convert -background none -density 2304 $(ICON_SVG) -resize 1024x1024 -filter Lanczos -resize 56x56 -strip PNG32:$(MAIL_ICON)
+	@echo "· $(MAIL_ICON)"
 
 # The .syso files are committed: without them shade.exe would lack its manifest (common
 # controls and DPI for the window, asInvoker), the version info antivirus heuristics look

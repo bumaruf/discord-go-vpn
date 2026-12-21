@@ -272,6 +272,10 @@ func (s *Service) StartLogin(ctx context.Context, in LoginInput) (Started, error
 	if err != nil {
 		return Started{}, err
 	}
+	msg, err := loginMessage(loginMail{AppURL: s.appURL, To: email, Device: in.DeviceName, Code: code, Link: s.appURL + "/auth/" + link, Signup: signup != nil})
+	if err != nil {
+		return Started{}, err
+	}
 
 	now := s.now()
 	r := Request{
@@ -289,7 +293,7 @@ func (s *Service) StartLogin(ctx context.Context, in LoginInput) (Started, error
 	if err := s.store.InsertRequest(ctx, r); err != nil {
 		return Started{}, err
 	}
-	if err := s.mail.Send(ctx, loginMessage(email, in.DeviceName, code, s.appURL+"/auth/"+link, signup != nil)); err != nil {
+	if err := s.mail.Send(ctx, msg); err != nil {
 		return Started{}, fmt.Errorf("sending the login email: %w", err)
 	}
 	return Started{RequestID: id, PollSecret: poll, Code: code, ExpiresAt: r.ExpiresAt}, nil
