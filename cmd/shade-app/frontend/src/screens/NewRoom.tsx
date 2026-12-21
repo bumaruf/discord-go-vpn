@@ -1,8 +1,8 @@
 import { LogIn, Plus } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, errorText, type Link, type RoomPreview, type State } from '../api'
-import type { Screen } from '../App'
+import { api, errorText, type Link, type Room, type RoomPreview, type State } from '../api'
 import { Limits, serverDefaultLimit } from '../components/Limits'
+import { Overlay } from '../components/Overlay'
 import { PageHeader } from '../components/PageHeader'
 import { toast } from '../components/toast'
 import { Avatar, Button, CodeInput, ErrorText, Field, FormCard, Input } from '../components/ui'
@@ -11,28 +11,43 @@ import { invitationText, seats } from '../rooms'
 
 const codeLength = 6
 
-/** Create a room, or join one by its code; a room link opens the second half filled in. */
+type Entered = (room: Room) => Promise<void>
+
+/** Create a room, or join one by its code; a room link opens the second half filled in. Covers the rooms until it is closed. */
 export function NewRoom({
   initial,
   state,
-  go,
+  onEntered,
+  onClose,
 }: {
   initial: { mode: 'create' | 'join'; link?: Link }
   state: State
-  go: (s: Screen) => void
+  /** The person is in the room, created or joined; the rooms open on it. */
+  onEntered: Entered
+  onClose: () => void
 }) {
   return (
-    <>
-      <PageHeader title="Nova sala" back={{ label: 'Salas', onClick: () => go({ name: 'rooms' }) }} />
-      <div className="grid grid-cols-2 items-start gap-4">
-        <Create go={go} focus={initial.mode === 'create'} />
-        <Join key={initial.link?.code} go={go} link={initial.link} state={state} focus={initial.mode === 'join'} />
-      </div>
-    </>
+    <Overlay scrim="bg-background" className="w-full overflow-y-auto" onClose={onClose}>
+      {(titleId) => (
+        <div className="mx-auto flex w-full max-w-[960px] flex-col gap-4 px-6 pt-4 pb-5">
+          <PageHeader title={<span id={titleId}>Nova sala</span>} back={{ label: 'Salas', onClick: onClose }} />
+          <div className="grid grid-cols-2 items-start gap-4">
+            <Create onEntered={onEntered} onClose={onClose} focus={initial.mode === 'create'} />
+            <Join
+              key={initial.link?.code}
+              onEntered={onEntered}
+              link={initial.link}
+              state={state}
+              focus={initial.mode === 'join'}
+            />
+          </div>
+        </div>
+      )}
+    </Overlay>
   )
 }
 
-function Create({ go, focus }: { go: (s: Screen) => void; focus: boolean }) {
+function Create({ onEntered, onClose, focus }: { onEntered: Entered; onClose: () => void; focus: boolean }) {
   const [name, setName] = useState('')
   const [max, setMax] = useState(serverDefaultLimit)
   const [busy, setBusy] = useState(false)
@@ -47,7 +62,7 @@ function Create({ go, focus }: { go: (s: Screen) => void; focus: boolean }) {
       const state = await api.state()
       const copied = await api.copyText(invitationText(room, state.pages))
       toast(copied ? 'Sala criada, convite copiado' : 'Sala criada')
-      go({ name: 'room', id: room.id })
+      await onEntered(room)
     } catch (err) {
       setError(errorText(err))
       setBusy(false)
@@ -69,7 +84,7 @@ function Create({ go, focus }: { go: (s: Screen) => void; focus: boolean }) {
       <Limits value={max} onChange={setMax} offerServerDefault />
       <ErrorText>{error}</ErrorText>
       <div className="flex justify-end gap-2">
-        <Button variant="ghost" onClick={() => go({ name: 'rooms' })}>
+        <Button variant="ghost" onClick={onClose}>
           Cancelar
         </Button>
         <Button type="submit" disabled={busy || !name.trim()}>
@@ -82,12 +97,12 @@ function Create({ go, focus }: { go: (s: Screen) => void; focus: boolean }) {
 }
 
 function Join({
-  go,
+  onEntered,
   link,
   state,
   focus,
 }: {
-  go: (s: Screen) => void
+  onEntered: Entered
   link?: Link
   state: State
   focus: boolean
@@ -129,7 +144,7 @@ function Join({
     setError('')
     try {
       const room = await api.joinRoom(showCode(code))
-      go({ name: 'room', id: room.id })
+      await onEntered(room)
     } catch (err) {
       setError(errorText(err))
       setBusy(false)

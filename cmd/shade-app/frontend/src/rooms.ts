@@ -1,12 +1,7 @@
-import type { Member, Room, RoomPreview } from './api'
+import type { Member, Network, Room, RoomPreview } from './api'
 import { showCode } from './format'
 
 const onlineCount = (room: Room) => room.members.filter((m) => m.online).length
-
-/** The badge on a room's card: "3/4 online · máx. 8". */
-export function roomBadge(room: Room): string {
-  return `${onlineCount(room)}/${room.members.length} online · máx. ${room.max_members}`
-}
 
 /** A room's members as its avatars show them. */
 export function people(room: Room): { id: string; name: string; online: boolean }[] {
@@ -19,36 +14,60 @@ export function roomPresence(room: Room): string {
   return online === 0 ? 'ninguém online' : `${online} de ${room.max_members} online`
 }
 
-/** The line under the room's title: its subnet, who owns it and its limit. */
-export function roomMeta(room: Room, me: string): string {
-  const owner =
-    room.owner_id === me ? 'você é o dono' : `dono: ${room.members.find((m) => m.owner)?.nickname ?? '—'}`
-  return `${room.subnet} · ${owner} · até ${room.max_members} pessoas`
+const switchedOffCount = (count: number) => (count === 0 ? '' : `${count} ${count === 1 ? 'desligado' : 'desligados'}`)
+const joined = (...parts: string[]) => parts.filter(Boolean).join(' · ')
+
+/** A room's line in the list: who else is online in it, "Lia, Caio online · 1 desligado". */
+export function roomSummary(room: Room, me: string): { text: string; online: boolean } {
+  const others = room.members.filter((m) => m.account_id !== me)
+  const online = others.filter((m) => m.online).map((m) => m.nickname)
+  return {
+    text: joined(
+      online.length > 0 ? `${online.join(', ')} online` : 'ninguém online',
+      switchedOffCount(others.filter((m) => m.switched_off).length),
+    ),
+    online: online.length > 0,
+  }
 }
 
-/** Whether I am online in the room and reach everyone else online in it directly. */
-export function roomReach(room: Room, me: string, direct: string[]): { text: string; direct: boolean } | null {
-  const online = room.members.filter((m) => m.online)
-  if (!online.some((m) => m.account_id === me)) return null
-  const others = online.filter((m) => m.account_id !== me)
-  if (others.length > 0 && others.every((m) => direct.includes(m.account_id)))
-    return { text: 'conexão direta com todos', direct: true }
-  return { text: 'você está aqui', direct: false }
+type Reach = Pick<Network, 'state' | 'direct'>
+
+/** The line under the room's title: how many are in it now, me included, and its limit. */
+export function roomHeading(room: Room, me: string, network: Reach): string {
+  const all = room.members.map((m) => memberStatus(m, me, network))
+  const online = all.filter((s) => s.online).length
+  return joined(
+    online > 0 ? `${online} online` : 'ninguém online',
+    switchedOffCount(all.filter((s) => s.kind === 'switched_off').length),
+    `máx. ${room.max_members}`,
+  )
 }
 
-export type Connection = { kind: 'self' | 'offline' | 'direct' | 'relay'; text: string }
-
-/** How this PC reaches a member: directly, or via the server (the relay). */
-export function memberConnection(member: Member, me: string, direct: string[]): Connection {
-  if (member.account_id === me) return { kind: 'self', text: '—' }
-  if (!member.online) return { kind: 'offline', text: 'offline' }
-  if (direct.includes(member.account_id)) return { kind: 'direct', text: 'direto' }
-  return { kind: 'relay', text: 'via servidor' }
+export type MemberStatus = {
+  kind: 'self' | 'online' | 'direct' | 'relay' | 'switched_off' | 'offline'
+  text: string
+  online: boolean
 }
 
-/** Owners delete the room; leaving is for everyone else, or an owner alone in it. */
-export function canLeave(room: Room, me: string): boolean {
-  return room.owner_id !== me || room.members.length === 1
+/**
+ * Where a member is and how this PC reaches them: directly or via the server, which only a PC on
+ * the rooms network can tell. Of itself the PC knows better than the server, which takes a while
+ * to notice a drop.
+ */
+export function memberStatus(member: Member, me: string, { state, direct = [] }: Reach): MemberStatus {
+  const connected = state === 'connected'
+  const self = member.account_id === me
+  if (member.switched_off) return { kind: 'switched_off', text: 'desligado', online: false }
+  if (self ? !connected : !member.online) return { kind: 'offline', text: 'offline', online: false }
+  if (self) return { kind: 'self', text: 'este PC', online: true }
+  if (!connected) return { kind: 'online', text: 'online', online: true }
+  if (direct.includes(member.account_id)) return { kind: 'direct', text: 'direto', online: true }
+  return { kind: 'relay', text: 'via servidor', online: true }
+}
+
+/** The room on screen: the chosen one, or the first while none is chosen or it is gone. */
+export function shownRoom(rooms: Room[] | null, chosen: string): Room | null {
+  return rooms?.find((r) => r.id === chosen) ?? rooms?.[0] ?? null
 }
 
 /** The room link on the public pages, or nothing when the server has none. */

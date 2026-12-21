@@ -14,7 +14,7 @@ const tabs: { section: Section; label: string }[] = [
   { section: 'transfers', label: 'Arquivos' },
 ]
 
-/** The frame of the signed-in screens: the app's bar and, under it, the screen, which scrolls. */
+/** The frame of the signed-in screens: the app's bar and, under it, the screen, which scrolls; the rooms scroll inside. */
 export function Shell({
   state,
   rooms,
@@ -70,9 +70,13 @@ export function Shell({
         </nav>
         <AccountMenu state={state} go={go} />
       </header>
-      <main className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex min-h-full max-w-[960px] flex-col gap-4 px-6 pt-4 pb-5">{children}</div>
-      </main>
+      {section === 'rooms' ? (
+        <main className="min-h-0 flex-1">{children}</main>
+      ) : (
+        <main className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto flex min-h-full max-w-[960px] flex-col gap-4 px-6 pt-4 pb-5">{children}</div>
+        </main>
+      )}
     </div>
   )
 }

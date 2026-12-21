@@ -17,11 +17,11 @@ export function useAppState(): State | null {
 }
 
 /** The account's rooms, reloaded whenever the server says they changed. */
-export function useRooms(enabled: boolean): { rooms: Room[] | null; error: string; reload: () => void } {
+export function useRooms(enabled: boolean): { rooms: Room[] | null; error: string; reload: () => Promise<void> } {
   const [rooms, setRooms] = useState<Room[] | null>(null)
   const [error, setError] = useState('')
   const reload = useCallback(() => {
-    api
+    return api
       .rooms()
       .then((list) => {
         setRooms(list)
@@ -30,7 +30,11 @@ export function useRooms(enabled: boolean): { rooms: Room[] | null; error: strin
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
   }, [])
   useEffect(() => {
-    if (!enabled) return
+    if (!enabled) {
+      // Or the next account would start with this one's.
+      setRooms(null)
+      return
+    }
     reload()
     return on('rooms', reload)
   }, [enabled, reload])
