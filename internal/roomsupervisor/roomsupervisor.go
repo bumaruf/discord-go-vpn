@@ -43,6 +43,8 @@ type Status struct {
 	Direct []string
 	// DirectPairs lists the transfers whose pair is reached directly, the only way it can be.
 	DirectPairs []string
+	// SwitchedOff lists the ids of the rooms turned off on this device; never nil from Updates.
+	SwitchedOff []string
 	Since       time.Time
 	Attempt     int
 	LastError   error
@@ -73,6 +75,8 @@ type Options struct {
 	Open func() (Interface, error)
 	// Label is the device's name on the server.
 	Label string
+	// SwitchedOff lists the ids of the rooms that start turned off.
+	SwitchedOff []string
 	// LANEndpoints nil means rooms.LANEndpoints.
 	LANEndpoints func(port int) []string
 }
@@ -89,7 +93,13 @@ const (
 	backoffMax   = 30 * time.Second
 	// minRenewInterval keeps a short TTL from renewing in a tight loop.
 	minRenewInterval = 20 * time.Second
-	eventsRetry      = 5 * time.Second
+	// askAgainAfter is how soon a selection the server didn't take is sent again.
+	askAgainAfter = 3 * time.Second
+	// takenOverWait is how long a device waits to take the connection back from the account's
+	// other one. Taking over can tell the other members' devices, displaced ones too, to renew,
+	// so without it two accounts with two devices each would trade connections nonstop.
+	takenOverWait = time.Minute
+	eventsRetry   = 5 * time.Second
 	// pathEvery is how often handshakes are read to promote or demote direct paths.
 	pathEvery      = 2 * time.Second
 	closeTimeout   = 5 * time.Second
@@ -130,10 +140,16 @@ type Supervisor struct {
 	mu     sync.Mutex
 	status Status
 	pairs  map[string]Pair
+	// switchedOff is sorted, never nil and replaced whole, so it is shared without copying.
+	switchedOff []string
 	// pairsChanged wakes the session when a pair comes or goes.
 	pairsChanged chan struct{}
-	// refresh asks for a renewal now, as when the server announces a room change.
-	refresh    chan struct{}
+	// selected wakes Run when the rooms turned off change.
+	selected chan struct{}
+	// refresh asks for a renewal or a reconnection now.
+	refresh chan struct{}
+	// roomList is the account's rooms as last read; only Run's goroutine uses it.
+	roomList   []apiclient.Room
 	now        func() time.Time
 	after      func(time.Duration) <-chan time.Time
 	pathTicker func() (<-chan time.Time, func())
@@ -151,7 +167,9 @@ func New(opts Options) *Supervisor {
 		updates:      make(chan Status, 8),
 		refresh:      make(chan struct{}, 1),
 		pairs:        map[string]Pair{},
+		switchedOff:  selection(opts.SwitchedOff),
 		pairsChanged: make(chan struct{}, 1),
+		selected:     make(chan struct{}, 1),
 		now:          time.Now,
 		after:        time.After,
 		pathTicker: func() (<-chan time.Time, func()) {
@@ -164,10 +182,41 @@ func New(opts Options) *Supervisor {
 // Updates carries each new Status; frames a slow reader misses are dropped.
 func (s *Supervisor) Updates() <-chan Status { return s.updates }
 
-// Refresh renews now, picking up rooms joined or left elsewhere. It never blocks.
-func (s *Supervisor) Refresh() {
+// Refresh renews now, or reconnects without waiting, for something the person did on this
+// device. It never blocks.
+func (s *Supervisor) Refresh() { wake(s.refresh) }
+
+// SelectRooms replaces the rooms turned off, by id, in this connection and in those that
+// follow a reconnection. A room turned off leaves the interface before the server is told; one
+// turned on comes back with the server's answer. It never blocks.
+func (s *Supervisor) SelectRooms(switchedOff []string) {
+	next := selection(switchedOff)
+	s.mu.Lock()
+	changed := !slices.Equal(next, s.switchedOff)
+	s.switchedOff = next
+	s.mu.Unlock()
+	if changed {
+		wake(s.selected)
+	}
+}
+
+func (s *Supervisor) currentSelection() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.switchedOff
+}
+
+// selection puts room ids in the form two selections are compared in.
+func selection(ids []string) []string {
+	out := append([]string{}, ids...)
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// wake signals ch, whose buffer of one merges the signals its reader hasn't taken.
+func wake(ch chan struct{}) {
 	select {
-	case s.refresh <- struct{}{}:
+	case ch <- struct{}{}:
 	default:
 	}
 }
@@ -188,7 +237,7 @@ func (s *Supervisor) SetPair(p Pair) bool {
 	}
 	s.pairs[p.ID] = p
 	s.mu.Unlock()
-	s.wakePairs()
+	wake(s.pairsChanged)
 	return true
 }
 
@@ -196,14 +245,7 @@ func (s *Supervisor) RemovePair(id string) {
 	s.mu.Lock()
 	delete(s.pairs, id)
 	s.mu.Unlock()
-	s.wakePairs()
-}
-
-func (s *Supervisor) wakePairs() {
-	select {
-	case s.pairsChanged <- struct{}{}:
-	default:
-	}
+	wake(s.pairsChanged)
 }
 
 func (s *Supervisor) currentPairs() []Pair {
@@ -220,6 +262,7 @@ func (s *Supervisor) currentPairs() []Pair {
 func (s *Supervisor) publish(update func(*Status)) {
 	s.mu.Lock()
 	update(&s.status)
+	s.status.SwitchedOff = s.switchedOff
 	st := s.status
 	s.mu.Unlock()
 	select {
@@ -262,6 +305,10 @@ func (s *Supervisor) Run(ctx context.Context) error {
 		if up {
 			attempt, backoff = 0, backoffStart
 		}
+		wait := backoff
+		if errors.As(err, new(takenOverError)) {
+			wait = takenOverWait
+		}
 		s.publish(func(st *Status) {
 			st.State, st.LastError, st.Since = StateRetrying, err, s.now()
 			st.dropConnection()
@@ -271,7 +318,8 @@ func (s *Supervisor) Run(ctx context.Context) error {
 			s.publish(func(st *Status) { st.State = StateStopped })
 			return nil
 		case <-s.refresh:
-		case <-s.after(backoff):
+		case <-s.selected:
+		case <-s.after(wait):
 		}
 		backoff = min(backoff*2, backoffMax)
 	}
@@ -289,8 +337,11 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 		return false, err
 	}
 	reqCtx, cancel := context.WithTimeout(ctx, requestTimeout)
+	// serverHas is the last selection the server confirmed.
+	serverHas := s.currentSelection()
 	conn, err := s.opts.API.Connect(reqCtx, apiclient.ConnectRequest{
 		PubKey: pub, Label: s.opts.Label, P2P: true, LANEndpoints: s.opts.LANEndpoints(iface.ListenPort()),
+		SwitchedOff: serverHas,
 	})
 	cancel()
 	if err != nil {
@@ -308,12 +359,26 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 	relay := rooms.Peer{PublicKey: conn.ServerPubKey, Endpoint: conn.Endpoint}
 	paths := rooms.NewPaths()
 	accounts := map[string]string{} // public key → account id
+	// received are the addresses the server gave; addresses, those in the rooms turned on.
+	received, err := rooms.Addresses(conn.Addresses, conn.Routes)
+	if err != nil {
+		return false, err
+	}
 	var addresses []netip.Prefix
+	var on func(netip.Addr) bool // set by configure
 	var roomMates []apiclient.Peer
 	var pairs []Pair
 	setMembers := func() {
+		var mates []rooms.Member
+		clear(accounts)
+		for _, p := range roomMates {
+			if m := member(p, on); len(m.Addresses) > 0 {
+				mates = append(mates, m)
+				accounts[p.PubKey] = p.AccountID
+			}
+		}
 		pairs = s.currentPairs()
-		paths.SetMembers(withPairs(members(roomMates), pairs), s.now())
+		paths.SetMembers(withPairs(mates, pairs), s.now())
 	}
 	apply := func() error {
 		relay.AllowedIPs = rooms.Routes(addresses)
@@ -345,32 +410,31 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 		})
 		return nil
 	}
-	setNetworks := func(n apiclient.Networks) error {
-		next, err := rooms.Addresses(n.Addresses, n.Routes)
-		if err != nil {
-			return err
+	// configure puts the rooms turned on, and nothing of the others, on the interface.
+	configure := func() error {
+		on = turnedOn(s.roomList, s.currentSelection())
+		addresses = nil
+		for _, a := range received {
+			if on(a.Addr()) {
+				addresses = append(addresses, a)
+			}
 		}
-		addresses = next
+		setMembers()
 		if err := apply(); err != nil {
 			return err
 		}
-		// Names and broadcasts lag a renewal behind when this fails; addresses don't.
-		reqCtx, cancel := context.WithTimeout(ctx, requestTimeout)
-		defer cancel()
-		if list, err := s.opts.API.Rooms(reqCtx); err == nil {
-			iface.SetDirectory(directory(list, addresses))
-		}
+		iface.SetDirectory(directory(s.roomList, addresses))
 		return nil
 	}
-	setMembers()
-	if err := setNetworks(conn.Networks); err != nil {
+	if err := configure(); err != nil {
 		return false, err
 	}
 
 	sessionCtx, stop := context.WithCancel(ctx)
 	defer stop()
+	announced := make(chan struct{}, 1)
 	peerLists := make(chan []apiclient.Peer, 1)
-	go s.followEvents(sessionCtx, peerLists)
+	go s.followEvents(sessionCtx, announced, peerLists)
 
 	ticks, stopTicks := s.pathTicker()
 	defer stopTicks()
@@ -378,74 +442,184 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 	ttl := time.Duration(conn.TTLSeconds) * time.Second
 	interval := max(ttl/3, minRenewInterval)
 	renewAt := s.after(interval)
-	lastRenewed := s.now()
+	// Without the monotonic clock, which stops while the computer sleeps.
+	wallClock := func() time.Time { return s.now().Round(0) }
+	lastRenewed := wallClock()
+	expired := func() bool { return ttl > 0 && wallClock().Sub(lastRenewed) >= ttl }
+
+	// The server is asked in the background: a room turned off meanwhile can't wait for it.
+	renewals := newInquiry[apiclient.Renewal](sessionCtx)
+	var asked []string // the selection the renewal in flight carries
+	renew := func() {
+		req := apiclient.RenewRequest{ID: conn.ID, Direct: paths.Direct(), SwitchedOff: s.currentSelection()}
+		if renewals.start(func(ctx context.Context) (apiclient.Renewal, error) { return s.opts.API.Renew(ctx, req) }) {
+			asked, renewAt = req.SwitchedOff, nil
+		}
+	}
+	lists := newInquiry[[]apiclient.Room](sessionCtx)
+	var listAt <-chan time.Time
+	readRooms := func() {
+		if lists.start(s.opts.API.Rooms) {
+			listAt = nil
+		}
+	}
+	// unsure: a renewal with another selection failed, and the server may have taken it or not.
+	unsure := false
+	outdated := func() bool { return unsure || !slices.Equal(serverHas, s.currentSelection()) }
+
+	readRooms()
+	if outdated() {
+		renew()
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return true, ctx.Err()
 		case <-iface.Closed():
 			return true, errors.New("a interface das salas caiu")
-		case list := <-peerLists:
-			clear(accounts)
-			for _, p := range list {
-				accounts[p.PubKey] = p.AccountID
-			}
-			roomMates = list
+		case roomMates = <-peerLists:
 			setMembers()
 			if err := apply(); err != nil {
 				return true, err
 			}
-			continue
 		case <-s.pairsChanged:
 			setMembers()
 			if err := apply(); err != nil {
 				return true, err
 			}
-			continue
 		case <-ticks:
 			if paths.Update(iface.Handshakes(), s.now()) {
 				if err := apply(); err != nil {
 					return true, err
 				}
 			}
-			continue
-		case <-s.refresh:
-		case <-renewAt:
-		}
-
-		reqCtx, cancel := context.WithTimeout(ctx, requestTimeout)
-		renewal, err := s.opts.API.Renew(reqCtx, apiclient.RenewRequest{ID: conn.ID, Direct: paths.Direct()})
-		cancel()
-		renewAt = s.after(interval)
-		switch {
-		case err == nil:
-			lastRenewed = s.now()
-			if renewal.TTLSeconds > 0 {
-				ttl = time.Duration(renewal.TTLSeconds) * time.Second
-				interval = max(ttl/3, minRenewInterval)
-			}
-			if err := setNetworks(renewal.Networks); err != nil {
+		case <-s.selected:
+			if err := configure(); err != nil {
 				return true, err
 			}
-		case apiclient.IsGone(err), apiclient.IsSignedOut(err), apiclient.IsNotFound(err):
-			return true, classify(err)
-		case ttl > 0 && s.now().Sub(lastRenewed) >= ttl:
-			// The server has dropped the connection by now; start over.
-			return true, err
-		default:
-			s.publish(func(st *Status) { st.LastError = err })
+			// The list may miss a room that is on, which stays out until it is there.
+			readRooms()
+			if outdated() {
+				renew()
+			}
+		case <-announced:
+			renew()
+		case <-s.refresh:
+			renew()
+		case <-renewAt:
+			renew()
+		case <-listAt:
+			readRooms()
+
+		case list := <-lists.answers:
+			again := lists.finish()
+			if list.err == nil {
+				s.roomList = list.value
+				if err := configure(); err != nil {
+					return true, err
+				}
+			} else if len(s.currentSelection()) > 0 {
+				// Names and broadcasts can wait for the next renewal; a room kept out for not
+				// being in the list can't.
+				listAt = s.after(askAgainAfter)
+			}
+			if again {
+				readRooms()
+			}
+
+		case renewal := <-renewals.answers:
+			again, err := renewals.finish(), renewal.err
+			switch {
+			case err == nil:
+				serverHas, unsure, lastRenewed = asked, false, wallClock()
+				if renewal.value.TTLSeconds > 0 {
+					ttl = time.Duration(renewal.value.TTLSeconds) * time.Second
+					interval = max(ttl/3, minRenewInterval)
+				}
+				if received, err = rooms.Addresses(renewal.value.Addresses, renewal.value.Routes); err != nil {
+					return true, err
+				}
+				if err := configure(); err != nil {
+					return true, err
+				}
+				readRooms()
+				renewAt = s.after(interval)
+				if again || outdated() {
+					renew()
+				}
+			case apiclient.IsGone(err) && !expired():
+				return true, takenOverError{err}
+			case apiclient.IsGone(err), apiclient.IsSignedOut(err), apiclient.IsNotFound(err):
+				return true, classify(err)
+			case expired():
+				// The server has dropped the connection by now; start over.
+				return true, err
+			default:
+				s.publish(func(st *Status) { st.LastError = err })
+				unsure = unsure || !slices.Equal(asked, serverHas)
+				retry := interval
+				if again || outdated() {
+					retry = askAgainAfter
+				}
+				renewAt = s.after(retry)
+			}
 		}
 	}
 }
 
+// takenOverError says the server gave the connection up before its time: the account
+// connected on another device.
+type takenOverError struct{ error }
+
+func (e takenOverError) Unwrap() error { return e.error }
+
+type answer[T any] struct {
+	value T
+	err   error
+}
+
+// inquiry keeps at most one request of a kind to the server in flight, answered on answers.
+type inquiry[T any] struct {
+	ctx              context.Context
+	answers          chan answer[T]
+	inFlight, wanted bool
+}
+
+func newInquiry[T any](ctx context.Context) *inquiry[T] {
+	return &inquiry[T]{ctx: ctx, answers: make(chan answer[T], 1)}
+}
+
+// start asks, or with a request already in flight only notes, for finish, that another is wanted.
+func (q *inquiry[T]) start(ask func(context.Context) (T, error)) bool {
+	if q.inFlight {
+		q.wanted = true
+		return false
+	}
+	q.inFlight = true
+	go func() {
+		ctx, cancel := context.WithTimeout(q.ctx, requestTimeout)
+		defer cancel()
+		value, err := ask(ctx)
+		q.answers <- answer[T]{value, err}
+	}()
+	return true
+}
+
+// finish takes note of an answer and says whether another request was wanted meanwhile.
+func (q *inquiry[T]) finish() bool {
+	again := q.wanted
+	q.inFlight, q.wanted = false, false
+	return again
+}
+
 // followEvents asks for a renewal whenever the server says the rooms changed,
 // and hands over each new member list, keeping only the latest.
-func (s *Supervisor) followEvents(ctx context.Context, peerLists chan []apiclient.Peer) {
+func (s *Supervisor) followEvents(ctx context.Context, announced chan struct{}, peerLists chan []apiclient.Peer) {
 	for ctx.Err() == nil {
 		_ = s.opts.API.Events(ctx, func(name string, data []byte) {
 			switch name {
 			case apiclient.EventRooms:
-				s.Refresh()
+				wake(announced)
 			case apiclient.EventPeers:
 				var body struct {
 					Peers []apiclient.Peer `json:"peers"`
@@ -467,24 +641,38 @@ func (s *Supervisor) followEvents(ctx context.Context, peerLists chan []apiclien
 	}
 }
 
-// members turns the server's peers into direct-path candidates: LAN addresses
-// first, which work behind the same router, then the public one.
-func members(peers []apiclient.Peer) []rooms.Member {
-	out := make([]rooms.Member, 0, len(peers))
-	for _, p := range peers {
-		m := rooms.Member{PublicKey: p.PubKey, Endpoints: append(slices.Clone(p.LANEndpoints), p.Endpoint)}
-		if p.Endpoint == "" {
-			// Without a public address the member has no direct path turned on.
-			m.Endpoints = nil
-		}
-		for _, a := range p.Addresses {
-			if addr, err := netip.ParseAddr(a); err == nil {
-				m.Addresses = append(m.Addresses, addr)
-			}
-		}
-		out = append(out, m)
+// turnedOn says which addresses belong to a room turned on. While some room is off, an address
+// in no listed room stays out: it may be the one turned off, from a server that ignores the
+// selection.
+func turnedOn(list []apiclient.Room, switchedOff []string) func(netip.Addr) bool {
+	if len(switchedOff) == 0 {
+		return func(netip.Addr) bool { return true }
 	}
-	return out
+	var on []netip.Prefix
+	for _, room := range list {
+		if network, err := netip.ParsePrefix(room.Subnet); err == nil && !slices.Contains(switchedOff, room.ID) {
+			on = append(on, network)
+		}
+	}
+	return func(a netip.Addr) bool {
+		return slices.ContainsFunc(on, func(network netip.Prefix) bool { return network.Contains(a) })
+	}
+}
+
+// member turns one of the server's peers into a direct-path candidate, with its addresses in
+// the rooms turned on: LAN endpoints first, which work behind the same router, then the public one.
+func member(p apiclient.Peer, on func(netip.Addr) bool) rooms.Member {
+	m := rooms.Member{PublicKey: p.PubKey, Endpoints: append(slices.Clone(p.LANEndpoints), p.Endpoint)}
+	if p.Endpoint == "" {
+		// Without a public address the member has no direct path turned on.
+		m.Endpoints = nil
+	}
+	for _, a := range p.Addresses {
+		if addr, err := netip.ParseAddr(a); err == nil && on(addr) {
+			m.Addresses = append(m.Addresses, addr)
+		}
+	}
+	return m
 }
 
 // withPairs adds the pairs to the members: a pair whose device is also a room-mate's

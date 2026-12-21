@@ -203,11 +203,13 @@ func (s *Service) handle(cl *client, req control.Request) {
 	case control.OpDisconnect:
 		s.disconnect()
 	case control.OpRoomsUp:
-		s.roomsUp(req.Rooms)
+		s.roomsUp(req.Rooms, req.SwitchedOff)
 	case control.OpRoomsDown:
 		s.roomsDown()
 	case control.OpRoomsRefresh:
 		s.roomsRefresh()
+	case control.OpRoomsSelect:
+		s.roomsSelect(req.SwitchedOff)
 	case control.OpPairSet:
 		s.setPair(cl, req.Pair)
 	case control.OpPairRemove:

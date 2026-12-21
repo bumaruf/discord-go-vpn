@@ -396,6 +396,9 @@ func (a *App) roomsUp(turnOn bool) error {
 		if err := a.NetworkUp(); err != nil {
 			return err
 		}
+	case NetworkRetrying:
+		// The service may be waiting longer than roomsUpTimeout to reconnect.
+		a.refreshNetwork()
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, roomsUpTimeout)
 	defer cancel()
