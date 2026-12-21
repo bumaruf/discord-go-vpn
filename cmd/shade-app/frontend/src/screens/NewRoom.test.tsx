@@ -55,6 +55,11 @@ const title = () => dialog()?.querySelector('h2')?.textContent
 const code = () => dialog()!.querySelector('input')!
 const submit = () => dialog()!.querySelector<HTMLButtonElement>('[type="submit"]')!
 const type = (text: string) => act(() => actor.fill('Código da sala', text))
+const paste = (text: string) =>
+  act(async () => {
+    const e = new Event('paste', { bubbles: true, cancelable: true })
+    code().dispatchEvent(Object.assign(e, { clipboardData: { getData: () => text } }))
+  })
 const click = (name: string) => act(() => actor.click(name))
 const send = (event: string, data: unknown) => act(async () => actor.emit(event, data))
 const barButton = (name: string) =>
@@ -154,6 +159,27 @@ it('takes a pasted link, and the same one again', async () => {
   expect(dialog()!.textContent).toContain('Esse link não é de uma sala')
 })
 
+it('takes what is pasted over a code already there', async () => {
+  const openLink = vi.fn(async () => true)
+  await open({ ...joining, openLink })
+  await type('k7q4mx')
+  await paste('Entra na minha sala "Quinta do Lethal" no Shade com o código Q7L-5NX')
+  expect(code().value).toBe('Q7L-5NX')
+  await paste('https://shade.exemplo.com/s/K7Q4MX')
+  expect(openLink).toHaveBeenCalledWith('https://shade.exemplo.com/s/K7Q4MX')
+})
+
+it('leaves the window on a link that arrived while joining another room', async () => {
+  let joined = (_: Room) => {}
+  await open({ takeLink: async () => link, joinRoom: () => new Promise((resolve) => (joined = resolve)) })
+  await click('Entrar na sala')
+  expect(code().readOnly).toBe(true)
+  await send('link', { ...link, code: 'K7Q4MX' })
+  await act(async () => joined(lethal))
+  expect(code().value).toBe('K7Q-4MX')
+  expect(submit().disabled).toBe(false)
+})
+
 it('keeps a link opened before signing in for after', async () => {
   let state = signedOut
   await open({ state: async () => state, takeLink: async () => link })
@@ -211,6 +237,14 @@ it('closes on its own tab, leaving the rooms', async () => {
   expect(barButton('Salas').getAttribute('aria-current')).toBe('page')
 })
 
+it('copies the invitation of the room it created', async () => {
+  const copyText = vi.fn(async (_: string) => true)
+  await open({ ...at({ name: 'new', mode: 'create' }), createRoom: enter, copyText })
+  await act(() => actor.fill('Nome da sala', lethal.name))
+  await click('Criar e copiar convite')
+  expect(copyText).toHaveBeenCalledWith('Entra na minha sala "Quinta do Lethal" no Shade: https://shade.exemplo.com/s/Q7L5NX')
+})
+
 it('stays where the person went while the room was being created', async () => {
   let created = (_: typeof lethal) => {}
   await open({ ...at({ name: 'new', mode: 'create' }), createRoom: () => new Promise((resolve) => (created = resolve)) })
@@ -257,4 +291,15 @@ it('opens over another window, and Esc closes only the one on top', async () => 
   expect(title()).toMatch(/^Gerenciar/)
   await esc()
   expect(dialog()).toBeNull()
+})
+
+it('keeps the keyboard when the window under it goes away', async () => {
+  await open(at({ name: 'room', id: rooms[1].id }))
+  await click('Gerenciar a sala')
+  await send('link', link)
+  // Someone else owns the room now, which closes the drawer.
+  list = rooms.map((r) => (r === rooms[1] ? { ...r, owner_id: 'duda' } : r))
+  await send('rooms', null)
+  expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
+  expect(document.activeElement).toBe(code())
 })

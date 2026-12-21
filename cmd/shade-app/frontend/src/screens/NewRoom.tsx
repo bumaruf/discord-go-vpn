@@ -1,5 +1,5 @@
 import { Info } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type ClipboardEvent, type FormEvent } from 'react'
 import { api, errorText, type Link, type Room, type State } from '../api'
 import { Button } from '../components/Button'
 import { cn } from '../components/cn'
@@ -111,7 +111,12 @@ function Join({ link, onEntered, onClose }: Dialog & { link?: Link }) {
   if (link !== shownLink) {
     setShownLink(link)
     setCode(linked)
+    setBusy(false)
   }
+  const latestLink = useRef(link)
+  useEffect(() => {
+    latestLink.current = link
+  }, [link])
 
   useEffect(() => {
     setError('')
@@ -130,13 +135,24 @@ function Join({ link, onEntered, onClose }: Dialog & { link?: Link }) {
     }
   }, [code, attempt])
 
-  function type(value: string) {
+  function change(value: string) {
     setError('')
     if (!value.includes('://')) {
       setCode(pastedCode(value))
       return
     }
-    api.openLink(value).then((ok) => !ok && setError('Esse link não é de uma sala. Cole o código ou o link da sala.'))
+    api
+      .openLink(value)
+      .then((ok) => !ok && setError('Esse link não é de uma sala. Cole o código ou o link da sala.'))
+      .catch((err: unknown) => setError(errorText(err)))
+  }
+
+  /** A whole code or a link takes the place of what is there, instead of landing in the middle of it. */
+  function paste(e: ClipboardEvent) {
+    const text = e.clipboardData.getData('text')
+    if (busy || (!text.includes('://') && pastedCode(text).length < codeLength)) return
+    e.preventDefault()
+    change(text)
   }
 
   function lookAgain() {
@@ -149,17 +165,22 @@ function Join({ link, onEntered, onClose }: Dialog & { link?: Link }) {
     e.preventDefault()
     setBusy(true)
     setError('')
+    // Another link may take this one's place meanwhile.
+    const current = () => stillOpen.current && latestLink.current === link
     try {
       const room = await api.joinRoom(showCode(code))
       toast(`Você entrou em ${room.name}`)
-      if (stillOpen.current) onEntered(room)
+      if (current()) onEntered(room)
     } catch (err) {
+      if (!current()) return
       setError(errorText(err))
       setBusy(false)
     }
   }
 
   const status = codeStatus(lookup)
+  // In the hint's place, which it corrects; under the room it is about.
+  const errorInStatus = error !== '' && status.kind === 'hint'
 
   return (
     <Modal
@@ -187,14 +208,16 @@ function Join({ link, onEntered, onClose }: Dialog & { link?: Link }) {
         spellCheck={false}
         placeholder="K7Q-4MX"
         value={showCode(code)}
-        onChange={(e) => type(e.target.value)}
+        readOnly={busy}
+        onChange={(e) => change(e.target.value)}
+        onPaste={paste}
         aria-invalid={status.kind === 'missing'}
         aria-describedby={statusId}
       />
       <div id={statusId} aria-live="polite" className="flex min-h-[58px] flex-col justify-center">
-        {error && status.kind === 'hint' ? <Failure>{error}</Failure> : <Status status={status} onRetry={lookAgain} />}
+        {errorInStatus ? <Failure>{error}</Failure> : <Status status={status} onRetry={lookAgain} />}
       </div>
-      {status.kind !== 'hint' && <Failure>{error}</Failure>}
+      {!errorInStatus && <Failure>{error}</Failure>}
     </Modal>
   )
 }

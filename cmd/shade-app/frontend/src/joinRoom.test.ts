@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import provisiondRooms from '../../../../internal/provisiond/httpapi/rooms.go?raw'
 import type { RoomPreview } from './api'
 import { codeStatus, foreignLink, pastedCode } from './joinRoom'
 
@@ -35,8 +36,10 @@ describe('codeStatus', () => {
     })
   })
 
-  it('says no room has this code', () => {
-    expect(codeStatus({ error: 'sala não encontrada; confira o código' })).toEqual({
+  it('says no room has this code, which it knows by provisiond’s text', () => {
+    const error = 'sala não encontrada; confira o código'
+    expect(provisiondRooms).toContain(`"${error}"`)
+    expect(codeStatus({ error })).toEqual({
       kind: 'missing',
       text: 'Nenhuma sala com esse código. Confira com quem te mandou.',
     })
