@@ -26,6 +26,12 @@ func (c *client) next(t *testing.T, args ...string) *client {
 	return startApp(t, c.home, args...)
 }
 
+// close kills the app, which leaves the service's tunnels as they are.
+func (c *client) close() {
+	_ = c.cmd.Process.Kill()
+	<-c.exited
+}
+
 func startApp(t *testing.T, home string, args ...string) *client {
 	t.Helper()
 	return startAppVia(t, home, nil, args...)
@@ -50,8 +56,7 @@ func startAppVia(t *testing.T, home string, via []string, args ...string) *clien
 	}
 	go func() { _ = c.cmd.Wait(); close(c.exited) }()
 	t.Cleanup(func() {
-		_ = c.cmd.Process.Kill()
-		<-c.exited
+		c.close()
 		if t.Failed() {
 			t.Logf("appdriver %s output:\n%s", args[0], c.out.String())
 		}

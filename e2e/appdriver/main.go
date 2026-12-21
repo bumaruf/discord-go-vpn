@@ -5,10 +5,17 @@
 //	appdriver logout
 //	appdriver create-room NAME
 //	appdriver join-room CODE
+//	appdriver room-on ID
+//	appdriver room-off ID
+//	appdriver rooms
+//	appdriver open
 //	appdriver send PATH...
 //	appdriver receive CODE
 //	appdriver discord
 //	appdriver saved-token
+//
+// open stays open until killed, as the window does. rooms prints one line per member of each room:
+// room id, nickname, status.
 //
 // It reads and saves the account where the app does, under XDG_CONFIG_HOME, and reaches the
 // service on its socket. It prints what happens and exits nonzero when the click fails.
@@ -19,9 +26,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/netip"
 	"os"
+	"slices"
 	"time"
 
+	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/desktop"
 )
@@ -49,7 +59,7 @@ func (e *events) Emit(name string, data any) {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: appdriver login|logout|create-room|join-room|send|receive|discord|saved-token ...")
+		fmt.Fprintln(os.Stderr, "usage: appdriver login|logout|create-room|join-room|room-on|room-off|rooms|open|send|receive|discord|saved-token ...")
 		os.Exit(2)
 	}
 	ev := &events{login: make(chan desktop.LoginResult, 1), transfers: make(chan []desktop.Transfer, 1024)}
@@ -84,6 +94,18 @@ func run(app *desktop.App, ev *events, cmd string, args []string) error {
 		}
 		fmt.Println("joined", room.Name)
 		return nil
+	case "room-on":
+		return switchRoom(app, args[0], true)
+	case "room-off":
+		return switchRoom(app, args[0], false)
+	case "rooms":
+		return listRooms(app)
+	case "open":
+		if err := start(app); err != nil {
+			return err
+		}
+		fmt.Println("open")
+		select {}
 	case "send":
 		return send(app, ev, args)
 	case "receive":
@@ -115,6 +137,59 @@ func login(app *desktop.App, ev *events, args []string) error {
 		return errors.New(res.Error)
 	}
 	fmt.Println("signed in as", app.State().Account.Nickname)
+	return nil
+}
+
+// switchRoom turns the room on or off, and waits until its address is on the interface or gone.
+func switchRoom(app *desktop.App, id string, on bool) error {
+	if err := start(app); err != nil {
+		return err
+	}
+	list, err := app.Rooms()
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(list, func(r apiclient.Room) bool { return r.ID == id })
+	if i < 0 {
+		return fmt.Errorf("not a member of room %s", id)
+	}
+	subnet, err := netip.ParsePrefix(list[i].Subnet)
+	if err != nil {
+		return err
+	}
+	if err := app.SwitchRoom(id, on); err != nil {
+		return err
+	}
+	if err := until(app, "the switched room", func(st desktop.State) (bool, error) {
+		connected := slices.ContainsFunc(st.Network.Addresses, func(address string) bool {
+			prefix, err := netip.ParsePrefix(address)
+			return err == nil && subnet.Contains(prefix.Addr())
+		})
+		return st.Network.State == desktop.NetworkConnected && connected == on, nil
+	}); err != nil {
+		return err
+	}
+	fmt.Println("switched", id)
+	return nil
+}
+
+func listRooms(app *desktop.App) error {
+	list, err := app.Rooms()
+	if err != nil {
+		return err
+	}
+	for _, room := range list {
+		for _, m := range room.Members {
+			status := "offline"
+			switch {
+			case m.Online:
+				status = "online"
+			case m.SwitchedOff:
+				status = "switched off"
+			}
+			fmt.Println(room.ID, m.Nickname, status)
+		}
+	}
 	return nil
 }
 
@@ -165,14 +240,8 @@ func receive(app *desktop.App, ev *events, code string) error {
 	return nil
 }
 
-// greet follows the service, without the Discord tunnel a person may have the app start, until
-// the service says hello.
+// greet follows the service until it says hello.
 func greet(app *desktop.App) error {
-	settings := app.Settings()
-	settings.AutoDiscord = false
-	if err := app.SaveSettings(settings); err != nil {
-		return err
-	}
 	app.Start(context.Background())
 	return until(app, "the service's hello", func(st desktop.State) (bool, error) {
 		return st.Discord.Phase != "" && st.Network.State != desktop.NetworkNoService, nil

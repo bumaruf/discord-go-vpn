@@ -137,6 +137,7 @@ func TestAReopeningWindowStopsActing(t *testing.T) {
 	win := newFakeWindow(false)
 	_, _, svc := startApp(t, func(a *App) {
 		a.version, a.window, a.settings = "v2.0.0-rc.1", win, Settings{AutoDiscord: true}
+		a.loggedIn, a.session.Server = true, "x"
 	})
 	svc.send(t, control.Event{Hello: &control.Hello{Version: "v2.0.0-rc.2", Phase: control.PhaseIdle}})
 	win.next(t)

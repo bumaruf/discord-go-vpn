@@ -54,6 +54,14 @@ func newApp(t *testing.T, settings Settings) (*App, *recorder, *fakeService) {
 	return startApp(t, func(a *App) { a.settings = settings })
 }
 
+func newSignedInApp(t *testing.T, settings Settings) (*App, *recorder, *fakeService) {
+	t.Helper()
+	return startApp(t, func(a *App) {
+		a.settings = settings
+		a.loggedIn, a.session = true, apiclient.Session{Server: "x", Token: "gvs_ok"}
+	})
+}
+
 // startApp starts an app on a fake service, after setup changed it.
 func startApp(t *testing.T, setup func(*App)) (*App, *recorder, *fakeService) {
 	t.Helper()
@@ -61,6 +69,12 @@ func startApp(t *testing.T, setup func(*App)) (*App, *recorder, *fakeService) {
 	t.Setenv("APPDATA", os.Getenv("XDG_CONFIG_HOME"))
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", os.Getenv("HOME"))
+	return openApp(t, setup)
+}
+
+// openApp starts an app on a fake service of its own, with what an earlier one saved.
+func openApp(t *testing.T, setup func(*App)) (*App, *recorder, *fakeService) {
+	t.Helper()
 	ours, theirs := net.Pipe()
 	svc := &fakeService{conn: control.NewConn(theirs), requests: make(chan control.Request, 16)}
 	go func() {
@@ -119,7 +133,7 @@ func eventually(t *testing.T, ok func() bool) {
 }
 
 func TestStateFollowsTheService(t *testing.T) {
-	app, _, svc := newApp(t, Settings{})
+	app, _, svc := newSignedInApp(t, Settings{})
 	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
 	svc.send(t, control.Event{Rooms: &control.RoomsStatus{
 		State: roomsupervisor.StateConnected, Addresses: []string{"10.20.7.2/24"}, Direct: []string{"a2"},
@@ -139,7 +153,10 @@ func TestStateFollowsTheService(t *testing.T) {
 }
 
 func TestWithoutTheServiceActionsSaySo(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("APPDATA", os.Getenv("XDG_CONFIG_HOME"))
 	app := New(&recorder{}, nil)
+	app.loggedIn = true
 	if err := app.DiscordConnect(); err != errNoService {
 		t.Fatalf("err = %v", err)
 	}
@@ -279,7 +296,7 @@ func TestMeterTurnsCountersIntoRates(t *testing.T) {
 }
 
 func TestOpeningTheAppConnectsDiscordOnce(t *testing.T) {
-	_, _, svc := newApp(t, Settings{AutoDiscord: true})
+	_, _, svc := newSignedInApp(t, Settings{AutoDiscord: true})
 	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
 	if req := svc.next(t); req.Op != control.OpConnect {
 		t.Fatalf("op = %q", req.Op)
@@ -386,9 +403,9 @@ func TestRoomsTurnedOffStayOffAcrossHellos(t *testing.T) {
 	}
 }
 
-// A start the service refuses, such as without an account, leaves the tunnel off with why.
+// A start the service refuses, such as with a suspended account, leaves the tunnel off with why.
 func TestARefusedStartKeepsItsReason(t *testing.T) {
-	app, _, svc := newApp(t, Settings{})
+	app, _, svc := newSignedInApp(t, Settings{})
 	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
 	if err := app.DiscordConnect(); err != nil {
 		t.Fatal(err)
@@ -396,7 +413,7 @@ func TestARefusedStartKeepsItsReason(t *testing.T) {
 	if req := svc.next(t); req.Op != control.OpConnect {
 		t.Fatalf("request = %+v, want connect", req)
 	}
-	const why = "entre na sua conta para ligar o túnel do Discord"
+	const why = "essa conta está suspensa"
 	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseStarting}})
 	svc.send(t, control.Event{Session: &control.Session{Error: why}})
 	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
