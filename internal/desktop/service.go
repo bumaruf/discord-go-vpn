@@ -88,6 +88,7 @@ type registration interface {
 
 var (
 	errNoService  = errors.New("o serviço do Shade não está rodando; reinstale o app")
+	errSignedOut  = errors.New("entre na sua conta primeiro")
 	errNotStopped = errors.New("o serviço não está parado")
 )
 
@@ -205,31 +206,25 @@ func (a *App) listen(conn *control.Conn) {
 				greeted = true
 				time.AfterFunc(replayWait, a.bringRoomsUp)
 			}
-			a.autoDiscord(ev.Hello.Phase)
+			a.restoreDiscord()
 		}
 	}
 }
 
-// bringRoomsUp starts the room interface for a signed-in account when the
-// service holds none, as after a reboot, or when the server had the rooms off.
+// bringRoomsUp starts the room interface for a signed-in account when the service holds none, as
+// after a reboot, or when the server had the rooms off. One already up gets the selection again:
+// the service may have it with other rooms off.
 func (a *App) bringRoomsUp() {
 	a.mu.Lock()
-	want := a.loggedIn && (a.network.State == NetworkOff || a.network.State == NetworkUnavailable)
+	loggedIn := a.loggedIn
+	start := a.network.down() || a.lentSession != a.session.Token
 	a.mu.Unlock()
-	if want {
+	switch {
+	case !loggedIn:
+	case start:
 		_ = a.NetworkUp()
-	}
-}
-
-// autoDiscord starts the tunnel the first time the app reaches the service,
-// when the person wants it; a reconnection keeps what they chose since.
-func (a *App) autoDiscord(phase string) {
-	a.mu.Lock()
-	want := !a.autoDone && a.settings.AutoDiscord && phase == control.PhaseIdle
-	a.autoDone = true
-	a.mu.Unlock()
-	if want {
-		_ = a.DiscordConnect()
+	default:
+		a.selectRooms()
 	}
 }
 
@@ -307,23 +302,31 @@ func (a *App) send(req control.Request) error {
 	return conn.Send(req)
 }
 
-// NetworkUp lends the session to the service, which keeps the rooms up.
+// NetworkUp lends the session to the service, which keeps up the rooms not turned off.
 func (a *App) NetworkUp() error {
+	a.lending.Lock()
+	defer a.lending.Unlock()
 	a.mu.Lock()
-	sess, loggedIn := a.session, a.loggedIn
+	sess, loggedIn, off := a.session, a.loggedIn, a.roomsOff()
 	a.mu.Unlock()
 	if !loggedIn {
-		return errors.New("entre na sua conta primeiro")
+		return errSignedOut
 	}
-	return a.send(control.Request{Op: control.OpRoomsUp, Rooms: &control.AccountSession{
+	err := a.send(control.Request{Op: control.OpRoomsUp, SwitchedOff: off, Rooms: &control.AccountSession{
 		Server: sess.Server, Session: sess.Token, Label: apiclient.DeviceName(),
 	}})
+	if err == nil {
+		a.mu.Lock()
+		a.lentSession = sess.Token
+		a.mu.Unlock()
+	}
+	return err
 }
 
 func (a *App) NetworkDown() error { return a.send(control.Request{Op: control.OpRoomsDown}) }
 
 func (a *App) refreshNetwork() { _ = a.send(control.Request{Op: control.OpRoomsRefresh}) }
 
-func (a *App) DiscordConnect() error { return a.send(control.ConnectRequest()) }
+func (a *App) connectDiscord() error { return a.send(control.ConnectRequest()) }
 
-func (a *App) DiscordDisconnect() error { return a.send(control.Request{Op: control.OpDisconnect}) }
+func (a *App) disconnectDiscord() error { return a.send(control.Request{Op: control.OpDisconnect}) }

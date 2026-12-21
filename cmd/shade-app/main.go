@@ -138,11 +138,8 @@ func main() {
 	tray.OnClick(sh.show)
 	go followTray(app, tray)
 
-	if prefs := core.Settings(); !prefs.AutostartSet {
-		if sh.SetAutostart(true) == nil {
-			prefs.AutostartSet = true
-			_ = core.SaveSettings(prefs)
-		}
+	if !core.AutostartSet() && sh.SetAutostart(true) == nil {
+		_ = core.MarkAutostartSet()
 	}
 	openLinks(core, os.Args[1:])
 
