@@ -41,7 +41,7 @@ export const signedIn: State = {
   discord: discordOn,
   version: 'v2.0.0',
   pages: 'https://shade.exemplo.com',
-  host_name: 'pc-do-rafa',
+  host_name: 'rafa.sala',
   service_stopped: false,
   saved_connection_token: false,
 }
@@ -78,11 +78,13 @@ export const rooms: Room[] = [
     member('Rafa', '10.20.3.4'),
     member('Lia', '10.20.3.1', { owner: true }),
     member('Caio', '10.20.3.2'),
-    member('Duda', '10.20.3.3', { online: false }),
+    member('Duda', '10.20.3.3', { online: false, switched_off: true }),
   ]),
   room('CS de domingo', 'Q2W7RT', '10.20.8.0/24', [
     member('Rafa', '10.20.8.2', { owner: true }),
     member('Duda', '10.20.8.1'),
+    member('Téo', '10.20.8.3', { online: false, switched_off: true }),
+    member('Bia', '10.20.8.4', { online: false }),
   ]),
   room('Minecraft da firma', 'H9P3ZD', '10.20.12.0/24', [
     member('Rafa', '10.20.12.3'),

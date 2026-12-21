@@ -1,32 +1,33 @@
-import type { Room, State } from '../api'
-import { showCode } from '../format'
-import { people, roomBadge, roomReach } from '../rooms'
-import { AvatarStack, Badge, Card, cn } from './ui'
+import { useEffect, useRef } from 'react'
+import type { Room } from '../api'
+import { roomSummary } from '../rooms'
+import { cn } from './cn'
 
-
-/** A room in the list: its code and subnet, who is online and whether this PC reaches them directly. */
-export function RoomCard({ room, state, open }: { room: Room; state: State; open: () => void }) {
-  const reach = roomReach(room, state.account.id, state.network.direct ?? [])
+/** A room in the list beside the one on screen: its name and who else is online in it. */
+export function RoomCard({ room, me, current, onPick }: { room: Room; me: string; current: boolean; onPick: () => void }) {
+  const { text, online } = roomSummary(room, me)
+  const button = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (current) button.current?.scrollIntoView({ block: 'nearest' })
+  }, [current])
 
   return (
-    <Card className="transition-colors hover:border-input">
-      <button type="button" onClick={open} className="flex w-full flex-col gap-3 p-4 text-left">
-        <div className="flex w-full items-start justify-between gap-2">
-          <div className="flex min-w-0 flex-col gap-1">
-            <span className="truncate text-base leading-5 font-medium">{room.name}</span>
-            <span className="font-mono text-xs text-muted-foreground">
-              {showCode(room.code)} · {room.subnet}
-            </span>
-          </div>
-          <Badge>{roomBadge(room)}</Badge>
-        </div>
-        <div className="flex items-center gap-3">
-          <AvatarStack people={people(room)} />
-          {reach && (
-            <span className={cn('text-xs', reach.direct ? 'text-success' : 'text-muted-foreground')}>{reach.text}</span>
-          )}
-        </div>
-      </button>
-    </Card>
+    <button
+      ref={button}
+      type="button"
+      aria-current={current ? 'true' : undefined}
+      title={room.name}
+      onClick={onPick}
+      className={cn(
+        'flex h-[52px] w-full flex-col justify-center rounded-[10px] border px-2.5 text-left press',
+        current ? 'border-line-medallion bg-popover shadow-raised' : 'border-transparent hover:bg-surface-hover',
+      )}
+    >
+      <span className="w-full truncate leading-[18px] font-medium">{room.name}</span>
+      <span className="flex w-full items-center gap-1.5 text-xs leading-4 text-faint">
+        <span aria-hidden className={cn('size-1.5 flex-none rounded-full', online ? 'bg-success' : 'bg-disabled')} />
+        <span className="truncate">{text}</span>
+      </span>
+    </button>
   )
 }

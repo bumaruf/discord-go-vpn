@@ -1,4 +1,4 @@
-export type Toast = { id: number; text: string }
+export type Toast = { id: number; text: string; kind: 'done' | 'news' }
 
 export const toastMs = 2600
 
@@ -12,10 +12,13 @@ function show(next: Toast | null) {
   listeners.forEach((fn) => fn())
 }
 
-/** Confirms, for a moment, what the person just did: "Código copiado". Errors stay in their control. */
-export function toast(text: string) {
+/**
+ * Confirms, for a moment, what the person just did: "Código copiado"; or, as news, what happened
+ * without them. Errors stay in their control.
+ */
+export function toast(text: string, kind: Toast['kind'] = 'done') {
   clearTimeout(timer)
-  show({ id: ++last, text })
+  show({ id: ++last, text, kind })
   timer = setTimeout(() => show(null), toastMs)
 }
 

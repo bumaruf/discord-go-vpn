@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react'
-import { api, on, type Link } from './api'
+import { api, on, type Link, type Room } from './api'
 import { Shell } from './components/Shell'
 import { Home } from './screens/Home'
 import { Login } from './screens/Login'
-import { NewRoom } from './screens/NewRoom'
-import { RoomView } from './screens/RoomView'
 import { Rooms } from './screens/Rooms'
 import { Settings } from './screens/Settings'
 import { Transfers } from './screens/Transfers'
@@ -22,8 +20,11 @@ export type Screen =
 export function App() {
   const state = useAppState()
   const loggedIn = state?.logged_in ?? false
-  const { rooms, error, reload } = useRooms(loggedIn)
+  const roomList = useRooms(loggedIn)
+  const { rooms } = roomList
   const [screen, setScreen] = useState<Screen>({ name: 'home' })
+  // Outlives the rooms screen, which comes back from another tab on the same room.
+  const [lastRoom, setLastRoom] = useState<Room | null>(null)
   const [invite, setInvite] = useState<Link | null>(null)
   // The server of a room link opened before signing in, where its account is.
   const [roomServer, setRoomServer] = useState('')
@@ -55,7 +56,10 @@ export function App() {
       setInvite(null)
       setRoomServer('')
     }
-    else setScreen((s) => (s.name === 'new' ? s : { name: 'home' }))
+    else {
+      setLastRoom(null)
+      setScreen((s) => (s.name === 'new' ? s : { name: 'home' }))
+    }
   }, [loggedIn])
 
   if (!state) return null
@@ -63,21 +67,14 @@ export function App() {
   if (!loggedIn)
     return <Login state={state} invite={invite} roomServer={roomServer} onDropInvite={() => setInvite(null)} />
 
+  const section = sectionOf(screen)
+
   return (
-    <Shell state={state} rooms={rooms} section={sectionOf(screen)} go={setScreen}>
+    <Shell state={state} rooms={rooms} section={section} go={setScreen}>
       {screen.name === 'home' && <Home state={state} rooms={rooms} go={setScreen} />}
-      {screen.name === 'rooms' && <Rooms state={state} rooms={rooms} error={error} go={setScreen} />}
-      {screen.name === 'room' && (
-        <RoomView
-          key={screen.id}
-          state={state}
-          room={rooms?.find((r) => r.id === screen.id) ?? null}
-          loaded={rooms !== null}
-          reload={reload}
-          go={setScreen}
-        />
+      {section === 'rooms' && (
+        <Rooms state={state} list={roomList} screen={screen} last={lastRoom} onShown={setLastRoom} go={setScreen} />
       )}
-      {screen.name === 'new' && <NewRoom key={screen.mode + (screen.link?.code ?? '')} initial={screen} state={state} go={setScreen} />}
       {screen.name === 'transfers' && <Transfers state={state} />}
       {screen.name === 'settings' && <Settings state={state} />}
     </Shell>

@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import roomsFixture from '../../../../testdata/contracts/rooms.json'
-import type { Member, Room, RoomPreview } from './api'
-import { canLeave, invitationText, memberConnection, roomBadge, roomLink, people, roomMeta, roomPresence, roomReach, seats } from './rooms'
+import type { Member, Network, Room, RoomPreview } from './api'
+import { invitationText, memberStatus, people, roomHeading, roomLink, roomPresence, roomSummary, seats, shownRoom } from './rooms'
 
 function member(account_id: string, online: boolean, owner = false): Member {
   return { account_id, nickname: account_id, address: '10.20.1.1', owner, online, switched_off: false }
@@ -20,19 +20,6 @@ function room(members: Member[], extra: Partial<Room> = {}): Room {
     ...extra,
   }
 }
-
-describe('roomBadge', () => {
-  it('counts who is online out of the members, and the room limit', () => {
-    const r = room([member('me', true, true), member('caio', true), member('rafa', true), member('duda', false)])
-    expect(roomBadge(r)).toBe('3/4 online · máx. 8')
-  })
-
-  it('says zero when nobody is online', () => {
-    expect(roomBadge(room([member('me', false, true), member('teo', false)], { max_members: 16 }))).toBe(
-      '0/2 online · máx. 16',
-    )
-  })
-})
 
 describe('people', () => {
   it('maps members to the avatars, offline ones included', () => {
@@ -54,69 +41,83 @@ describe('roomPresence', () => {
   })
 })
 
-describe('roomMeta', () => {
-  it('tells the owner they own the room', () => {
-    expect(roomMeta(room([member('me', true, true)]), 'me')).toBe('10.20.1.0/24 · você é o dono · até 8 pessoas')
+const connected: Network = { state: 'connected', direct: ['caio'] }
+const switchedOff = (id: string): Member => ({ ...member(id, false), switched_off: true })
+
+describe('roomSummary', () => {
+  it('names who else is online', () => {
+    const r = room([member('me', true, true), member('caio', true), member('rafa', true), member('duda', false)])
+    expect(roomSummary(r, 'me')).toEqual({ text: 'caio, rafa online', online: true })
   })
 
-  it('names the owner to a member', () => {
-    const r = room([{ ...member('lia', true, true), nickname: 'Lia' }, member('me', true)], { owner_id: 'lia' })
-    expect(roomMeta(r, 'me')).toBe('10.20.1.0/24 · dono: Lia · até 8 pessoas')
-  })
-})
-
-describe('roomReach', () => {
-  it('is empty while I am not online in the room', () => {
-    expect(roomReach(room([member('me', false, true), member('duda', true)]), 'me', ['duda'])).toBeNull()
-  })
-
-  it('says I am here when I am the only one online', () => {
-    expect(roomReach(room([member('me', true, true), member('duda', false)]), 'me', [])).toEqual({
-      text: 'você está aqui',
-      direct: false,
+  it('says nobody is online when only I am', () => {
+    expect(roomSummary(room([member('me', true, true), member('teo', false)]), 'me')).toEqual({
+      text: 'ninguém online',
+      online: false,
     })
   })
 
-  it('says I am here while someone online goes via the server', () => {
-    const r = room([member('me', true, true), member('caio', true), member('rafa', true)])
-    expect(roomReach(r, 'me', ['caio'])).toEqual({ text: 'você está aqui', direct: false })
-  })
-
-  it('says the connection is direct when it is with everyone online', () => {
-    const r = room([member('me', true, true), member('caio', true), member('rafa', true), member('duda', false)])
-    expect(roomReach(r, 'me', ['caio', 'rafa'])).toEqual({ text: 'conexão direta com todos', direct: true })
+  it('counts who has the room switched off, never me', () => {
+    const r = room([switchedOff('me'), member('caio', true), switchedOff('duda')])
+    expect(roomSummary(r, 'me').text).toBe('caio online · 1 desligado')
+    expect(roomSummary(room([member('me', true), switchedOff('duda'), switchedOff('teo')]), 'me').text).toBe(
+      'ninguém online · 2 desligados',
+    )
   })
 })
 
-describe('memberConnection', () => {
-  it('shows a dash for me', () => {
-    expect(memberConnection(member('me', true), 'me', [])).toEqual({ kind: 'self', text: '—' })
+describe('roomHeading', () => {
+  it('counts everyone, me included, and the limit', () => {
+    const r = room([member('me', true, true), member('caio', true), switchedOff('duda'), member('teo', false)])
+    expect(roomHeading(r, 'me', connected)).toBe('2 online · 1 desligado · máx. 8')
   })
 
-  it('shows offline for a member who is not connected', () => {
-    expect(memberConnection(member('duda', false), 'me', ['duda'])).toEqual({ kind: 'offline', text: 'offline' })
-  })
-
-  it('shows direct for a member this PC reaches without the server', () => {
-    expect(memberConnection(member('caio', true), 'me', ['caio'])).toEqual({ kind: 'direct', text: 'direto' })
-  })
-
-  it('shows via the server for an online member without a direct path', () => {
-    expect(memberConnection(member('rafa', true), 'me', ['caio'])).toEqual({ kind: 'relay', text: 'via servidor' })
+  it('leaves me out while this PC is off the rooms network, whatever the server still says', () => {
+    const r = room([member('me', true, true), member('caio', true)])
+    expect(roomHeading(r, 'me', { state: 'retrying' })).toBe('1 online · máx. 8')
+    expect(roomHeading(room([member('me', true, true)]), 'me', { state: 'off' })).toBe('ninguém online · máx. 8')
   })
 })
 
-describe('canLeave', () => {
-  it('lets a member leave', () => {
-    expect(canLeave(room([member('lia', true, true), member('me', true)], { owner_id: 'lia' }), 'me')).toBe(true)
+describe('memberStatus', () => {
+  it.each([
+    ['me', member('me', true), { kind: 'self', text: 'este PC', online: true }],
+    ['a member this PC reaches without the server', member('caio', true), { kind: 'direct', text: 'direto', online: true }],
+    ['an online member without a direct path', member('rafa', true), { kind: 'relay', text: 'via servidor', online: true }],
+    ['a member with the room switched off', switchedOff('caio'), { kind: 'switched_off', text: 'desligado', online: false }],
+    ['a member who is not connected', member('caio', false), { kind: 'offline', text: 'offline', online: false }],
+  ])('of %s', (_, m, status) => {
+    expect(memberStatus(m, 'me', connected)).toEqual(status)
   })
 
-  it('keeps the owner of a room with others in it from leaving', () => {
-    expect(canLeave(room([member('me', true, true), member('caio', true)]), 'me')).toBe(false)
+  it('has no path to tell while this PC is off the rooms network', () => {
+    const down: Network = { state: 'retrying', direct: ['caio'] }
+    expect(memberStatus(member('caio', true), 'me', down)).toEqual({ kind: 'online', text: 'online', online: true })
+    expect(memberStatus(member('me', true), 'me', down)).toEqual({ kind: 'offline', text: 'offline', online: false })
   })
 
-  it('lets an owner alone in the room leave', () => {
-    expect(canLeave(room([member('me', true, true)]), 'me')).toBe(true)
+  it('is only online or offline from a server without the switched_off field', () => {
+    const { switched_off: _, ...old } = member('caio', false)
+    expect(memberStatus(old as Member, 'me', connected).kind).toBe('offline')
+    expect(roomSummary(room([member('me', true), old as Member]), 'me').text).toBe('ninguém online')
+  })
+})
+
+describe('shownRoom', () => {
+  const list = [room([], { id: 'r1' }), room([], { id: 'r2' })]
+
+  it('is the chosen one', () => {
+    expect(shownRoom(list, 'r2')).toBe(list[1])
+  })
+
+  it('is the first when none was chosen or the chosen one is gone', () => {
+    expect(shownRoom(list, '')).toBe(list[0])
+    expect(shownRoom(list, 'gone')).toBe(list[0])
+  })
+
+  it('is none without rooms, or before they load', () => {
+    expect(shownRoom([], 'r1')).toBeNull()
+    expect(shownRoom(null, 'r1')).toBeNull()
   })
 })
 

@@ -21,7 +21,7 @@ export function tunnelPill(state: State): Pill {
   return { tone: 'warning', text: discordLabel(d) }
 }
 
-function othersOnline(room: Room, me: string): boolean {
+export function othersOnline(room: Room, me: string): boolean {
   return room.members.some((m) => m.online && m.account_id !== me)
 }
 
