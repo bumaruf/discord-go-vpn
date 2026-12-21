@@ -1,0 +1,212 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { actor } from '../../dev/actor'
+import { rooms, sampleApi, signedIn } from '../../dev/samples'
+import { api, type Room } from '../api'
+import { App } from '../App'
+import { shownToast, toast } from './toast'
+
+vi.mock('@wailsio/runtime', () => import('../../dev/runtime'))
+
+const g = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+g.IS_REACT_ACT_ENVIRONMENT = true
+// jsdom has no layout to scroll.
+Element.prototype.scrollIntoView = () => {}
+
+const [valheim, mine] = rooms
+let root: Root
+/** What the server lists; the calls below change it as the server would. */
+let list: Room[]
+
+function change(more: Partial<Room>): Room {
+  const next = { ...list.find((r) => r.id === mine.id)!, ...more }
+  list = list.map((r) => (r.id === mine.id ? next : r))
+  return next
+}
+const updateRoom = vi.fn<typeof api.updateRoom>()
+const kickMember = vi.fn<typeof api.kickMember>()
+const transferRoom = vi.fn<typeof api.transferRoom>()
+const rotateCode = vi.fn<typeof api.rotateCode>()
+
+beforeEach(() => {
+  list = rooms
+  toast('nada ainda')
+  updateRoom.mockReset().mockImplementation(async (_, name, max) =>
+    change({ ...(name && { name }), ...(max && { max_members: max }) }),
+  )
+  kickMember.mockReset().mockImplementation(async (_, id) =>
+    change({ members: mine.members.filter((m) => m.account_id !== id) }),
+  )
+  transferRoom.mockReset().mockImplementation(async (_, id) => change({ owner_id: id }))
+  rotateCode.mockReset().mockImplementation(async () => change({ code: 'W5J8QZ' }))
+})
+afterEach(() => {
+  act(() => root.unmount())
+  document.body.replaceChildren()
+})
+
+async function open(room: Room) {
+  Object.assign(api, sampleApi, {
+    state: async () => signedIn,
+    reopenedScreen: async () => JSON.stringify({ name: 'room', id: room.id }),
+    rooms: async () => list,
+    updateRoom,
+    kickMember,
+    transferRoom,
+    rotateCode,
+  })
+  root = createRoot(document.body.appendChild(document.createElement('div')))
+  await act(async () => root.render(<App />))
+}
+async function manage() {
+  await open(mine)
+  await click('Gerenciar a sala')
+}
+const click = (name: string) => act(() => actor.click(name))
+const button = (name: string) =>
+  [...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === name)
+const drawer = () => document.querySelector('[role="dialog"]')
+const limit = () => document.querySelector('[role="radio"][aria-checked="true"]')?.textContent
+const errors = () => [...document.querySelectorAll('[role="alert"]')].map((e) => e.textContent).filter(Boolean)
+const refuse = (message: string) => async () => {
+  throw new Error(message)
+}
+
+it('lets the owner manage and delete the room, not leave it', async () => {
+  await open(mine)
+  expect(button('Sair da sala')).toBeUndefined()
+  await click('Gerenciar a sala')
+  expect(button('Apagar sala')).toBeDefined()
+  expect(button('Tirar Rafa da sala')).toBeUndefined()
+})
+
+it('lets a member who is not the owner only leave it', async () => {
+  await open(valheim)
+  expect(button('Gerenciar a sala')).toBeUndefined()
+  expect(button('Sair da sala')).toBeDefined()
+})
+
+it('saves the name alone, by its button', async () => {
+  await manage()
+  expect(button('Salvar')!.disabled).toBe(true)
+  await act(() => actor.fill('Nome', '  CS de sábado '))
+  await click('Salvar')
+  expect(updateRoom.mock.calls).toEqual([[mine.id, 'CS de sábado', 0]])
+  expect(drawer()!.querySelector('h2')!.textContent).toBe('Gerenciar CS de sábado')
+  expect(shownToast()?.text).toBe('Nome salvo')
+  expect(button('Salvar')!.disabled).toBe(true)
+})
+
+it('saves the limit alone, as it is chosen', async () => {
+  await manage()
+  await act(() => actor.fill('Nome', 'não salvo'))
+  await click('16')
+  expect(updateRoom.mock.calls).toEqual([[mine.id, '', 16]])
+  expect(limit()).toBe('16')
+  expect(shownToast()?.text).toBe('Limite: até 16 pessoas')
+  expect(button('2')!.disabled).toBe(true)
+})
+
+it('saves limits chosen in a row one at a time, so the last one stays', async () => {
+  await manage()
+  const answers: (() => void)[] = []
+  updateRoom.mockImplementation((_, __, max) => new Promise((done) => answers.push(() => done(change({ max_members: max })))))
+  await click('16')
+  await click('32')
+  expect(updateRoom).toHaveBeenCalledTimes(1)
+  await act(async () => answers[0]())
+  expect(updateRoom).toHaveBeenCalledTimes(2)
+  await act(async () => answers[1]())
+  expect(limit()).toBe('32')
+})
+
+it('goes back to the saved limit when the server refuses another', async () => {
+  await manage()
+  updateRoom.mockImplementation(refuse('o limite precisa ser de 2 a 253 pessoas'))
+  await click('5')
+  expect(limit()).toBe('8')
+  expect(errors()).toEqual(['o limite precisa ser de 2 a 253 pessoas'])
+})
+
+it('shows the new code', async () => {
+  await manage()
+  await click('Trocar o código')
+  expect(drawer()!.textContent).toContain('W5J-8QZ')
+  expect(shownToast()?.text).toBe('Código trocado. O antigo não funciona mais.')
+})
+
+it('takes someone out only after asking in their row, and stays open', async () => {
+  await manage()
+  await click('Tirar Duda da sala')
+  expect(errors()).toEqual(['Tirar Duda da sala?'])
+  expect(document.activeElement).toBe(button('Cancelar'))
+  await click('Cancelar')
+  expect(kickMember).not.toHaveBeenCalled()
+  expect(document.activeElement).toBe(button('Tirar Duda da sala'))
+
+  await click('Tirar Duda da sala')
+  await click('Tirar')
+  expect(kickMember.mock.calls).toEqual([[mine.id, 'duda']])
+  expect(button('Tirar Duda da sala')).toBeUndefined()
+  expect(drawer()).not.toBeNull()
+  expect(shownToast()?.text).toBe('Duda saiu da sala')
+})
+
+it('asks one thing at a time', async () => {
+  await manage()
+  await click('Tirar Duda da sala')
+  await click('Passar a sala para Bia')
+  expect(errors()).toEqual(['Passar a sala para Bia? Você deixa de ser o dono.'])
+  await click('Apagar sala')
+  expect(errors()).toHaveLength(1)
+  expect(button('Passar a sala para Bia')).toBeDefined()
+})
+
+it('closes once the room is someone else’s, who may give it back without it opening again', async () => {
+  await manage()
+  await click('Passar a sala para Duda')
+  await click('Passar')
+  expect(transferRoom.mock.calls).toEqual([[mine.id, 'duda']])
+  expect(drawer()).toBeNull()
+  expect(button('Sair da sala')).toBeDefined()
+  expect(shownToast()?.text).toBe(`${mine.name} agora é de Duda`)
+
+  change({ owner_id: 'rafa' })
+  await act(async () => actor.emit('rooms', null))
+  expect(button('Gerenciar a sala')).toBeDefined()
+  expect(drawer()).toBeNull()
+})
+
+it('says beside the action what the server refused, and stays open', async () => {
+  await manage()
+  transferRoom.mockImplementation(refuse('essa pessoa não está na sala'))
+  await click('Passar a sala para Duda')
+  await click('Passar')
+  const row = [...drawer()!.querySelectorAll('li')].find((li) => li.textContent!.includes('essa pessoa não está na sala'))
+  expect(row?.textContent).toContain('Passar a sala para Duda?')
+
+  api.deleteRoom = refuse('o servidor não respondeu')
+  await click('Apagar sala')
+  expect(errors()).not.toContain('essa pessoa não está na sala')
+  await click('Apagar sala')
+  expect(errors()).toContain('o servidor não respondeu')
+  expect(drawer()!.querySelector('h2')!.textContent).toBe(`Gerenciar ${mine.name}`)
+})
+
+it('sends a double click once', async () => {
+  await manage()
+  rotateCode.mockImplementation(() => new Promise(() => {}))
+  await click('Trocar o código')
+  await click('Trocar o código')
+  expect(rotateCode).toHaveBeenCalledTimes(1)
+})
+
+it('keeps the question open when leaving fails', async () => {
+  await open(valheim)
+  api.leaveRoom = refuse('o servidor não respondeu')
+  await click('Sair da sala')
+  await act(async () => document.querySelector<HTMLElement>('[role="dialog"] [type="submit"]')!.click())
+  expect(drawer()!.textContent).toContain('o servidor não respondeu')
+})

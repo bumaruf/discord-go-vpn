@@ -1,6 +1,6 @@
-import type { KeyboardEvent } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 
-export type Segment<T> = { value: T; label: string; disabled?: boolean }
+export type Segment<T> = { value: T; label: ReactNode; disabled?: boolean }
 
 /** The one option Tab stops at: the chosen one, or the first enabled when that can't be. */
 export function reachableSegment<T>(options: Segment<T>[], value: T): T | undefined {

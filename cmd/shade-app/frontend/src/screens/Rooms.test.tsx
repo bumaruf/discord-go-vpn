@@ -158,7 +158,7 @@ it('says the owner deleted the room, and not that it is gone', async () => {
   api.rooms = () => new Promise(() => {})
   await click('Gerenciar a sala')
   await click('Apagar sala')
-  await click('Apagar')
+  await click('Apagar sala')
   expect(shown()).toBe(valheim.name)
   expect(shownToast()?.text).toBe(`${cs.name} foi apagada`)
 })
