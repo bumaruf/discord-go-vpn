@@ -35,14 +35,15 @@ export function TextField({
       <label htmlFor={input} className="text-[13px] leading-[18px] text-muted-foreground">
         {label}
       </label>
-      <div className="flex gap-2">
+      {/* The shake is on the row: on the input itself, WebKitGTK stops painting its text. */}
+      <div className={cn('flex gap-2', error && 'animate-shake')}>
         <input
           id={input}
           aria-invalid={!!error}
           aria-describedby={cn(hint ? `${own}-hint` : '', error !== undefined && `${own}-error`) || undefined}
           className={cn(
             'min-w-0 flex-1 border bg-black transition-colors placeholder:text-placeholder focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-            error ? 'animate-shake border-danger-field' : 'border-line-control',
+            error ? 'border-danger-field' : 'border-line-control',
             sizes[size],
             className,
           )}
