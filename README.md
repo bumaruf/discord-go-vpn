@@ -17,6 +17,7 @@ downloads — continua na rede normal. No celular, o app Android faz o mesmo.
 - [Compilando](#compilando)
 - [Atualização automática](#atualização-automática)
   - [Arquivos da release](#arquivos-da-release)
+- [Publicando o site](#publicando-o-site)
 - [Quando o Windows acusa o executável](#quando-o-windows-acusa-o-executável)
 - [Decisões de projeto](#decisões-de-projeto)
 - [Estrutura do repositório](#estrutura-do-repositório)
@@ -621,6 +622,29 @@ binários, os instaladores do Windows, os pacotes do Linux, o APK do Android, o 
 secret não corresponder à `publicKey` do código, para nunca publicar uma versão
 que os clientes recusariam.
 
+## Publicando o site
+
+A landing page é um Worker só de arquivos estáticos, na mesma conta Cloudflare
+do painel, configurado em [`site/wrangler.jsonc`](site/wrangler.jsonc). O que está
+em `site/public/` vai ao ar como está; os cabeçalhos de segurança e de cache
+ficam em [`_headers`](site/public/_headers). O workflow
+[`deploy-site.yml`](.github/workflows/deploy-site.yml) publica:
+
+- **Pull request** que muda `site/`: um Worker só dele, `shade-site-pr-<n>`, num
+  endereço `workers.dev` comentado no PR. Ele é público, não conhece o domínio
+  nem o Worker de produção, e some quando o PR fecha.
+- **Produção:** o Worker `shade-site`, em **`shade.bumaruf.dev`**. Um merge na
+  `main` não publica nada: o site sai por último no bloco, em *Actions → Deploy →
+  Run workflow* ([`docs/process.md`](docs/process.md)).
+
+Os secrets são os do painel (`CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID`,
+em [`panel/README.md`](panel/README.md#montando-do-zero)). O primeiro deploy cria o
+Worker e o domínio, com o DNS e o certificado: o token precisa de *Workers
+Scripts: Edit* na conta e *Workers Routes: Edit* na zona `bumaruf.dev`, e
+`shade` não pode ter um registro de DNS antes disso.
+
+Para ver o site no computador: `cd site && npm ci && npm run dev`.
+
 ## Quando o Windows acusa o executável
 
 O SmartScreen avisa na primeira execução e o Defender pode marcar o arquivo como
@@ -693,7 +717,7 @@ internal/wg/           lê o .conf
 mobile/                a API Go que o gomobile empacota para o app Android
 panel/                 painel de administração (Next.js num Cloudflare Worker)
 server/                o que roda na VPS (Docker Compose, Caddy, scripts)
-site/                  a landing page: arquivos estáticos em public/, sem etapa de build
+site/                  a landing page: arquivos estáticos em public/, sem etapa de build, num Cloudflare Worker
 testdata/contracts/    os formatos de rede que o Go e o painel conferem
 docs/                  glossário dos termos do domínio e notas de suporte
 install.sh             o script de instalação do Linux: baixa a release e a entrega ao programa (internal/sysinstall)

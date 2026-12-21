@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The default config never claims the domain: a pull request deploys it as the Worker
+  // shade-site-pr-<n>. Only "env.production" writes to the public site.
+  "name": "shade-site-dev",
+  "compatibility_date": "2026-10-14",
+  "assets": { "directory": "public" },
+  "workers_dev": true,
+  "preview_urls": false,
+  "env": {
+    "production": {
+      "name": "shade-site",
+      "workers_dev": false,
+      "routes": [{ "pattern": "shade.bumaruf.dev", "custom_domain": true }]
+    }
+  }
+}

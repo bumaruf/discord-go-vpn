@@ -130,3 +130,78 @@ func TestTheFaviconIsTheBrandIcon(t *testing.T) {
 		t.Error("public/favicon.svg differs from build/brand/shade-icon.svg: copy it again")
 	}
 }
+
+// deployConfig is the part of wrangler.jsonc that decides which Worker and address a deploy writes to.
+type deployConfig struct {
+	Name       string `json:"name"`
+	WorkersDev bool   `json:"workers_dev"`
+	Routes     []struct {
+		Pattern      string `json:"pattern"`
+		CustomDomain bool   `json:"custom_domain"`
+	} `json:"routes"`
+	Assets struct {
+		Directory string `json:"directory"`
+	} `json:"assets"`
+}
+
+func TestOnlyProductionClaimsTheDomain(t *testing.T) {
+	data, err := os.ReadFile("wrangler.jsonc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var config struct {
+		deployConfig
+		Route string                  `json:"route"`
+		Env   map[string]deployConfig `json:"env"`
+	}
+	comments := regexp.MustCompile(`(?m)^\s*//.*$`)
+	if err := json.Unmarshal(comments.ReplaceAll(data, nil), &config); err != nil {
+		t.Fatalf("wrangler.jsonc (comments on their own lines, no trailing commas): %v", err)
+	}
+
+	if config.Assets.Directory != "public" {
+		t.Errorf("the Worker serves %q, want public", config.Assets.Directory)
+	}
+	if len(config.Routes) != 0 || config.Route != "" || !config.WorkersDev {
+		t.Error("the default config, which previews deploy, must have a workers.dev address and no route")
+	}
+	production := config.Env["production"]
+	if production.Name != "shade-site" || production.Name == config.Name {
+		t.Errorf("production is the Worker %q and the default is %q, want shade-site and another", production.Name, config.Name)
+	}
+	if production.WorkersDev {
+		t.Error("production also answers on workers.dev")
+	}
+	if len(production.Routes) != 1 || production.Routes[0].Pattern != "shade.bumaruf.dev" || !production.Routes[0].CustomDomain {
+		t.Errorf("production's routes are %+v, want the custom domain shade.bumaruf.dev", production.Routes)
+	}
+}
+
+// The policy in public/_headers has no 'unsafe-inline', so the browser would drop these silently.
+func TestThePageHasNothingInline(t *testing.T) {
+	page, err := os.ReadFile("public/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for what, inline := range map[string]*regexp.Regexp{
+		"a style attribute": regexp.MustCompile(`\sstyle\s*=`),
+		"a <style>":         regexp.MustCompile(`<style\b`),
+		"an event handler":  regexp.MustCompile(`\son[a-z]+\s*=`),
+		"an inline script":  regexp.MustCompile(`<script\b[^>]*>[^<]`),
+	} {
+		if found := inline.Find(page); found != nil {
+			t.Errorf("the page has %s: %q", what, found)
+		}
+	}
+	headers, err := os.ReadFile("public/_headers")
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := regexp.MustCompile(`(?m)^\s+Content-Security-Policy: (.+)$`).FindSubmatch(headers)
+	if policy == nil {
+		t.Fatal("public/_headers sends no Content-Security-Policy")
+	}
+	if !bytes.HasPrefix(policy[1], []byte("default-src 'none'; ")) || bytes.Contains(policy[1], []byte("unsafe-")) || bytes.Contains(policy[1], []byte("http")) {
+		t.Errorf("the policy %q lets in more than the site's own files", policy[1])
+	}
+}
