@@ -1,30 +1,18 @@
 import { LogOut, QrCode } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { api, errorText, type Settings as Prefs, type State } from '../api'
+import { api, errorText, type State } from '../api'
 import { PageHeader } from '../components/PageHeader'
 import { LoginQRDialog } from '../components/LoginQRDialog'
 import { Button, Card, ErrorText, Toggle } from '../components/ui'
 
 export function Settings({ state }: { state: State }) {
-  const [prefs, setPrefs] = useState<Prefs | null>(null)
   const [autostart, setAutostart] = useState<boolean | null>(null)
   const [error, setError] = useState('')
   const [loginQR, setLoginQR] = useState(false)
 
   useEffect(() => {
-    api.settings().then(setPrefs)
     api.autostart().then(setAutostart)
   }, [])
-
-  async function save(next: Prefs) {
-    setError('')
-    try {
-      await api.saveSettings(next)
-      setPrefs(next)
-    } catch (err) {
-      setError(errorText(err))
-    }
-  }
 
   async function toggleAutostart(on: boolean) {
     setError('')
@@ -52,18 +40,6 @@ export function Settings({ state }: { state: State }) {
                 <LogOut />
                 Sair da conta
               </Button>
-            </Row>
-          </Group>
-
-          <Group title="Discord">
-            <Row label="Ligar o túnel ao abrir o Shade" hint="O Discord reinicia dentro do túnel">
-              {prefs && (
-                <Toggle
-                  label="Ligar o túnel ao abrir o Shade"
-                  checked={prefs.auto_discord}
-                  onChange={(on) => save({ ...prefs, auto_discord: on })}
-                />
-              )}
             </Row>
           </Group>
 

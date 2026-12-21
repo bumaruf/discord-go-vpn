@@ -234,8 +234,11 @@ atividade das salas, a criação e a entrada por código, as transferências de
 arquivos e as configurações. Fica na bandeja ao fechar a janela.
 
 Quem segura a rede é sempre o serviço (Linux ou Windows): o app só conversa com
-ele e empresta a sessão da conta para o túnel e a rede das salas subirem. Depois do login, as salas sobem sozinhas; ao abrir, o túnel do
-Discord liga se a opção estiver marcada (padrão).
+ele e empresta a sessão da conta para o túnel e a rede das salas subirem. O app
+lembra, por conta, como a pessoa deixou o túnel do Discord e cada sala, e os
+restaura ao abrir e ao entrar na conta. Na primeira entrada de uma conta, as
+salas sobem ligadas e o túnel fica desligado, sem mexer no Discord aberto. Uma
+queda, um erro e a saída da conta não mudam o que ficou lembrado.
 
 - **Linux (amd64):** um arquivo só, o `shade`, que leva a janela dentro.
   Aberto sem argumentos (ou com `--hidden` ou um link), ele a carrega da memória
@@ -448,8 +451,10 @@ conta. As salas também sobem
 "computadores", cada um num namespace de rede com o próprio serviço, entram na
 mesma sala, se alcançam direto, sem o relay, e trocam uma conexão TCP; com o
 UDP entre eles bloqueado, como num NAT restrito, a sala continua pelo relay. Com
-duas salas em comum, um dos PCs desliga uma: ninguém se alcança por ela, a outra
-segue de pé, e tudo volta quando ele a religa. A
+duas salas em comum, um dos PCs desliga uma pelo app: ninguém se alcança por
+ela, a outra segue de pé e o outro o vê como "desligado". Continua assim depois
+que o app fecha e abre e que o serviço reinicia, e tudo volta quando ele a
+religa. A
 transferência de arquivos roda entre os apps deles:
 uma pasta chega igual sem que a `wg1` carregue os bytes; sem caminho direto,
 falha em 30 segundos; com o caminho cortado no meio, cancela depois de 60

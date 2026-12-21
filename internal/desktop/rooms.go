@@ -13,7 +13,14 @@ const (
 )
 
 func (a *App) Rooms() ([]apiclient.Room, error) {
-	return call(a, func(ctx context.Context, c *apiclient.Client) ([]apiclient.Room, error) { return c.Rooms(ctx) })
+	a.mu.Lock()
+	choices := a.roomChoices
+	a.mu.Unlock()
+	list, err := call(a, func(ctx context.Context, c *apiclient.Client) ([]apiclient.Room, error) { return c.Rooms(ctx) })
+	if err == nil {
+		a.forgetLeftRooms(list, choices)
+	}
+	return list, err
 }
 
 func (a *App) CreateRoom(name string, maxMembers int) (apiclient.Room, error) {
@@ -29,7 +36,13 @@ func (a *App) PreviewRoom(code string) (apiclient.RoomPreview, error) {
 }
 
 func (a *App) JoinRoom(code string) (apiclient.Room, error) {
-	return change(a, func(ctx context.Context, c *apiclient.Client) (apiclient.Room, error) { return c.JoinRoom(ctx, code) })
+	return change(a, func(ctx context.Context, c *apiclient.Client) (apiclient.Room, error) {
+		room, err := c.JoinRoom(ctx, code)
+		if err == nil {
+			a.startRoomOn(room.ID)
+		}
+		return room, err
+	})
 }
 
 func (a *App) UpdateRoom(id, name string, maxMembers int) (apiclient.Room, error) {

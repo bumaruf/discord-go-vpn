@@ -56,6 +56,12 @@ type App struct {
 	// reopenedFor and reopenedScreen are what the reopen that started this window carried.
 	reopenedFor, reopenedScreen string
 
+	// lending orders what lends the service the session and the rooms turned off, so the last
+	// selection it hears is the current one.
+	lending sync.Mutex
+	// savingSettings orders the writes of app.json; it is taken before mu.
+	savingSettings sync.Mutex
+
 	mu          sync.Mutex
 	session     apiclient.Session
 	loggedIn    bool
@@ -66,8 +72,12 @@ type App struct {
 	discord     Discord
 	settings    Settings
 	link        *Link
-	// autoDone says the Discord tunnel was already started once this run.
-	autoDone bool
+	// discordRestored says this run already put the account's tunnel back as it was left.
+	discordRestored bool
+	// lentSession is the last session token the service took with the room network.
+	lentSession string
+	// roomChoices counts the changes to the account's room switches.
+	roomChoices int
 	// serviceStopped says the service is installed but not running.
 	serviceStopped bool
 	// tokenInUserConfig and tokenInService are State.SavedConnectionToken's two places.
@@ -96,6 +106,8 @@ func New(emit Emitter, win Window) *App {
 		ctx: context.Background(), settings: loadSettings(), changed: make(chan struct{}),
 	}
 	a.session, a.loggedIn = apiclient.LoadSession()
+	// An earlier run of the app lent it, if the service holds a room network at all.
+	a.lentSession = a.session.Token
 	a.tokenInUserConfig = connectiontoken.Saved() != ""
 	return a
 }
@@ -107,10 +119,11 @@ func (a *App) Start(ctx context.Context) {
 	a.ctx = ctx
 	loggedIn := a.loggedIn
 	a.mu.Unlock()
-	go a.followService(ctx)
 	if loggedIn {
+		a.adoptTunnelChoice()
 		a.startFeed()
 	}
+	go a.followService(ctx)
 }
 
 func (a *App) client() *apiclient.Client {
@@ -153,8 +166,10 @@ type State struct {
 	ServerHost    string  `json:"server_host,omitempty"`
 	DefaultServer string  `json:"default_server"`
 	Network       Network `json:"network"`
-	Discord       Discord `json:"discord"`
-	Version       string  `json:"version"`
+	// RoomsOff lists the ids of the account's rooms turned off on this PC; never nil.
+	RoomsOff []string `json:"rooms_off"`
+	Discord  Discord  `json:"discord"`
+	Version  string   `json:"version"`
 	// Pages is where room links point, known only for the default server.
 	Pages string `json:"pages,omitempty"`
 	// HostName is what this PC answers to in its rooms' DNS.
@@ -174,7 +189,7 @@ func (a *App) State() State {
 	}
 	return State{
 		LoggedIn: a.loggedIn, Account: a.session.Account, Server: server, ServerHost: apiclient.Host(server),
-		DefaultServer: apiclient.DefaultServer, Network: a.network, Discord: a.discord,
+		DefaultServer: apiclient.DefaultServer, Network: a.network, Discord: a.discord, RoomsOff: a.roomsOff(),
 		Version: a.version, Pages: apiclient.PagesFor(server),
 		HostName: hostName(a.session.Account.Nickname), ServiceStopped: a.serviceStopped,
 		SavedConnectionToken: a.tokenInUserConfig || a.tokenInService,

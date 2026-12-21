@@ -9,6 +9,7 @@ function state(discord: Partial<Discord> = {}, network: NetworkState = 'connecte
     server: 'vpn-api.bumaruf.dev',
     default_server: 'vpn-api.bumaruf.dev',
     network: { state: network },
+    rooms_off: [],
     discord: {
       phase: 'idle',
       label: 'desligado',

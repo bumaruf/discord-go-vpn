@@ -32,6 +32,8 @@ type pc struct {
 	n       int
 	netns   string
 	runtime string // the service's RuntimeDirectory, one per pc
+	home    string // the service's
+	discord string
 	service *exec.Cmd
 	out     *syncBuffer
 	exited  chan struct{}
@@ -39,7 +41,7 @@ type pc struct {
 
 func startPC(t *testing.T, n int) *pc {
 	t.Helper()
-	p := &pc{n: n, netns: pcNetns(n), runtime: t.TempDir(), out: &syncBuffer{}, exited: make(chan struct{})}
+	p := &pc{n: n, netns: pcNetns(n), runtime: t.TempDir(), out: &syncBuffer{}}
 	veth, inside := pcVeth(n), pcVeth(n)+"p"
 	gateway := fmt.Sprintf("10.30.%d.1", n)
 
@@ -62,39 +64,60 @@ func startPC(t *testing.T, n int) *pc {
 		runCmd(t, "iptables", "-I", "FORWARD", "1", dir, veth, "-j", "ACCEPT")
 	}
 
-	// The pc gets no system bus: its resolvectl would reach the host's resolved and set the DNS
-	// of the host's link with shade0's ifindex from the pc's namespace (the runner's eth0).
-	home := t.TempDir()
-	p.service = exec.Command("ip", "netns", "exec", p.netns, "sh", "-c",
-		`{ [ ! -d /run/dbus ] || mount --bind "$0" /run/dbus; } && exec "$@"`, t.TempDir(),
-		filepath.Join(env.bin, "shade"), "service", "-user", "root", "-discord", newDiscordStub(t, home).path)
-	p.service.Env = append(withoutSudo(os.Environ()),
-		"HOME="+home,
-		"XDG_CONFIG_HOME="+configHome(home),
-		"RUNTIME_DIRECTORY="+p.runtime,
-		"SSL_CERT_FILE="+env.publicCA,
-	)
-	p.service.Stdout, p.service.Stderr = p.out, p.out
-	if err := p.service.Start(); err != nil {
-		t.Fatal(err)
-	}
-	go func() { _ = p.service.Wait(); close(p.exited) }()
+	p.home = t.TempDir()
+	p.discord = newDiscordStub(t, p.home).path
 	t.Cleanup(func() {
-		_ = p.service.Process.Signal(syscall.SIGTERM)
-		select {
-		case <-p.exited:
-		case <-time.After(waitTimeout):
-			_ = p.service.Process.Kill()
-			<-p.exited
-		}
+		p.stopService()
 		if t.Failed() {
 			t.Logf("pc %d service output:\n%s", n, p.out.String())
 		}
 	})
-	if err := waitFor(func() bool { _, err := os.Stat(p.socket()); return err == nil }); err != nil {
-		t.Fatalf("pc %d's service never opened %s", n, p.socket())
-	}
+	p.startService(t)
 	return p
+}
+
+func (p *pc) startService(t *testing.T) {
+	t.Helper()
+	// The pc gets no system bus: its resolvectl would reach the host's resolved and set the DNS
+	// of the host's link with shade0's ifindex from the pc's namespace (the runner's eth0).
+	cmd := exec.Command("ip", "netns", "exec", p.netns, "sh", "-c",
+		`{ [ ! -d /run/dbus ] || mount --bind "$0" /run/dbus; } && exec "$@"`, t.TempDir(),
+		filepath.Join(env.bin, "shade"), "service", "-user", "root", "-discord", p.discord)
+	cmd.Env = append(withoutSudo(os.Environ()),
+		"HOME="+p.home,
+		"XDG_CONFIG_HOME="+configHome(p.home),
+		"RUNTIME_DIRECTORY="+p.runtime,
+		"SSL_CERT_FILE="+env.publicCA,
+	)
+	cmd.Stdout, cmd.Stderr = p.out, p.out
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan struct{})
+	p.service, p.exited = cmd, exited
+	go func() { _ = cmd.Wait(); close(exited) }()
+	if err := waitFor(func() bool {
+		conn, err := control.DialPath(p.socket())
+		if err == nil {
+			_ = conn.Close()
+		}
+		return err == nil
+	}); err != nil {
+		t.Fatalf("pc %d's service never opened %s", p.n, p.socket())
+	}
+}
+
+func (p *pc) stopService() {
+	if p.service == nil {
+		return
+	}
+	_ = p.service.Process.Signal(syscall.SIGTERM)
+	select {
+	case <-p.exited:
+	case <-time.After(waitTimeout):
+		_ = p.service.Process.Kill()
+		<-p.exited
+	}
 }
 
 // removePC undoes startPC, also after a run that was killed.
@@ -229,6 +252,16 @@ func (p *pc) app(t *testing.T, account *client, args ...string) *client {
 	via := []string{"ip", "netns", "exec", p.netns, "sh", "-c",
 		`mount --bind "$0" ` + filepath.Dir(control.SocketPath) + ` && exec "$@"`, p.runtime}
 	return startAppVia(t, account.home, via, args...)
+}
+
+// click is app for a command that ends by itself, which it waits for.
+func (p *pc) click(t *testing.T, account *client, args ...string) *client {
+	t.Helper()
+	c := p.app(t, account, args...)
+	if code := c.exitCode(t); code != 0 {
+		t.Fatalf("%q exited %d:\n%s", args, code, c.out.String())
+	}
+	return c
 }
 
 // slowDown caps what reaches the pc, so a transfer lasts long enough to cut it midway.

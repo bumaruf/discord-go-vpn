@@ -37,6 +37,7 @@ export const signedIn: State = {
   server_host: 'shade.exemplo.com',
   default_server: 'https://shade.exemplo.com',
   network: roomsUp,
+  rooms_off: [],
   discord: discordOn,
   version: 'v2.0.0',
   pages: 'https://shade.exemplo.com',
@@ -98,7 +99,6 @@ export const sampleApi: Partial<Api> = {
   takeLink: async () => null,
   reopenedScreen: async () => '',
   setScreen: async () => {},
-  settings: async () => ({ auto_discord: true, autostart_set: true }),
   autostart: async () => true,
   copyText: async () => true,
 }
