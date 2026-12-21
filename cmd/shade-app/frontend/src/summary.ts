@@ -1,7 +1,7 @@
 import type { Discord, Room, RoomEvent, State } from './api'
 import type { Tone } from './components/ui'
 
-export type Pill = { tone: Tone; text: string; live: boolean }
+export type Pill = { tone: Tone; text: string }
 
 /** The service's word for the tunnel's state, as a person reads it: "Reconectando". */
 export function discordLabel(d: Discord): string {
@@ -12,13 +12,13 @@ export function tunnelUp(d: Discord): boolean {
   return d.healthy && d.tunneled
 }
 
-/** The header's pill: the Discord tunnel as the tabs show it everywhere. */
+/** The Discord tunnel's state, behind the home screen's card. */
 export function tunnelPill(state: State): Pill {
-  if (state.network.state === 'no_service') return { tone: 'destructive', text: 'Serviço fora do ar', live: false }
+  if (state.network.state === 'no_service') return { tone: 'destructive', text: 'Serviço fora do ar' }
   const d = state.discord
-  if (d.phase === 'idle') return { tone: 'muted', text: 'Túnel desligado', live: false }
-  if (tunnelUp(d)) return { tone: 'success', text: 'Discord no túnel', live: true }
-  return { tone: 'warning', text: discordLabel(d), live: false }
+  if (d.phase === 'idle') return { tone: 'muted', text: 'Túnel desligado' }
+  if (tunnelUp(d)) return { tone: 'success', text: 'Discord no túnel' }
+  return { tone: 'warning', text: discordLabel(d) }
 }
 
 function othersOnline(room: Room, me: string): boolean {
@@ -28,6 +28,11 @@ function othersOnline(room: Room, me: string): boolean {
 /** The number on the rooms tab: rooms where someone besides me is online. */
 export function onlineRoomCount(rooms: Room[] | null, me: string): number {
   return (rooms ?? []).filter((r) => othersOnline(r, me)).length
+}
+
+/** The count on the rooms tab, in words. */
+export function onlineRoomsLabel(count: number): string {
+  return count === 1 ? '1 sala com gente online' : `${count} salas com gente online`
 }
 
 const homeLimit = 3

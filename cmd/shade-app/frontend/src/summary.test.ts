@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Discord, NetworkState, Room, RoomEvent, State } from './api'
-import { homeRooms, onlineRoomCount, recentActivity, tunnelPill } from './summary'
+import { homeRooms, onlineRoomCount, onlineRoomsLabel, recentActivity, tunnelPill } from './summary'
 
 function state(discord: Partial<Discord> = {}, network: NetworkState = 'connected'): State {
   return {
@@ -27,16 +27,15 @@ function state(discord: Partial<Discord> = {}, network: NetworkState = 'connecte
 }
 
 describe('tunnelPill', () => {
-  it('is green and live while Discord runs inside a healthy tunnel', () => {
+  it('is green while Discord runs inside a healthy tunnel', () => {
     expect(tunnelPill(state({ phase: 'running', label: 'conectado', healthy: true, tunneled: true }))).toEqual({
       tone: 'success',
       text: 'Discord no túnel',
-      live: true,
     })
   })
 
   it('is grey while the tunnel is off', () => {
-    expect(tunnelPill(state())).toEqual({ tone: 'muted', text: 'Túnel desligado', live: false })
+    expect(tunnelPill(state())).toEqual({ tone: 'muted', text: 'Túnel desligado' })
   })
 
   it.each([
@@ -45,7 +44,7 @@ describe('tunnelPill', () => {
     [{ phase: 'running', label: 'sem túnel' }, 'Sem túnel'],
     [{ phase: 'running', label: 'conectado', healthy: true, tunneled: false }, 'Conectado'],
   ] as const)('is amber with the service label while not up (%o)', (discord, text) => {
-    expect(tunnelPill(state(discord))).toEqual({ tone: 'warning', text, live: false })
+    expect(tunnelPill(state(discord))).toEqual({ tone: 'warning', text })
   })
 
   it.each([{}, { phase: 'running', label: 'conectado', healthy: true, tunneled: true }] as const)(
@@ -54,7 +53,6 @@ describe('tunnelPill', () => {
       expect(tunnelPill(state(discord, 'no_service'))).toEqual({
         tone: 'destructive',
         text: 'Serviço fora do ar',
-        live: false,
       })
     },
   )
@@ -99,6 +97,13 @@ describe('onlineRoomCount', () => {
   it('is zero with no rooms, or before they load', () => {
     expect(onlineRoomCount([], 'me')).toBe(0)
     expect(onlineRoomCount(null, 'me')).toBe(0)
+  })
+})
+
+describe('onlineRoomsLabel', () => {
+  it('says the count of the rooms tab in words', () => {
+    expect(onlineRoomsLabel(1)).toBe('1 sala com gente online')
+    expect(onlineRoomsLabel(2)).toBe('2 salas com gente online')
   })
 })
 

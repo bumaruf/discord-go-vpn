@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, on, type Link } from './api'
-import { Shell, type Section } from './components/Shell'
+import { Shell } from './components/Shell'
 import { Home } from './screens/Home'
 import { Login } from './screens/Login'
 import { NewRoom } from './screens/NewRoom'
@@ -8,7 +8,7 @@ import { RoomView } from './screens/RoomView'
 import { Rooms } from './screens/Rooms'
 import { Settings } from './screens/Settings'
 import { Transfers } from './screens/Transfers'
-import { restoredScreen } from './screen'
+import { restoredScreen, sectionOf } from './screen'
 import { useAppState, useRooms } from './store'
 
 export type Screen =
@@ -63,11 +63,8 @@ export function App() {
   if (!loggedIn)
     return <Login state={state} invite={invite} roomServer={roomServer} onDropInvite={() => setInvite(null)} />
 
-  const section: Section =
-    screen.name === 'settings' || screen.name === 'home' || screen.name === 'transfers' ? screen.name : 'rooms'
-
   return (
-    <Shell state={state} rooms={rooms} section={section} go={setScreen}>
+    <Shell state={state} rooms={rooms} section={sectionOf(screen)} go={setScreen}>
       {screen.name === 'home' && <Home state={state} rooms={rooms} go={setScreen} />}
       {screen.name === 'rooms' && <Rooms state={state} rooms={rooms} error={error} go={setScreen} />}
       {screen.name === 'room' && (

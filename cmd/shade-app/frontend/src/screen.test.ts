@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { restoredScreen } from './screen'
+import { restoredScreen, sectionOf } from './screen'
 
 describe('restoredScreen', () => {
   it('brings back the screen the window showed before reopening', () => {
@@ -18,5 +18,24 @@ describe('restoredScreen', () => {
   it('starts on the home screen when there is nothing to bring back', () => {
     for (const saved of ['', 'not json', 'null', '{"name":"room"}', '{"name":"new","mode":"x"}', '{"name":"gone"}'])
       expect(restoredScreen(saved)).toEqual({ name: 'home' })
+  })
+})
+
+describe('sectionOf', () => {
+  // Saved by the version the window reopened from, which may have had other tabs.
+  it.each([
+    ['{"name":"home"}', 'home'],
+    ['{"name":"rooms"}', 'rooms'],
+    ['{"name":"room","id":"r1"}', 'rooms'],
+    ['{"name":"new","mode":"create"}', 'rooms'],
+    ['{"name":"new","mode":"join"}', 'rooms'],
+    ['{"name":"transfers"}', 'transfers'],
+    ['{"name":"gone"}', 'home'],
+  ])('lights the tab of %s', (saved, section) => {
+    expect(sectionOf(restoredScreen(saved))).toBe(section)
+  })
+
+  it('lights no tab on the settings, which the account menu opens', () => {
+    expect(sectionOf(restoredScreen('{"name":"settings"}'))).toBeNull()
   })
 })

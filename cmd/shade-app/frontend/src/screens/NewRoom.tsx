@@ -4,6 +4,7 @@ import { api, errorText, type Link, type RoomPreview, type State } from '../api'
 import type { Screen } from '../App'
 import { Limits, serverDefaultLimit } from '../components/Limits'
 import { PageHeader } from '../components/PageHeader'
+import { toast } from '../components/toast'
 import { Avatar, Button, CodeInput, ErrorText, Field, FormCard, Input } from '../components/ui'
 import { cleanCode, showCode } from '../format'
 import { invitationText, seats } from '../rooms'
@@ -44,7 +45,8 @@ function Create({ go, focus }: { go: (s: Screen) => void; focus: boolean }) {
     try {
       const room = await api.createRoom(name.trim(), max)
       const state = await api.state()
-      await api.copyText(invitationText(room, state.pages))
+      const copied = await api.copyText(invitationText(room, state.pages))
+      toast(copied ? 'Sala criada, convite copiado' : 'Sala criada')
       go({ name: 'room', id: room.id })
     } catch (err) {
       setError(errorText(err))

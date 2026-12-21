@@ -25,3 +25,18 @@ export function restoredScreen(saved: string): Screen {
   }
   return home
 }
+
+export type Section = 'home' | 'rooms' | 'transfers'
+
+/** The tab a screen belongs to; the settings, which open from the account menu, have none. */
+export function sectionOf(screen: Screen): Section | null {
+  switch (screen.name) {
+    case 'settings':
+      return null
+    case 'home':
+    case 'transfers':
+      return screen.name
+    default:
+      return 'rooms'
+  }
+}

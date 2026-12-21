@@ -198,7 +198,7 @@ salas desliga.
 
 Arquivos e pastas vão de um PC para outro **sempre direto**, nunca pelo
 servidor, entre quaisquer duas contas (não precisam ter sala em comum), e
-chegam em `Downloads/Shade`. Na aba **Transferências** do app, arraste
+chegam em `Downloads/Shade`. Na aba **Arquivos** do app, arraste
 arquivos e pastas para a área de envio e passe o código que aparece; quem
 recebe digita o código, vê quem manda, quantos arquivos e o tamanho, e clica em
 **Receber**. Os dois lados acompanham o progresso e podem cancelar. Com a rede

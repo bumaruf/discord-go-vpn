@@ -1,14 +1,14 @@
 import type { Discord, State } from './api'
 import type { Tone } from './components/ui'
 import { formatRate, since } from './format'
-import { tunnelPill, tunnelUp } from './summary'
+import { onlineRoomsLabel, tunnelPill, tunnelUp } from './summary'
 
 export type DiscordStatus = { tone: Tone; text: string; description: string; failed: boolean }
 
 const intro = 'Só o Discord sai pela VPN. O resto do PC segue na rede normal.'
 
 /**
- * The Discord card's badge and the line under its title: the header's pill in the card's words,
+ * The Discord card's badge and the line under its title: the tunnel's state in the card's words,
  * and a failure (the app's own call first, then the service's) in place of the description.
  */
 export function discordStatus(state: State, now = Date.now(), callError = ''): DiscordStatus {
@@ -48,6 +48,5 @@ export function discordStats(d: Discord): DiscordStat[] {
 /** The line under the home screen's title. */
 export function onlineSummary(rooms: number): string {
   if (rooms === 0) return 'Ninguém online nas suas salas agora'
-  if (rooms === 1) return '1 sala com gente online agora'
-  return `${rooms} salas com gente online agora`
+  return `${onlineRoomsLabel(rooms)} agora`
 }
