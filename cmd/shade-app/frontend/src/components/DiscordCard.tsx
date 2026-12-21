@@ -20,7 +20,6 @@ export function DiscordCard({ state, tunnel, turn }: { state: State; tunnel: Tun
   const card = useRef<HTMLElement>(null)
   const look = tunnelSwitch[tunnel.kind]
   const locked = state.network.state === 'no_service'
-  const measures = look === 'on' ? tunnelMeasures(state.discord) : []
 
   function retry() {
     // The button leaves with the error, and would take the focus along.
@@ -55,21 +54,21 @@ export function DiscordCard({ state, tunnel, turn }: { state: State; tunnel: Tun
           role={tunnel.failed ? 'alert' : undefined}
           title={tunnel.line}
           className={cn(
-            'line-clamp-4 text-[13px] leading-[18px] text-pretty transition-colors duration-240',
+            'text-[13px] wrap-anywhere leading-[18px] text-pretty transition-colors duration-240',
             tunnel.failed ? 'text-danger' : 'text-muted-foreground',
           )}
         >
           {tunnel.line}
         </p>
       </div>
-      {measures.length > 0 && (
+      {look === 'on' && (
         <div
           role="group"
           aria-label="Medidas do túnel"
-          // As wide as it usually gets, or the text beside it would wrap again at each reading.
-          className={cn('relative flex shrink-0 justify-end gap-1.5 stagger', measures.length > 1 && 'min-w-[287px]')}
+          // The room all three take, so the text beside it doesn't wrap again as they come and change.
+          className="relative flex min-w-[308px] shrink-0 justify-end gap-1.5 stagger"
         >
-          {measures.map((m) => (
+          {tunnelMeasures(state.discord).map((m) => (
             <Measure key={m.kind} {...m} />
           ))}
         </div>

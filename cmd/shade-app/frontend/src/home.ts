@@ -96,7 +96,7 @@ export type TunnelMeasure = { kind: 'rtt' | 'download' | 'upload'; value: string
 /** The readings of a tunnel that is on; download and upload only from a transport that meters traffic. */
 export function tunnelMeasures(d: Discord): TunnelMeasure[] {
   const rtt: TunnelMeasure = { kind: 'rtt', value: d.rtt_ms ? `${d.rtt_ms} ms` : '—' }
-  if (!d.metered) return [rtt]
+  if (!d.metered) return d.rtt_ms ? [rtt] : []
   return [rtt, { kind: 'download', value: formatRate(d.down) }, { kind: 'upload', value: formatRate(d.up) }]
 }
 

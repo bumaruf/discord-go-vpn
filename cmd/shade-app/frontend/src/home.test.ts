@@ -139,6 +139,10 @@ describe('tunnelMeasures', () => {
   it('shows a dash before the first RTT', () => {
     expect(tunnelMeasures({ ...discordOn, rtt_ms: 0 })[0]).toEqual({ kind: 'rtt', value: '—' })
   })
+
+  it('shows nothing before the first reading, which tells what the transport meters', () => {
+    expect(tunnelMeasures({ ...discordOn, metered: false, rtt_ms: 0 })).toEqual([])
+  })
 })
 
 describe('headline', () => {
