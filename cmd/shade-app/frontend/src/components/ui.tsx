@@ -76,16 +76,6 @@ export function Card({ className, children }: { className?: string; children: Re
   return <div className={cn('rounded-xl border border-border bg-card', className)}>{children}</div>
 }
 
-/** The strip at the top of a card: its title and, on the right, its action. */
-export function CardHeader({ title, action }: { title: ReactNode; action?: ReactNode }) {
-  return (
-    <div className="flex h-11 flex-none items-center justify-between gap-3 border-b border-border px-4">
-      <h2 className="text-sm font-medium">{title}</h2>
-      {action}
-    </div>
-  )
-}
-
 export type Tone = 'success' | 'warning' | 'muted' | 'download' | 'destructive'
 
 const tones: Record<Tone, string> = {
@@ -102,28 +92,6 @@ export function Dot({ tone, live }: { tone: Tone; live?: boolean }) {
     <span className="relative inline-flex size-2 shrink-0">
       {live && <span className={cn('absolute inset-0 rounded-full opacity-60 animate-gv-ping', tones[tone])} />}
       <span className={cn('relative size-2 rounded-full', tones[tone])} />
-    </span>
-  )
-}
-
-const badgeTones: Record<Tone, string> = {
-  success: 'bg-success/12 text-success',
-  warning: 'bg-warning/12 text-warning',
-  muted: 'bg-muted text-muted-foreground',
-  download: 'bg-download/12 text-download',
-  destructive: 'bg-destructive/12 text-destructive',
-}
-
-export function Badge({ tone, className, children }: { tone?: Tone; className?: string; children: ReactNode }) {
-  return (
-    <span
-      className={cn(
-        'inline-flex h-5 shrink-0 items-center gap-1.5 rounded-full px-2 text-xs font-medium tabular-nums whitespace-nowrap',
-        tone ? badgeTones[tone] : 'bg-muted',
-        className,
-      )}
-    >
-      {children}
     </span>
   )
 }
@@ -244,16 +212,6 @@ export function FormCard({
         <div className="flex flex-1 flex-col gap-4">{body}</div>
       )}
     </Card>
-  )
-}
-
-export function AvatarStack({ people }: { people: { id: string; name: string; online: boolean }[] }) {
-  return (
-    <span className="flex -space-x-1.5">
-      {people.slice(0, 6).map((p) => (
-        <Avatar key={p.id} name={p.name} dim={!p.online} />
-      ))}
-    </span>
   )
 }
 

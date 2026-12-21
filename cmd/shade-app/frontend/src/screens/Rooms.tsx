@@ -5,8 +5,8 @@ import type { Screen } from '../App'
 import { Button, IconButton } from '../components/Button'
 import { EmptyState } from '../components/EmptyState'
 import { NetworkNotice, NoRoomsOnServer } from '../components/NetworkNotice'
-import { Notice } from '../components/Notice'
 import { RoomCard } from '../components/RoomCard'
+import { RoomsError } from '../components/RoomsError'
 import { toast } from '../components/toast'
 import { shownRoom } from '../rooms'
 import type { RoomList } from '../store'
@@ -85,19 +85,7 @@ export function Rooms({
 
           <div className="mx-auto flex min-h-0 w-full max-w-[720px] flex-col gap-4 px-6 pt-[18px] pb-5">
             <NetworkNotice state={state} />
-            {error && (
-              <Notice
-                tone="danger"
-                title="Não deu para atualizar as salas"
-                action={
-                  <Button variant="outline" size="sm" onClick={reload}>
-                    Tentar de novo
-                  </Button>
-                }
-              >
-                {error}
-              </Notice>
-            )}
+            {error && <RoomsError error={error} onRetry={reload} />}
             {rooms?.length === 0 && (
               <EmptyState
                 title="Nenhuma sala ainda"

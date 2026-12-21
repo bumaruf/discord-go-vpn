@@ -574,3 +574,14 @@ func TestAnAccountTunnelForgetsTheSavedTokens(t *testing.T) {
 		t.Error("the token saved here outlived the account's tunnel")
 	}
 }
+
+func TestTheTunnelsWarningReachesTheWindowUntilItClears(t *testing.T) {
+	app, _, svc := newApp(t, Settings{})
+	up := control.Status{State: supervisor.StateHealthy, DiscordTunneled: true, Warning: "o IPv6 ficou de fora"}
+	svc.send(t, control.Event{Status: &up})
+	eventually(t, func() bool { return app.State().Discord.Warning == "o IPv6 ficou de fora" })
+
+	up.Warning = ""
+	svc.send(t, control.Event{Status: &up})
+	eventually(t, func() bool { return app.State().Discord.Warning == "" })
+}

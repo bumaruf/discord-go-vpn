@@ -1,128 +1,176 @@
 import { describe, expect, it } from 'vitest'
-import type { Discord, NetworkState, State } from './api'
-import { discordStats, discordStatus, onlineSummary } from './home'
+import { discordOff, discordOn, rooms, signedIn } from '../dev/samples'
+import type { Room, State } from './api'
+import { askTunnel, headline, settleAsk, tunnelMeasures, tunnelStatus, tunnelSwitch, type Discord, type TunnelKind } from './home'
 
-function discord(d: Partial<Discord> = {}): Discord {
-  return {
-    phase: 'idle',
-    label: 'desligado',
-    healthy: false,
-    tunneled: false,
-    rtt_ms: 0,
-    metered: false,
-    down: 0,
-    up: 0,
-    ...d,
-  }
-}
-
-function state(d: Partial<Discord> = {}, network: NetworkState = 'connected'): State {
-  return {
-    logged_in: true,
-    account: { id: 'me', email: 'lia@exemplo.com', nickname: 'Lia', role: 'user' },
-    server: 'vpn-api.bumaruf.dev',
-    default_server: 'vpn-api.bumaruf.dev',
-    network: { state: network },
-    rooms_off: [],
-    discord: discord(d),
-    version: 'dev',
-    service_stopped: false,
-    saved_connection_token: false,
-  }
-}
-
-const up = { phase: 'running', label: 'conectado', healthy: true, tunneled: true } as const
 const now = Date.parse('2026-12-18T12:00:00Z')
-const intro = 'Só o Discord sai pela VPN. O resto do PC segue na rede normal.'
 
-describe('discordStatus', () => {
-  it('says how long the tunnel has been up, in green', () => {
-    expect(discordStatus(state({ ...up, since: '2026-12-18T11:18:00Z' }), now)).toEqual({
-      tone: 'success',
-      text: 'Conectado há 42 min',
-      description: intro,
-      failed: false,
-    })
+const withDiscord = (d: Partial<Discord>, more: Partial<State> = {}): State => ({
+  ...signedIn,
+  ...more,
+  discord: { ...discordOff, ...d } as Discord,
+})
+const starting = { phase: 'starting', label: 'subindo' } as const
+const dropped = { phase: 'running', label: 'reconectando', tunneled: true, error: 'o servidor não respondeu' } as const
+const gaveUp = { phase: 'running', label: 'sem túnel', error: 'o servidor não respondeu' } as const
+const noService = { network: { state: 'no_service' } } as const
+
+describe('tunnelStatus', () => {
+  it.each<[string, State, TunnelKind, string]>([
+    ['off', withDiscord({}), 'off', 'Desligado. O Discord está na rede normal.'],
+    ['starting', withDiscord(starting), 'connecting', 'Conectando… abrindo o túnel e reabrindo o Discord dentro dele.'],
+    [
+      'on a step the service names',
+      withDiscord({ ...starting, progress: 'Instalando o WireSock…' }),
+      'connecting',
+      'Instalando o WireSock…',
+    ],
+    ['running before it is up', withDiscord({ ...starting, phase: 'running' }), 'connecting', 'Conectando… abrindo o túnel e reabrindo o Discord dentro dele.'],
+    [
+      'up',
+      withDiscord({ ...discordOn, since: '2026-12-18T11:18:00Z' }),
+      'on',
+      'Conectado há 42 min. Só o Discord passa pelo túnel; o resto do PC segue na rede normal.',
+    ],
+    [
+      'up since no known time',
+      withDiscord({ ...discordOn, since: undefined }),
+      'on',
+      'Conectado. Só o Discord passa pelo túnel; o resto do PC segue na rede normal.',
+    ],
+    ['up with a warning', withDiscord({ ...discordOn, warning: 'O IPv6 ficou de fora.' }), 'on', 'O IPv6 ficou de fora.'],
+    ['dropped', withDiscord(dropped), 'reconnecting', 'Reconectando… O servidor não respondeu.'],
+    ['dropped and trying again', withDiscord({ ...dropped, label: 'subindo' }), 'reconnecting', 'Reconectando… O servidor não respondeu.'],
+    [
+      'given up for now',
+      withDiscord(gaveUp),
+      'outside',
+      'O Discord está na rede normal, e o app segue tentando. Motivo: o servidor não respondeu.',
+    ],
+    [
+      'given up for now and trying again',
+      withDiscord({ ...gaveUp, label: 'subindo' }),
+      'outside',
+      'O Discord está na rede normal, e o app segue tentando. Motivo: o servidor não respondeu.',
+    ],
+    [
+      'up without Discord in it',
+      withDiscord({ ...discordOn, tunneled: false }),
+      'outside',
+      'O túnel subiu, mas o Discord não abriu dentro dele. Desligue e ligue de novo.',
+    ],
+    ['going down', withDiscord({ ...discordOn, healthy: false, label: 'desligado' }), 'stopping', 'Desligando… o Discord volta para a rede normal.'],
+    ['off after a start that failed', withDiscord({ error: 'o servidor não respondeu' }), 'failed', 'Não ligou: o servidor não respondeu.'],
+    ['off while the service is missing', withDiscord({}, noService), 'off', 'Desligado. O Discord está na rede normal.'],
+  ])('%s', (_, state, kind, line) => {
+    expect(tunnelStatus(state, { now })).toMatchObject({ kind, line })
   })
 
-  it('says only "Conectado" when the service sent no start time', () => {
-    expect(discordStatus(state(up), now).text).toBe('Conectado')
+  it('reads as the switch does', () => {
+    const kinds: TunnelKind[] = ['off', 'stopping', 'connecting', 'reconnecting', 'outside', 'on', 'failed']
+    expect(kinds.map((k) => tunnelSwitch[k])).toEqual(['off', 'off', 'connecting', 'connecting', 'connecting', 'on', 'error'])
   })
 
-  it('is grey and "Desligado" while the tunnel is off', () => {
-    expect(discordStatus(state(), now)).toEqual({ tone: 'muted', text: 'Desligado', description: intro, failed: false })
-  })
-
-  it('shows the service label in amber and the progress while connecting', () => {
-    expect(discordStatus(state({ phase: 'starting', label: 'subindo', progress: 'Pedindo acesso ao servidor…' }), now)).toEqual({
-      tone: 'warning',
-      text: 'Subindo',
-      description: 'Pedindo acesso ao servidor…',
-      failed: false,
-    })
-  })
-
-  it('drops a leftover progress once the tunnel is up', () => {
-    expect(discordStatus(state({ ...up, progress: 'Pedindo acesso ao servidor…' }), now).description).toBe(intro)
-  })
-
-  it('is red when the service is missing, whatever the last reading says', () => {
-    expect(discordStatus(state(up, 'no_service'), now)).toEqual({
-      tone: 'destructive',
-      text: 'Serviço fora do ar',
-      description: intro,
-      failed: false,
-    })
-  })
-
-  it('puts why the last start failed in place of the description', () => {
-    const failed = state({ error: 'Não deu para falar com o servidor.', progress: 'Pedindo acesso ao servidor…' })
-    expect(discordStatus(failed, now)).toEqual({
-      tone: 'muted',
-      text: 'Desligado',
-      description: 'Não deu para falar com o servidor.',
+  it('puts a call that failed before the reason the service gave', () => {
+    const state = withDiscord({ error: 'o servidor não respondeu' })
+    expect(tunnelStatus(state, { callError: 'o serviço não respondeu' })).toMatchObject({
+      kind: 'failed',
+      line: 'Não ligou: o serviço não respondeu.',
       failed: true,
     })
   })
 
-  it('puts a failed connect or disconnect call before the service error', () => {
-    const status = discordStatus(state({ error: 'Não deu para falar com o servidor.' }), now, 'O serviço não respondeu.')
-    expect(status).toMatchObject({ description: 'O serviço não respondeu.', failed: true })
+  it('says why it did not turn off, still on', () => {
+    expect(tunnelStatus(withDiscord(discordOn), { callError: 'o serviço não respondeu' })).toMatchObject({
+      kind: 'on',
+      line: 'Não deu certo: o serviço não respondeu.',
+      failed: true,
+    })
   })
 })
 
-describe('discordStats', () => {
-  it('shows RTT, download and upload while up on a transport that meters traffic', () => {
-    expect(discordStats(discord({ ...up, rtt_ms: 38, metered: true, down: 150_000, up: 42_500 }))).toEqual([
-      { label: 'RTT', value: '38', unit: 'ms' },
-      { label: 'Download', value: '1,2', unit: 'Mb/s' },
-      { label: 'Upload', value: '340', unit: 'kb/s' },
-    ])
+describe('what the person asked of the tunnel', () => {
+  const off = withDiscord({ error: 'o servidor não respondeu' })
+  const on = withDiscord(discordOn)
+
+  it('shows at once, before the service answers', () => {
+    expect(tunnelStatus(off, { ask: askTunnel(null, true, off) })).toMatchObject({ kind: 'connecting', failed: false })
+    expect(tunnelStatus(on, { ask: askTunnel(null, false, on) })).toMatchObject({ kind: 'stopping', failed: false })
   })
 
-  it('shows only RTT when the transport does not meter traffic', () => {
-    expect(discordStats(discord({ ...up, rtt_ms: 38 }))).toEqual([{ label: 'RTT', value: '38', unit: 'ms' }])
+  it('ends when the service starts, so a start that fails shows why', () => {
+    const ask = askTunnel(null, true, off)
+    expect(settleAsk(ask, off)).toBe(ask)
+    expect(settleAsk(ask, withDiscord(starting))).toBeNull()
   })
 
-  it('shows dashes while the tunnel is not up', () => {
-    expect(discordStats(discord({ phase: 'starting', label: 'subindo', rtt_ms: 38, metered: true, down: 9, up: 9 }))).toEqual([
-      { label: 'RTT', value: '—', unit: '' },
-      { label: 'Download', value: '—', unit: '' },
-      { label: 'Upload', value: '—', unit: '' },
-    ])
+  it('ends when the tunnel is down', () => {
+    const ask = askTunnel(null, false, on)
+    expect(settleAsk(ask, on)).toBe(ask)
+    expect(settleAsk(ask, withDiscord({}))).toBeNull()
   })
 
-  it('shows a dash for RTT before the first reading', () => {
-    expect(discordStats(discord(up))[0]).toEqual({ label: 'RTT', value: '—', unit: '' })
+  it('turned on again while it goes down, waits for both', () => {
+    const again = askTunnel(askTunnel(null, false, on), true, on)
+    expect(settleAsk(again, on)).toBe(again)
+    const down = settleAsk(again, withDiscord({}))
+    expect(tunnelStatus(withDiscord({}), { ask: down }).kind).toBe('connecting')
+    expect(settleAsk(down, withDiscord(starting))).toBeNull()
+  })
+
+  it('ends when the service is gone', () => {
+    expect(settleAsk(askTunnel(null, true, off), withDiscord({}, noService))).toBeNull()
   })
 })
 
-describe('onlineSummary', () => {
-  it.each([
-    [0, 'Ninguém online nas suas salas agora'],
-    [1, '1 sala com gente online agora'],
-    [2, '2 salas com gente online agora'],
-  ])('says %i rooms with someone online', (count, text) => {
-    expect(onlineSummary(count)).toBe(text)
+describe('tunnelMeasures', () => {
+  it('shows RTT, download and upload on a transport that meters traffic', () => {
+    expect(tunnelMeasures({ ...discordOn, rtt_ms: 38, down: 150_000, up: 42_500 })).toEqual([
+      { kind: 'rtt', value: '38 ms' },
+      { kind: 'download', value: '1,2 Mb/s' },
+      { kind: 'upload', value: '340 kb/s' },
+    ])
+  })
+
+  it('shows only RTT where traffic is not metered, as on Windows', () => {
+    expect(tunnelMeasures({ ...discordOn, metered: false }).map((m) => m.kind)).toEqual(['rtt'])
+  })
+
+  it('shows a dash before the first RTT', () => {
+    expect(tunnelMeasures({ ...discordOn, rtt_ms: 0 })[0]).toEqual({ kind: 'rtt', value: '—' })
+  })
+})
+
+describe('headline', () => {
+  const [valheim, cs, minecraft] = rooms
+  const addresses = ['10.20.3.4/24', '10.20.8.2/24']
+  const connected = { state: 'connected', addresses } as const
+  const say = (state: State, list: Room[] | null = rooms) => {
+    const { text, tone, live } = headline(state, tunnelStatus(state), list)
+    return [text, tone, live]
+  }
+  const off2 = { rooms_off: [valheim.id, cs.id, minecraft.id] }
+
+  it.each<[string, State, Room[] | null, [string, string, boolean]]>([
+    ['all as chosen', withDiscord(discordOn, { network: connected, rooms_off: [minecraft.id] }), rooms, ['Discord no túnel · 2 salas ligadas', 'success', false]],
+    ['one room', withDiscord({}, { network: connected, rooms_off: [cs.id, minecraft.id] }), rooms, ['Túnel desligado · 1 sala ligada', 'success', false]],
+    ['no room on', withDiscord(discordOn, off2), rooms, ['Discord no túnel · nenhuma sala ligada', 'success', false]],
+    ['nothing on', withDiscord({}, off2), rooms, ['Tudo desligado', 'muted', false]],
+    ['nothing on, going down', withDiscord({ phase: 'running', label: 'desligado' }, off2), rooms, ['Desligando o túnel… · nenhuma sala ligada', 'muted', false]],
+    ['a room on its way', withDiscord(discordOn, { network: connected }), rooms, ['Discord no túnel · 2 salas ligadas', 'warning', true]],
+    ['only rooms on their way', withDiscord({}, { network: { state: 'connecting' } }), rooms, ['Túnel desligado · conectando as salas…', 'warning', true]],
+    ['only one room on its way', withDiscord({}, { network: { state: 'connecting' }, rooms_off: [cs.id, minecraft.id] }), rooms, ['Túnel desligado · conectando a sala…', 'warning', true]],
+    ['Discord connecting', withDiscord(starting, off2), rooms, ['Conectando o Discord… · nenhuma sala ligada', 'warning', true]],
+    ['Discord reconnecting', withDiscord(dropped, off2), rooms, ['Reconectando o Discord… · nenhuma sala ligada', 'warning', true]],
+    ['Discord back outside', withDiscord(gaveUp, off2), rooms, ['Discord fora do túnel · nenhuma sala ligada', 'warning', true]],
+    ['the tunnel failed', withDiscord({ error: 'x' }, { network: connected, rooms_off: [minecraft.id] }), rooms, ['O túnel não ligou · 2 salas ligadas', 'destructive', false]],
+    ['no rooms', withDiscord(discordOn), [], ['Discord no túnel', 'success', false]],
+    ['no rooms and the tunnel off', withDiscord({}), [], ['Tudo desligado', 'muted', false]],
+    ['rooms not loaded yet', withDiscord({}), null, ['Túnel desligado', 'muted', false]],
+    ['a server without rooms', withDiscord({}, { network: { state: 'unavailable' } }), rooms, ['Túnel desligado', 'muted', false]],
+    ['the service stopped', withDiscord({}, { ...noService, service_stopped: true }), rooms, ['Serviço parado · nada liga até reiniciar', 'destructive', false]],
+    ['the service missing', withDiscord({}, noService), rooms, ['Serviço fora do ar · nada liga até ele voltar', 'destructive', false]],
+  ])('%s', (_, state, list, want) => {
+    expect(say(state, list)).toEqual(want)
   })
 })

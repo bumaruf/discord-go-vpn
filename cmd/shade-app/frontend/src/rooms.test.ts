@@ -1,7 +1,8 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import roomsFixture from '../../../../testdata/contracts/rooms.json'
 import type { Member, Network, Room, RoomPreview } from './api'
-import { invitationText, memberStatus, people, roomHeading, roomLink, roomPresence, roomSummary, seats, shownRoom } from './rooms'
+import { signedIn } from '../dev/samples'
+import { invitationText, memberStatus, roomConnection, roomHeading, roomLink, roomSummary, roomSwitch, seats, shownRoom } from './rooms'
 
 function member(account_id: string, online: boolean, owner = false): Member {
   return { account_id, nickname: account_id, address: '10.20.1.1', owner, online, switched_off: false }
@@ -20,26 +21,6 @@ function room(members: Member[], extra: Partial<Room> = {}): Room {
     ...extra,
   }
 }
-
-describe('people', () => {
-  it('maps members to the avatars, offline ones included', () => {
-    expect(people(room([member('me', true, true), member('duda', false)]))).toEqual([
-      { id: 'me', name: 'me', online: true },
-      { id: 'duda', name: 'duda', online: false },
-    ])
-  })
-})
-
-describe('roomPresence', () => {
-  it('counts the members online, me included, against the limit', () => {
-    const r = room([member('me', true, true), member('caio', true), member('rafa', true), member('duda', false)])
-    expect(roomPresence(r)).toBe('3 de 8 online')
-  })
-
-  it('says nobody is online', () => {
-    expect(roomPresence(room([member('me', false, true), member('teo', false)]))).toBe('ninguém online')
-  })
-})
 
 const connected: Network = { state: 'connected', direct: ['caio'] }
 const switchedOff = (id: string): Member => ({ ...member(id, false), switched_off: true })
@@ -166,5 +147,65 @@ describe('seats', () => {
 describe('Room', () => {
   it('has the shape of the rooms fixture, which provisiond is checked against', () => {
     expectTypeOf<(typeof roomsFixture.rooms)[number]>().toEqualTypeOf<Room>()
+  })
+})
+
+describe('a room on this PC', () => {
+  const mine = room([
+    { ...member('me', true, true), address: '10.20.1.7' },
+    member('caio', true),
+    member('rafa', true),
+    switchedOff('duda'),
+  ])
+  const at = (network: Network, rooms_off: string[] = []) => ({ ...signedIn, account: { ...signedIn.account, id: 'me' }, network, rooms_off })
+  const inRoom = ['10.20.1.7/24']
+  const elsewhere = ['10.20.9.7/24', '10.20.1.70/24']
+
+  // The table of the switches' spec (#156), and the service that isn't there to connect anything.
+  it.each<[string, string[], Network, string]>([
+    ['off, with its address still there', ['r1'], { state: 'connected', addresses: inRoom }, 'off'],
+    ['off, with the network down', ['r1'], { state: 'connecting' }, 'off'],
+    ['on, with its address', [], { state: 'connected', addresses: inRoom }, 'on'],
+    ['on, with only other addresses', [], { state: 'connected', addresses: elsewhere }, 'connecting'],
+    ['on, with the network on its way', [], { state: 'connecting' }, 'connecting'],
+    ['on, with the network dropped', [], { state: 'retrying' }, 'connecting'],
+    ['on, with the network down', [], { state: 'off' }, 'connecting'],
+    ['on, without the service', [], { state: 'no_service' }, 'off'],
+    ['on, with another room off', ['r2'], { state: 'connected', addresses: inRoom }, 'on'],
+  ])('%s', (_, off, network, want) => {
+    expect(roomSwitch(mine, at(network, off))).toBe(want)
+  })
+
+  it('says how it reaches who is online', () => {
+    const connected = { state: 'connected', addresses: inRoom, direct: ['caio'] } as const satisfies Partial<Network>
+    expect(roomConnection(mine, at({ ...connected, direct: ['caio'] }))).toEqual({
+      state: 'on',
+      text: 'Conectada',
+      detail: 'direto com 1 · via servidor com 1',
+    })
+    expect(roomConnection(mine, at({ ...connected, direct: ['caio', 'rafa'] })).detail).toBe('direto com 2')
+    const alone = room([{ ...member('me', true, true), address: '10.20.1.7' }, member('teo', false)])
+    expect(roomConnection(alone, at({ ...connected, direct: [] })).detail).toBe('Ninguém mais online agora')
+  })
+
+  it('says what it is waiting for', () => {
+    expect(roomConnection(mine, at({ state: 'connecting' }))).toEqual({
+      state: 'connecting',
+      text: 'Conectando…',
+      detail: 'Entrando na rede da sala',
+    })
+  })
+
+  it('says why it is taking long, also while it tries again', () => {
+    for (const network of ['retrying', 'connecting'] as const)
+      expect(roomConnection(mine, at({ state: network, error: 'o servidor não respondeu' })).detail).toBe(
+        'Tentando de novo: o servidor não respondeu',
+      )
+  })
+
+  it('off, says who is there to play with', () => {
+    const off = at({ state: 'connected' }, ['r1'])
+    expect(roomConnection(mine, off)).toEqual({ state: 'off', text: 'Desligada', detail: 'Ligue para jogar com caio e rafa' })
+    expect(roomConnection(room([member('me', false, true), switchedOff('duda')]), off).detail).toBe('Ninguém para alcançar agora')
   })
 })

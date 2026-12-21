@@ -1,18 +1,6 @@
-import type { Member, Network, Room, RoomPreview } from './api'
+import type { Member, Network, Room, RoomPreview, State } from './api'
+import type { SwitchState } from './components/Switch'
 import { showCode } from './format'
-
-const onlineCount = (room: Room) => room.members.filter((m) => m.online).length
-
-/** A room's members as its avatars show them. */
-export function people(room: Room): { id: string; name: string; online: boolean }[] {
-  return room.members.map((m) => ({ id: m.account_id, name: m.nickname, online: m.online }))
-}
-
-/** A room's row on the home screen: "3 de 8 online". */
-export function roomPresence(room: Room): string {
-  const online = onlineCount(room)
-  return online === 0 ? 'ninguém online' : `${online} de ${room.max_members} online`
-}
 
 const switchedOffCount = (count: number) => (count === 0 ? '' : `${count} ${count === 1 ? 'desligado' : 'desligados'}`)
 const joined = (...parts: string[]) => parts.filter(Boolean).join(' · ')
@@ -63,6 +51,52 @@ export function memberStatus(member: Member, me: string, { state, direct = [] }:
   if (!connected) return { kind: 'online', text: 'online', online: true }
   if (direct.includes(member.account_id)) return { kind: 'direct', text: 'direto', online: true }
   return { kind: 'relay', text: 'via servidor', online: true }
+}
+
+/** This person's address in the room. */
+export function myAddress(room: Room, me: string): string | undefined {
+  return room.members.find((m) => m.account_id === me)?.address
+}
+
+/**
+ * What a room's switch shows on this PC: the person's choice, and "on" only once the room's address
+ * is on the interface. Without the service nothing is on its way, so it reads as off.
+ */
+export function roomSwitch(room: Room, state: State): Exclude<SwitchState, 'error'> {
+  if (state.network.state === 'no_service' || state.rooms_off.includes(room.id)) return 'off'
+  const mine = myAddress(room, state.account.id)
+  const held = state.network.addresses?.some((a) => a.split('/')[0] === mine)
+  return held ? 'on' : 'connecting'
+}
+
+const names = new Intl.ListFormat('pt-BR')
+
+/** A room's switch in words, with what the person gets from it now. */
+export function roomConnection(room: Room, state: State): { state: ReturnType<typeof roomSwitch>; text: string; detail: string } {
+  const me = state.account.id
+  const others = room.members.filter((m) => m.account_id !== me && m.online)
+  switch (roomSwitch(room, state)) {
+    case 'connecting': {
+      const { error } = state.network
+      const detail = error ? `Tentando de novo: ${error}` : 'Entrando na rede da sala'
+      return { state: 'connecting', text: 'Conectando…', detail }
+    }
+    case 'on': {
+      const kinds = others.map((m) => memberStatus(m, me, state.network).kind)
+      const direct = kinds.filter((k) => k === 'direct').length
+      const relay = kinds.filter((k) => k === 'relay').length
+      const reach = joined(direct > 0 ? `direto com ${direct}` : '', relay > 0 ? `via servidor com ${relay}` : '')
+      return { state: 'on', text: 'Conectada', detail: reach || 'Ninguém mais online agora' }
+    }
+    case 'off': {
+      const online = others.map((m) => m.nickname)
+      return {
+        state: 'off',
+        text: 'Desligada',
+        detail: online.length > 0 ? `Ligue para jogar com ${names.format(online)}` : 'Ninguém para alcançar agora',
+      }
+    }
+  }
 }
 
 /** The room on screen: the chosen one, or the first while none is chosen or it is gone. */
