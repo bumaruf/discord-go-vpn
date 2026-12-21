@@ -55,7 +55,7 @@ export const signedOut: State = {
 
 /** A member of a sample room; the account id is the nickname in lower case. */
 export function member(nickname: string, address: string, more: Partial<Member> = {}): Member {
-  return { account_id: nickname.toLowerCase(), nickname, address, owner: false, online: true, ...more }
+  return { account_id: nickname.toLowerCase(), nickname, address, owner: false, online: true, switched_off: false, ...more }
 }
 
 export function room(name: string, code: string, subnet: string, members: Member[], more: Partial<Room> = {}): Room {
