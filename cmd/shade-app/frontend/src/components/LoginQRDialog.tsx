@@ -1,9 +1,13 @@
-import { RotateCw, X } from 'lucide-react'
+import { Clock, Lock, RotateCw, TriangleAlert } from 'lucide-react'
 import QRCode from 'qrcode'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, errorText } from '../api'
 import { loginLink, loginQRCountdown, loginQRExpiry, needsNewLoginQR } from '../login'
-import { Button, Card, ErrorText } from './ui'
+import { Button } from './Button'
+import { cn } from './cn'
+import { EclipseMark } from './Eclipse'
+import { Modal } from './Modal'
+import { Spinner } from './Spinner'
 import { useNow } from './useNow'
 
 type Shown = { code: string; askedAt: number; expiry: number }
@@ -45,72 +49,105 @@ export function LoginQRDialog({ server, onClose }: { server: string; onClose: ()
     if (qr && !busy && needsNewLoginQR(qr.expiry, qr.askedAt, now)) ask()
   }, [qr, busy, now, ask])
 
-  useEffect(() => {
-    const close = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', close)
-    return () => window.removeEventListener('keydown', close)
-  }, [onClose])
+  // Its last second already counts as over, as in the countdown.
+  const expired = qr !== null && qr.expiry - now < 1000
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal
-        aria-labelledby="phone-login-title"
-        className="w-[340px]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <Card className="flex flex-col gap-4 p-5">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex flex-col gap-1">
-              <h2 id="phone-login-title" className="text-base leading-5 font-medium">
-                Entrar no celular
-              </h2>
-              <p className="text-muted-foreground">
-                No app Shade do Android, toque em <span className="text-foreground">Ler QR do PC</span> e aponte a
-                câmera para o código.
-              </p>
-            </div>
-            <Button variant="ghost" aria-label="Fechar" autoFocus onClick={onClose} className="px-1.5">
-              <X />
-            </Button>
-          </div>
-
-          <div className="flex flex-col items-center gap-3">
-            {qr ? (
-              <QRSquare text={loginLink(server, qr.code)} />
-            ) : (
-              <div className="flex size-[205px] items-center justify-center rounded-lg border border-border text-muted-foreground">
-                {busy ? 'Gerando o QR…' : 'Sem QR'}
-              </div>
+    <Modal size="lg" title="Entrar no celular" description="O celular entra na sua conta sem e-mail e sem senha." onClose={onClose}>
+      <span role="status" className="sr-only">
+        {error ? '' : qr && !expired ? 'QR pronto para ler' : 'Gerando o QR…'}
+      </span>
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-6">
+        {qr ? (
+          <div
+            key={qr.code}
+            className={cn(
+              'flex min-h-[232px] min-w-[232px] animate-fade items-center justify-center overflow-hidden rounded-2xl bg-white transition-opacity duration-320 ease-out-soft',
+              // Blurred too, or a phone would still read it, only to be refused.
+              expired && 'opacity-15 blur-[6px]',
             )}
-            {qr && <span className="text-muted-foreground tabular-nums">{loginQRCountdown(qr.expiry, now)}</span>}
+          >
+            <LoginQR text={loginLink(server, qr.code)} />
           </div>
+        ) : (
+          <div className="flex size-[232px] flex-col items-center justify-center gap-3 rounded-2xl border border-line-segment bg-surface-inset p-5 text-center text-[13px] leading-[18px] text-muted-foreground">
+            {error ? (
+              <>
+                <div role="alert" className="flex min-h-0 animate-enter flex-col items-center gap-3">
+                  <TriangleAlert aria-hidden className="size-5 shrink-0 text-danger" />
+                  <p className="overflow-y-auto text-pretty wrap-anywhere text-foreground">{error}</p>
+                </div>
+                <Button variant="outline" size="sm" onClick={ask}>
+                  <RotateCw />
+                  Tentar de novo
+                </Button>
+              </>
+            ) : (
+              <>
+                <Spinner />
+                <span aria-hidden>Gerando o QR…</span>
+              </>
+            )}
+          </div>
+        )}
 
-          <ErrorText>{error}</ErrorText>
-          {error && !busy && (
-            <Button variant="outline" onClick={ask}>
-              <RotateCw />
-              Tentar de novo
-            </Button>
-          )}
-          <p className="text-xs text-muted-foreground">
-            Vale uma vez só. Não mostre a ninguém: ele entra na sua conta.
+        <div className="flex min-w-0 flex-col justify-between gap-3">
+          <ol className="flex flex-col gap-2 stagger">
+            <Step n={1}>Abra o Shade no Android</Step>
+            <Step n={2}>
+              Toque em <b className="font-semibold">Ler QR do PC</b>
+            </Step>
+            <Step n={3}>Aponte a câmera para o código</Step>
+          </ol>
+          <p className="flex gap-2.5 rounded-[10px] border border-line-segment bg-surface-inset px-3 py-2.5 text-xs leading-[17px] text-muted-foreground">
+            <Lock aria-hidden className="mt-px size-3.5 shrink-0" />
+            Vale uma vez só. Não mostre a ninguém: quem ler o código entra na sua conta.
           </p>
-        </Card>
+        </div>
       </div>
-    </div>
+
+      <div className="flex items-center justify-between gap-4 border-t border-muted pt-4">
+        <span className="flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
+          {qr && (
+            <>
+              {expired ? <Spinner /> : <Clock aria-hidden className="size-3.5" />}
+              {loginQRCountdown(qr.expiry, now)}
+            </>
+          )}
+        </span>
+        <Button variant="outline" onClick={onClose}>
+          Pronto
+        </Button>
+      </div>
+    </Modal>
+  )
+}
+
+function Step({ n, children }: { n: number; children: ReactNode }) {
+  return (
+    <li className="flex h-11 items-center gap-3 rounded-[10px] border border-line-segment bg-surface-inset px-3">
+      <span
+        aria-hidden
+        className="flex size-[26px] shrink-0 items-center justify-center rounded-full border border-line-control bg-surface-hover font-mono text-xs text-muted-foreground"
+      >
+        {n}
+      </span>
+      <span>{children}</span>
+    </li>
   )
 }
 
 const quietZone = 4
-const modulePx = 5
+const modulePx = 4
 
-// Dark modules on white with the standard's quiet zone, each module a whole number of pixels
-// so no seams show between them: what phone cameras read best.
-function QRSquare({ text }: { text: string }) {
-  const { side, path } = useMemo(() => {
-    const { modules } = QRCode.create(text, { errorCorrectionLevel: 'M' })
+/**
+ * Dark modules on white with the standard's quiet zone, each a whole number of pixels so no seams
+ * show between them: what phone cameras read best. The mark hides about 7% of them and level Q
+ * recovers 25%; level H would need more modules, too small for the same square.
+ */
+export function LoginQR({ text }: { text: string }) {
+  const { size, path } = useMemo(() => {
+    const { modules } = QRCode.create(text, { errorCorrectionLevel: 'Q' })
     let path = ''
     for (let y = 0; y < modules.size; y++) {
       for (let x = 0; x < modules.size; x++) {
@@ -120,8 +157,13 @@ function QRSquare({ text }: { text: string }) {
         path += `M${start} ${y}h${x - start + 1}v1h-${x - start + 1}z`
       }
     }
-    return { side: modules.size + 2 * quietZone, path }
+    return { size: modules.size, path }
   }, [text])
+
+  const side = size + 2 * quietZone
+  // Odd, as every QR's size is, so it hides only whole modules.
+  const hole = 2 * Math.floor(size / 8) + 1
+  const plate = hole - 2
 
   return (
     <svg
@@ -131,9 +173,16 @@ function QRSquare({ text }: { text: string }) {
       width={side * modulePx}
       height={side * modulePx}
       shapeRendering="crispEdges"
-      className="rounded-lg bg-white"
     >
+      <rect x={-quietZone} y={-quietZone} width={side} height={side} fill="#fff" />
       <path d={path} fill="#000" />
+      <g transform={`translate(${size / 2} ${size / 2})`} shapeRendering="geometricPrecision">
+        <rect x={-hole / 2} y={-hole / 2} width={hole} height={hole} fill="#fff" />
+        <rect x={-plate / 2} y={-plate / 2} width={plate} height={plate} rx={plate / 4} fill="#000" />
+        <g transform={`scale(${plate / 40}) translate(-12 -12)`} color="#ededed">
+          <EclipseMark />
+        </g>
+      </g>
     </svg>
   )
 }
