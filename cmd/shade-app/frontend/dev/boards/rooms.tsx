@@ -48,5 +48,4 @@ export default {
   unloaded: roomsBoard({ rooms: () => Promise.reject(new Error('o servidor não respondeu')) }),
   manage: roomsBoard(at({ name: 'room', id: rooms[1].id }), (actor) => actor.click('Gerenciar a sala')),
   leave: roomsBoard({}, (actor) => actor.click('Sair da sala')),
-  new: roomsBoard(at({ name: 'new', mode: 'create' })),
 } satisfies Boards
