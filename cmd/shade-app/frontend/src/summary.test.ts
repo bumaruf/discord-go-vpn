@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Discord, NetworkState, Room, RoomEvent, State } from './api'
-import { homeRooms, onlineRoomCount, recentActivity, tunnelPill } from './summary'
+import { homeRooms, onlineRoomCount, onlineRoomsLabel, recentActivity, tunnelPill } from './summary'
 
 function state(discord: Partial<Discord> = {}, network: NetworkState = 'connected'): State {
   return {
@@ -99,6 +99,13 @@ describe('onlineRoomCount', () => {
   it('is zero with no rooms, or before they load', () => {
     expect(onlineRoomCount([], 'me')).toBe(0)
     expect(onlineRoomCount(null, 'me')).toBe(0)
+  })
+})
+
+describe('onlineRoomsLabel', () => {
+  it('says the count of the rooms tab in words', () => {
+    expect(onlineRoomsLabel(1)).toBe('1 sala com gente online')
+    expect(onlineRoomsLabel(2)).toBe('2 salas com gente online')
   })
 })
 

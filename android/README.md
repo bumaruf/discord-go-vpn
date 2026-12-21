@@ -88,8 +88,8 @@ O app precisa do Android 8 ou mais novo e do Discord instalado.
 Se o servidor recusar o token ou parar de responder, a tela pede um token novo,
 como a tela do desktop.
 
-**Entrar pelo QR do PC:** com o app do PC já logado, abra lá *Configurações ›
-Entrar no celular*. No celular, toque em **Entrar com a minha conta** (na tela
+**Entrar pelo QR do PC:** com o app do PC já logado, clique lá no avatar da
+conta e em *Entrar no celular*. No celular, toque em **Entrar com a minha conta** (na tela
 do token ou, com um token já salvo, na tela parada) e depois em **Ler QR do
 PC**; a câmera é pedida só nessa hora, e a leitura usa o modelo do ML Kit que
 vem dentro do app, sem internet. A câmera do próprio Android também serve: o QR

@@ -12,7 +12,7 @@ export function tunnelUp(d: Discord): boolean {
   return d.healthy && d.tunneled
 }
 
-/** The header's pill: the Discord tunnel as the tabs show it everywhere. */
+/** The Discord tunnel's state, behind the home screen's card. */
 export function tunnelPill(state: State): Pill {
   if (state.network.state === 'no_service') return { tone: 'destructive', text: 'Serviço fora do ar', live: false }
   const d = state.discord
@@ -28,6 +28,11 @@ function othersOnline(room: Room, me: string): boolean {
 /** The number on the rooms tab: rooms where someone besides me is online. */
 export function onlineRoomCount(rooms: Room[] | null, me: string): number {
   return (rooms ?? []).filter((r) => othersOnline(r, me)).length
+}
+
+/** That number in words. */
+export function onlineRoomsLabel(count: number): string {
+  return count === 1 ? '1 sala com gente online' : `${count} salas com gente online`
 }
 
 const homeLimit = 3
