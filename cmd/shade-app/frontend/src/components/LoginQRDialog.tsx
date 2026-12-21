@@ -62,7 +62,8 @@ export function LoginQRDialog({ server, onClose }: { server: string; onClose: ()
             key={qr.code}
             className={cn(
               'flex min-h-[232px] min-w-[232px] animate-fade items-center justify-center overflow-hidden rounded-2xl bg-white transition-opacity duration-320 ease-out-soft',
-              expired && 'opacity-15',
+              // Blurred too, or a phone would still read it, only to be refused.
+              expired && 'opacity-15 blur-[6px]',
             )}
           >
             <LoginQR text={loginLink(server, qr.code)} />
