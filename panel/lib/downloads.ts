@@ -1,22 +1,11 @@
+// The fixed names in README.md → "Arquivos da release", shared with the landing page's test.
+import RELEASE_FILES from './release-files.json'
+
 /** The newest release on GitHub, the one the auto-update reads too, with the files of every system. */
 export const LATEST_RELEASE_URL = 'https://github.com/bumaruf/discord-go-vpn/releases/latest'
 
 const INSTALL_COMMAND =
   'curl -fsSL https://raw.githubusercontent.com/bumaruf/discord-go-vpn/main/install.sh | sudo sh'
-
-/** The fixed names in README.md → "Arquivos da release". */
-const RELEASE_FILES = {
-  windowsInstaller: {
-    amd64: 'shade-setup-windows-amd64.exe',
-    arm64: 'shade-setup-windows-arm64.exe',
-  },
-  apk: 'shade.apk',
-  linuxPackages: {
-    deb: 'shade-linux-amd64.deb',
-    rpm: 'shade-linux-amd64.rpm',
-    arch: 'shade-linux-amd64.pkg.tar.zst',
-  },
-} as const
 
 export type LinuxPackage = {
   format: keyof typeof RELEASE_FILES.linuxPackages
