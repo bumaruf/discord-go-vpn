@@ -1,0 +1,63 @@
+import type { ComponentPropsWithRef } from 'react'
+import { cn } from './ui'
+
+const variants = {
+  primary: 'border-transparent bg-foreground text-black enabled:hover:bg-white disabled:bg-muted',
+  outline: 'border-line-control bg-black text-foreground enabled:hover:border-line-hover enabled:hover:bg-surface-hover',
+  ghost: 'border-transparent bg-transparent text-foreground enabled:hover:bg-surface-hover',
+  danger: 'border-transparent bg-transparent text-danger enabled:hover:bg-destructive/12',
+  'danger-outline': 'border-danger-line bg-transparent text-danger enabled:hover:bg-destructive/12',
+  'danger-solid': 'border-transparent bg-destructive text-danger-ink enabled:hover:bg-danger-hover disabled:bg-muted',
+}
+
+const sizes = {
+  xs: 'h-[34px] rounded-lg px-2.5 text-[13px] [&_svg]:size-3.5',
+  sm: 'h-9 rounded-[10px] px-3 text-[13px] [&_svg]:size-[15px]',
+  md: 'h-10 rounded-[10px] px-4 text-sm [&_svg]:size-[15px]',
+  lg: 'h-11 rounded-[10px] px-4 text-[15px] [&_svg]:size-4',
+}
+
+const base =
+  'inline-flex shrink-0 items-center justify-center gap-2 border font-medium whitespace-nowrap press disabled:text-disabled'
+
+export function Button({
+  variant = 'primary',
+  size = 'md',
+  className,
+  ...props
+}: ComponentPropsWithRef<'button'> & { variant?: keyof typeof variants; size?: keyof typeof sizes }) {
+  return <button type="button" className={cn(base, variants[variant], sizes[size], className)} {...props} />
+}
+
+const iconVariants = {
+  outline: variants.outline,
+  ghost: 'border-transparent bg-transparent text-muted-foreground enabled:hover:bg-surface-hover enabled:hover:text-foreground',
+}
+
+const iconSizes = {
+  sm: 'size-9 rounded-[9px] [&_svg]:size-[15px]',
+  md: 'size-10 rounded-[10px] [&_svg]:size-4',
+}
+
+/** A button that is only its icon: label is what a screen reader says and the tooltip shows. */
+export function IconButton({
+  label,
+  variant = 'ghost',
+  size = 'sm',
+  className,
+  ...props
+}: ComponentPropsWithRef<'button'> & {
+  label: string
+  variant?: keyof typeof iconVariants
+  size?: keyof typeof iconSizes
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      className={cn(base, iconVariants[variant], iconSizes[size], className)}
+      {...props}
+    />
+  )
+}

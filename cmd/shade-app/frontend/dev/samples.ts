@@ -1,0 +1,104 @@
+import type { Account, Discord, Member, Network, Room, State } from '../src/api'
+import type { Api } from './board'
+
+// Made-up people, rooms and addresses, the ones of the design's boards.
+
+export const me: Account = { id: 'rafa', email: 'rafa@exemplo.com', nickname: 'Rafa', role: 'member' }
+
+export const discordOff: Discord = {
+  phase: 'idle',
+  label: 'desligado',
+  healthy: false,
+  tunneled: false,
+  rtt_ms: 0,
+  metered: true,
+  down: 0,
+  up: 0,
+}
+
+export const discordOn: Discord = {
+  phase: 'running',
+  label: 'conectado',
+  healthy: true,
+  tunneled: true,
+  since: new Date(Date.now() - 42 * 60_000).toISOString(),
+  rtt_ms: 38,
+  metered: true,
+  down: 150_000,
+  up: 42_500,
+}
+
+export const roomsUp: Network = { state: 'connected', addresses: ['10.77.3.4/24', '10.77.8.2/24'], direct: ['lia', 'duda'] }
+
+export const signedIn: State = {
+  logged_in: true,
+  account: me,
+  server: 'https://shade.exemplo.com',
+  server_host: 'shade.exemplo.com',
+  default_server: 'https://shade.exemplo.com',
+  network: roomsUp,
+  discord: discordOn,
+  version: 'v2.0.0',
+  pages: 'https://shade.exemplo.com',
+  host_name: 'pc-do-rafa',
+  service_stopped: false,
+  saved_connection_token: false,
+}
+
+export const signedOut: State = {
+  ...signedIn,
+  logged_in: false,
+  account: { id: '', email: '', nickname: '', role: '' },
+  network: { state: 'off' },
+  discord: discordOff,
+}
+
+/** A member of a sample room; the account id is the nickname in lower case. */
+export function member(nickname: string, address: string, more: Partial<Member> = {}): Member {
+  return { account_id: nickname.toLowerCase(), nickname, address, owner: false, online: true, ...more }
+}
+
+export function room(name: string, code: string, subnet: string, members: Member[], more: Partial<Room> = {}): Room {
+  return {
+    id: code.toLowerCase(),
+    name,
+    code,
+    owner_id: members.find((m) => m.owner)?.account_id ?? '',
+    max_members: 8,
+    subnet,
+    created_at: '2026-11-06T22:00:00Z',
+    members,
+    ...more,
+  }
+}
+
+export const rooms: Room[] = [
+  room('Sexta do Valheim', 'K7Q4MX', '10.77.3.0/24', [
+    member('Rafa', '10.77.3.4'),
+    member('Lia', '10.77.3.1', { owner: true }),
+    member('Caio', '10.77.3.2'),
+    member('Duda', '10.77.3.3', { online: false }),
+  ]),
+  room('CS de domingo', 'Q2W7RT', '10.77.8.0/24', [
+    member('Rafa', '10.77.8.2', { owner: true }),
+    member('Duda', '10.77.8.1'),
+  ]),
+  room('Minecraft da firma', 'H9P3ZD', '10.77.12.0/24', [
+    member('Rafa', '10.77.12.3'),
+    member('Bia', '10.77.12.1', { owner: true, online: false }),
+  ]),
+]
+
+/** The Go side of someone signed in, with the rooms above; a board changes only what it shows. */
+export const sampleApi: Partial<Api> = {
+  state: async () => signedIn,
+  rooms: async () => rooms,
+  activity: async () => [],
+  transfers: async () => [],
+  takeLink: async () => null,
+  reopenedScreen: async () => '',
+  setScreen: async () => {},
+  settings: async () => ({ auto_discord: true, autostart_set: true }),
+  autostart: async () => true,
+  copyText: async () => true,
+}
