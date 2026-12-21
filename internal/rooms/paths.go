@@ -56,7 +56,16 @@ func (p *Paths) SetMembers(members []Member, now time.Time) {
 			continue
 		}
 		if old, ok := p.members[m.PublicKey]; ok {
-			if !slices.Equal(old.Endpoints, m.Endpoints) && !old.direct {
+			switch {
+			case slices.Equal(old.Endpoints, m.Endpoints):
+			case old.direct:
+				// The endpoint that answered stays, even off the list: traffic is on it.
+				current := old.Endpoints[old.candidate]
+				if !slices.Contains(m.Endpoints, current) {
+					m.Endpoints = append(slices.Clone(m.Endpoints), current)
+				}
+				old.candidate = slices.Index(m.Endpoints, current)
+			default:
 				old.candidate, old.tried = 0, now
 			}
 			old.Member = m

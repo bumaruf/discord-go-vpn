@@ -17,7 +17,7 @@ type roomsRun struct {
 	sup    *roomsupervisor.Supervisor
 }
 
-func (s *Service) roomsUp(req *control.AccountSession) {
+func (s *Service) roomsUp(req *control.AccountSession, switchedOff []string) {
 	if req == nil || req.Session == "" {
 		return
 	}
@@ -27,7 +27,7 @@ func (s *Service) roomsUp(req *control.AccountSession) {
 	if s.opts.RoomsAPI != nil {
 		api = s.opts.RoomsAPI(req.Server, req.Session)
 	}
-	sup := roomsupervisor.New(roomsupervisor.Options{API: api, Label: req.Label, Open: s.opts.OpenRooms})
+	sup := roomsupervisor.New(roomsupervisor.Options{API: api, Label: req.Label, SwitchedOff: switchedOff, Open: s.opts.OpenRooms})
 	ctx, cancel := context.WithCancel(s.ctx)
 	run := &roomsRun{cancel: cancel, done: make(chan struct{}), sup: sup}
 	s.mu.Lock()
@@ -71,6 +71,15 @@ func (s *Service) roomsRefresh() {
 	s.mu.Unlock()
 	if run != nil {
 		run.sup.Refresh()
+	}
+}
+
+func (s *Service) roomsSelect(switchedOff []string) {
+	s.mu.Lock()
+	run := s.rooms
+	s.mu.Unlock()
+	if run != nil {
+		run.sup.SelectRooms(switchedOff)
 	}
 }
 

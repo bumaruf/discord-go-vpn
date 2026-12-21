@@ -176,6 +176,17 @@ que o app fecha. Entrar ou sair de uma sala, aqui ou em outro PC, atualiza a
 interface sozinho: o servidor avisa pelo stream de eventos e o cliente renova a
 conexão na hora.
 
+Dá para desligar uma sala sem sair dela e sem mexer nas outras. O pedido ao
+serviço (`rooms_up` ou, com a rede de pé, `rooms_select`) leva os ids das salas
+desligadas. O serviço tira da interface o endereço daquela sala e os dos membros
+nela antes de avisar o servidor; se o aviso falha, tenta de novo em 3 segundos.
+A escolha vale nas reconexões e também contra um servidor que ainda não a
+conhece.
+
+A conta tem uma conexão de sala por vez: o PC que a perde para outro espera um
+minuto antes de tomá-la de volta, a não ser que a pessoa mexa nas salas ou
+transfira um arquivo nele.
+
 Para cada membro online, o cliente cria também um peer direto e tenta os
 endereços dele, 5 s cada: primeiro os da rede local, depois o IP:porta público
 que o servidor vê. Os dois lados tentam ao mesmo tempo, o que abre o NAT. Quando
@@ -436,7 +447,9 @@ conta. As salas também sobem
 (uma segunda interface no lugar da `wg1`, com o `rooms-firewall.sh`): dois
 "computadores", cada um num namespace de rede com o próprio serviço, entram na
 mesma sala, se alcançam direto, sem o relay, e trocam uma conexão TCP; com o
-UDP entre eles bloqueado, como num NAT restrito, a sala continua pelo relay. A
+UDP entre eles bloqueado, como num NAT restrito, a sala continua pelo relay. Com
+duas salas em comum, um dos PCs desliga uma: ninguém se alcança por ela, a outra
+segue de pé, e tudo volta quando ele a religa. A
 transferência de arquivos roda entre os apps deles:
 uma pasta chega igual sem que a `wg1` carregue os bytes; sem caminho direto,
 falha em 30 segundos; com o caminho cortado no meio, cancela depois de 60

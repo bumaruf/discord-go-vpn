@@ -174,15 +174,49 @@ func (p *pc) start(t *testing.T, name string, args ...string) (*exec.Cmd, *syncB
 // reach checks that from reaches to's addr over TCP.
 func reach(t *testing.T, from, to *pc, addr string) {
 	t.Helper()
-	target := addr + ":7000"
-	_, listening := to.start(t, filepath.Join(env.bin, "probe"), "listen", target)
-	if err := waitFor(func() bool { return strings.Contains(listening.String(), "listening") }); err != nil {
-		t.Fatalf("probe never listened on %s in pc %d: %s", target, to.n, listening.String())
+	to.listen(t, addr+":7000")
+	if out, ok := from.dials(addr); !ok {
+		t.Fatalf("pc %d did not reach %s: %s", from.n, addr, out)
 	}
-	out, err := exec.Command("ip", "netns", "exec", from.netns, filepath.Join(env.bin, "probe"), "dial", target).CombinedOutput()
-	if err != nil || strings.TrimSpace(string(out)) != "pong" {
-		t.Fatalf("pc %d did not reach %s: %v\n%s", from.n, target, err, out)
+}
+
+// waitReach is reach while the peers of both pcs may still be moving between the relay and a
+// direct path.
+func waitReach(t *testing.T, from, to *pc, addr string) {
+	t.Helper()
+	to.listen(t, addr+":7000")
+	var out string
+	if err := waitFor(func() (ok bool) { out, ok = from.dials(addr); return ok }); err != nil {
+		t.Fatalf("pc %d never reached %s: %s", from.n, addr, out)
 	}
+}
+
+// noReach checks that from doesn't reach to's addr, with to listening on every address so that
+// only the network can be what fails.
+func noReach(t *testing.T, from, to *pc, addr string) {
+	t.Helper()
+	stop := to.listen(t, "0.0.0.0:7000")
+	defer stop()
+	if out, ok := from.dials(addr); ok {
+		t.Fatalf("pc %d reached %s: %s", from.n, addr, out)
+	}
+}
+
+// listen answers one connection to target in the pc, until stop.
+func (p *pc) listen(t *testing.T, target string) (stop func()) {
+	t.Helper()
+	cmd, out := p.start(t, filepath.Join(env.bin, "probe"), "listen", target)
+	if err := waitFor(func() bool { return strings.Contains(out.String(), "listening") }); err != nil {
+		t.Fatalf("probe never listened on %s in pc %d: %s", target, p.n, out.String())
+	}
+	return func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }
+}
+
+// dials says whether a probe listening at addr answers the pc.
+func (p *pc) dials(addr string) (out string, ok bool) {
+	raw, err := exec.Command("ip", "netns", "exec", p.netns, filepath.Join(env.bin, "probe"), "dial", addr+":7000").CombinedOutput()
+	out = strings.TrimSpace(string(raw))
+	return out, err == nil && out == "pong"
 }
 
 // app runs an appdriver command in the pc as account's person, talking to the pc's service:

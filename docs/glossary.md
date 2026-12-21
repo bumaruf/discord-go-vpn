@@ -72,7 +72,7 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | configurações | settings | Os limites que o painel muda sem reiniciar o servidor: quem cria salas, salas por conta, pessoas por sala e túneis do Discord por conta. |
 | configurações do app | app settings | As preferências locais da tela Configurações do app, aberta pelo menu da conta: ligar o túnel ao abrir, iniciar com o sistema. Não confundir com as configurações do servidor. |
 | suspender (conta) | suspend | Bloquear uma conta: sessões, túneis e conexão de sala caem na hora, e ela não entra de novo até ser reativada. |
-| rede das salas, interface das salas | room interface | A interface `shade0` que o serviço cria com wireguard-go: um endereço por sala e o servidor como peer de todas. O app a liga com `OpRoomsUp` e desliga com `OpRoomsDown`. |
+| rede das salas, interface das salas | room interface | A interface `shade0` que o serviço cria com wireguard-go: um endereço por sala e o servidor como peer de todas. O app a liga com `OpRoomsUp`, desliga com `OpRoomsDown` e, com ela de pé, troca as salas desligadas com `OpRoomsSelect`. |
 | nome na sala | room name | `apelido.sala`: o nome DNS de um membro, respondido pelo próprio cliente em `10.20.255.53`. |
 | transferência | transfer | Arquivos que um PC manda para outro, sempre por conexão direta e nunca pelo relay. |
 | oferta, envio | offer | Uma transferência que quem envia abriu e que ainda espera o código. |

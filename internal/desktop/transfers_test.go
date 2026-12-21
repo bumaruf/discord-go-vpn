@@ -214,6 +214,26 @@ func TestTransfersTurnTheRoomNetworkOnOnlyWhenAsked(t *testing.T) {
 	}
 }
 
+func TestATransferBringsBackARoomNetworkWaitingToReconnect(t *testing.T) {
+	srv, link := transferflowtest.NewServer(), transferflowtest.NewLink()
+	app, _, svc := transferApp(t, srv, apiclient.TransferSender, link, false)
+	svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateRetrying}})
+	eventually(t, func() bool { return app.State().Network.State == NetworkRetrying })
+
+	sent := make(chan error, 1)
+	go func() {
+		_, err := app.SendFiles(dragged(t, map[string]string{"a.jpg": "um"}), false)
+		sent <- err
+	}()
+	if req := svc.next(t); req.Op != control.OpRoomsRefresh {
+		t.Fatalf("request = %+v, want the rooms refreshed", req)
+	}
+	svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateConnected}})
+	if err := <-sent; err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCancellingASendEndsItOnTheServer(t *testing.T) {
 	srv, link := transferflowtest.NewServer(), transferflowtest.NewLink()
 	app, _, _ := transferApp(t, srv, apiclient.TransferSender, link, true)

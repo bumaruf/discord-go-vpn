@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -19,11 +20,22 @@ import (
 )
 
 type roomsAPI struct {
-	session string
-	closed  atomic.Int32
+	session  string
+	connects atomic.Int32
+	closed   atomic.Int32
+	// told gets the selection of each request, when set.
+	told chan []string
 }
 
-func (a *roomsAPI) Connect(context.Context, apiclient.ConnectRequest) (apiclient.Connection, error) {
+func (a *roomsAPI) tell(switchedOff []string) {
+	if a.told != nil {
+		a.told <- switchedOff
+	}
+}
+
+func (a *roomsAPI) Connect(_ context.Context, req apiclient.ConnectRequest) (apiclient.Connection, error) {
+	a.connects.Add(1)
+	a.tell(req.SwitchedOff)
 	return apiclient.Connection{
 		ID:           "c1",
 		Networks:     apiclient.Networks{Addresses: []string{"10.20.7.1/32"}, Routes: []string{"10.20.7.0/24"}},
@@ -32,7 +44,8 @@ func (a *roomsAPI) Connect(context.Context, apiclient.ConnectRequest) (apiclient
 		TTLSeconds:   180,
 	}, nil
 }
-func (a *roomsAPI) Renew(context.Context, apiclient.RenewRequest) (apiclient.Renewal, error) {
+func (a *roomsAPI) Renew(_ context.Context, req apiclient.RenewRequest) (apiclient.Renewal, error) {
+	a.tell(req.SwitchedOff)
 	return apiclient.Renewal{}, nil
 }
 func (a *roomsAPI) Rooms(context.Context) ([]apiclient.Room, error) { return nil, nil }
@@ -108,6 +121,66 @@ func TestServiceHoldsTheRoomInterface(t *testing.T) {
 	nextRooms(t, late, roomsupervisor.StateStopped)
 	if api.closed.Load() != 1 {
 		t.Fatalf("connection closed %d times, want 1", api.closed.Load())
+	}
+}
+
+func TestServiceTurnsRoomsOffWithoutTakingTheInterfaceDown(t *testing.T) {
+	t.Setenv("SUDO_USER", "")
+	t.Setenv("SUDO_UID", "")
+	me, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	socket := filepath.Join(t.TempDir(), "control.sock")
+	api := &roomsAPI{told: make(chan []string, 16)}
+	var opened atomic.Int32
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		_, _ = Run(ctx, Options{
+			User: me.Username, Version: "v2.0.0", Socket: socket,
+			RoomsAPI: func(string, string) roomsupervisor.API { return api },
+			OpenRooms: func() (roomsupervisor.Interface, error) {
+				opened.Add(1)
+				return roomsIface{down: make(chan struct{})}, nil
+			},
+		})
+	}()
+	conn := dialWhenUp(t, socket)
+	send := func(req control.Request) {
+		t.Helper()
+		if err := conn.Send(req); err != nil {
+			t.Fatal(err)
+		}
+	}
+	session := &control.AccountSession{Server: "x", Session: "gvs_a", Label: "pc"}
+
+	// With no rooms up there is nothing to select for.
+	send(control.Request{Op: control.OpRoomsSelect, SwitchedOff: []string{"other"}})
+	send(control.Request{Op: control.OpRoomsUp, Rooms: session, SwitchedOff: []string{"x"}})
+	if got := <-api.told; !slices.Equal(got, []string{"x"}) {
+		t.Fatalf("connected with %v off", got)
+	}
+	if st := nextRooms(t, conn, roomsupervisor.StateConnected); !slices.Equal(st.SwitchedOff, []string{"x"}) {
+		t.Fatalf("status = %+v", st)
+	}
+	for _, off := range [][]string{{"x", "y"}, {}} {
+		send(control.Request{Op: control.OpRoomsSelect, SwitchedOff: off})
+		if got := <-api.told; got == nil || !slices.Equal(got, off) {
+			t.Fatalf("renewed with %#v off, want %v", got, off)
+		}
+		for !slices.Equal(nextRooms(t, conn, roomsupervisor.StateConnected).SwitchedOff, off) {
+			continue
+		}
+	}
+	if opened.Load() != 1 || api.connects.Load() != 1 {
+		t.Errorf("%d interfaces and %d connections, want one of each", opened.Load(), api.connects.Load())
+	}
+
+	// A window from before the switches sends no selection: every room on.
+	send(control.Request{Op: control.OpRoomsUp, Rooms: session})
+	if got := <-api.told; len(got) != 0 {
+		t.Errorf("connected with %v off", got)
 	}
 }
 
