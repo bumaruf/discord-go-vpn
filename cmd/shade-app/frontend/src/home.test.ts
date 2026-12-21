@@ -110,12 +110,26 @@ describe('what the person asked of the tunnel', () => {
     expect(settleAsk(ask, withDiscord({}))).toBeNull()
   })
 
-  it('turned on again while it goes down, waits for both', () => {
-    const again = askTunnel(askTunnel(null, false, on), true, on)
-    expect(settleAsk(again, on)).toBe(again)
-    const down = settleAsk(again, withDiscord({}))
-    expect(tunnelStatus(withDiscord({}), { ask: down }).kind).toBe('connecting')
-    expect(settleAsk(down, withDiscord(starting))).toBeNull()
+  it('waits for each click to reach the service, in order', () => {
+    const idle = withDiscord({})
+    let ask: ReturnType<typeof settleAsk> = askTunnel(null, false, on)
+    ask = askTunnel(ask, true, on)
+    ask = askTunnel(ask, false, on)
+    for (const state of [on, idle, withDiscord(starting)]) {
+      ask = settleAsk(ask, state)
+      expect(tunnelStatus(state, { ask }).kind).toBe('stopping')
+    }
+    expect(settleAsk(ask, idle)).toBeNull()
+  })
+
+  it('turned on again while it goes down, stays on until it starts', () => {
+    const idle = withDiscord({})
+    let ask: ReturnType<typeof settleAsk> = askTunnel(askTunnel(null, false, on), true, on)
+    for (const state of [on, idle]) {
+      ask = settleAsk(ask, state)
+      expect(tunnelStatus(state, { ask }).kind).toBe('connecting')
+    }
+    expect(settleAsk(ask, withDiscord(starting))).toBeNull()
   })
 
   it('ends when the service is gone', () => {
@@ -171,7 +185,7 @@ describe('headline', () => {
     ['no rooms', withDiscord(discordOn), [], ['Discord no túnel', 'success', false]],
     ['no rooms and the tunnel off', withDiscord({}), [], ['Tudo desligado', 'muted', false]],
     ['rooms not loaded yet', withDiscord({}), null, ['Túnel desligado', 'muted', false]],
-    ['a server without rooms', withDiscord({}, { network: { state: 'unavailable' } }), rooms, ['Túnel desligado', 'muted', false]],
+    ['a server without rooms', withDiscord({}, { network: { state: 'unavailable' } }), rooms, ['Tudo desligado', 'muted', false]],
     ['the service stopped', withDiscord({}, { ...noService, service_stopped: true }), rooms, ['Serviço parado · nada liga até reiniciar', 'destructive', false]],
     ['the service missing', withDiscord({}, noService), rooms, ['Serviço fora do ar · nada liga até ele voltar', 'destructive', false]],
   ])('%s', (_, state, list, want) => {

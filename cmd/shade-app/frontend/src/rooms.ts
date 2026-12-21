@@ -58,12 +58,15 @@ export function myAddress(room: Room, me: string): string | undefined {
   return room.members.find((m) => m.account_id === me)?.address
 }
 
+/** Without the service, nothing on this PC turns on. */
+export const serviceDown = (state: State) => state.network.state === 'no_service'
+
 /**
  * What a room's switch shows on this PC: the person's choice, and "on" only once the room's address
  * is on the interface. Without the service nothing is on its way, so it reads as off.
  */
 export function roomSwitch(room: Room, state: State): Exclude<SwitchState, 'error'> {
-  if (state.network.state === 'no_service' || state.rooms_off.includes(room.id)) return 'off'
+  if (serviceDown(state) || state.rooms_off.includes(room.id)) return 'off'
   const mine = myAddress(room, state.account.id)
   const held = state.network.addresses?.some((a) => a.split('/')[0] === mine)
   return held ? 'on' : 'connecting'

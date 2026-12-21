@@ -229,10 +229,10 @@ segundos e então cancela, apagando o arquivo pela metade. Nome repetido vira
 O Shade é um app de janela, feito com o Wails: o mesmo Go do cliente por baixo
 e uma interface web por cima, no visual do painel. Ele
 mostra, no Início, um interruptor para o túnel do Discord (com RTT, download e
-upload) e um para cada sala, as salas com quem está online, o IP de cada um e se
-a conexão é direta ou via servidor, a criação e a entrada por código, as
-transferências de arquivos e as configurações. Fica na bandeja ao fechar a
-janela.
+upload) e um para cada sala. As outras telas mostram as salas com quem está
+online, o IP de cada um e se a conexão é direta ou via servidor, a criação e a
+entrada por código, as transferências de arquivos e as configurações. Fica na
+bandeja ao fechar a janela.
 
 Quem segura a rede é sempre o serviço (Linux ou Windows): o app só conversa com
 ele e empresta a sessão da conta para o túnel e a rede das salas subirem. O app

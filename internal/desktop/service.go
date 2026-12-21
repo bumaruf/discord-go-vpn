@@ -162,8 +162,9 @@ func (a *App) listen(conn *control.Conn) {
 			}
 			a.mu.Lock()
 			reason := ""
-			if ev.Hello.Phase == control.PhaseIdle {
-				// Idle follows a failed start: keep why it failed.
+			if ev.Hello.Phase == control.PhaseIdle && a.discord.idle() {
+				// Idle follows a failed start: keep why it failed, but not why a tunnel that
+				// was turned off had dropped.
 				reason = a.discord.Error
 			}
 			a.discord = idleDiscord(reason)
@@ -284,7 +285,7 @@ func networkFrom(st control.RoomsStatus) Network {
 	case roomsupervisor.StateConnecting:
 		n.State = NetworkConnecting
 	case roomsupervisor.StateConnected:
-		n.State, n.Error = NetworkConnected, ""
+		n.State = NetworkConnected
 	case roomsupervisor.StateRetrying:
 		n.State = NetworkRetrying
 	case roomsupervisor.StateUnavailable:

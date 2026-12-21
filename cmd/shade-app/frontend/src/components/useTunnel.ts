@@ -18,7 +18,7 @@ export function useTunnel(state: State): { tunnel: TunnelStatus; turn: (on: bool
     setCallError('')
   }
 
-  const starting = ask !== null && !ask.stopping
+  const starting = ask?.due[0] === 'busy'
   useEffect(() => {
     if (!starting) return
     const timer = setTimeout(() => setAsk(null), startMs)

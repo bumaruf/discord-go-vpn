@@ -15,11 +15,12 @@ import { useCopy } from '../components/useCopy'
 import { useLasting } from '../components/useLasting'
 import { useTunnel } from '../components/useTunnel'
 import { headline, type HeadlineTone } from '../home'
-import { myAddress, roomConnection, roomSummary } from '../rooms'
+import { myAddress, roomConnection, roomSummary, serviceDown } from '../rooms'
 import type { RoomList } from '../store'
 
-// The app brings the rooms network up a moment after it finds the service.
-const networkStartMs = 3000
+// The app looks for the service every 3 s, which restarts into an update, and brings the rooms
+// network up a moment after finding it.
+const settleMs = 4500
 
 /** What is on, in one sentence, and the switches: Discord's tunnel and one per room. */
 export function Home({ state, list, go }: { state: State; list: RoomList; go: (s: Screen) => void }) {
@@ -29,9 +30,10 @@ export function Home({ state, list, go }: { state: State; list: RoomList; go: (s
   const { text, tone, live } = headline(state, tunnel, rooms)
 
   const network = state.network.state
-  const down = network === 'no_service'
+  const down = serviceDown(state)
   const roomsWanted = rooms?.some((r) => !state.rooms_off.includes(r.id)) ?? false
-  const networkOff = useLasting(network === 'off' && roomsWanted, networkStartMs)
+  const networkOff = useLasting(network === 'off' && roomsWanted, settleMs)
+  const missing = useLasting(down, settleMs)
 
   return (
     // No height of its own, so the rooms scroll here and not the whole screen.
@@ -56,7 +58,7 @@ export function Home({ state, list, go }: { state: State; list: RoomList; go: (s
         </div>
       </div>
 
-      {(down || networkOff) && <NetworkNotice state={state} />}
+      {((down && state.service_stopped) || missing || networkOff) && <NetworkNotice state={state} />}
 
       <DiscordCard state={state} tunnel={tunnel} turn={turn} />
 

@@ -1,7 +1,7 @@
 import type { Discord as ServiceDiscord, Room, State } from './api'
 import type { SwitchState } from './components/Switch'
 import { formatRate, since } from './format'
-import { roomSwitch } from './rooms'
+import { roomSwitch, serviceDown } from './rooms'
 
 /** desktop.Discord with the problem the tunnel runs despite. */
 export type Discord = ServiceDiscord & { warning?: string }
@@ -25,25 +25,26 @@ export const tunnelSwitch: Record<TunnelKind, SwitchState> = {
 /** The card's state and the line under its title; failed says the line is an error. */
 export type TunnelStatus = { kind: TunnelKind; line: string; failed: boolean }
 
-/**
- * What the person asked of the tunnel, until the service shows it. stopping: the service still
- * takes down the tunnel there was, and only then starts another.
- */
-export type TunnelAsk = { on: boolean; stopping: boolean }
+const phaseOf = (state: State) => (state.discord.phase === 'idle' ? 'idle' : 'busy')
 
-const serviceDown = (state: State) => state.network.state === 'no_service'
-const idle = (state: State) => state.discord.phase === 'idle'
+/**
+ * What the person asked of the tunnel, until the service shows it. It takes the clicks one at a
+ * time, so due holds the phases still to come, in order.
+ */
+export type TunnelAsk = { on: boolean; due: ('idle' | 'busy')[] }
 
 export function askTunnel(last: TunnelAsk | null, on: boolean, state: State): TunnelAsk {
-  return { on, stopping: last?.stopping || (!on && !idle(state)) }
+  const due = last?.due ?? []
+  const next = on ? 'busy' : 'idle'
+  return { on, due: (due.at(-1) ?? phaseOf(state)) === next ? due : [...due, next] }
 }
 
 /** What is left of an ask once the service is in this state. */
 export function settleAsk(ask: TunnelAsk | null, state: State): TunnelAsk | null {
   if (!ask || serviceDown(state)) return null
-  if (!ask.stopping) return ask.on && idle(state) ? ask : null
-  if (!idle(state)) return ask
-  return ask.on ? { on: true, stopping: false } : null
+  const due = ask.due[0] === phaseOf(state) ? ask.due.slice(1) : ask.due
+  if (due.length === 0) return null
+  return due === ask.due ? ask : { ...ask, due }
 }
 
 const lines = {
@@ -60,12 +61,12 @@ export function tunnelStatus(
   const at = (kind: TunnelKind, line: string, failed = false) => ({ kind, line, failed })
   if (serviceDown(state)) return at('off', lines.off)
   if (ask) return ask.on ? at('connecting', lines.connecting) : at('stopping', lines.stopping)
-  if (idle(state)) {
+  if (phaseOf(state) === 'idle') {
     const why = callError || state.discord.error
-    return why ? at('failed', `Não ligou: ${stopped(why)}`, true) : at('off', lines.off)
+    return why ? at('failed', `Não ligou: ${withFullStop(why)}`, true) : at('off', lines.off)
   }
   const running = runningStatus(state.discord, now)
-  return callError ? at(running.kind, `Não deu certo: ${stopped(callError)}`, true) : at(running.kind, running.line)
+  return callError ? at(running.kind, `Não deu certo: ${withFullStop(callError)}`, true) : at(running.kind, running.line)
 }
 
 function runningStatus(d: Discord, now: number): { kind: TunnelKind; line: string } {
@@ -81,14 +82,14 @@ function runningStatus(d: Discord, now: number): { kind: TunnelKind; line: strin
   // statustext's word for a tunnel on its way down, whoever turned it off.
   if (d.label === 'desligado') return { kind: 'stopping', line: lines.stopping }
   // The error of the last attempt outlives it, so the line stays put while the service tries again.
-  if (d.error && d.tunneled) return { kind: 'reconnecting', line: `Reconectando… ${capitalized(stopped(d.error))}` }
+  if (d.error && d.tunneled) return { kind: 'reconnecting', line: `Reconectando… ${capitalized(withFullStop(d.error))}` }
   if (d.error)
-    return { kind: 'outside', line: `O Discord está na rede normal, e o app segue tentando. Motivo: ${stopped(d.error)}` }
+    return { kind: 'outside', line: `O Discord está na rede normal, e o app segue tentando. Motivo: ${withFullStop(d.error)}` }
   return { kind: 'connecting', line: d.progress || lines.connecting }
 }
 
 /** The service's reason, which it words to follow another text, ending in a full stop. */
-const stopped = (reason: string) => (/[.!?…]$/.test(reason) ? reason : `${reason}.`)
+const withFullStop = (reason: string) => (/[.!?…]$/.test(reason) ? reason : `${reason}.`)
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 export type TunnelMeasure = { kind: 'rtt' | 'download' | 'upload'; value: string }
@@ -130,7 +131,7 @@ export function headline(
   const discord = tunnelSwitch[tunnel.kind]
 
   const nothing = tunnel.kind === 'off' && on + connecting === 0
-  const known = rooms !== null && state.network.state !== 'unavailable'
+  const known = rooms !== null || state.network.state === 'unavailable'
   const text =
     nothing && known
       ? 'Tudo desligado'

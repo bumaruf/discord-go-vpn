@@ -2,6 +2,7 @@ import { RotateCw } from 'lucide-react'
 import { useRef } from 'react'
 import type { State } from '../api'
 import { tunnelMeasures, tunnelSwitch, type TunnelStatus } from '../home'
+import { serviceDown } from '../rooms'
 import { Button } from './Button'
 import { cn } from './cn'
 import { Eclipse } from './Eclipse'
@@ -19,7 +20,7 @@ const looks: Record<SwitchState, string> = {
 export function DiscordCard({ state, tunnel, turn }: { state: State; tunnel: TunnelStatus; turn: (on: boolean) => void }) {
   const card = useRef<HTMLElement>(null)
   const look = tunnelSwitch[tunnel.kind]
-  const locked = state.network.state === 'no_service'
+  const locked = serviceDown(state)
 
   function retry() {
     // The button leaves with the error, and would take the focus along.

@@ -128,7 +128,10 @@ it('says in the room itself why its switch did not work', async () => {
 it('keeps the rooms in the order the server sends, whoever is online', async () => {
   const list = [minecraft, valheim, cs]
   await open({ rooms_off: [minecraft.id, valheim.id] }, async () => list)
-  expect(rows().map((li) => li.querySelector('button')!.textContent)).toEqual(list.map((r) => r.name))
+  const names = () => rows().map((li) => li.querySelector('button')!.textContent)
+  expect(names()).toEqual(list.map((r) => r.name))
+  await now({ rooms_off: [cs.id] })
+  expect(names()).toEqual(list.map((r) => r.name))
 })
 
 it('copies my address in a room and opens the room from its name', async () => {
@@ -148,11 +151,20 @@ it('locks every switch while the service is stopped, with the restart where the 
   expect(button('Reiniciar serviço')).toBeUndefined()
 })
 
+it('tells the person to restart the PC only once the service stays away', async () => {
+  vi.useFakeTimers()
+  await open({ discord: discordOff, network: { state: 'no_service' } })
+  expect(title()).toBe('Serviço fora do ar · nada liga até ele voltar')
+  expect(document.querySelector('[role="alert"]')).toBeNull()
+  await act(async () => vi.advanceTimersByTime(5000))
+  expect(document.querySelector('[role="alert"]')!.textContent).toContain('Reinicie o PC')
+})
+
 it('offers to turn the rooms network on only once it stays off', async () => {
   vi.useFakeTimers()
   await open({ network: { state: 'off' } })
   expect(document.body.textContent).not.toContain('A rede das salas está desligada')
-  await act(async () => vi.advanceTimersByTime(3000))
+  await act(async () => vi.advanceTimersByTime(5000))
   expect(document.body.textContent).toContain('A rede das salas está desligada')
   await now({ rooms_off: rooms.map((r) => r.id) })
   expect(document.body.textContent).not.toContain('A rede das salas está desligada')

@@ -1,5 +1,5 @@
 import { api, errorText, type Room, type State } from '../api'
-import { roomSwitch } from '../rooms'
+import { roomSwitch, serviceDown } from '../rooms'
 import { Switch } from './Switch'
 
 /** Turns this PC's connection to a room on and off. onError hears why a click failed, and '' at each click. */
@@ -17,7 +17,7 @@ export function RoomSwitch({ room, state, onError }: { room: Room; state: State;
     <Switch
       label={`Conexão com a sala ${room.name}`}
       state={roomSwitch(room, state)}
-      disabled={state.network.state === 'no_service'}
+      disabled={serviceDown(state)}
       onChange={change}
     />
   )
