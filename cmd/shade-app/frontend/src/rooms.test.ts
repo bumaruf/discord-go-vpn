@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import roomsFixture from '../../../../testdata/contracts/rooms.json'
-import type { Member, Network, Room, RoomPreview } from './api'
-import { invitationText, memberStatus, people, roomHeading, roomLink, roomPresence, roomSummary, seats, shownRoom } from './rooms'
+import type { Member, Network, Room } from './api'
+import { invitationText, memberStatus, people, roomHeading, roomLink, roomPresence, roomSummary, shownRoom } from './rooms'
 
 function member(account_id: string, online: boolean, owner = false): Member {
   return { account_id, nickname: account_id, address: '10.20.1.1', owner, online, switched_off: false }
@@ -138,28 +138,6 @@ describe('roomLink and invitationText', () => {
 
   it('invites with the code otherwise', () => {
     expect(invitationText(room([]), undefined)).toBe('Entra na minha sala "Sexta do Valheim" no Shade com o código K7Q-4MX')
-  })
-})
-
-describe('seats', () => {
-  const preview = (members: number, max_members: number): RoomPreview => ({
-    name: 'CS de domingo',
-    code: 'P2D9XA',
-    owner_nickname: 'Rafa',
-    members,
-    max_members,
-  })
-
-  it('counts the free seats', () => {
-    expect(seats(preview(3, 5))).toEqual({ text: 'de Rafa · 3 de 5 · 2 vagas', full: false })
-  })
-
-  it('says one seat in the singular', () => {
-    expect(seats(preview(4, 5))).toEqual({ text: 'de Rafa · 4 de 5 · 1 vaga', full: false })
-  })
-
-  it('says a room at its limit is full', () => {
-    expect(seats(preview(5, 5))).toEqual({ text: 'de Rafa · 5 de 5 · lotada', full: true })
   })
 })
 

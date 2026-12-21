@@ -1,4 +1,4 @@
-import type { Member, Network, Room, RoomPreview } from './api'
+import type { Member, Network, Room } from './api'
 import { showCode } from './format'
 
 const onlineCount = (room: Room) => room.members.filter((m) => m.online).length
@@ -81,12 +81,4 @@ export function invitationText(room: Pick<Room, 'name' | 'code'>, pages: string 
   return link
     ? `Entra na minha sala "${room.name}" no Shade: ${link}`
     : `Entra na minha sala "${room.name}" no Shade com o código ${showCode(room.code)}`
-}
-
-/** Who owns a previewed room and how many seats it has left. */
-export function seats(preview: RoomPreview): { text: string; full: boolean } {
-  const free = preview.max_members - preview.members
-  const full = free <= 0
-  const left = full ? 'lotada' : `${free} vaga${free === 1 ? '' : 's'}`
-  return { text: `de ${preview.owner_nickname} · ${preview.members} de ${preview.max_members} · ${left}`, full }
 }

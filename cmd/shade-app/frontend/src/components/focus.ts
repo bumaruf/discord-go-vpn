@@ -12,9 +12,21 @@ function controls(panel: HTMLElement): HTMLElement[] {
   return [...panel.querySelectorAll<HTMLElement>(focusable)].filter((el) => el.tabIndex >= 0)
 }
 
+// The open dialogs, the one on top last: a link can open one over another.
+const openDialogs: HTMLElement[] = []
+const openers = new WeakMap<Element, Element | null>()
+
+/** What to give the focus back to: the opener or, when it went away with its own dialog, that dialog's. */
+function standingOpener(opener: Element | null): Element | null {
+  if (!opener || opener.isConnected) return opener
+  const dialog = opener.closest('[role="dialog"]')
+  return dialog && standingOpener(openers.get(dialog) ?? null)
+}
+
 /**
- * Holds the keyboard inside an open dialog: Tab goes round its controls, Esc closes it, and closing
- * gives the focus back to what had it before. A control that handles Esc itself prevents the default.
+ * Holds the keyboard inside the dialog on top: Tab goes round its controls, Esc or a press outside
+ * closes it, and closing gives the focus back to what had it before. A control that handles Esc
+ * itself prevents the default.
  */
 export function useDialogFocus(panel: RefObject<HTMLElement | null>, onClose: () => void) {
   // Read while rendering: by the effect, an autoFocus inside the dialog already took the focus.
@@ -28,12 +40,16 @@ export function useDialogFocus(panel: RefObject<HTMLElement | null>, onClose: ()
   useLayoutEffect(() => {
     const el = panel.current
     if (!el) return
+    openDialogs.push(el)
+    openers.set(el, opener)
     if (el.contains(document.activeElement)) first.current = document.activeElement as HTMLElement
     else (first.current ?? el).focus()
 
+    const onTop = () => openDialogs.at(-1) === el
+
     // On the document, because the focus falls to the body when the focused button goes away.
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return
+      if (e.defaultPrevented || !onTop()) return
       if (e.key === 'Escape') {
         e.preventDefault()
         close.current()
@@ -45,10 +61,24 @@ export function useDialogFocus(panel: RefObject<HTMLElement | null>, onClose: ()
         ;(inside[next] ?? el).focus()
       }
     }
+
+    // On the document too, for the app's bar, which no scrim covers: the press closes the dialog
+    // and its click still does what the bar's button does.
+    const onPress = (e: MouseEvent) => {
+      const target = e.target as Node
+      if (e.defaultPrevented || !onTop() || el.contains(target)) return
+      // Or a click on the scrim would take the focus from the opener right after it got it back.
+      if (el.parentElement?.contains(target)) e.preventDefault()
+      close.current()
+    }
     document.addEventListener('keydown', onKey)
+    document.addEventListener('mousedown', onPress)
     return () => {
       document.removeEventListener('keydown', onKey)
-      if (opener instanceof HTMLElement) opener.focus()
+      document.removeEventListener('mousedown', onPress)
+      openDialogs.splice(openDialogs.indexOf(el), 1)
+      const back = standingOpener(opener)
+      if (back instanceof HTMLElement) back.focus()
     }
   }, [panel, opener])
 }

@@ -24,16 +24,8 @@ export function Overlay({
   const Panel = onSubmit ? 'form' : 'div'
   // In the body, because a screen that is entering is transformed, and would hold a fixed child.
   return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex pt-(--app-bar)"
-      onMouseDown={(e) => {
-        if (e.target !== e.currentTarget) return
-        // Or the click would take the focus from the opener right after it got it back.
-        e.preventDefault()
-        onClose()
-      }}
-    >
-      <div aria-hidden className={cn('pointer-events-none absolute inset-x-0 top-(--app-bar) bottom-0 animate-fade', scrim)} />
+    <div className="fixed inset-x-0 top-(--app-bar) bottom-0 z-50 flex">
+      <div aria-hidden className={cn('pointer-events-none absolute inset-0 animate-fade', scrim)} />
       <Panel
         ref={panel}
         role="dialog"
