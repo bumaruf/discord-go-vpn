@@ -57,6 +57,23 @@ func TestHandshakePromotesAndStaleHandshakeDemotes(t *testing.T) {
 	}
 }
 
+func TestADirectMemberKeepsItsEndpointWhenTheCandidatesChange(t *testing.T) {
+	p := NewPaths()
+	m := bia()
+	p.SetMembers([]Member{m}, t0)
+	p.Update(nil, t0.Add(candidateTime))
+	now := t0.Add(candidateTime + time.Second)
+	p.Update(map[string]time.Time{key(2): now}, now)
+
+	for _, endpoints := range [][]string{{"192.168.0.11:40000"}, {"198.51.100.7:40000", "192.168.0.11:40000"}} {
+		m.Endpoints = endpoints
+		p.SetMembers([]Member{m}, now)
+		if got := p.Peers()[0]; got.Endpoint != "198.51.100.7:40000" || len(got.AllowedIPs) != 2 {
+			t.Errorf("with the candidates %v, the direct peer = %+v", endpoints, got)
+		}
+	}
+}
+
 func TestMembersWithoutEndpointsGetNoPeer(t *testing.T) {
 	p := NewPaths()
 	m := bia()
