@@ -5,7 +5,7 @@ import { showCode } from '../format'
 import { Drawer } from './Drawer'
 import { Limits } from './Limits'
 import { toast } from './toast'
-import { Button, CodeText, ErrorText, Field, Input } from './ui'
+import { Button, ErrorText, Field, Input } from './ui'
 
 /** What the owner changes in a room: its name, limit and code, who is in it, and deleting it. */
 export function RoomManage({
@@ -77,7 +77,7 @@ export function RoomManage({
           <RefreshCw />
           Trocar o código
         </Button>
-        <CodeText>{showCode(room.code)}</CodeText>
+        <span className="selectable ml-auto font-mono whitespace-nowrap">{showCode(room.code)}</span>
       </div>
       <ul aria-label="Pessoas" className="flex flex-col">
         {others.map((m) => (

@@ -222,5 +222,5 @@ it('keeps the name this PC answers to under its address', async () => {
   await open({ name: 'rooms' })
   expect(document.body.textContent).toContain('Passe este IP, ou rafa.sala, para entrarem no seu jogo.')
   await act(async () => actor.emit('state', { ...signedIn, network: { state: 'off' } }))
-  expect(document.body.textContent).toContain('ninguém alcança você neste IP nem em rafa.sala.')
+  expect(document.body.textContent).toContain('ninguém alcança este IP nem rafa.sala.')
 })
