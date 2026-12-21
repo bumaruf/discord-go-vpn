@@ -409,7 +409,11 @@ func newID(random io.Reader) (string, error) {
 }
 
 func decodeRequest(w http.ResponseWriter, r *http.Request, dst any) bool {
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(dst); err != nil {
+	return decodeRequestUpTo(4096, w, r, dst)
+}
+
+func decodeRequestUpTo(maxBytes int64, w http.ResponseWriter, r *http.Request, dst any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBytes)).Decode(dst); err != nil {
 		http.Error(w, "pedido malformado", http.StatusBadRequest)
 		return false
 	}

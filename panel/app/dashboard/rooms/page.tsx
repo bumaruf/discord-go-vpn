@@ -3,6 +3,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { PageHeader } from '@/components/ui/page-header'
 import { listRooms } from '@/lib/rooms'
 import { ROUTES } from '../routes'
+import { memberStatus } from './member-status'
 import { RoomList, type RoomCard } from './room-list'
 
 export const dynamic = 'force-dynamic'
@@ -46,7 +47,7 @@ async function loadRooms(): Promise<RoomCard[] | null> {
         nickname: m.nickname,
         address: m.address,
         owner: m.owner,
-        online: m.online,
+        status: memberStatus(m),
       })),
     }))
   } catch (error) {

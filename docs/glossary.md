@@ -64,7 +64,9 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | dono | owner | O membro que criou a sala, ou para quem ela foi passada: expulsa, troca o código, muda o limite e apaga. |
 | código da sala | room code | Seis letras e números sem os que se confundem (`K7Q-4MX`) para entrar na sala; trocar o código invalida o anterior. |
 | link de sala | room link | O link `/s/<código>` que o app copia no convite: uma página pública que mostra o código e abre a sala no app. |
-| conexão de sala | room connection | O peer de um dispositivo na `wg1`, com os endereços da conta em todas as suas salas. Uma por conta: conectar em outro PC derruba a anterior. |
+| conexão de sala | room connection | O peer de um dispositivo na `wg1`, com os endereços da conta só nas salas ligadas; existe mesmo com todas desligadas. Uma por conta: conectar em outro PC derruba a anterior. |
+| ligar, desligar (a sala) | turn a room on, turn a room off | Entrar e sair da rede de uma sala neste PC sem deixar de ser membro: o endereço na sala continua reservado. Uma sala nova começa ligada. |
+| desligado | switched off | O membro que está conectado, mas com aquela sala desligada neste momento. Campo `switched_off`. Diferente de *offline*, que é sem conexão. |
 | conexão direta | direct connection | O caminho entre dois PCs da mesma sala sem passar pelo servidor (P2P); sem ela, o tráfego vai **via servidor** (relay). |
 | atividade | activity | O feed com o que aconteceu nas salas da conta: entradas, saídas, expulsões, nome e limite novos, código trocado, sala passada. |
 | configurações | settings | Os limites que o painel muda sem reiniciar o servidor: quem cria salas, salas por conta, pessoas por sala e túneis do Discord por conta. |

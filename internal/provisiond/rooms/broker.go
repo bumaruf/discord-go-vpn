@@ -6,9 +6,9 @@ import "sync"
 type Signal uint8
 
 const (
-	// SignalRooms: a room the account is in changed (members, name, code, owner).
+	// SignalRooms: a room the account is in changed (members and their status, name, code, owner).
 	SignalRooms Signal = 1 << iota
-	// SignalPeers: a room-mate connected, disconnected or moved to another endpoint.
+	// SignalPeers: who the account reaches in its rooms, or at which endpoint, changed.
 	SignalPeers
 	// SignalTransfers: one of the account's file transfers changed.
 	SignalTransfers

@@ -2,5 +2,6 @@
   "pubkey": "q0v6xT9pYqF2m3nY8a7bH1cJ4dE5fG6hI7jK8lM9nO0=",
   "label": "PC do Otávio",
   "p2p": true,
-  "lan_endpoints": ["192.168.0.10:51900"]
+  "lan_endpoints": ["192.168.0.10:51900"],
+  "switched_off": ["65f1a2b3c4d5e6f7a8b9c0e2"]
 }

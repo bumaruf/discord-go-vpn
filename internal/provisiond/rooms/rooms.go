@@ -111,9 +111,9 @@ type Store interface {
 
 // Network changes are what a membership change asks of the connected peers.
 type Notifier interface {
-	// MembershipChanged is called after an account joined or left rooms, so its connected
+	// MembershipChanged is called after an account joined or left a room, so its connected
 	// peer's addresses follow.
-	MembershipChanged(accountID string)
+	MembershipChanged(accountID, roomID string)
 }
 
 // Policy holds the limits the panel sets.
@@ -217,7 +217,7 @@ func (s *Service) Create(ctx context.Context, a Account, name string, maxMembers
 		_ = s.store.DeleteRoom(ctx, room.ID)
 		return RoomWithMembers{}, err
 	}
-	s.changed(a.ID)
+	s.changed(a.ID, room.ID)
 	s.record(ctx, Event{RoomID: room.ID, Kind: EventCreated, ActorID: a.ID, ActorNickname: a.Nickname}, []Member{m})
 	return RoomWithMembers{Room: room, Members: []Member{m}}, nil
 }
@@ -284,7 +284,7 @@ func (s *Service) Join(ctx context.Context, a Account, code string) (RoomWithMem
 		if err != nil {
 			return RoomWithMembers{}, err
 		}
-		s.changed(a.ID)
+		s.changed(a.ID, room.ID)
 		members = append(members, m)
 		s.record(ctx, Event{RoomID: room.ID, Kind: EventJoined, ActorID: a.ID, ActorNickname: a.Nickname}, members)
 		return RoomWithMembers{Room: *room, Members: members}, nil
@@ -378,7 +378,7 @@ func (s *Service) removeMember(ctx context.Context, roomID, accountID string) er
 	if !removed {
 		return ErrNotMember
 	}
-	s.changed(accountID)
+	s.changed(accountID, roomID)
 	return nil
 }
 
@@ -483,7 +483,7 @@ func (s *Service) ForceDelete(ctx context.Context, roomID string) error {
 		return err
 	}
 	for _, m := range members {
-		s.changed(m.AccountID)
+		s.changed(m.AccountID, roomID)
 	}
 	s.signal(members)
 	return nil
@@ -564,9 +564,9 @@ func (s *Service) owned(ctx context.Context, ownerID, roomID string) (*Room, []M
 	return room, members, nil
 }
 
-func (s *Service) changed(accountID string) {
+func (s *Service) changed(accountID, roomID string) {
 	if s.notifier != nil {
-		s.notifier.MembershipChanged(accountID)
+		s.notifier.MembershipChanged(accountID, roomID)
 	}
 }
 

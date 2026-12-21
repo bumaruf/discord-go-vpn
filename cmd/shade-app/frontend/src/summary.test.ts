@@ -85,6 +85,7 @@ function room(id: string, ...members: string[]): Room {
       address: `10.20.1.${i + 1}`,
       owner: i === 0,
       online: m.startsWith('+'),
+      switched_off: false,
     })),
   }
 }
