@@ -220,6 +220,9 @@ O workflow [`deploy-panel.yml`](../.github/workflows/deploy-panel.yml) publica:
   ([`deploy.yml`](../.github/workflows/deploy.yml)), sempre depois do servidor
   ([`docs/process.md`](../docs/process.md)).
 
+A landing page usa a mesma conta e os mesmos secrets:
+[Publicando o site](../README.md#publicando-o-site).
+
 ### Montando do zero
 
 1. **Token da API** (dash.cloudflare.com → *My Profile* → *API Tokens*), com o

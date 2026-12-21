@@ -2,7 +2,8 @@ name: Deploy
 
 # Production goes out in blocks: merges to main deploy nothing, and the owner runs this once a
 # block of merged pull requests has passed its end-to-end round (docs/process.md). The server
-# goes first and the panel only after it is healthy, since the panel calls provisiond's routes.
+# goes first and the panel only after it is healthy, since the panel calls provisiond's routes; the
+# site goes last.
 on:
   workflow_dispatch:
     inputs:
@@ -15,6 +16,10 @@ on:
         default: true
       panel:
         description: Deploy the panel
+        type: boolean
+        default: true
+      site:
+        description: Deploy the site
         type: boolean
         default: true
 
@@ -95,6 +100,25 @@ jobs:
       contents: read
       pull-requests: write
     uses: ./.github/workflows/deploy-panel.yml
+    with:
+      target: production
+      sha: ${{ needs.checks.outputs.sha }}
+    secrets: inherit
+
+  site:
+    name: Site
+    needs: [checks, server, panel]
+    # A failed server leaves the panel skipped, so both are checked.
+    if: >-
+      always() && inputs.site &&
+      needs.checks.result == 'success' &&
+      (needs.server.result == 'success' || needs.server.result == 'skipped') &&
+      (needs.panel.result == 'success' || needs.panel.result == 'skipped')
+    # For the preview job this call skips, as in panel.
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/deploy-site.yml
     with:
       target: production
       sha: ${{ needs.checks.outputs.sha }}

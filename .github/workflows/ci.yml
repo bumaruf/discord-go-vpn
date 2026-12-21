@@ -176,6 +176,43 @@ jobs:
       target: preview
     secrets: inherit
 
+  site-changed:
+    name: Site changed
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git diff --quiet "$BASE" HEAD -- site .github/workflows/deploy-site.yml; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  preview-site:
+    name: Preview site
+    # go-test runs the site's tests, which check the config a preview deploys.
+    needs: [go-test, site-changed]
+    # Forks get no secrets.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.site-changed.outputs.changed == 'true'
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/deploy-site.yml
+    with:
+      target: preview
+    secrets: inherit
+
   server-changed:
     name: Server image changed
     if: github.event_name == 'pull_request'
