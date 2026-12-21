@@ -1,5 +1,28 @@
 import type { State } from './api'
 
+/** What is wrong with an email, which the field says before the server is asked; empty when nothing is. */
+export function emailError(typed: string): string {
+  const email = typed.trim()
+  if (!email) return 'Digite o seu e-mail.'
+  if (/\s/.test(email)) return 'Confira o e-mail: ele não pode ter espaços.'
+  const at = email.lastIndexOf('@')
+  if (at < 0) return 'Confira o e-mail: falta o @.'
+  if (at === 0) return 'Confira o e-mail: falta o que vem antes do @.'
+  if (!/^[^.]+(\.[^.]+)+$/.test(email.slice(at + 1))) return 'Confira o e-mail: falta o domínio, como exemplo.com.'
+  return ''
+}
+
+export function nicknameError(nickname: string): string {
+  return nickname.trim() ? '' : 'Escolha um apelido para as salas.'
+}
+
+/** The line under the title. invite is the name of the invite the server accepted, null without one. */
+export function loginIntro(invite: string | null): string {
+  const intro = 'Sem senha: mandamos um link de entrada para o seu e-mail.'
+  if (invite === null) return intro
+  return `Convite aceito${invite && ` (${invite})`}. ${intro}`
+}
+
 /** The login code split into its boxes, one digit each. */
 export function codeBoxes(code: string): string[] {
   return code.replace(/\s/g, '').split('')
@@ -28,11 +51,14 @@ function minutesAndSeconds(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
+export function requestExpired(expiresAt: string, now: number): boolean {
+  return secondsLeft(Date.parse(expiresAt), now) === 0
+}
+
 /** The line under the code: the time left, or that the request expired. */
 export function countdownText(expiresAt: string, now: number): string {
-  const left = secondsLeft(Date.parse(expiresAt), now)
-  if (left === 0) return 'O pedido expirou: peça um novo.'
-  return `Esperando a confirmação · expira em ${minutesAndSeconds(left)}`
+  if (requestExpired(expiresAt, now)) return 'O pedido expirou: peça um novo.'
+  return `Esperando a confirmação · expira em ${minutesAndSeconds(secondsLeft(Date.parse(expiresAt), now))}`
 }
 
 /** What a login QR carries, read by the Android app's reader and by the phone's camera alike. */
@@ -70,7 +96,13 @@ export function needsNewLoginQR(expiry: number, askedAt: number, now: number): b
  * What the sign-in screen tells someone a v1 install left a connection token for, which no
  * longer gets them in; nothing once they are signed in or already holding a signup link.
  */
-export function v1Notice(state: Pick<State, 'logged_in' | 'saved_connection_token'>, invite: boolean): string | null {
+export function v1Notice(
+  state: Pick<State, 'logged_in' | 'saved_connection_token'>,
+  invite: boolean,
+): { title: string; text: string } | null {
   if (state.logged_in || invite || !state.saved_connection_token) return null
-  return 'O Shade mudou: peça a quem te convidou um link para criar sua conta'
+  return {
+    title: 'O Shade mudou.',
+    text: 'Agora cada pessoa tem a sua conta. Peça a quem te convidou um link para criar a sua; se já tem conta, é só entrar.',
+  }
 }
