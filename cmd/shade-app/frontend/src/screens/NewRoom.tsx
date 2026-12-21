@@ -1,57 +1,49 @@
-import { LogIn, Plus } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
-import { api, errorText, type Link, type Room, type RoomPreview, type State } from '../api'
+import { Info } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type ClipboardEvent, type FormEvent } from 'react'
+import { api, errorText, type Link, type Room, type State } from '../api'
+import { Button } from '../components/Button'
+import { cn } from '../components/cn'
 import { Limits, serverDefaultLimit } from '../components/Limits'
-import { Overlay } from '../components/Overlay'
-import { PageHeader } from '../components/PageHeader'
+import { Modal } from '../components/Modal'
+import { Spinner } from '../components/Spinner'
+import { TextField } from '../components/TextField'
 import { toast } from '../components/toast'
-import { Avatar, Button, CodeInput, ErrorText, Field, FormCard, Input } from '../components/ui'
 import { cleanCode, showCode } from '../format'
-import { invitationText, seats } from '../rooms'
+import { codeLength, codeStatus, foreignLink, pastedCode, type CodeStatus, type Lookup } from '../joinRoom'
+import { invitationText } from '../rooms'
 
-const codeLength = 6
-
-type Entered = (room: Room) => void
-
-/** Create a room, or join one by its code; a room link opens the second half filled in. Covers the rooms until it is closed. */
-export function NewRoom({
-  initial,
-  state,
-  onEntered,
-  onClose,
-}: {
-  initial: { mode: 'create' | 'join'; link?: Link }
+type Dialog = {
   state: State
   /** The person is in the room, created or joined; the rooms open on it. */
-  onEntered: Entered
+  onEntered: (room: Room) => void
   onClose: () => void
-}) {
-  return (
-    <Overlay scrim="bg-background" className="w-full overflow-y-auto" onClose={onClose}>
-      {(titleId) => (
-        <div className="mx-auto flex w-full max-w-[960px] flex-col gap-4 px-6 pt-4 pb-5">
-          <PageHeader title={<span id={titleId}>Nova sala</span>} back={{ label: 'Salas', onClick: onClose }} />
-          <div className="grid grid-cols-2 items-start gap-4">
-            <Create onEntered={onEntered} onClose={onClose} focus={initial.mode === 'create'} />
-            <Join
-              key={initial.link?.code}
-              onEntered={onEntered}
-              link={initial.link}
-              state={state}
-              focus={initial.mode === 'join'}
-            />
-          </div>
-        </div>
-      )}
-    </Overlay>
-  )
 }
 
-function Create({ onEntered, onClose, focus }: { onEntered: Entered; onClose: () => void; focus: boolean }) {
+/** The window over the rooms that creates one, or joins one by its code or link. */
+export function NewRoom({ initial: { mode, link }, ...dialog }: Dialog & { initial: { mode: 'create' | 'join'; link?: Link } }) {
+  if (mode === 'create') return <Create {...dialog} />
+  if (link && foreignLink(link, dialog.state.server)) return <Foreign link={link} {...dialog} />
+  return <Join link={link} {...dialog} />
+}
+
+/** Whether the window is still open, for an answer that comes after the person moved on. */
+function useStillOpen() {
+  const open = useRef(true)
+  useEffect(() => {
+    open.current = true
+    return () => {
+      open.current = false
+    }
+  }, [])
+  return open
+}
+
+function Create({ state, onEntered, onClose }: Dialog) {
   const [name, setName] = useState('')
   const [max, setMax] = useState(serverDefaultLimit)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const stillOpen = useStillOpen()
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -59,10 +51,9 @@ function Create({ onEntered, onClose, focus }: { onEntered: Entered; onClose: ()
     setError('')
     try {
       const room = await api.createRoom(name.trim(), max)
-      const state = await api.state()
-      const copied = await api.copyText(invitationText(room, state.pages))
+      const copied = await api.copyText(invitationText(room, state.pages)).catch(() => false)
       toast(copied ? 'Sala criada, convite copiado' : 'Sala criada')
-      onEntered(room)
+      if (stillOpen.current) onEntered(room)
     } catch (err) {
       setError(errorText(err))
       setBusy(false)
@@ -70,122 +61,264 @@ function Create({ onEntered, onClose, focus }: { onEntered: Entered; onClose: ()
   }
 
   return (
-    <FormCard title="Criar sala" description="Você vira o dono e recebe o código para convidar." onSubmit={submit}>
-      <Field label="Nome da sala">
-        <Input
-          required
-          autoFocus={focus}
-          maxLength={40}
-          placeholder="Sexta do Valheim"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </Field>
-      <Limits value={max} onChange={setMax} offerServerDefault />
-      <ErrorText>{error}</ErrorText>
-      <div className="flex justify-end gap-2">
-        <Button variant="ghost" onClick={onClose}>
-          Cancelar
-        </Button>
-        <Button type="submit" disabled={busy || !name.trim()}>
-          <Plus />
-          Criar e copiar convite
-        </Button>
+    <Modal
+      title="Criar sala"
+      description="Você vira o dono. O convite já vai para a área de transferência."
+      onClose={onClose}
+      onSubmit={submit}
+      actions={
+        <>
+          <Button variant="ghost" className="px-3.5" onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button type="submit" disabled={busy || !name.trim()}>
+            Criar e copiar convite
+          </Button>
+        </>
+      }
+    >
+      <TextField
+        label="Nome da sala"
+        autoFocus
+        autoComplete="off"
+        maxLength={40}
+        placeholder="Sexta do Valheim"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <div className="flex flex-col gap-1.5">
+        <Limits value={max} onChange={setMax} offerServerDefault />
+        <span className="text-xs leading-4 text-faint">Padrão é o que o servidor definir. Dá para mudar depois.</span>
       </div>
-    </FormCard>
+      <Failure>{error}</Failure>
+    </Modal>
   )
 }
 
-function Join({
-  onEntered,
-  link,
-  state,
-  focus,
-}: {
-  onEntered: Entered
-  link?: Link
-  state: State
-  focus: boolean
-}) {
-  const [code, setCode] = useState(cleanCode(link?.code ?? ''))
-  // A link from another server than the account's names a room this one doesn't have; a code
-  // typed by hand is looked up here. Go spells both servers alike.
-  const foreign = Boolean(link?.server) && link?.server !== state.server && code === cleanCode(link?.code ?? '')
-  const [preview, setPreview] = useState<RoomPreview | null>(null)
+function Join({ link, onEntered, onClose }: Dialog & { link?: Link }) {
+  const linked = cleanCode(link?.code ?? '')
+  const [code, setCode] = useState(linked)
+  const [lookup, setLookup] = useState<Lookup>(null)
+  const [attempt, setAttempt] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const field = useRef<HTMLInputElement>(null)
+  const statusId = useId()
+  const stillOpen = useStillOpen()
+
+  // A pasted link comes back as another link, maybe to the same code, over what was typed since.
+  const [shownLink, setShownLink] = useState(link)
+  if (link !== shownLink) {
+    setShownLink(link)
+    setCode(linked)
+    setBusy(false)
+  }
+  const latestLink = useRef(link)
+  useEffect(() => {
+    latestLink.current = link
+  }, [link])
 
   useEffect(() => {
-    setPreview(null)
     setError('')
-    if (code.length !== codeLength || foreign) return
+    if (code.length !== codeLength) {
+      setLookup(null)
+      return
+    }
+    setLookup('looking')
     let alive = true
     api
       .previewRoom(showCode(code))
-      .then((p) => alive && setPreview(p))
-      .catch((err: unknown) => alive && setError(errorText(err)))
+      .then((preview) => alive && setLookup({ preview }))
+      .catch((err: unknown) => alive && setLookup({ error: errorText(err) }))
     return () => {
       alive = false
     }
-  }, [code, foreign])
+  }, [code, attempt])
 
-  function type(value: string) {
+  function change(value: string) {
+    setError('')
     if (!value.includes('://')) {
-      setCode(cleanCode(value).slice(0, codeLength))
+      setCode(pastedCode(value))
       return
     }
-    // A pasted link comes back as the app's link event, which reopens this screen with its code.
-    api.openLink(value).then((ok) => !ok && setError('Esse link não é de uma sala. Cole o código ou o link da sala.'))
+    api
+      .openLink(value)
+      .then((ok) => !ok && setError('Esse link não é de uma sala. Cole o código ou o link da sala.'))
+      .catch((err: unknown) => setError(errorText(err)))
+  }
+
+  /** A whole code or a link takes the place of what is there, instead of landing in the middle of it. */
+  function paste(e: ClipboardEvent) {
+    const text = e.clipboardData.getData('text')
+    if (busy || (!text.includes('://') && pastedCode(text).length < codeLength)) return
+    e.preventDefault()
+    change(text)
+  }
+
+  function lookAgain() {
+    // The button goes away with the error.
+    field.current?.focus()
+    setAttempt((n) => n + 1)
   }
 
   async function join(e: FormEvent) {
     e.preventDefault()
     setBusy(true)
     setError('')
+    // Another link may take this one's place meanwhile.
+    const current = () => stillOpen.current && latestLink.current === link
     try {
       const room = await api.joinRoom(showCode(code))
-      onEntered(room)
+      toast(`Você entrou em ${room.name}`)
+      if (current()) onEntered(room)
     } catch (err) {
+      if (!current()) return
       setError(errorText(err))
       setBusy(false)
     }
   }
 
-  const seat = preview && seats(preview)
+  const status = codeStatus(lookup)
+  // In the hint's place, which it corrects; under the room it is about.
+  const errorInStatus = error !== '' && status.kind === 'hint'
 
   return (
-    <FormCard title="Entrar com código" description="Ou só abra o link que te mandaram." onSubmit={join}>
-      <Field label="Código da sala">
-        <CodeInput
-          autoFocus={focus}
-          value={showCode(code)}
-          onChange={(e) => type(e.target.value)}
-          placeholder="K7Q-4MX"
-          className="uppercase"
-        />
-      </Field>
-      {preview && seat && (
-        <div className="flex items-center gap-2.5 rounded-[10px] border border-border px-3 py-2.5">
-          <Avatar name={preview.owner_nickname} className="size-7 text-[11px]" />
-          <div className="flex min-w-0 flex-col">
-            <span className="truncate font-medium">{preview.name}</span>
-            <span className="text-xs text-muted-foreground">{seat.text}</span>
-          </div>
-        </div>
-      )}
-      {foreign && (
-        <p className="text-[13px] text-muted-foreground">
-          Esse link é de uma sala em {link?.server_host}, e sua conta é de {state.server_host}. Para entrar nela, saia
-          da conta e entre com uma conta de lá.
-        </p>
-      )}
-      <ErrorText>{error}</ErrorText>
-      <div className="flex justify-end">
-        <Button type="submit" disabled={busy || !seat || seat.full}>
-          <LogIn />
-          Entrar na sala
-        </Button>
+    <Modal
+      title="Entrar com código"
+      description="Ou só abra o link que te mandaram."
+      onClose={onClose}
+      onSubmit={join}
+      actions={
+        <>
+          <Button variant="ghost" className="px-3.5" onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button type="submit" disabled={busy || status.kind !== 'found'}>
+            Entrar na sala
+          </Button>
+        </>
+      }
+    >
+      <TextField
+        ref={field}
+        label="Código da sala"
+        size="code"
+        autoFocus
+        autoComplete="off"
+        spellCheck={false}
+        placeholder="K7Q-4MX"
+        value={showCode(code)}
+        readOnly={busy}
+        onChange={(e) => change(e.target.value)}
+        onPaste={paste}
+        aria-invalid={status.kind === 'missing'}
+        aria-describedby={statusId}
+      />
+      <div id={statusId} aria-live="polite" className="flex min-h-[58px] flex-col justify-center">
+        {errorInStatus ? <Failure>{error}</Failure> : <Status status={status} onRetry={lookAgain} />}
       </div>
-    </FormCard>
+      {!errorInStatus && <Failure>{error}</Failure>}
+    </Modal>
+  )
+}
+
+function Status({ status, onRetry }: { status: CodeStatus; onRetry: () => void }) {
+  switch (status.kind) {
+    case 'hint':
+      return <span className="text-xs leading-4 text-faint">{status.text}</span>
+    case 'looking':
+      return (
+        <span className="flex items-center gap-2 text-[13px] text-muted-foreground">
+          <Spinner />
+          {status.text}
+        </span>
+      )
+    case 'missing':
+      return <span className="animate-enter text-[13px] leading-[18px] text-danger">{status.text}</span>
+    case 'error':
+      return (
+        <div className="flex animate-enter items-center justify-between gap-3">
+          <span className="text-[13px] leading-[18px] text-danger">{status.text}</span>
+          <Button variant="outline" size="sm" onClick={onRetry}>
+            Tentar de novo
+          </Button>
+        </div>
+      )
+    default: {
+      const full = status.kind === 'full'
+      return (
+        <div
+          className={cn(
+            'flex animate-enter items-center gap-3 rounded-xl border bg-surface-inset px-3 py-2.5',
+            full ? 'border-warning-line' : 'border-line',
+          )}
+        >
+          <span
+            aria-hidden
+            className="flex size-8 flex-none items-center justify-center rounded-full border border-line-control bg-surface-hover text-xs font-semibold"
+          >
+            {(status.owner.trim()[0] ?? '?').toUpperCase()}
+          </span>
+          <span className="flex min-w-0 flex-col">
+            <span title={status.name} className="truncate font-medium">
+              {status.name}
+            </span>
+            <span className={cn('text-xs leading-4', full ? 'text-warning' : 'text-faint')}>{status.text}</span>
+          </span>
+        </div>
+      )
+    }
+  }
+}
+
+/** A link to a room on a server this account isn't on. Signing out keeps it for the account signed into next. */
+function Foreign({ link, state, onClose }: Dialog & { link: Link }) {
+  const [busy, setBusy] = useState(false)
+
+  function signOut() {
+    setBusy(true)
+    api.logout().catch(() => setBusy(false))
+  }
+
+  return (
+    <Modal
+      title="Link de outro servidor"
+      description="Você abriu o link de uma sala que não está no servidor da sua conta."
+      onClose={onClose}
+      actions={
+        <>
+          <Button variant="ghost" className="px-3.5" onClick={onClose}>
+            Fechar
+          </Button>
+          <Button variant="outline" className="px-3.5" disabled={busy} onClick={signOut}>
+            Sair da conta
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-0.5 rounded-xl border border-line bg-surface-inset px-3.5 py-3">
+        <span className="selectable truncate font-mono text-lg leading-6 tracking-[0.12em]">{showCode(link.code)}</span>
+        <span className="text-xs leading-4 wrap-anywhere text-faint">sala em {link.server_host}</span>
+      </div>
+      <div
+        role="note"
+        className="flex items-start gap-3 rounded-xl border border-warning-line bg-warning/6 px-3.5 py-3 text-[13px] leading-[18px]"
+      >
+        <Info aria-hidden className="mt-px size-4 flex-none text-warning" />
+        <span className="min-w-0 wrap-anywhere">
+          Esse link é de uma sala em <b className="font-semibold">{link.server_host}</b>, e sua conta é de{' '}
+          <b className="font-semibold">{state.server_host}</b>. Para entrar nela, saia da conta e entre com uma conta de lá.
+        </span>
+      </div>
+    </Modal>
+  )
+}
+
+function Failure({ children }: { children: string }) {
+  if (!children) return null
+  return (
+    <p role="alert" className="text-[13px] leading-[18px] text-danger">
+      {children}
+    </p>
   )
 }
