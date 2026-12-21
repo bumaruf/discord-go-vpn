@@ -692,6 +692,7 @@ internal/wg/           lê o .conf
 mobile/                a API Go que o gomobile empacota para o app Android
 panel/                 painel de administração (Next.js num Cloudflare Worker)
 server/                o que roda na VPS (Docker Compose, Caddy, scripts)
+site/                  a landing page: arquivos estáticos em public/, sem etapa de build
 testdata/contracts/    os formatos de rede que o Go e o painel conferem
 docs/                  glossário dos termos do domínio e notas de suporte
 install.sh             o script de instalação do Linux: baixa a release e a entrega ao programa (internal/sysinstall)

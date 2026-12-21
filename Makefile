@@ -12,6 +12,7 @@
 #   make e2e       the real client against a real provisiond (root, ip, iptables, wg, curl and a MongoDB)
 #   make lint      golangci-lint on Linux and Windows
 #   make check-names refuse "Go VPN" outside docs/legacy.md and tests (in lint)
+#   make release-files the names of the files a release publishes (RELEASE and the APK)
 #   make android   Android APK (needs the Android SDK and NDK)
 #
 # SERVER=host and PAGES=url build clients for another server than the official one;
@@ -37,7 +38,7 @@ ifneq ($(PAGES),)
 LDFLAGS += -X github.com/bumaruf/discord-go-vpn/internal/apiclient.DefaultPages=$(PAGES)
 endif
 
-.PHONY: all app app-web window dist packages check-packages wintun sign icon syso lint check-names test e2e clean provisiond android
+.PHONY: all app app-web window dist packages check-packages release-files wintun sign icon syso lint check-names test e2e clean provisiond android
 
 ifeq ($(shell go env GOOS)/$(shell go env GOARCH),linux/amd64)
 all: window
@@ -85,6 +86,11 @@ WINDOWS_APP := GOOS=windows CGO_ENABLED=0 go build -tags app $(GOFLAGS) -ldflags
 PACKAGES    := $(BIN)-linux-amd64.deb $(BIN)-linux-amd64.rpm $(BIN)-linux-amd64.pkg.tar.zst
 RELEASE     := $(BIN)-linux-amd64 $(BIN)-windows-amd64.exe $(BIN)-windows-arm64.exe \
                $(BIN)-setup-windows-amd64.exe $(BIN)-setup-windows-arm64.exe $(PACKAGES)
+APK         := $(BIN).apk
+
+# site/site_test.go checks the landing page's links against this list.
+release-files:
+	@echo $(RELEASE) $(APK)
 
 # makensis (the nsis package) wraps each Windows shade.exe in its installer.
 define installer
@@ -187,8 +193,8 @@ android:
 	  -javapkg=io.github.bumaruf.discordgovpn $(GOFLAGS) -ldflags "$(LDFLAGS)" -o android/app/libs/mobile.aar ./mobile
 	@echo "· apk"
 	@cd android && ./gradlew --no-daemon --quiet assembleRelease
-	@cp android/app/build/outputs/apk/release/app-release.apk $(DIST)/$(BIN).apk
-	@ls -lh $(DIST)/$(BIN).apk
+	@cp android/app/build/outputs/apk/release/app-release.apk $(DIST)/$(APK)
+	@ls -lh $(DIST)/$(APK)
 
 # ./panel is skipped like in go.mod: its node_modules ships third-party .go files.
 test:
