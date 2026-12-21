@@ -17,10 +17,17 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { PageHeader } from '@/components/ui/page-header'
-import { StatusDot } from '@/components/ui/status-dot'
+import { StatusDot, type StatusTone } from '@/components/ui/status-dot'
 import { toastResult } from '@/lib/toast-result'
 import { ROUTES } from '../routes'
 import { deleteRoom } from './actions'
+import { countOnline, MEMBER_STATUS_LABEL, type MemberStatus } from './member-status'
+
+const STATUS_TONE: Record<MemberStatus, StatusTone> = {
+  online: 'online',
+  switched_off: 'idle',
+  offline: 'offline',
+}
 
 export interface RoomCard {
   id: string
@@ -34,14 +41,14 @@ export interface RoomCard {
     nickname: string
     address: string
     owner: boolean
-    online: boolean
+    status: MemberStatus
   }[]
 }
 
 export function RoomList({ rooms }: { rooms: RoomCard[] }) {
   const [pending, startTransition] = useTransition()
   const [deleting, setDeleting] = useState<RoomCard | null>(null)
-  const online = rooms.reduce((n, room) => n + room.members.filter((m) => m.online).length, 0)
+  const online = rooms.reduce((n, room) => n + countOnline(room.members), 0)
 
   return (
     <>
@@ -65,7 +72,7 @@ export function RoomList({ rooms }: { rooms: RoomCard[] }) {
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {rooms.map((room) => {
-            const here = room.members.filter((m) => m.online).length
+            const here = countOnline(room.members)
             return (
               <Card key={room.id}>
                 <CardHeader className="flex flex-row items-start justify-between gap-2">
@@ -98,12 +105,13 @@ export function RoomList({ rooms }: { rooms: RoomCard[] }) {
                         className="flex items-center justify-between gap-2 py-2 text-sm"
                       >
                         <span className="flex min-w-0 items-center gap-2">
-                          <StatusDot tone={member.online ? 'online' : 'offline'} />
+                          <StatusDot tone={STATUS_TONE[member.status]} />
                           <span className="truncate">{member.nickname}</span>
                           {member.owner ? <Badge variant="outline">dono</Badge> : null}
                         </span>
-                        <span className="font-mono text-xs text-muted-foreground">
-                          {member.address}
+                        <span className="flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
+                          <span>{MEMBER_STATUS_LABEL[member.status]}</span>
+                          <span className="font-mono">{member.address}</span>
                         </span>
                       </li>
                     ))}
