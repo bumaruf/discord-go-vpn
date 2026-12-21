@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 
-/** Copies text and remembers, for a moment, which thing was copied, so its button can say so. copy tells whether it did. */
+/** Copies text and remembers, for a moment, which thing was copied, so its button can say so. */
 export function useCopy(): { copied: string; copy: (what: string, text: string) => Promise<boolean> } {
   const [copied, setCopied] = useState('')
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)

@@ -5,7 +5,7 @@ import { member, room, rooms, roomsUp, signedIn } from '../samples'
 
 const at = (screen: object) => ({ reopenedScreen: async () => JSON.stringify(screen) })
 
-const salas = (api: Partial<Api> = {}, play?: Board['play']): Board => ({
+const roomsBoard = (api: Partial<Api> = {}, play?: Board['play']): Board => ({
   render: () => <App />,
   api: { ...at({ name: 'rooms' }), ...api },
   play,
@@ -23,15 +23,15 @@ const many = [crowd, ...rooms, ...Array.from({ length: 9 }, (_, i) => room(`Sala
 ]))]
 
 export default {
-  list: salas(),
-  room: salas(at({ name: 'room', id: rooms[1].id })),
-  empty: salas({ rooms: async () => [] }),
-  alone: salas(at({ name: 'room', id: rooms[2].id })),
-  copied: salas({}, (actor) => actor.click('Copiar o IP de Lia, 10.20.3.1')),
-  crowded: salas({ rooms: async () => many }),
+  list: roomsBoard(),
+  room: roomsBoard(at({ name: 'room', id: rooms[1].id })),
+  empty: roomsBoard({ rooms: async () => [] }),
+  alone: roomsBoard(at({ name: 'room', id: rooms[2].id })),
+  copied: roomsBoard({}, (actor) => actor.click('Copiar o IP de Lia, 10.20.3.1')),
+  crowded: roomsBoard({ rooms: async () => many }),
   gone: (() => {
     let list = rooms
-    return salas({ ...at({ name: 'room', id: rooms[1].id }), rooms: async () => list }, async (actor) => {
+    return roomsBoard({ ...at({ name: 'room', id: rooms[1].id }), rooms: async () => list }, async (actor) => {
       await actor.click('Gerenciar a sala')
       list = rooms.filter((r) => r !== rooms[1])
       actor.emit('rooms', null)
@@ -39,14 +39,14 @@ export default {
       await actor.click('Fechar')
     })
   })(),
-  connecting: salas(network({ state: 'connecting' })),
-  retrying: salas(network({ state: 'retrying', error: 'o servidor não respondeu' })),
-  off: salas(network({ state: 'off' })),
-  service: salas(network({ state: 'no_service' })),
-  'service-stopped': salas(withState({ network: { state: 'no_service' }, service_stopped: true })),
-  unavailable: salas(network({ state: 'unavailable' })),
-  unloaded: salas({ rooms: () => Promise.reject(new Error('o servidor não respondeu')) }),
-  manage: salas(at({ name: 'room', id: rooms[1].id }), (actor) => actor.click('Gerenciar a sala')),
-  leave: salas({}, (actor) => actor.click('Sair da sala')),
-  new: salas(at({ name: 'new', mode: 'create' })),
+  connecting: roomsBoard(network({ state: 'connecting' })),
+  retrying: roomsBoard(network({ state: 'retrying', error: 'o servidor não respondeu' })),
+  off: roomsBoard(network({ state: 'off' })),
+  service: roomsBoard(network({ state: 'no_service' })),
+  'service-stopped': roomsBoard(withState({ network: { state: 'no_service' }, service_stopped: true })),
+  unavailable: roomsBoard(network({ state: 'unavailable' })),
+  unloaded: roomsBoard({ rooms: () => Promise.reject(new Error('o servidor não respondeu')) }),
+  manage: roomsBoard(at({ name: 'room', id: rooms[1].id }), (actor) => actor.click('Gerenciar a sala')),
+  leave: roomsBoard({}, (actor) => actor.click('Sair da sala')),
+  new: roomsBoard(at({ name: 'new', mode: 'create' })),
 } satisfies Boards

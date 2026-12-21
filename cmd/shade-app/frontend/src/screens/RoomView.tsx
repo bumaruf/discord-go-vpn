@@ -7,7 +7,8 @@ import { RoomLeave } from '../components/RoomLeave'
 import { RoomManage } from '../components/RoomManage'
 import { toast } from '../components/toast'
 import { useCopy } from '../components/useCopy'
-import { invitationText, memberStatus, roomHeading, roomSummary, type MemberStatus } from '../rooms'
+import { invitationText, memberStatus, roomHeading, type MemberStatus } from '../rooms'
+import { othersOnline } from '../summary'
 
 /** A room: this PC's address in it, and who is there and how this PC reaches them. */
 export function RoomView({
@@ -69,7 +70,7 @@ export function RoomView({
             <MemberRow key={m.account_id} member={m} self={m.account_id === me} status={memberStatus(m, me, state.network)} />
           ))}
         </ul>
-        {!roomSummary(room, me).online && (
+        {!othersOnline(room, me) && (
           <div className="mt-1.5 flex flex-none animate-enter items-center justify-between gap-3 rounded-xl border border-dashed border-line-control px-4 py-3.5">
             <span className="flex flex-col">
               <span className="font-medium">Ninguém mais online agora</span>
@@ -88,8 +89,17 @@ export function RoomView({
   )
 }
 
-function MyAddress({ address, hostName, network }: { address: string; hostName?: string; network: Network }) {
+/** Copies an address in the room and says whose it is: someone's, or this person's own. */
+function useCopyAddress() {
   const { copied, copy } = useCopy()
+  async function copyAddress(address: string, nickname?: string) {
+    if (await copy('address', address)) toast(nickname ? `IP de ${nickname} copiado: ${address}` : `Seu IP copiado: ${address}`)
+  }
+  return { copied: copied !== '', copyAddress }
+}
+
+function MyAddress({ address, hostName, network }: { address: string; hostName?: string; network: Network }) {
+  const { copied, copyAddress } = useCopyAddress()
   const live = network.state === 'connected'
 
   return (
@@ -116,9 +126,7 @@ function MyAddress({ address, hostName, network }: { address: string; hostName?:
       <Button
         variant="outline"
         className="px-3.5"
-        onClick={async () => {
-          if (await copy('address', address)) toast(`Seu IP copiado: ${address}`)
-        }}
+        onClick={() => copyAddress(address)}
       >
         {copied ? <Check /> : <Copy />}
         {copied ? 'Copiado' : 'Copiar IP'}
@@ -149,7 +157,7 @@ const statusLook: Record<MemberStatus['kind'], { dot: string; text: string }> = 
 }
 
 function MemberRow({ member, self, status }: { member: Member; self: boolean; status: MemberStatus }) {
-  const { copied, copy } = useCopy()
+  const { copied, copyAddress } = useCopyAddress()
   const look = statusLook[status.kind]
   const { nickname, address } = member
 
@@ -187,9 +195,7 @@ function MemberRow({ member, self, status }: { member: Member; self: boolean; st
       <IconButton
         label={self ? `Copiar o seu IP, ${address}` : `Copiar o IP de ${nickname}, ${address}`}
         title="Copiar IP"
-        onClick={async () => {
-          if (await copy('address', address)) toast(self ? `Seu IP copiado: ${address}` : `IP de ${nickname} copiado: ${address}`)
-        }}
+        onClick={() => copyAddress(address, self ? undefined : nickname)}
       >
         {copied ? <Check className="text-success" /> : <Copy />}
       </IconButton>
