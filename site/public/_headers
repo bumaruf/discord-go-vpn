@@ -1,0 +1,14 @@
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), geolocation=(), microphone=(), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin
+
+# File names carry no hash, so everything else keeps the default: revalidate on every visit.
+/fonts/*
+  Cache-Control: public, max-age=604800
+
+# Previews stay out of search engines.
+https://:worker.:account.workers.dev/*
+  X-Robots-Tag: noindex
