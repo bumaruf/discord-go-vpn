@@ -80,7 +80,7 @@ func TestLoginEmail(t *testing.T) {
 		`<meta name="supported-color-schemes" content="light dark">`,
 		"@media (prefers-color-scheme: light)",
 		"max-width:600px",
-		"Código " + code + ". Se não foi você, é só ignorar.", // the preview text
+		"Código " + code + ". Se não foi você, é só ignorar.&#847;&zwnj;&nbsp;", // the preview text, padded
 		`<img src="https://vpn.example.com/mail/shade-icon.png" width="28" height="28" alt="Shade"`,
 		"<v:roundrect", // the button in Outlook for Windows
 		`href="` + link + `"`,
@@ -153,14 +153,14 @@ func TestLoginEmailEscapesWhatComesFromOutside(t *testing.T) {
 }
 
 // The email points at a file the panel serves, so moving it there breaks the image only in the inbox.
-func TestLoginEmailMarkIsInThePanel(t *testing.T) {
+func TestLoginEmailIconIsInThePanel(t *testing.T) {
 	m, _ := sendLogin(t, "https://vpn.example.com", account.LoginInput{Email: "rafa@exemplo.com"})
 	src := regexp.MustCompile(`<img src="https://vpn\.example\.com/([^"]+)"`).FindStringSubmatch(m.HTML)
 	if src == nil {
-		t.Fatal("no mark in the HTML part")
+		t.Fatal("no icon in the HTML part")
 	}
 	if _, err := os.Stat(filepath.Join("../../../panel/public", src[1])); err != nil {
-		t.Errorf("the panel does not serve the mark: %v", err)
+		t.Errorf("the panel does not serve the icon: %v", err)
 	}
 }
 

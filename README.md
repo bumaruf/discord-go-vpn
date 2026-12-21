@@ -514,7 +514,7 @@ O build é **reproduzível** (`-trimpath` e `-buildid=`): o mesmo código gera
 sempre o mesmo binário, e qualquer um pode conferir o hash.
 
 Outros alvos: `make syso` regera os recursos do Windows (manifest, metadados e
-ícone), `make icon` regera o `.ico` e a marca do e-mail de login
+ícone), `make icon` regera o `.ico` e o ícone do e-mail de login
 (`panel/public/mail/`) a partir de `build/brand/shade-icon.svg` (precisa de
 ImageMagick) e
 `make provisiond` compila o servidor para linux/amd64.

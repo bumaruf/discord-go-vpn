@@ -11,6 +11,7 @@ import (
 
 // The templates follow the approved email boards: tables and inline styles for the mail
 // clients, dark by default with a light variant where the client honours prefers-color-scheme.
+// The HTML one is a text/template because html/template drops the comments Outlook reads.
 var (
 	//go:embed message.html.tmpl
 	htmlSource   string
@@ -21,8 +22,8 @@ var (
 	textTemplate = template.Must(template.New("text").Parse(textSource))
 )
 
-// markPath is the Shade mark under the panel's public files (panel/public), at AppURL.
-const markPath = "/mail/shade-icon.png"
+// iconPath is the Shade icon under the panel's public files (panel/public), at AppURL.
+const iconPath = "/mail/shade-icon.png"
 
 // loginMail is what the login email carries; Link is the whole URL of the email's button.
 type loginMail struct {
@@ -40,13 +41,13 @@ type mailView struct {
 	Preview  string
 	Heading  string
 	Lead     string
-	TextLead string
+	TextLead string // empty for a login: the text part has no lead there
 	NotYou   string
 	Reason   string
 	Code     string
 	Digits   []string
 	Link     string
-	Mark     string
+	Icon     string
 	Email    string
 }
 
@@ -70,7 +71,7 @@ func (m loginMail) view() mailView {
 		Code:    m.Code,
 		Digits:  strings.Split(m.Code, ""),
 		Link:    m.Link,
-		Mark:    m.AppURL + markPath,
+		Icon:    m.AppURL + iconPath,
 		Email:   m.To,
 	}
 	if m.Signup {
@@ -112,7 +113,7 @@ func (v mailView) html() mailView {
 		Code:     h(v.Code),
 		Digits:   digits,
 		Link:     h(v.Link),
-		Mark:     h(v.Mark),
+		Icon:     h(v.Icon),
 		Email:    h(v.Email),
 	}
 }

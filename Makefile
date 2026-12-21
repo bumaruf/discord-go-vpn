@@ -6,7 +6,7 @@
 #   make check-packages check their files, dependencies and scripts (needs dpkg-deb, rpm and bsdtar)
 #   make wintun    download wintun.dll (pinned) for the Windows build to embed; dist runs it
 #   make sign      update.json and its signature for dist/ (needs VERSION and UPDATE_SIGNING_KEY)
-#   make icon      regenerate build/icon.ico and the login email's mark (panel/public/mail) from build/brand/shade-icon.svg
+#   make icon      regenerate build/icon.ico and the login email's icon (panel/public/mail) from build/brand/shade-icon.svg
 #   make syso      regenerate shade.exe's Windows resources (manifest, version info, icon)
 #   make test      gofmt, go vet (Linux, Windows, Android), the gobind check and the test suites
 #   make e2e       the real client against a real provisiond (root, ip, iptables, wg, curl and a MongoDB)
