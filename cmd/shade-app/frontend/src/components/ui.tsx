@@ -1,11 +1,10 @@
 import type { ButtonHTMLAttributes, FormEvent, InputHTMLAttributes, ReactNode } from 'react'
+import { cn } from './cn'
+
+export { cn }
 
 // Sizes and variants follow the panel's components (panel/components/ui), so the app and the
 // panel read as one product.
-
-export function cn(...parts: (string | false | null | undefined)[]): string {
-  return parts.filter(Boolean).join(' ')
-}
 
 /** The Eclipse mark, as build/brand/shade-mark.svg draws it. */
 function Eclipse() {

@@ -1,9 +1,9 @@
 import type { Account, Discord, Member, Network, Room, State } from '../src/api'
 import type { Api } from './board'
 
-// Made-up people, rooms and addresses, the ones of the design's boards.
+// Made-up people, rooms and addresses like the design's.
 
-export const me: Account = { id: 'rafa', email: 'rafa@exemplo.com', nickname: 'Rafa', role: 'member' }
+export const me: Account = { id: 'rafa', email: 'rafa@exemplo.com', nickname: 'Rafa', role: 'user' }
 
 export const discordOff: Discord = {
   phase: 'idle',
@@ -28,7 +28,7 @@ export const discordOn: Discord = {
   up: 42_500,
 }
 
-export const roomsUp: Network = { state: 'connected', addresses: ['10.77.3.4/24', '10.77.8.2/24'], direct: ['lia', 'duda'] }
+export const roomsUp: Network = { state: 'connected', addresses: ['10.20.3.4/24', '10.20.8.2/24'], direct: ['lia', 'duda'] }
 
 export const signedIn: State = {
   logged_in: true,
@@ -73,19 +73,19 @@ export function room(name: string, code: string, subnet: string, members: Member
 }
 
 export const rooms: Room[] = [
-  room('Sexta do Valheim', 'K7Q4MX', '10.77.3.0/24', [
-    member('Rafa', '10.77.3.4'),
-    member('Lia', '10.77.3.1', { owner: true }),
-    member('Caio', '10.77.3.2'),
-    member('Duda', '10.77.3.3', { online: false }),
+  room('Sexta do Valheim', 'K7Q4MX', '10.20.3.0/24', [
+    member('Rafa', '10.20.3.4'),
+    member('Lia', '10.20.3.1', { owner: true }),
+    member('Caio', '10.20.3.2'),
+    member('Duda', '10.20.3.3', { online: false }),
   ]),
-  room('CS de domingo', 'Q2W7RT', '10.77.8.0/24', [
-    member('Rafa', '10.77.8.2', { owner: true }),
-    member('Duda', '10.77.8.1'),
+  room('CS de domingo', 'Q2W7RT', '10.20.8.0/24', [
+    member('Rafa', '10.20.8.2', { owner: true }),
+    member('Duda', '10.20.8.1'),
   ]),
-  room('Minecraft da firma', 'H9P3ZD', '10.77.12.0/24', [
-    member('Rafa', '10.77.12.3'),
-    member('Bia', '10.77.12.1', { owner: true, online: false }),
+  room('Minecraft da firma', 'H9P3ZD', '10.20.12.0/24', [
+    member('Rafa', '10.20.12.3'),
+    member('Bia', '10.20.12.1', { owner: true, online: false }),
   ]),
 ]
 

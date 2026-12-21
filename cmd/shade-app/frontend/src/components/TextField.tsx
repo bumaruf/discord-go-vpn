@@ -1,5 +1,5 @@
 import { useId, type ComponentPropsWithRef, type ReactNode } from 'react'
-import { cn } from './ui'
+import { cn } from './cn'
 
 const sizes = {
   md: 'h-10 rounded-[10px] px-3 text-sm',

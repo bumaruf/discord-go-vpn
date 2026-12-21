@@ -104,10 +104,17 @@ describe.each(kinds)('%s', (_, render) => {
 
   it('closes on a click outside, not inside', () => {
     open((close) => render(close, <button>Salvar</button>))
-    const click = (el: Element) => act(() => void el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))
-    click(button('Salvar'))
+    const pressOn = (el: Element) => {
+      const e = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+      act(() => void el.dispatchEvent(e))
+      return e
+    }
+    pressOn(button('Salvar'))
     expect(dialog()).not.toBeNull()
-    click(dialog()!.parentElement!)
+    const outside = pressOn(dialog()!.parentElement!)
     expect(dialog()).toBeNull()
+    expect(document.activeElement).toBe(button('Abrir'))
+    // The browser would move the focus to the page after the handler; jsdom doesn't.
+    expect(outside.defaultPrevented).toBe(true)
   })
 })

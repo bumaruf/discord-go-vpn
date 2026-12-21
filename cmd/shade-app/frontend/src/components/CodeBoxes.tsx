@@ -1,5 +1,5 @@
 import { codeBoxes, codeLabel } from '../login'
-import { cn } from './ui'
+import { cn } from './cn'
 
 /** A code to compare or read aloud, a digit per box. onCard is for a card, whose color is the boxes' own. */
 export function CodeBoxes({ code, onCard }: { code: string; onCard?: boolean }) {

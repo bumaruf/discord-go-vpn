@@ -2,7 +2,7 @@ import { X } from 'lucide-react'
 import type { FormEvent, ReactNode } from 'react'
 import { IconButton } from './Button'
 import { Overlay } from './Overlay'
-import { cn } from './ui'
+import { cn } from './cn'
 
 const sizes = {
   sm: { panel: 'w-[432px] gap-4 px-6 pt-[22px] pb-5', title: 'text-lg leading-6', description: 'text-[13px] leading-[18px]' },

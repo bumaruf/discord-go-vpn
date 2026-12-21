@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { cn } from '../src/components/ui'
+import { cn } from '../src/components/cn'
 import { boards } from './boards'
 
 const sizes = ['800×560', '1280×800']

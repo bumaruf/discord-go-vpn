@@ -100,7 +100,7 @@
 /* A list whose items enter one after the other. */
 @utility stagger {
   & > * {
-    animation: enter 420ms var(--ease-out-soft) both;
+    animation: enter 400ms var(--ease-out-soft) both;
   }
   & > :nth-child(2) {
     animation-delay: 50ms;

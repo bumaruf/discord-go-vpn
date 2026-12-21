@@ -1,5 +1,5 @@
 import { onSegmentKey, reachableSegment, segmentTrack, type Segment } from './segments'
-import { cn } from './ui'
+import { cn } from './cn'
 
 /** One choice among a few, all in sight. labelledBy is the id of its name on screen. */
 export function Segmented<T extends string | number>({

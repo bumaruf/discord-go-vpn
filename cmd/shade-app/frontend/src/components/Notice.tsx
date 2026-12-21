@@ -1,6 +1,6 @@
 import { Info, TriangleAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { cn } from './ui'
+import { cn } from './cn'
 
 const tones = {
   danger: { box: 'border-danger-line bg-destructive/6', icon: <TriangleAlert className="text-danger" />, role: 'alert' },

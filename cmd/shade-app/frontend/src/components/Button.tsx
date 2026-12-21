@@ -1,5 +1,5 @@
 import type { ComponentPropsWithRef } from 'react'
-import { cn } from './ui'
+import { cn } from './cn'
 
 const variants = {
   primary: 'border-transparent bg-foreground text-black enabled:hover:bg-white disabled:bg-muted',

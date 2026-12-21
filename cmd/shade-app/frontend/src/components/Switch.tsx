@@ -1,4 +1,4 @@
-import { cn } from './ui'
+import { cn } from './cn'
 
 export type SwitchState = 'off' | 'connecting' | 'on' | 'error'
 

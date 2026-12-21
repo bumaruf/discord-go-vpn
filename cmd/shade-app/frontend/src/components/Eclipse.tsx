@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import type { SwitchState } from './Switch'
-import { cn } from './ui'
+import { cn } from './cn'
 
 const looks: Record<SwitchState, { moon: string; ring: string }> = {
   off: { moon: '', ring: 'stroke-idle' },

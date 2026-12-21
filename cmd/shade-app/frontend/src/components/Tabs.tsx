@@ -1,5 +1,5 @@
-import { onSegmentKey, segmentTab, segmentTrack, type Segment } from './segments'
-import { cn } from './ui'
+import { onSegmentKey, segmentTab, segmentTrack } from './segments'
+import { cn } from './cn'
 
 /** The id of a tab's button, for its panel's aria-labelledby. */
 export const tabId = (panelId: string, value: string) => `${panelId}-${value}`
@@ -12,7 +12,7 @@ export function Tabs<T extends string>({
   label,
   panelId,
 }: {
-  tabs: Segment<T>[]
+  tabs: { value: T; label: string }[]
   value: T
   onChange: (value: T) => void
   label: string
