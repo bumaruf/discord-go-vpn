@@ -1,5 +1,5 @@
 import { RefreshCw, Trash2 } from 'lucide-react'
-import { useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { api, errorText, type Member, type Room } from '../api'
 import { showCode } from '../format'
 import { memberStatus } from '../rooms'
@@ -12,6 +12,8 @@ import { toast } from './toast'
 
 /** An action that asks first: deleting the room, or something done to one person. */
 type Action = 'delete' | `kick:${string}` | `transfer:${string}`
+/** What talks to the server, and so can fail. */
+type Save = Action | 'name' | 'limit' | 'code'
 /** What the drawer is asking; cancelled, it remembers which button to give the focus back to. */
 type Question = { about: Action; open: boolean }
 
@@ -32,8 +34,11 @@ export function RoomManage({
 }) {
   const [name, setName] = useState(room.name)
   const [question, setQuestion] = useState<Question | null>(null)
-  const [error, setError] = useState<{ of: Action | 'name' | 'limit' | 'code'; text: string } | null>(null)
-  const errorOf = (action: NonNullable<typeof error>['of']) => (error?.of === action ? error.text : undefined)
+  const [error, setError] = useState<{ of: Save; text: string } | null>(null)
+  const errorOf = (save: Save) => (error?.of === save ? error.text : undefined)
+  // While one is on its way the rest is disabled, but not its own button, which would lose the focus.
+  const [pending, setPending] = useState<Save | null>(null)
+  const waits = (save: Save) => pending !== null && pending !== save
 
   // The limit just chosen, until the room comes back with it.
   const [chosenLimit, setChosenLimit] = useState<number | null>(null)
@@ -42,22 +47,25 @@ export function RoomManage({
   const others = room.members.filter((m) => m.account_id !== room.owner_id)
   const newName = name.trim()
 
-  async function attempt(of: NonNullable<typeof error>['of'], action: () => Promise<void>) {
-    setError(null)
-    try {
-      await action()
-    } catch (err) {
-      setError({ of, text: errorText(err) })
-    }
+  // One at a time, or the server, which writes the whole room, could undo one save with another.
+  const queue = useRef(Promise.resolve())
+  function enqueue(of: Save, save: () => Promise<void>): Promise<void> {
+    queue.current = queue.current.then(async () => {
+      setError(null)
+      try {
+        await save()
+      } catch (err) {
+        setError({ of, text: errorText(err) })
+      }
+    })
+    return queue.current
   }
 
-  const busy = useRef(false)
-  /** Like attempt, but a click while another action is on its way does nothing. */
-  async function attemptOnce(...args: Parameters<typeof attempt>) {
-    if (busy.current) return
-    busy.current = true
-    await attempt(...args)
-    busy.current = false
+  async function run(of: Save, save: () => Promise<void>) {
+    if (pending) return
+    setPending(of)
+    await enqueue(of, save)
+    setPending(null)
   }
 
   function ask(about: Action) {
@@ -71,39 +79,38 @@ export function RoomManage({
   }
 
   const saveName = () =>
-    attemptOnce('name', async () => {
-      setName((await api.updateRoom(room.id, newName, unchangedLimit)).name)
+    run('name', async () => {
+      const saved = await api.updateRoom(room.id, newName, unchangedLimit)
+      setName((typed) => (typed === name ? saved.name : typed))
       onChanged()
       toast('Nome salvo')
     })
 
-  // In line, or a limit chosen right after another could reach the server before it.
-  const limitSaves = useRef(Promise.resolve())
+  /** Unlike the others, it can be chosen again while it saves: the arrows go through the limits. */
   function saveLimit(limit: number) {
+    if (pending) return
     setChosenLimit(limit)
-    limitSaves.current = limitSaves.current.then(() =>
-      attempt('limit', async () => {
-        try {
-          await api.updateRoom(room.id, unchangedName, limit)
-        } catch (err) {
-          setChosenLimit(null)
-          throw err
-        }
-        onChanged()
-        toast(`Limite: até ${limit} pessoas`)
-      }),
-    )
+    enqueue('limit', async () => {
+      try {
+        await api.updateRoom(room.id, unchangedName, limit)
+      } catch (err) {
+        setChosenLimit(null)
+        throw err
+      }
+      onChanged()
+      toast(`Limite: até ${limit} pessoas`)
+    })
   }
 
   const rotateCode = () =>
-    attemptOnce('code', async () => {
+    run('code', async () => {
       await api.rotateCode(room.id)
       onChanged()
       toast('Código trocado. O antigo não funciona mais.')
     })
 
   const kick = ({ account_id, nickname }: Member) =>
-    attemptOnce(`kick:${account_id}`, async () => {
+    run(`kick:${account_id}`, async () => {
       await api.kickMember(room.id, account_id)
       setQuestion(null)
       onChanged()
@@ -111,7 +118,7 @@ export function RoomManage({
     })
 
   const transfer = ({ account_id, nickname }: Member) =>
-    attemptOnce(`transfer:${account_id}`, async () => {
+    run(`transfer:${account_id}`, async () => {
       await api.transferRoom(room.id, account_id)
       onClose()
       onChanged()
@@ -119,7 +126,7 @@ export function RoomManage({
     })
 
   const deleteRoom = () =>
-    attemptOnce('delete', async () => {
+    run('delete', async () => {
       await api.deleteRoom(room.id)
       onDeleted()
       toast(`${room.name} foi apagada`)
@@ -138,7 +145,7 @@ export function RoomManage({
             </p>
             <ErrorLine>{errorOf('delete')}</ErrorLine>
             <div className="flex justify-end gap-2">
-              <Button variant="ghost" size="sm" autoFocus onClick={cancel}>
+              <Button variant="ghost" size="sm" autoFocus disabled={pending !== null} onClick={cancel}>
                 Cancelar
               </Button>
               <Button variant="danger-solid" size="sm" onClick={deleteRoom}>
@@ -151,6 +158,7 @@ export function RoomManage({
             variant="danger-outline"
             className="text-[13px]"
             autoFocus={question?.about === 'delete'}
+            disabled={waits('delete')}
             onClick={() => ask('delete')}
           >
             <Trash2 />
@@ -178,7 +186,7 @@ export function RoomManage({
               type="submit"
               variant="outline"
               className="text-[13px]"
-              disabled={!newName || newName === room.name}
+              disabled={waits('name') || !newName || newName === room.name}
             >
               Salvar
             </Button>
@@ -200,7 +208,7 @@ export function RoomManage({
           <span aria-live="polite" className="selectable font-mono text-lg leading-6 tracking-[0.12em]">
             {showCode(room.code)}
           </span>
-          <Button variant="outline" size="sm" onClick={rotateCode}>
+          <Button variant="outline" size="sm" disabled={waits('code')} onClick={rotateCode}>
             <RefreshCw />
             Trocar o código
           </Button>
@@ -218,6 +226,7 @@ export function RoomManage({
               key={m.account_id}
               member={m}
               question={question}
+              disabled={pending !== null}
               error={errorOf(`kick:${m.account_id}`) ?? errorOf(`transfer:${m.account_id}`)}
               onAsk={ask}
               onCancel={cancel}
@@ -235,10 +244,16 @@ function Hint({ children }: { children: ReactNode }) {
   return <p className="text-xs leading-4 text-faint">{children}</p>
 }
 
+/** The answers take the place of the buttons that ask, where the second click of a double must not answer. */
+const unlessDouble = (answer: () => void) => (e: MouseEvent) => {
+  if (e.detail < 2) answer()
+}
+
 /** Someone in the room; what is about to be done to them is asked in their own row. */
 function PersonRow({
   member,
   question,
+  disabled,
   error,
   onAsk,
   onCancel,
@@ -247,6 +262,8 @@ function PersonRow({
 }: {
   member: Member
   question: Question | null
+  /** Something is on its way to the server. */
+  disabled: boolean
   error?: string
   onAsk: (about: Action) => void
   onCancel: () => void
@@ -267,7 +284,14 @@ function PersonRow({
           <span role="alert" className="min-w-0 flex-1 animate-enter text-[13px] leading-[18px] wrap-anywhere">
             {asking === kick ? `Tirar ${nickname} da sala?` : `Passar a sala para ${nickname}? Você deixa de ser o dono.`}
           </span>
-          <Button variant="ghost" size="xs" className="text-muted-foreground" autoFocus onClick={onCancel}>
+          <Button
+            variant="ghost"
+            size="xs"
+            className="text-muted-foreground"
+            autoFocus
+            disabled={disabled}
+            onClick={unlessDouble(onCancel)}
+          >
             Cancelar
           </Button>
           {asking === kick ? (
@@ -275,8 +299,7 @@ function PersonRow({
               variant="danger-solid"
               size="xs"
               className="px-3"
-              // It takes the place of the button that asked: a double click there must not answer.
-              onClick={(e) => e.detail < 2 && onKick()}
+              onClick={unlessDouble(onKick)}
             >
               Tirar
             </Button>
@@ -305,6 +328,7 @@ function PersonRow({
             size="xs"
             aria-label={`Passar a sala para ${nickname}`}
             autoFocus={question?.about === transfer}
+            disabled={disabled}
             onClick={() => onAsk(transfer)}
           >
             Passar a sala
@@ -314,6 +338,7 @@ function PersonRow({
             size="xs"
             aria-label={`Tirar ${nickname} da sala`}
             autoFocus={question?.about === kick}
+            disabled={disabled}
             onClick={() => onAsk(kick)}
           >
             Tirar

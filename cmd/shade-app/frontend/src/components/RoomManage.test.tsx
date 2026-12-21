@@ -127,6 +127,7 @@ it('goes back to the saved limit when the server refuses another', async () => {
   updateRoom.mockImplementation(refuse('o limite precisa ser de 2 a 253 pessoas'))
   await click('5')
   expect(limit()).toBe('8')
+  expect(button('5')!.closest('.flex-col')!.parentElement!.textContent).toContain('o limite precisa')
   expect(errors()).toEqual(['o limite precisa ser de 2 a 253 pessoas'])
 })
 
@@ -154,11 +155,13 @@ it('takes someone out only after asking in their row, and stays open', async () 
   expect(shownToast()?.text).toBe('Duda saiu da sala')
 })
 
-it('does not take a double click on Tirar as the answer', async () => {
+it('does not take a double click on what asks as the answer', async () => {
   await manage()
   await click('Tirar Duda da sala')
   await act(async () => button('Tirar')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })))
   expect(kickMember).not.toHaveBeenCalled()
+  expect(errors()).toEqual(['Tirar Duda da sala?'])
+  await act(async () => button('Cancelar')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })))
   expect(errors()).toEqual(['Tirar Duda da sala?'])
 })
 
@@ -217,4 +220,70 @@ it('keeps the question open when leaving fails', async () => {
   await click('Sair da sala')
   await act(async () => document.querySelector<HTMLElement>('[role="dialog"] [type="submit"]')!.click())
   expect(drawer()!.textContent).toContain('o servidor não respondeu')
+})
+
+it('offers a limit that is none of the ready-made ones', async () => {
+  list = rooms.map((r) => (r.id === mine.id ? { ...r, max_members: 12 } : r))
+  await manage()
+  expect(limit()).toBe('12')
+})
+
+it('waits for the limit before giving the room away, which would undo each other', async () => {
+  await manage()
+  let answer = () => {}
+  updateRoom.mockImplementation((_, __, max) => new Promise((done) => (answer = () => done(change({ max_members: max })))))
+  await click('16')
+  await click('Passar a sala para Duda')
+  await click('Passar')
+  expect(transferRoom).not.toHaveBeenCalled()
+  await act(async () => answer())
+  expect(transferRoom).toHaveBeenCalledTimes(1)
+  expect(drawer()).toBeNull()
+})
+
+it('keeps the question until its answer comes back', async () => {
+  await manage()
+  let fail = (_: Error) => {}
+  kickMember.mockImplementation(() => new Promise((_, reject) => (fail = reject)))
+  await click('Tirar Duda da sala')
+  await click('Tirar')
+  for (const name of ['Cancelar', 'Apagar sala', 'Trocar o código', 'Tirar Bia da sala'])
+    expect(button(name)!.disabled).toBe(true)
+  await click('16')
+  expect(updateRoom).not.toHaveBeenCalled()
+
+  await act(async () => fail(new Error('o servidor não respondeu')))
+  expect(errors()).toEqual(['Tirar Duda da sala?', 'o servidor não respondeu'])
+  expect(button('Cancelar')!.disabled).toBe(false)
+})
+
+it('keeps what was typed while the name was being saved', async () => {
+  await manage()
+  let answer = () => {}
+  updateRoom.mockImplementation((_, name) => new Promise((done) => (answer = () => done(change({ name })))))
+  await act(() => actor.fill('Nome', 'CS'))
+  await click('Salvar')
+  await act(() => actor.fill('Nome', 'CS de sábado'))
+  await act(async () => answer())
+  expect(document.querySelector('input')!.value).toBe('CS de sábado')
+})
+
+it('gives the focus back to Apagar sala when deleting is cancelled', async () => {
+  await manage()
+  await click('Apagar sala')
+  await click('Cancelar')
+  expect(document.activeElement).toBe(button('Apagar sala'))
+  expect(errors()).toEqual([])
+})
+
+it('says under the name and the code why each was refused', async () => {
+  await manage()
+  updateRoom.mockImplementation(refuse('nome recusado'))
+  rotateCode.mockImplementation(refuse('código recusado'))
+  await act(() => actor.fill('Nome', 'CS'))
+  await click('Salvar')
+  expect(document.querySelector('form [role="alert"]')!.textContent).toBe('nome recusado')
+  await click('Trocar o código')
+  expect(errors()).toEqual(['código recusado'])
+  expect(button('Trocar o código')!.parentElement!.parentElement!.textContent).toContain('código recusado')
 })
