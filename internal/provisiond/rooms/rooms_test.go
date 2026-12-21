@@ -31,18 +31,17 @@ type fixture struct {
 	now   time.Time
 }
 
-func newFixture(t *testing.T) *fixture { return newFixtureWith(t, nil) }
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	return newFixtureWith(t, func(c *rooms.Connections) rooms.Notifier { return syncNotifier{c} })
+}
 
-// newFixtureWith tells n of membership changes; nil refreshes the connections right away.
-func newFixtureWith(t *testing.T, n rooms.Notifier) *fixture {
+func newFixtureWith(t *testing.T, notifier func(*rooms.Connections) rooms.Notifier) *fixture {
 	t.Helper()
 	f := &fixture{wg: wireguardtest.NewFake(), now: time.Date(2026, 12, 11, 20, 0, 0, 0, time.UTC)}
 	clock := func() time.Time { return f.now }
 	f.conns = rooms.NewConnections(f.wg, clock)
-	if n == nil {
-		n = syncNotifier{f.conns}
-	}
-	f.svc = rooms.New(rooms.Options{Store: roomstest.New(), Notifier: n, Now: clock, Random: rand.Reader})
+	f.svc = rooms.New(rooms.Options{Store: roomstest.New(), Notifier: notifier(f.conns), Now: clock, Random: rand.Reader})
 	f.conns.SetSource(f.svc)
 	return f
 }
@@ -50,7 +49,7 @@ func newFixtureWith(t *testing.T, n rooms.Notifier) *fixture {
 // syncNotifier refreshes in the test's goroutine, so the assertions don't race the refresh.
 type syncNotifier struct{ c *rooms.Connections }
 
-func (n syncNotifier) MembershipChanged(accountID string) { n.c.Refresh(accountID) }
+func (n syncNotifier) MembershipChanged(accountID, _ string) { n.c.Refresh(accountID) }
 
 func TestCreateAndJoin(t *testing.T) {
 	ctx := context.Background()

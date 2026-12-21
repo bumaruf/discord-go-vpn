@@ -33,7 +33,7 @@ func (as *accountServer) withRooms() *wireguardtest.Fake {
 
 type refreshNow struct{ c *rooms.Connections }
 
-func (n refreshNow) MembershipChanged(accountID string) { n.c.Refresh(accountID) }
+func (n refreshNow) MembershipChanged(accountID, _ string) { n.c.Refresh(accountID) }
 
 func (as *accountServer) authed(t *testing.T, method, path, token string, body any) *http.Request {
 	t.Helper()

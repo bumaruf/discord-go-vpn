@@ -60,6 +60,18 @@ func (w *twoRooms) renew(t *testing.T, token, id, extra string) roomRenewRespons
 	return decode[roomRenewResponse](t, w.call(t, http.MethodPost, "/v2/rooms/connection/renew", token, body).Body.Bytes())
 }
 
+// subscribe returns each member's signals, by nickname.
+func (w *twoRooms) subscribe(t *testing.T) map[string]*rooms.Subscription {
+	t.Helper()
+	subs := map[string]*rooms.Subscription{}
+	for _, m := range w.x.Members {
+		sub, unsubscribe := w.roomEvents.Subscribe(m.AccountID)
+		t.Cleanup(unsubscribe)
+		subs[m.Nickname] = sub
+	}
+	return subs
+}
+
 func switchedOff(ids ...string) string {
 	list, _ := json.Marshal(append([]string{}, ids...))
 	return `, "switched_off": ` + string(list)
@@ -150,12 +162,7 @@ func TestRenewSwitchesRooms(t *testing.T) {
 
 func TestStatusChangesReachEveryMember(t *testing.T) {
 	w := newTwoRooms(t)
-	watch := map[string]*rooms.Subscription{}
-	for _, m := range w.x.Members {
-		sub, unsubscribe := w.roomEvents.Subscribe(m.AccountID)
-		defer unsubscribe()
-		watch[m.Nickname] = sub
-	}
+	watch := w.subscribe(t)
 	assertTold := func(what string, want bool) {
 		t.Helper()
 		for nickname, sub := range watch {
@@ -188,14 +195,18 @@ func TestStatusChangesReachEveryMember(t *testing.T) {
 	assertTold("otavio disconnected", true)
 }
 
-func TestTakingOverDoesNotMakeTheOtherDeviceRenew(t *testing.T) {
+// A replaced device that renews takes the connection back, so a takeover that asks for
+// renewals never settles while two accounts have two devices on.
+func TestTakingOverDoesNotMakeReplacedDevicesRenew(t *testing.T) {
 	w := newTwoRooms(t)
 	w.connect(t, w.otavio, 1, "")
-	subs := map[string]*rooms.Subscription{}
-	for _, m := range w.x.Members {
-		sub, unsubscribe := w.roomEvents.Subscribe(m.AccountID)
-		defer unsubscribe()
-		subs[m.Nickname] = sub
+	subs := w.subscribe(t)
+
+	w.connect(t, w.otavio, 2, "")
+	for nickname, sub := range subs {
+		if sub.Take()&rooms.SignalRooms != 0 {
+			t.Errorf("%s was told to renew by a takeover that changed no status", nickname)
+		}
 	}
 
 	w.connect(t, w.otavio, 3, switchedOff(w.x.ID))

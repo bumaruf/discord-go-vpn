@@ -3,6 +3,7 @@ package rooms_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -76,11 +77,11 @@ func TestWg1AcceptsOnlyTheRoomsTurnedOn(t *testing.T) {
 
 type heldNotifier struct{}
 
-func (heldNotifier) MembershipChanged(string) {}
+func (heldNotifier) MembershipChanged(string, string) {}
 
 func TestRenewSwitchesOffARoomTheRefreshHasNotSeen(t *testing.T) {
 	ctx := context.Background()
-	f := newFixtureWith(t, heldNotifier{})
+	f := newFixtureWith(t, func(*rooms.Connections) rooms.Notifier { return heldNotifier{} })
 	if _, err := f.conns.Connect(ctx, rooms.ConnectRequest{ID: "c1", AccountID: otavio.ID, PubKey: "key-otavio"}); err != nil {
 		t.Fatal(err)
 	}
@@ -92,6 +93,61 @@ func TestRenewSwitchesOffARoomTheRefreshHasNotSeen(t *testing.T) {
 	f.assertAllowed(t, "after the refresh", "key-otavio")
 	if _, off := f.conns.Presence(otavio.ID, x.ID); !off {
 		t.Error("the room turned off before the refresh came back on")
+	}
+}
+
+func TestJoiningAgainStartsOnEvenWhenTheRefreshFails(t *testing.T) {
+	ctx := context.Background()
+	f := newFixtureWith(t, func(c *rooms.Connections) rooms.Notifier { return c })
+	x, _ := f.svc.Create(ctx, otavio, "X", 5)
+	if _, err := f.svc.Join(ctx, lucas, x.Code); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.conns.Connect(ctx, rooms.ConnectRequest{ID: "c1", AccountID: lucas.ID, PubKey: "key-lucas", SwitchedOff: []string{x.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	f.wg.AddErr = errors.New("wg failed")
+	if err := f.svc.Leave(ctx, lucas.ID, x.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Join(ctx, lucas, x.Code); err != nil {
+		t.Fatal(err)
+	}
+	if online, off := f.conns.Presence(lucas.ID, x.ID); !online || off {
+		t.Errorf("after joining again: online %v, switched off %v; want the room on", online, off)
+	}
+}
+
+func TestStatusSignalsWhenAConnectionEndsByItself(t *testing.T) {
+	ctx := context.Background()
+	for name, end := range map[string]func(f *fixture){
+		"expired":   func(f *fixture) { f.now = f.now.Add(rooms.ConnectionTTL); f.conns.ExpireStale() },
+		"suspended": func(f *fixture) { f.conns.DisconnectAccount(otavio.ID) },
+		"replaced by one that failed": func(f *fixture) {
+			f.wg.AddErr = errors.New("wg failed")
+			if _, err := f.conns.Connect(ctx, rooms.ConnectRequest{ID: "c2", AccountID: otavio.ID, PubKey: "key-notebook"}); err == nil {
+				t.Error("Connect worked with wg failing")
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			broker := rooms.NewBroker()
+			f.conns.SetBroker(broker)
+			x, _ := f.svc.Create(ctx, otavio, "X", 5)
+			if _, err := f.svc.Join(ctx, lucas, x.Code); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.conns.Connect(ctx, rooms.ConnectRequest{ID: "c1", AccountID: otavio.ID, PubKey: "key-otavio"}); err != nil {
+				t.Fatal(err)
+			}
+			sub, unsubscribe := broker.Subscribe(lucas.ID)
+			defer unsubscribe()
+			end(f)
+			if sub.Take()&rooms.SignalRooms == 0 {
+				t.Error("the other member wasn't told")
+			}
+		})
 	}
 }
 

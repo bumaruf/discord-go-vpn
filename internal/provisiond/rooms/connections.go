@@ -82,6 +82,14 @@ func (c Connection) RoomsOn() []Membership {
 	return on
 }
 
+func (c Connection) roomIDsOn() map[string]bool {
+	on := make(map[string]bool, len(c.Memberships))
+	for _, m := range c.RoomsOn() {
+		on[m.RoomID] = true
+	}
+	return on
+}
+
 func (c Connection) memberOf(roomID string) bool {
 	return slices.ContainsFunc(c.Memberships, func(m Membership) bool { return m.RoomID == roomID })
 }
@@ -141,33 +149,42 @@ func (c *Connections) SetBroker(b *Broker) { c.broker = b }
 // Connect puts the device's peer on wg1 with the account's room addresses, replacing the
 // account's previous connection.
 func (c *Connections) Connect(ctx context.Context, req ConnectRequest) (Connection, error) {
-	conn, tookOver, err := c.connect(ctx, req)
+	conn, replaced, err := c.connect(ctx, req)
 	if err != nil {
+		if replaced != nil {
+			c.notifyMembers(*replaced, SignalRooms|SignalPeers)
+		}
 		return Connection{}, err
 	}
-	if tookOver {
-		// A rooms signal would make the replaced device renew, find its connection gone and
-		// take over again: two devices of one account would trade the connection nonstop.
-		c.notifyMembers(conn, conn.AccountID)
-	} else {
-		c.notifyMembers(conn)
+	// A rooms signal makes a replaced device renew, find its connection gone and take over
+	// again. So a takeover sends it only when a status changed, and never to the account
+	// itself: otherwise accounts with two devices on would trade connections nonstop.
+	switch {
+	case replaced == nil:
+		c.notifyMembers(conn, SignalRooms|SignalPeers)
+	case slices.Equal(replaced.SwitchedOff, conn.SwitchedOff):
+		c.notifyMembers(conn, SignalPeers)
+	default:
+		c.notifyMembers(conn, SignalRooms|SignalPeers, conn.AccountID)
+		c.broker.Notify(SignalPeers, conn.AccountID)
 	}
 	return conn, nil
 }
 
-func (c *Connections) connect(ctx context.Context, req ConnectRequest) (_ Connection, tookOver bool, _ error) {
+// connect also returns the account's previous connection, dropped even when the new one fails.
+func (c *Connections) connect(ctx context.Context, req ConnectRequest) (_ Connection, replaced *Connection, _ error) {
 	c.connecting.Lock()
 	defer c.connecting.Unlock()
 	if c.keyHeldByOther(req.PubKey, req.AccountID) {
-		return Connection{}, false, ErrKeyTaken
+		return Connection{}, nil, ErrKeyTaken
 	}
 	memberships, err := c.source.Addresses(ctx, req.AccountID)
 	if err != nil {
-		return Connection{}, false, err
+		return Connection{}, nil, err
 	}
-	if old, ok := c.takeAccount(req.AccountID); ok && old.PubKey != req.PubKey {
-		tookOver = true
-		c.removePeer(old.PubKey)
+	replaced, ok := c.takeAccount(req.AccountID)
+	if ok && replaced.PubKey != req.PubKey {
+		c.removePeer(replaced.PubKey)
 	}
 
 	now := c.now()
@@ -178,13 +195,13 @@ func (c *Connections) connect(ctx context.Context, req ConnectRequest) (_ Connec
 		SwitchedOff: ownRooms(memberships, req.SwitchedOff),
 	}
 	if err := c.wg.SetPeer(req.PubKey, allowedIPs(conn.RoomsOn())); err != nil {
-		return Connection{}, false, err
+		return Connection{}, replaced, err
 	}
 	c.mu.Lock()
 	c.byID[req.ID] = conn
 	c.byAccount[req.AccountID] = req.ID
 	c.mu.Unlock()
-	return *conn, tookOver, nil
+	return *conn, replaced, nil
 }
 
 // Renew extends the connection, turns rooms on and off, records the room-mates the app
@@ -197,7 +214,7 @@ func (c *Connections) Renew(req RenewRequest) (Connection, error) {
 	}
 	// Members' apps renew when told, so telling them about every renewal would never end.
 	if switched {
-		c.notifyMembers(conn)
+		c.notifyMembers(conn, SignalRooms|SignalPeers)
 	}
 	return conn, nil
 }
@@ -219,18 +236,27 @@ func (c *Connections) renew(req RenewRequest) (_ Connection, switched bool, _ er
 		return Connection{}, false, ErrConnectionGone
 	}
 	if req.SwitchedOff != nil {
-		next := *conn
-		next.SwitchedOff = ownRooms(conn.Memberships, req.SwitchedOff)
-		if switched = !slices.Equal(next.SwitchedOff, conn.SwitchedOff); switched {
-			if err := c.wg.SetPeer(conn.PubKey, allowedIPs(next.RoomsOn())); err != nil {
+		off := ownRooms(conn.Memberships, req.SwitchedOff)
+		if switched = !slices.Equal(off, conn.SwitchedOff); switched {
+			if err := c.setRooms(conn, conn.Memberships, off); err != nil {
 				return Connection{}, false, err
 			}
-			conn.SwitchedOff = next.SwitchedOff
 		}
 	}
 	conn.ExpiresAt = c.now().Add(ConnectionTTL)
 	conn.Direct = c.knownMates(conn, req.Direct)
 	return *conn, switched, nil
+}
+
+// setRooms moves conn to these rooms, on wg1 first; the caller holds c.mu.
+func (c *Connections) setRooms(conn *Connection, memberships []Membership, switchedOff []string) error {
+	next := *conn
+	next.Memberships, next.SwitchedOff = memberships, ownRooms(memberships, switchedOff)
+	if err := c.wg.SetPeer(conn.PubKey, allowedIPs(next.RoomsOn())); err != nil {
+		return err
+	}
+	*conn = next
+	return nil
 }
 
 // Presence says how the account shows to the members of a room: online when it can be
@@ -254,14 +280,14 @@ func (c *Connections) Disconnect(id, accountID string) {
 	c.forget(conn)
 	c.mu.Unlock()
 	c.removePeer(conn.PubKey)
-	c.notifyMembers(*conn)
+	c.notifyMembers(*conn, SignalRooms|SignalPeers)
 }
 
 // DisconnectAccount drops the account's connection, for a suspension.
 func (c *Connections) DisconnectAccount(accountID string) {
 	if conn, ok := c.takeAccount(accountID); ok {
 		c.removePeer(conn.PubKey)
-		c.notifyMembers(*conn)
+		c.notifyMembers(*conn, SignalRooms|SignalPeers)
 	}
 }
 
@@ -277,7 +303,7 @@ func (c *Connections) Peers(ctx context.Context, accountID string) ([]Peer, erro
 		}
 		own.Memberships = memberships
 	}
-	shared := own.sharesRoom()
+	on := own.roomIDsOn()
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -288,7 +314,7 @@ func (c *Connections) Peers(ctx context.Context, accountID string) ([]Peer, erro
 		}
 		var addresses []netip.Addr
 		for _, m := range conn.RoomsOn() {
-			if shared(m) {
+			if on[m.RoomID] {
 				addresses = append(addresses, m.Address)
 			}
 		}
@@ -317,13 +343,19 @@ func (c *Connections) Stats() (connections, directPaths int) {
 }
 
 // MembershipChanged recomputes the account's addresses in the background, so the room
-// request that changed them doesn't wait on wg.
-func (c *Connections) MembershipChanged(accountID string) {
+// request that changed them doesn't wait on wg. The room is forgotten as turned off right
+// away: joining it again starts with it on, even when the refresh fails or is late.
+func (c *Connections) MembershipChanged(accountID, roomID string) {
+	c.mu.Lock()
+	if conn, ok := c.byID[c.byAccount[accountID]]; ok {
+		conn.SwitchedOff = slices.DeleteFunc(slices.Clone(conn.SwitchedOff), func(id string) bool { return id == roomID })
+	}
+	c.mu.Unlock()
 	go c.Refresh(accountID)
 }
 
 // Refresh sets the account's peer to its current room addresses, keeping off the rooms turned
-// off. A room left is forgotten, so joining it again starts with it on.
+// off.
 func (c *Connections) Refresh(accountID string) {
 	ctx, cancel := context.WithTimeout(context.Background(), addressLookupLimit)
 	defer cancel()
@@ -340,14 +372,11 @@ func (c *Connections) Refresh(accountID string) {
 		return
 	}
 	conn := c.byID[id]
-	next := *conn
-	next.Memberships, next.SwitchedOff = memberships, ownRooms(memberships, conn.SwitchedOff)
-	if err := c.wg.SetPeer(conn.PubKey, allowedIPs(next.RoomsOn())); err != nil {
+	before := c.roomMates(conn)
+	if err := c.setRooms(conn, memberships, conn.SwitchedOff); err != nil {
 		log.Printf("rooms: updating the peer of %s: %v", wireguard.ShortKey(conn.PubKey), err)
 		return
 	}
-	before := c.roomMates(conn)
-	conn.Memberships, conn.SwitchedOff = next.Memberships, next.SwitchedOff
 	c.broker.Notify(SignalPeers, append(before, c.roomMates(conn)...)...)
 	c.broker.Notify(SignalPeers, accountID)
 }
@@ -405,7 +434,7 @@ func (c *Connections) ExpireStale() {
 	c.mu.Unlock()
 	for _, conn := range expired {
 		c.removePeer(conn.PubKey)
-		c.notifyMembers(*conn)
+		c.notifyMembers(*conn, SignalRooms|SignalPeers)
 	}
 }
 
@@ -465,8 +494,8 @@ func (c *Connections) keyTaken(pubKey, accountID string) bool {
 }
 
 // notifyMembers tells every member of conn's rooms, connected or not, that its status there
-// changed. The accounts in peersOnly are told only about their peers.
-func (c *Connections) notifyMembers(conn Connection, peersOnly ...string) {
+// changed, leaving out the accounts in except.
+func (c *Connections) notifyMembers(conn Connection, sig Signal, except ...string) {
 	if c.broker == nil || len(conn.Memberships) == 0 {
 		return
 	}
@@ -481,26 +510,16 @@ func (c *Connections) notifyMembers(conn Connection, peersOnly ...string) {
 		log.Printf("rooms: reading who to tell about a connection: %v", err)
 		return
 	}
-	c.broker.Notify(SignalPeers, members...)
-	c.broker.Notify(SignalRooms, slices.DeleteFunc(members, func(id string) bool { return slices.Contains(peersOnly, id) })...)
-}
-
-// sharesRoom returns whether a membership is in a room conn has on.
-func (c Connection) sharesRoom() func(Membership) bool {
-	on := make(map[string]bool, len(c.Memberships))
-	for _, m := range c.RoomsOn() {
-		on[m.RoomID] = true
-	}
-	return func(m Membership) bool { return on[m.RoomID] }
+	c.broker.Notify(sig, slices.DeleteFunc(members, func(id string) bool { return slices.Contains(except, id) })...)
 }
 
 // roomMates returns the accounts connected with a room on that conn has on too; the caller
 // holds c.mu.
 func (c *Connections) roomMates(conn *Connection) []string {
-	shared := conn.sharesRoom()
+	on := conn.roomIDsOn()
 	var out []string
 	for _, other := range c.byID {
-		if other.AccountID != conn.AccountID && slices.ContainsFunc(other.RoomsOn(), shared) {
+		if other.AccountID != conn.AccountID && slices.ContainsFunc(other.RoomsOn(), func(m Membership) bool { return on[m.RoomID] }) {
 			out = append(out, other.AccountID)
 		}
 	}

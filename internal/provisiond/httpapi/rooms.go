@@ -12,13 +12,12 @@ import (
 )
 
 type roomMemberJSON struct {
-	AccountID string `json:"account_id"`
-	Nickname  string `json:"nickname"`
-	Address   string `json:"address"`
-	Owner     bool   `json:"owner"`
-	// Online means reachable in this room; SwitchedOff, connected with this room turned off.
-	Online      bool `json:"online"`
-	SwitchedOff bool `json:"switched_off"`
+	AccountID   string `json:"account_id"`
+	Nickname    string `json:"nickname"`
+	Address     string `json:"address"`
+	Owner       bool   `json:"owner"`
+	Online      bool   `json:"online"`
+	SwitchedOff bool   `json:"switched_off"`
 }
 
 type roomJSON struct {
@@ -70,8 +69,7 @@ type roomConnectRequest struct {
 type roomRenewRequest struct {
 	ID string `json:"id"`
 	// Direct lists the room-mates' public keys the app has a direct path to.
-	Direct []string `json:"direct"`
-	// SwitchedOff replaces the rooms turned off: absent keeps them, empty turns every room on.
+	Direct      []string `json:"direct"`
 	SwitchedOff []string `json:"switched_off,omitzero"`
 }
 
