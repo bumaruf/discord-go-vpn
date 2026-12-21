@@ -514,8 +514,9 @@ O build é **reproduzível** (`-trimpath` e `-buildid=`): o mesmo código gera
 sempre o mesmo binário, e qualquer um pode conferir o hash.
 
 Outros alvos: `make syso` regera os recursos do Windows (manifest, metadados e
-ícone), `make icon` regera o `.ico` a partir do favicon do painel
-(`panel/app/icon.svg`, precisa de ImageMagick) e
+ícone), `make icon` regera o `.ico` e o ícone do e-mail de login
+(`panel/public/mail/`) a partir de `build/brand/shade-icon.svg` (precisa de
+ImageMagick) e
 `make provisiond` compila o servidor para linux/amd64.
 
 ## Atualização automática
@@ -692,6 +693,7 @@ internal/wg/           lê o .conf
 mobile/                a API Go que o gomobile empacota para o app Android
 panel/                 painel de administração (Next.js num Cloudflare Worker)
 server/                o que roda na VPS (Docker Compose, Caddy, scripts)
+site/                  a landing page: arquivos estáticos em public/, sem etapa de build
 testdata/contracts/    os formatos de rede que o Go e o painel conferem
 docs/                  glossário dos termos do domínio e notas de suporte
 install.sh             o script de instalação do Linux: baixa a release e a entrega ao programa (internal/sysinstall)

@@ -1,0 +1,12 @@
+{
+  "windowsInstaller": {
+    "amd64": "shade-setup-windows-amd64.exe",
+    "arm64": "shade-setup-windows-arm64.exe"
+  },
+  "apk": "shade.apk",
+  "linuxPackages": {
+    "deb": "shade-linux-amd64.deb",
+    "rpm": "shade-linux-amd64.rpm",
+    "arch": "shade-linux-amd64.pkg.tar.zst"
+  }
+}

@@ -6,12 +6,13 @@
 #   make check-packages check their files, dependencies and scripts (needs dpkg-deb, rpm and bsdtar)
 #   make wintun    download wintun.dll (pinned) for the Windows build to embed; dist runs it
 #   make sign      update.json and its signature for dist/ (needs VERSION and UPDATE_SIGNING_KEY)
-#   make icon      regenerate build/icon.ico from build/brand/shade-icon.svg
+#   make icon      regenerate build/icon.ico and the login email's icon (panel/public/mail) from build/brand/shade-icon.svg
 #   make syso      regenerate shade.exe's Windows resources (manifest, version info, icon)
 #   make test      gofmt, go vet (Linux, Windows, Android), the gobind check and the test suites
 #   make e2e       the real client against a real provisiond (root, ip, iptables, wg, curl and a MongoDB)
 #   make lint      golangci-lint on Linux and Windows
 #   make check-names refuse "Go VPN" outside docs/legacy.md and tests (in lint)
+#   make release-files the names of the files a release publishes (RELEASE and the APK)
 #   make android   Android APK (needs the Android SDK and NDK)
 #
 # SERVER=host and PAGES=url build clients for another server than the official one;
@@ -37,7 +38,7 @@ ifneq ($(PAGES),)
 LDFLAGS += -X github.com/bumaruf/discord-go-vpn/internal/apiclient.DefaultPages=$(PAGES)
 endif
 
-.PHONY: all app app-web window dist packages check-packages wintun sign icon syso lint check-names test e2e clean provisiond android
+.PHONY: all app app-web window dist packages check-packages release-files wintun sign icon syso lint check-names test e2e clean provisiond android
 
 ifeq ($(shell go env GOOS)/$(shell go env GOARCH),linux/amd64)
 all: window
@@ -85,6 +86,10 @@ WINDOWS_APP := GOOS=windows CGO_ENABLED=0 go build -tags app $(GOFLAGS) -ldflags
 PACKAGES    := $(BIN)-linux-amd64.deb $(BIN)-linux-amd64.rpm $(BIN)-linux-amd64.pkg.tar.zst
 RELEASE     := $(BIN)-linux-amd64 $(BIN)-windows-amd64.exe $(BIN)-windows-arm64.exe \
                $(BIN)-setup-windows-amd64.exe $(BIN)-setup-windows-arm64.exe $(PACKAGES)
+APK         := $(BIN).apk
+
+release-files:
+	@echo $(RELEASE) $(APK)
 
 # makensis (the nsis package) wraps each Windows shade.exe in its installer.
 define installer
@@ -130,9 +135,11 @@ sign:
 	@go run ./cmd/updatesign sign -version $(VERSION) -dir $(DIST)
 	@echo "· $(DIST)/update.json, $(DIST)/update.json.sig"
 
-# Needs ImageMagick; build/icon.ico is committed. The source is the
+# Needs ImageMagick; build/icon.ico and MAIL_ICON are committed. The source is the
 # brand icon in build/brand, rendered once at 1024px and scaled down to each size.
-ICON_SVG := build/brand/shade-icon.svg
+# The email shows MAIL_ICON at 28px, so it is 56px for 2x screens.
+ICON_SVG  := build/brand/shade-icon.svg
+MAIL_ICON := panel/public/mail/shade-icon.png
 
 icon:
 	@convert -background none -density 2304 $(ICON_SVG) -resize 1024x1024 -write mpr:icon +delete \
@@ -145,6 +152,8 @@ icon:
 	  \( mpr:icon -filter Lanczos -resize 256x256 \) \
 	  build/icon.ico
 	@echo "· build/icon.ico"
+	@convert -background none -density 2304 $(ICON_SVG) -resize 1024x1024 -filter Lanczos -resize 56x56 -strip PNG32:$(MAIL_ICON)
+	@echo "· $(MAIL_ICON)"
 
 # The .syso files are committed: without them shade.exe would lack its manifest (common
 # controls and DPI for the window, asInvoker), the version info antivirus heuristics look
@@ -187,8 +196,8 @@ android:
 	  -javapkg=io.github.bumaruf.discordgovpn $(GOFLAGS) -ldflags "$(LDFLAGS)" -o android/app/libs/mobile.aar ./mobile
 	@echo "· apk"
 	@cd android && ./gradlew --no-daemon --quiet assembleRelease
-	@cp android/app/build/outputs/apk/release/app-release.apk $(DIST)/$(BIN).apk
-	@ls -lh $(DIST)/$(BIN).apk
+	@cp android/app/build/outputs/apk/release/app-release.apk $(DIST)/$(APK)
+	@ls -lh $(DIST)/$(APK)
 
 # ./panel is skipped like in go.mod: its node_modules ships third-party .go files.
 test:
