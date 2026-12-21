@@ -197,7 +197,7 @@ func TestThePageHasNothingInline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	policy := regexp.MustCompile(`(?m)^\s+Content-Security-Policy: (.+)$`).FindSubmatch(headers)
+	policy := regexp.MustCompile(`(?m)^\s+Content-Security-Policy: (.+?)\r?$`).FindSubmatch(headers)
 	if policy == nil {
 		t.Fatal("public/_headers sends no Content-Security-Policy")
 	}
