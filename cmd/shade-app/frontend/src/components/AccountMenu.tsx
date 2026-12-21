@@ -6,13 +6,16 @@ import { cn } from './cn'
 import { LoginQRDialog } from './LoginQRDialog'
 import { segmentForKey } from './segments'
 
-type Item = 'phone' | 'settings' | 'logout'
-
 const items = [
   { value: 'phone', label: 'Entrar no celular', Icon: Smartphone },
   { value: 'settings', label: 'Configurações', Icon: Settings2 },
   { value: 'logout', label: 'Sair da conta', Icon: LogOut },
-] satisfies { value: Item; label: string; Icon: unknown }[]
+] as const
+
+type Item = (typeof items)[number]['value']
+
+const [first] = items
+const last = items[items.length - 1]
 
 /** The avatar in the app's bar, and the menu it opens. */
 export function AccountMenu({ state, go }: { state: State; go: (s: Screen) => void }) {
@@ -50,7 +53,7 @@ export function AccountMenu({ state, go }: { state: State; go: (s: Screen) => vo
   function onButtonKey(e: KeyboardEvent) {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
     e.preventDefault()
-    setStart(e.key === 'ArrowDown' ? 'phone' : 'logout')
+    setStart((e.key === 'ArrowDown' ? first : last).value)
   }
 
   function onItemKey(e: KeyboardEvent<HTMLElement>, item: Item) {
@@ -60,7 +63,7 @@ export function AccountMenu({ state, go }: { state: State; go: (s: Screen) => vo
     }
     // With the focus back on the button, the browser's own Tab goes on from there.
     if (e.key === 'Tab') close()
-    const next = segmentForKey(items, item, e.key)
+    const next = segmentForKey<Item>([...items], item, e.key)
     if (!next) return
     e.preventDefault()
     e.currentTarget.parentElement?.querySelector<HTMLElement>(`[data-item=${next}]`)?.focus()
@@ -74,7 +77,7 @@ export function AccountMenu({ state, go }: { state: State; go: (s: Screen) => vo
         aria-label={`Conta de ${nickname}: celular, configurações e sair`}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setStart(open ? null : 'phone')}
+        onClick={() => setStart(open ? null : first.value)}
         onKeyDown={onButtonKey}
         className={cn('flex size-10 items-center justify-center rounded-full press hover:bg-surface-hover', open && 'bg-surface-hover')}
       >
@@ -87,7 +90,11 @@ export function AccountMenu({ state, go }: { state: State; go: (s: Screen) => vo
       </button>
 
       {open && (
-        <div className="absolute top-full right-0 mt-1 flex w-[248px] origin-top-right animate-pop flex-col rounded-[14px] border border-border bg-surface-overlay p-1.5 shadow-menu">
+        <div
+          // Or pressing the name would take the focus, and the keyboard with it, from the items.
+          onMouseDown={(e) => e.preventDefault()}
+          className="absolute top-full right-0 mt-1 flex w-[248px] origin-top-right animate-pop flex-col rounded-[14px] border border-border bg-surface-overlay p-1.5 shadow-menu"
+        >
           <div className="mb-1 flex flex-col border-b border-muted px-2.5 pt-2 pb-2.5">
             <span className="truncate font-medium">{nickname}</span>
             <span className="truncate text-xs text-muted-foreground">{email}</span>
@@ -103,12 +110,14 @@ export function AccountMenu({ state, go }: { state: State; go: (s: Screen) => vo
                 autoFocus={value === start}
                 onClick={() => choose(value)}
                 onKeyDown={(e) => onItemKey(e, value)}
+                // One lit item, whether the mouse or the arrows lead.
+                onMouseMove={(e) => e.currentTarget.focus()}
                 className={cn(
                   'flex h-10 items-center gap-2.5 rounded-[9px] px-2.5 text-left press focus-visible:-outline-offset-2! [&_svg]:size-4',
                   value === 'logout'
                     ? // The line above it, in the middle of the gap it opens.
-                      'relative mt-[9px] text-danger before:absolute before:inset-x-0 before:-top-[6px] before:h-px before:bg-muted hover:bg-destructive/12'
-                    : 'hover:bg-surface-hover [&_svg]:text-muted-foreground',
+                      'relative mt-[9px] text-danger before:absolute before:inset-x-0 before:-top-[6px] before:h-px before:bg-muted focus:bg-destructive/12'
+                    : 'focus:bg-surface-hover [&_svg]:text-muted-foreground',
                 )}
               >
                 <Icon aria-hidden />

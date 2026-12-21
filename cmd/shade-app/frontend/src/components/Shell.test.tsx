@@ -103,6 +103,14 @@ describe('the account menu', () => {
     expect(menu()).toBeNull()
   })
 
+  it('keeps the keyboard when the name is pressed', () => {
+    const e = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    act(() => void menu()!.previousElementSibling!.dispatchEvent(e))
+    expect(menu()).not.toBeNull()
+    // The browser would move the focus to the page after the handler; jsdom doesn't.
+    expect(e.defaultPrevented).toBe(true)
+  })
+
   it('opens the settings', () => {
     click(item('Configurações'))
     expect(go).toHaveBeenCalledExactlyOnceWith({ name: 'settings' })

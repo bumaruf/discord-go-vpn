@@ -22,7 +22,7 @@ describe('restoredScreen', () => {
 })
 
 describe('sectionOf', () => {
-  // As a window reopening in this version finds them, the older versions' names included.
+  // Saved by the version the window reopened from, which may have had other tabs.
   it.each([
     ['{"name":"home"}', 'home'],
     ['{"name":"rooms"}', 'rooms'],
