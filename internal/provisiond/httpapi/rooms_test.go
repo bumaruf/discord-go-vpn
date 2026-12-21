@@ -33,7 +33,7 @@ func (as *accountServer) withRooms() *wireguardtest.Fake {
 
 type refreshNow struct{ c *rooms.Connections }
 
-func (n refreshNow) MembershipChanged(accountID string) { n.c.Refresh(accountID) }
+func (n refreshNow) MembershipChanged(accountID, _ string) { n.c.Refresh(accountID) }
 
 func (as *accountServer) authed(t *testing.T, method, path, token string, body any) *http.Request {
 	t.Helper()
@@ -263,6 +263,9 @@ func TestRoomEventsAndActivity(t *testing.T) {
 	rec = as.serve(as.authed(t, http.MethodPost, "/v2/rooms/connection", lucas, roomConnectRequest{PubKey: testPublicKey(9), P2P: true, LANEndpoints: []string{"192.168.0.10:51900"}}))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("connect = %d %q", rec.Code, rec.Body.String())
+	}
+	if name, _ := next(); name != "rooms" {
+		t.Errorf("after lucas connected = %s, want rooms, for his status", name)
 	}
 	if name, data := next(); name != "peers" || !strings.Contains(data, `"addresses":["10.20.1.2"]`) || strings.Contains(data, "lan_endpoints") {
 		t.Errorf("after lucas connected = %s %s", name, data)

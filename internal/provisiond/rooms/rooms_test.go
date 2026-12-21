@@ -33,10 +33,15 @@ type fixture struct {
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
+	return newFixtureWith(t, func(c *rooms.Connections) rooms.Notifier { return syncNotifier{c} })
+}
+
+func newFixtureWith(t *testing.T, notifier func(*rooms.Connections) rooms.Notifier) *fixture {
+	t.Helper()
 	f := &fixture{wg: wireguardtest.NewFake(), now: time.Date(2026, 12, 11, 20, 0, 0, 0, time.UTC)}
 	clock := func() time.Time { return f.now }
 	f.conns = rooms.NewConnections(f.wg, clock)
-	f.svc = rooms.New(rooms.Options{Store: roomstest.New(), Notifier: syncNotifier{f.conns}, Now: clock, Random: rand.Reader})
+	f.svc = rooms.New(rooms.Options{Store: roomstest.New(), Notifier: notifier(f.conns), Now: clock, Random: rand.Reader})
 	f.conns.SetSource(f.svc)
 	return f
 }
@@ -44,7 +49,7 @@ func newFixture(t *testing.T) *fixture {
 // syncNotifier refreshes in the test's goroutine, so the assertions don't race the refresh.
 type syncNotifier struct{ c *rooms.Connections }
 
-func (n syncNotifier) MembershipChanged(accountID string) { n.c.Refresh(accountID) }
+func (n syncNotifier) MembershipChanged(accountID, _ string) { n.c.Refresh(accountID) }
 
 func TestCreateAndJoin(t *testing.T) {
 	ctx := context.Background()
@@ -170,7 +175,7 @@ func TestConnectionsFollowMemberships(t *testing.T) {
 	if got := f.allowed(t, "key-otavio"); !equal(got, want) {
 		t.Errorf("allowed after joining = %v, want %v", got, want)
 	}
-	renewed, err := f.conns.Renew("c1", otavio.ID, nil)
+	renewed, err := f.conns.Renew(rooms.RenewRequest{ID: "c1", AccountID: otavio.ID})
 	if err != nil || len(renewed.Memberships) != 2 {
 		t.Errorf("Renew = %+v, %v", renewed, err)
 	}
@@ -189,10 +194,10 @@ func TestConnectionsFollowMemberships(t *testing.T) {
 	if _, ok := f.wg.AllowedIPs("key-otavio"); ok {
 		t.Error("the first device's peer is still on wg1")
 	}
-	if _, err := f.conns.Renew("c1", otavio.ID, nil); !errors.Is(err, rooms.ErrConnectionGone) {
+	if _, err := f.conns.Renew(rooms.RenewRequest{ID: "c1", AccountID: otavio.ID}); !errors.Is(err, rooms.ErrConnectionGone) {
 		t.Errorf("renewing the replaced connection = %v, want ErrConnectionGone", err)
 	}
-	if _, err := f.conns.Renew("c2", lucas.ID, nil); !errors.Is(err, rooms.ErrConnectionGone) {
+	if _, err := f.conns.Renew(rooms.RenewRequest{ID: "c2", AccountID: lucas.ID}); !errors.Is(err, rooms.ErrConnectionGone) {
 		t.Errorf("renewing another account's connection = %v, want ErrConnectionGone", err)
 	}
 
@@ -222,7 +227,7 @@ func TestConnectRefusesAnotherAccountsKey(t *testing.T) {
 	if got, _ := f.wg.AllowedIPs("key-otavio"); !equal(got, before) {
 		t.Errorf("the owner's allowed IPs changed to %v, want %v", got, before)
 	}
-	if _, err := f.conns.Renew("c1", otavio.ID, nil); err != nil {
+	if _, err := f.conns.Renew(rooms.RenewRequest{ID: "c1", AccountID: otavio.ID}); err != nil {
 		t.Errorf("the owner's connection was dropped: %v", err)
 	}
 	if conn, ok := f.conns.Get(lucas.ID); ok {
@@ -281,7 +286,7 @@ func TestConnectionsSurviveRestart(t *testing.T) {
 	if err != nil || n != 1 {
 		t.Fatalf("Restore = %d, %v", n, err)
 	}
-	if _, err := restarted.Renew("c1", otavio.ID, nil); err != nil {
+	if _, err := restarted.Renew(rooms.RenewRequest{ID: "c1", AccountID: otavio.ID}); err != nil {
 		t.Errorf("Renew after restore: %v", err)
 	}
 	if n, _ := restarted.Restore(path); n != 0 {
@@ -375,7 +380,7 @@ func TestPeersAndEndpoints(t *testing.T) {
 		t.Errorf("a peer without P2P showed its endpoints: %+v", peers[0])
 	}
 
-	renewed, err := f.conns.Renew("c-"+otavio.ID, otavio.ID, []string{"key-lucas", "key-bia", "key-lucas"})
+	renewed, err := f.conns.Renew(rooms.RenewRequest{ID: "c-" + otavio.ID, AccountID: otavio.ID, Direct: []string{"key-lucas", "key-bia", "key-lucas"}})
 	if err != nil || len(renewed.Direct) != 1 || renewed.Direct[0] != "key-lucas" {
 		t.Errorf("Direct = %v, %v", renewed.Direct, err)
 	}

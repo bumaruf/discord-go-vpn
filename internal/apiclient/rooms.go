@@ -7,11 +7,12 @@ import (
 )
 
 type Member struct {
-	AccountID string `json:"account_id"`
-	Nickname  string `json:"nickname"`
-	Address   string `json:"address"`
-	Owner     bool   `json:"owner"`
-	Online    bool   `json:"online"`
+	AccountID   string `json:"account_id"`
+	Nickname    string `json:"nickname"`
+	Address     string `json:"address"`
+	Owner       bool   `json:"owner"`
+	Online      bool   `json:"online"`
+	SwitchedOff bool   `json:"switched_off"`
 }
 
 type Room struct {

@@ -12,11 +12,12 @@ import (
 )
 
 type roomMemberJSON struct {
-	AccountID string `json:"account_id"`
-	Nickname  string `json:"nickname"`
-	Address   string `json:"address"`
-	Owner     bool   `json:"owner"`
-	Online    bool   `json:"online"`
+	AccountID   string `json:"account_id"`
+	Nickname    string `json:"nickname"`
+	Address     string `json:"address"`
+	Owner       bool   `json:"owner"`
+	Online      bool   `json:"online"`
+	SwitchedOff bool   `json:"switched_off"`
 }
 
 type roomJSON struct {
@@ -61,16 +62,22 @@ type roomConnectRequest struct {
 	// P2P is whether the app tries direct connections; its endpoints are shared only then.
 	P2P          bool     `json:"p2p"`
 	LANEndpoints []string `json:"lan_endpoints"`
+	// SwitchedOff lists the ids of the rooms turned off on the device.
+	SwitchedOff []string `json:"switched_off,omitzero"`
 }
 
 type roomRenewRequest struct {
 	ID string `json:"id"`
 	// Direct lists the room-mates' public keys the app has a direct path to.
-	Direct []string `json:"direct"`
+	Direct      []string `json:"direct"`
+	SwitchedOff []string `json:"switched_off,omitzero"`
 }
 
-// roomConnectResponse is the room interface's configuration: one address per room, and its
-// /24 routed to the server.
+// maxRoomConnectionBody fits switched_off with every room there can be (rooms.MaxRooms).
+const maxRoomConnectionBody = 32 << 10
+
+// roomConnectResponse is the room interface's configuration: one address per room turned on,
+// and its /24 routed to the server.
 type roomConnectResponse struct {
 	ID        string   `json:"id"`
 	Addresses []string `json:"addresses"`
@@ -252,11 +259,14 @@ func (s *server) respondRoom(w http.ResponseWriter, r *http.Request, accountID s
 	respond(w, s.toRoomJSON(room))
 }
 
-const keyTakenMessage = "essa chave pública já está em uso; conecte de novo"
+const (
+	keyTakenMessage             = "essa chave pública já está em uso; conecte de novo"
+	roomConnectionFailedMessage = "não consegui conectar às salas agora; tente de novo em instantes"
+)
 
 func (s *server) handleRoomConnect(w http.ResponseWriter, r *http.Request) {
 	var p roomConnectRequest
-	if !decodeRequest(w, r, &p) {
+	if !decodeRequestUpTo(maxRoomConnectionBody, w, r, &p) {
 		return
 	}
 	if !validKey(p.PubKey) {
@@ -280,7 +290,7 @@ func (s *server) handleRoomConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	conn, err := s.roomConns.Connect(r.Context(), rooms.ConnectRequest{
 		ID: id, AccountID: accountID, Label: label, PubKey: p.PubKey,
-		P2P: p.P2P, LANEndpoints: p.LANEndpoints,
+		P2P: p.P2P, LANEndpoints: p.LANEndpoints, SwitchedOff: p.SwitchedOff,
 	})
 	if errors.Is(err, rooms.ErrKeyTaken) {
 		http.Error(w, keyTakenMessage, http.StatusConflict)
@@ -288,7 +298,7 @@ func (s *server) handleRoomConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		log.Printf("rooms: connecting %s: %v", wireguard.ShortKey(p.PubKey), err)
-		http.Error(w, "não consegui conectar às salas agora; tente de novo em instantes", http.StatusServiceUnavailable)
+		http.Error(w, roomConnectionFailedMessage, http.StatusServiceUnavailable)
 		return
 	}
 	addresses, routes := connectionNetworks(conn)
@@ -304,12 +314,19 @@ func (s *server) handleRoomConnect(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) handleRoomRenew(w http.ResponseWriter, r *http.Request) {
 	var p roomRenewRequest
-	if !decodeRequest(w, r, &p) {
+	if !decodeRequestUpTo(maxRoomConnectionBody, w, r, &p) {
 		return
 	}
-	conn, err := s.roomConns.Renew(p.ID, s.roomAccount(r).ID, p.Direct)
-	if err != nil {
+	conn, err := s.roomConns.Renew(rooms.RenewRequest{
+		ID: p.ID, AccountID: s.roomAccount(r).ID, Direct: p.Direct, SwitchedOff: p.SwitchedOff,
+	})
+	if errors.Is(err, rooms.ErrConnectionGone) {
 		http.Error(w, "a conexão com as salas expirou ou foi aberta em outro PC", http.StatusGone)
+		return
+	}
+	if err != nil {
+		log.Printf("rooms: renewing %s: %v", p.ID, err)
+		http.Error(w, roomConnectionFailedMessage, http.StatusServiceUnavailable)
 		return
 	}
 	addresses, routes := connectionNetworks(conn)
@@ -330,9 +347,10 @@ func roomTTL() leaseTTL {
 }
 
 func connectionNetworks(conn rooms.Connection) (addresses, routes []string) {
-	addresses = make([]string, len(conn.Memberships))
-	routes = make([]string, len(conn.Memberships))
-	for i, m := range conn.Memberships {
+	on := conn.RoomsOn()
+	addresses = make([]string, len(on))
+	routes = make([]string, len(on))
+	for i, m := range on {
 		addresses[i] = m.Address.String() + "/32"
 		routes[i] = m.Subnet.String()
 	}
@@ -351,13 +369,14 @@ func (s *server) toRoomJSON(room rooms.RoomWithMembers) roomJSON {
 		Members:    make([]roomMemberJSON, len(room.Members)),
 	}
 	for i, m := range room.Members {
-		_, online := s.roomConns.Get(m.AccountID)
+		online, switchedOff := s.roomConns.Presence(m.AccountID, room.ID)
 		out.Members[i] = roomMemberJSON{
-			AccountID: m.AccountID,
-			Nickname:  m.Nickname,
-			Address:   room.Address(m.Host).String(),
-			Owner:     m.AccountID == room.OwnerID,
-			Online:    online,
+			AccountID:   m.AccountID,
+			Nickname:    m.Nickname,
+			Address:     room.Address(m.Host).String(),
+			Owner:       m.AccountID == room.OwnerID,
+			Online:      online,
+			SwitchedOff: switchedOff,
 		}
 	}
 	return out

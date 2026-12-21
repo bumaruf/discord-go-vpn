@@ -8,15 +8,17 @@ import (
 )
 
 // ConnectRequest opens this device's room connection. LANEndpoints are the
-// device's private addresses, for members on the same network.
+// device's private addresses, for members on the same network. SwitchedOff lists the ids of
+// the rooms turned off on this device.
 type ConnectRequest struct {
 	PubKey       string   `json:"pubkey"`
 	Label        string   `json:"label"`
 	P2P          bool     `json:"p2p"`
 	LANEndpoints []string `json:"lan_endpoints"`
+	SwitchedOff  []string `json:"switched_off,omitzero"`
 }
 
-// Networks are the device's /32 in each room it belongs to and those rooms' /24.
+// Networks are the device's /32 in each of its rooms turned on and those rooms' /24.
 type Networks struct {
 	Addresses []string `json:"addresses"`
 	Routes    []string `json:"routes"`
@@ -30,10 +32,12 @@ type Connection struct {
 	TTLSeconds   int    `json:"ttl_seconds"`
 }
 
-// RenewRequest lists, in Direct, the members reached without the relay.
+// RenewRequest lists, in Direct, the members reached without the relay. SwitchedOff
+// replaces the rooms turned off: nil keeps them, empty turns every room on.
 type RenewRequest struct {
-	ID     string   `json:"id"`
-	Direct []string `json:"direct"`
+	ID          string   `json:"id"`
+	Direct      []string `json:"direct"`
+	SwitchedOff []string `json:"switched_off,omitzero"`
 }
 
 type Renewal struct {

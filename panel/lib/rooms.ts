@@ -18,6 +18,7 @@ export interface RoomsResponse {
       address: string
       owner: boolean
       online: boolean
+      switched_off: boolean
     }[]
   }[]
 }
