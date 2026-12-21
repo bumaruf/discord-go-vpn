@@ -10,7 +10,7 @@ const waitingFor = (seconds: number) => async (form: LoginForm) => ({
   expires_at: new Date(Date.now() + seconds * 1000).toISOString(),
 })
 
-const outside: Partial<Api> = { state: async () => signedOut, startLogin: waitingFor(598) }
+const outside: Partial<Api> = { state: async () => signedOut, startLogin: waitingFor(598), cancelLogin: async () => {} }
 
 const withLink: Partial<Api> = {
   ...outside,
@@ -41,12 +41,15 @@ export default {
     },
     ask,
   ),
-  'dead-invite': board({
+  'dead-signup-link': board({
     ...withLink,
     signupLink: refuse('este convite não vale mais; peça um novo a quem te convidou'),
   }),
   server: board(outside, (actor) => actor.click('servidor: shade.exemplo.com')),
-  expired: board({ ...outside, startLogin: waitingFor(0) }, ask),
+  expired: board({ ...outside, startLogin: waitingFor(1) }, async (actor) => {
+    await ask(actor)
+    await new Promise((resolve) => setTimeout(resolve, 2000))
+  }),
   'expired-by-server': board(outside, async (actor) => {
     await ask(actor)
     await actor.click('Reenviar')

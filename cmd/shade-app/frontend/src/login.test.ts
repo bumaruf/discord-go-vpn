@@ -9,6 +9,7 @@ import {
   loginLink,
   loginQRCountdown,
   loginQRExpiry,
+  loginRequestExpiry,
   needsNewLoginQR,
   nicknameError,
   requestExpired,
@@ -53,7 +54,7 @@ describe('serverLabel', () => {
 })
 
 describe('countdownText', () => {
-  const expires = '2026-12-18T12:10:00Z'
+  const expires = Date.parse('2026-12-18T12:10:00Z')
   const at = (iso: string) => Date.parse(iso)
 
   it('counts down in minutes and seconds', () => {
@@ -71,8 +72,22 @@ describe('countdownText', () => {
   })
 })
 
+describe('loginRequestExpiry', () => {
+  const asked = Date.parse('2026-12-18T12:00:00Z')
+
+  it("is the server's expiry when the clocks agree", () => {
+    expect(loginRequestExpiry('2026-12-18T12:09:59Z', asked)).toBe(Date.parse('2026-12-18T12:09:59Z'))
+  })
+
+  it('holds ten minutes from the ask on a clock off from the server', () => {
+    const tenMinutesLater = Date.parse('2026-12-18T12:10:00Z')
+    expect(loginRequestExpiry('2026-12-18T11:55:00Z', asked)).toBe(tenMinutesLater)
+    expect(loginRequestExpiry('2026-12-18T13:10:00Z', asked)).toBe(tenMinutesLater)
+  })
+})
+
 describe('requestExpired', () => {
-  const expires = '2026-12-18T12:10:00Z'
+  const expires = Date.parse('2026-12-18T12:10:00Z')
 
   it('turns with the text of the countdown', () => {
     expect(requestExpired(expires, Date.parse('2026-12-18T12:09:59Z'))).toBe(false)
@@ -106,6 +121,11 @@ describe('nicknameError', () => {
     expect(nicknameError('  ')).toBe('Escolha um apelido para as salas.')
     expect(nicknameError('Rafa')).toBe('')
   })
+
+  it('asks for one the server takes', () => {
+    expect(nicknameError(' R ')).toBe('O apelido precisa ter pelo menos 2 caracteres.')
+    expect(nicknameError('Jo')).toBe('')
+  })
 })
 
 describe('loginIntro', () => {
@@ -113,7 +133,7 @@ describe('loginIntro', () => {
     expect(loginIntro(null)).toBe('Sem senha: mandamos um link de entrada para o seu e-mail.')
   })
 
-  it('names the invite the server accepted, when it has a name', () => {
+  it('names the signup link the server accepted, when it has a name', () => {
     expect(loginIntro('Turma do Valheim')).toBe(
       'Convite aceito (Turma do Valheim). Sem senha: mandamos um link de entrada para o seu e-mail.',
     )

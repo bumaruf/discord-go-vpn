@@ -12,15 +12,17 @@ export function emailError(typed: string): string {
   return ''
 }
 
-export function nicknameError(nickname: string): string {
-  return nickname.trim() ? '' : 'Escolha um apelido para as salas.'
+export function nicknameError(typed: string): string {
+  const { length } = typed.trim()
+  if (length === 0) return 'Escolha um apelido para as salas.'
+  return length === 1 ? 'O apelido precisa ter pelo menos 2 caracteres.' : ''
 }
 
-/** The line under the title. invite is the name of the invite the server accepted, null without one. */
-export function loginIntro(invite: string | null): string {
+/** The line under the title. signupLabel names the signup link the server accepted; null without one. */
+export function loginIntro(signupLabel: string | null): string {
   const intro = 'Sem senha: mandamos um link de entrada para o seu e-mail.'
-  if (invite === null) return intro
-  return `Convite aceito${invite && ` (${invite})`}. ${intro}`
+  if (signupLabel === null) return intro
+  return `Convite aceito${signupLabel && ` (${signupLabel})`}. ${intro}`
 }
 
 /** The login code split into its boxes, one digit each. */
@@ -51,14 +53,28 @@ function minutesAndSeconds(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-export function requestExpired(expiresAt: string, now: number): boolean {
-  return secondsLeft(Date.parse(expiresAt), now) === 0
+// Counted from the ask on this PC's clock, a lifetime caps the server's expires_at, which a clock
+// off from the server's would misplace.
+function localExpiry(expiresAt: string, askedAt: number, lifetimeMs: number): number {
+  const lifetime = Date.parse(expiresAt) - askedAt
+  return askedAt + (lifetime > 0 && lifetime < lifetimeMs ? lifetime : lifetimeMs)
+}
+
+const loginRequestLifetimeMs = 10 * 60_000
+
+/** When, on this PC's clock, a login request asked at askedAt stops holding. */
+export function loginRequestExpiry(expiresAt: string, askedAt: number): number {
+  return localExpiry(expiresAt, askedAt, loginRequestLifetimeMs)
+}
+
+export function requestExpired(expiry: number, now: number): boolean {
+  return secondsLeft(expiry, now) === 0
 }
 
 /** The line under the code: the time left, or that the request expired. */
-export function countdownText(expiresAt: string, now: number): string {
-  if (requestExpired(expiresAt, now)) return 'O pedido expirou: peça um novo.'
-  return `Esperando a confirmação · expira em ${minutesAndSeconds(secondsLeft(Date.parse(expiresAt), now))}`
+export function countdownText(expiry: number, now: number): string {
+  if (requestExpired(expiry, now)) return 'O pedido expirou: peça um novo.'
+  return `Esperando a confirmação · expira em ${minutesAndSeconds(secondsLeft(expiry, now))}`
 }
 
 /** What a login QR carries, read by the Android app's reader and by the phone's camera alike. */
@@ -66,14 +82,11 @@ export function loginLink(server: string, code: string): string {
   return `shade://login?server=${encodeURIComponent(bareServer(server))}&code=${encodeURIComponent(code)}`
 }
 
-// The two minutes a login QR holds. Counted from the ask on this PC's clock, they cap the
-// server's expires_at, which a clock off from the server's would misplace.
 const loginQRLifetimeMs = 120_000
 
 /** When, on this PC's clock, a login QR asked at askedAt stops holding. */
 export function loginQRExpiry(expiresAt: string, askedAt: number): number {
-  const lifetime = Date.parse(expiresAt) - askedAt
-  return askedAt + (lifetime > 0 && lifetime < loginQRLifetimeMs ? lifetime : loginQRLifetimeMs)
+  return localExpiry(expiresAt, askedAt, loginQRLifetimeMs)
 }
 
 /** The line under a login QR: the time left, or that the next one is coming. */

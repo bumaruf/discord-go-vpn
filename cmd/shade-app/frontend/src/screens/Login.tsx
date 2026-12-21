@@ -1,6 +1,6 @@
 import { ArrowLeft, Mail, RotateCw } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { api, errorText, on, type Link, type LoginResult, type LoginStarted, type State } from '../api'
+import { api, errorText, on, type Link, type LoginForm, type LoginResult, type State } from '../api'
 import { Button } from '../components/Button'
 import { Centered } from '../components/Centered'
 import { CodeBoxes } from '../components/CodeBoxes'
@@ -11,7 +11,12 @@ import { TextField } from '../components/TextField'
 import { toast } from '../components/toast'
 import { useNow } from '../components/useNow'
 import { cn } from '../components/cn'
-import { countdownText, emailError, loginIntro, nicknameError, requestExpired, serverLabel, v1Notice } from '../login'
+import { countdownText, emailError, loginIntro, loginRequestExpiry, nicknameError, requestExpired, serverLabel, v1Notice } from '../login'
+
+/** A login waiting for the email to be confirmed, and the form it asks again on a resend. */
+type LoginRequest = { form: LoginForm; email: string; code: string; expiry: number }
+
+const noErrors = { email: '', nickname: '' }
 
 /** Email login, or signup when an invite link opened the app. */
 export function Login({
@@ -29,29 +34,32 @@ export function Login({
   const [nickname, setNickname] = useState('')
   const [server, setServer] = useState(state.server)
   const [editServer, setEditServer] = useState(false)
-  // The invite's name, once the server accepted it.
-  const [accepted, setAccepted] = useState<string | null>(null)
+  // Null until the server accepted the signup link.
+  const [signupLabel, setSignupLabel] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [wrong, setWrong] = useState({ email: '', nickname: '' })
+  const [fieldErrors, setFieldErrors] = useState(noErrors)
   // What the server refused, which no field of the form answers for.
   const [error, setError] = useState('')
-  const [started, setStarted] = useState<LoginStarted | null>(null)
+  const [request, setRequest] = useState<LoginRequest | null>(null)
 
   useEffect(() => {
     if (roomServer) setServer(roomServer)
   }, [roomServer])
 
   useEffect(() => {
-    setAccepted(null)
-    setWrong({ email: '', nickname: '' })
+    setSignupLabel(null)
+    setFieldErrors(noErrors)
     setError('')
     if (!invite) return
+    // A signup link opened while waiting starts over with it.
+    api.cancelLogin()
+    setRequest(null)
     // An invite link names its server unless it is the default one.
     setServer(invite.server ?? '')
     let current = true
     api
       .signupLink(invite.server ?? '', invite.code)
-      .then((link) => current && setAccepted(link.label))
+      .then((link) => current && setSignupLabel(link.label))
       .catch((err: unknown) => current && setError(errorText(err)))
     return () => {
       current = false
@@ -62,25 +70,22 @@ export function Login({
     () =>
       on<LoginResult>('login', (res) => {
         if (res.error) {
-          setStarted(null)
+          setRequest(null)
           setError(res.error)
         }
       }),
     [],
   )
 
-  async function send(): Promise<boolean> {
+  async function send(form: LoginForm): Promise<boolean> {
+    const askedAt = Date.now()
     setBusy(true)
     setError('')
     try {
-      setStarted(
-        await api.startLogin({
-          server,
-          email,
-          invite_code: invite?.code ?? '',
-          nickname: invite ? nickname : '',
-        }),
-      )
+      const { email, code, expires_at } = await api.startLogin(form)
+      setRequest({ form, email, code, expiry: loginRequestExpiry(expires_at, askedAt) })
+      // The request this one replaced may have expired meanwhile.
+      setError('')
       return true
     } catch (err) {
       setError(errorText(err))
@@ -93,9 +98,9 @@ export function Login({
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const found = { email: emailError(email), nickname: invite ? nicknameError(nickname) : '' }
-    setWrong(found)
+    setFieldErrors(found)
     if (!found.email && !found.nickname) {
-      send()
+      send({ server, email, invite_code: invite?.code ?? '', nickname: invite ? nickname : '' })
       return
     }
     setError('')
@@ -103,18 +108,18 @@ export function Login({
     if (field instanceof HTMLElement) field.focus()
   }
 
-  if (started) {
+  if (request) {
     return (
       <Waiting
-        started={started}
+        request={request}
         busy={busy}
         error={error}
         onResend={async () => {
-          if (await send()) toast('Enviamos outro e-mail')
+          if (await send(request.form)) toast('Enviamos outro e-mail')
         }}
         onBack={() => {
           api.cancelLogin()
-          setStarted(null)
+          setRequest(null)
           setError('')
         }}
       />
@@ -131,7 +136,7 @@ export function Login({
         <h1 className="text-[26px] leading-8 font-semibold tracking-[-0.03em]">
           {invite ? 'Criar sua conta' : 'Entrar no Shade'}
         </h1>
-        <p className="text-pretty text-muted-foreground">{loginIntro(accepted)}</p>
+        <p className="text-pretty text-muted-foreground">{loginIntro(signupLabel)}</p>
       </div>
       {notice && (
         <Notice tone="warning" title={notice.title}>
@@ -149,25 +154,25 @@ export function Login({
           value={email}
           onChange={(e) => {
             setEmail(e.target.value)
-            setWrong((w) => ({ ...w, email: '' }))
+            setFieldErrors((errors) => ({ ...errors, email: '' }))
           }}
           // The server's refusal takes the place of the line kept for this one.
-          error={error ? undefined : wrong.email}
+          error={error ? undefined : fieldErrors.email}
         />
         {invite && (
           <div className="pb-2">
             <TextField
               label="Apelido nas salas"
               name="nickname"
-              hint={wrong.nickname ? undefined : 'Como os outros te veem nas salas.'}
+              hint={fieldErrors.nickname ? undefined : 'Como os outros te veem nas salas.'}
               autoComplete="nickname"
               maxLength={24}
               value={nickname}
               onChange={(e) => {
                 setNickname(e.target.value)
-                setWrong((w) => ({ ...w, nickname: '' }))
+                setFieldErrors((errors) => ({ ...errors, nickname: '' }))
               }}
-              error={wrong.nickname || undefined}
+              error={fieldErrors.nickname || undefined}
             />
           </div>
         )}
@@ -180,7 +185,10 @@ export function Login({
               spellCheck={false}
               placeholder={serverLabel('', state.default_server)}
               value={server}
-              onChange={(e) => setServer(e.target.value)}
+              onChange={(e) => {
+                setServer(e.target.value)
+                setSignupLabel(null)
+              }}
               className="font-mono"
             />
           </div>
@@ -227,20 +235,21 @@ function Refusal({ children }: { children: string }) {
 }
 
 function Waiting({
-  started,
+  request,
   busy,
   error,
   onResend,
   onBack,
 }: {
-  started: LoginStarted
+  request: LoginRequest
   busy: boolean
   error: string
   onResend: () => void
   onBack: () => void
 }) {
   const now = useNow()
-  const expired = requestExpired(started.expires_at, now)
+  const expired = requestExpired(request.expiry, now)
+  const countdown = countdownText(request.expiry, now)
   const title = useRef<HTMLHeadingElement>(null)
   // The form that had the focus is gone: a screen reader goes on from here.
   useEffect(() => title.current?.focus(), [])
@@ -249,7 +258,7 @@ function Waiting({
     <Centered className="max-w-[420px] gap-[22px] text-center">
       <span className="flex h-[30px] max-w-full items-center gap-2 rounded-full border border-line bg-surface-inset px-3 text-xs text-muted-foreground [&>svg]:size-3.5 [&>svg]:shrink-0">
         <Mail />
-        <span className="truncate">Enviado para {started.email}</span>
+        <span className="truncate">Enviado para {request.email}</span>
       </span>
       <div className="flex flex-col items-center gap-2">
         <h1
@@ -263,24 +272,26 @@ function Waiting({
           Confira se o código é o mesmo. Pode autorizar pelo celular: o app entra sozinho.
         </p>
       </div>
-      <CodeBoxes code={started.code} />
-      <p
-        role={expired ? 'alert' : undefined}
-        className={cn(
-          'flex items-center gap-2 text-[13px] leading-[18px] tabular-nums',
-          expired ? 'text-danger' : 'text-muted-foreground',
+      <CodeBoxes code={request.code} />
+      <div className="text-[13px] leading-[18px] text-muted-foreground tabular-nums">
+        {!expired && (
+          <p className="flex items-center gap-2">
+            <Spinner />
+            {countdown}
+          </p>
         )}
-      >
-        {!expired && <Spinner />}
-        {countdownText(started.expires_at, now)}
-      </p>
+        {/* There from the start, so a screen reader follows it. */}
+        <p role="alert" className="text-danger">
+          {expired && countdown}
+        </p>
+      </div>
       <Refusal>{error}</Refusal>
       <div className="flex gap-2">
         <Button variant="outline" onClick={onResend} disabled={busy}>
           {busy ? <Spinner /> : <RotateCw />}
           Reenviar
         </Button>
-        <Button variant="ghost" onClick={onBack}>
+        <Button variant="ghost" onClick={onBack} disabled={busy}>
           <ArrowLeft />
           Trocar e-mail
         </Button>
