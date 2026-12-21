@@ -159,7 +159,7 @@ export function Login({
             <TextField
               label="Apelido nas salas"
               name="nickname"
-              hint="Como os outros te veem nas salas."
+              hint={wrong.nickname ? undefined : 'Como os outros te veem nas salas.'}
               autoComplete="nickname"
               maxLength={24}
               value={nickname}
