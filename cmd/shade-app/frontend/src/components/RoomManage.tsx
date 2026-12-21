@@ -271,7 +271,13 @@ function PersonRow({
             Cancelar
           </Button>
           {asking === kick ? (
-            <Button variant="danger-solid" size="xs" className="px-3" onClick={onKick}>
+            <Button
+              variant="danger-solid"
+              size="xs"
+              className="px-3"
+              // It takes the place of the button that asked: a double click there must not answer.
+              onClick={(e) => e.detail < 2 && onKick()}
+            >
               Tirar
             </Button>
           ) : (

@@ -154,6 +154,14 @@ it('takes someone out only after asking in their row, and stays open', async () 
   expect(shownToast()?.text).toBe('Duda saiu da sala')
 })
 
+it('does not take a double click on Tirar as the answer', async () => {
+  await manage()
+  await click('Tirar Duda da sala')
+  await act(async () => button('Tirar')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })))
+  expect(kickMember).not.toHaveBeenCalled()
+  expect(errors()).toEqual(['Tirar Duda da sala?'])
+})
+
 it('asks one thing at a time', async () => {
   await manage()
   await click('Tirar Duda da sala')
