@@ -47,13 +47,13 @@ func TestRoomMembersMeetThroughTheRelayWithoutADirectPath(t *testing.T) {
 	reach(t, pcB, pcA, roomAddress(t, statusA))
 }
 
-// TestTurningARoomOffCutsOnlyThatRoom has two people in two rooms: one turns the first off through
-// the service's socket, stays reachable in the second, and turns the first on again.
-func TestTurningARoomOffCutsOnlyThatRoom(t *testing.T) {
+// TestARoomTurnedOffStaysOff has two people in two rooms, X and Y. One turns X off in the app and
+// stays reachable in Y, also after the app and then the service restart, until X is on again.
+func TestARoomTurnedOffStaysOff(t *testing.T) {
 	for name, direct := range map[string]bool{"directly": true, "through the relay": false} {
 		t.Run(name, func(t *testing.T) {
 			user := strings.ReplaceAll(name, " ", "-")
-			eva, gil := signUp(t, "eva-"+user+"@e2e.test"), signUp(t, "gil-"+user+"@e2e.test")
+			eva, gil := signUpOn(t, roomsAPI, "eva-"+user+"@e2e.test"), signUpOn(t, roomsAPI, "gil-"+user+"@e2e.test")
 			joinRoom(t, eva, gil)
 			joinRoom(t, eva, gil)
 
@@ -61,15 +61,20 @@ func TestTurningARoomOffCutsOnlyThatRoom(t *testing.T) {
 			if !direct {
 				blockDirect(t, pcA)
 			}
-			appA, appB := pcA.roomsUp(t, eva.sessionToken(t)), pcB.roomsUp(t, gil.sessionToken(t))
-			roomsOfB := addressesByRoom(t, appB.waitConnected(t, 2))
-			roomsOfA := addressesByRoom(t, appA.waitConnected(t, 2))
+			for _, app := range []*client{pcA.app(t, eva, "open"), pcB.app(t, gil, "open")} {
+				app.waitOutput(t, "open")
+				// The service keeps the rooms up, and one person has one app at a time.
+				app.close()
+			}
+			if direct {
+				pcA.dial(t).waitDirect(t, 1)
+				pcB.dial(t).waitDirect(t, 1)
+			}
+			roomsOfA := addressesByRoom(t, pcA.dial(t).waitConnected(t, 2))
+			roomsOfB := addressesByRoom(t, pcB.dial(t).waitConnected(t, 2))
 			ids := slices.Sorted(maps.Keys(roomsOfA))
 			x, y := ids[0], ids[1]
-			if direct {
-				appA.waitDirect(t, 1)
-				appB.waitDirect(t, 1)
-			}
+
 			everywhere := func() {
 				t.Helper()
 				for _, id := range ids {
@@ -77,30 +82,66 @@ func TestTurningARoomOffCutsOnlyThatRoom(t *testing.T) {
 					waitReach(t, pcB, pcA, roomsOfA[id])
 				}
 			}
-			everywhere()
-
-			appA.send(t, control.Request{Op: control.OpRoomsSelect, SwitchedOff: []string{x}})
-			if got := addressesByRoom(t, appA.waitConnected(t, 1)); got[y] != roomsOfA[y] {
-				t.Fatalf("with %s off the pc holds %v, want only %s", x, got, roomsOfA[y])
-			}
-			for range 2 {
-				noReach(t, pcA, pcB, roomsOfB[x])
-				noReach(t, pcB, pcA, roomsOfA[x])
-				waitReach(t, pcA, pcB, roomsOfB[y])
-				waitReach(t, pcB, pcA, roomsOfA[y])
-				// Again once the server took the selection.
-				if err := waitFor(func() bool { return switchedOff(t, x, roomsOfA[x]) }); err != nil {
-					t.Fatal("the server never showed the member as switched off")
+			onlyY := func() {
+				t.Helper()
+				if got := addressesByRoom(t, pcA.dial(t).waitConnected(t, 1)); got[y] != roomsOfA[y] {
+					t.Fatalf("with %s off the pc holds %v, want only %s", x, got, roomsOfA[y])
+				}
+				for range 2 {
+					noReach(t, pcA, pcB, roomsOfB[x])
+					noReach(t, pcB, pcA, roomsOfA[x])
+					waitReach(t, pcA, pcB, roomsOfB[y])
+					waitReach(t, pcB, pcA, roomsOfA[y])
+					// Again once the other app shows it, when the server took the selection.
+					pcB.waitStatuses(t, gil, "eva-"+user, map[string]string{x: "switched off", y: "online"})
 				}
 			}
-			if switchedOff(t, y, roomsOfA[y]) {
-				t.Error("the server shows the other room as switched off too")
-			}
-
-			appA.send(t, control.Request{Op: control.OpRoomsSelect})
-			appA.waitConnected(t, 2)
 			everywhere()
+
+			pcA.click(t, eva, "room-off", x)
+			onlyY()
+
+			// Another account's app may have left the service with other rooms off.
+			service := pcA.dial(t)
+			service.send(t, control.Request{Op: control.OpRoomsSelect})
+			service.waitConnected(t, 2)
+			app := pcA.app(t, eva, "open")
+			app.waitOutput(t, "open")
+			service.waitConnected(t, 1)
+			onlyY()
+
+			pcA.stopService()
+			pcA.startService(t)
+			onlyY()
+			app.close()
+
+			pcA.click(t, eva, "room-off", y)
+			pcA.dial(t).waitConnected(t, 0)
+			pcB.waitStatuses(t, gil, "eva-"+user, map[string]string{x: "switched off", y: "switched off"})
+
+			pcA.click(t, eva, "room-on", x)
+			pcA.click(t, eva, "room-on", y)
+			everywhere()
+			pcB.waitStatuses(t, gil, "eva-"+user, map[string]string{x: "online", y: "online"})
 		})
+	}
+}
+
+// waitStatuses waits until account's app shows the member with nickname in each room, by id, with
+// the status in want.
+func (p *pc) waitStatuses(t *testing.T, account *client, nickname string, want map[string]string) {
+	t.Helper()
+	var shown string
+	if err := waitFor(func() bool {
+		shown = p.click(t, account, "rooms").out.String()
+		for id, status := range want {
+			if !strings.Contains(shown, id+" "+nickname+" "+status+"\n") {
+				return false
+			}
+		}
+		return true
+	}); err != nil {
+		t.Fatalf("pc %d never saw %s as %v:\n%s", p.n, nickname, want, shown)
 	}
 }
 
@@ -127,20 +168,6 @@ func addressesByRoom(t *testing.T, s control.RoomsStatus) map[string]string {
 		out[list[i].ID] = prefix.Addr().String()
 	}
 	return out
-}
-
-// switchedOff says whether the server shows the member with address as having the room off.
-func switchedOff(t *testing.T, roomID, address string) bool {
-	t.Helper()
-	for _, room := range allRooms(t) {
-		for _, m := range room.Members {
-			if room.ID == roomID && m.Address == address {
-				return m.SwitchedOff && !m.Online
-			}
-		}
-	}
-	t.Fatalf("no member at %s in room %s", address, roomID)
-	return false
 }
 
 // joinRoom has owner create a room and the others join it by its code, in the app.

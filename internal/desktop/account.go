@@ -70,14 +70,12 @@ func (a *App) StartLogin(form LoginForm) (LoginStarted, error) {
 			a.emit.Emit(EventLogin, LoginResult{Error: "não consegui salvar a sessão: " + errtext.Translate(err)})
 			return
 		}
-		a.mu.Lock()
-		a.session, a.loggedIn = sess, true
-		a.mu.Unlock()
+		a.signIn(sess)
 		a.emit.Emit(EventLogin, LoginResult{})
 		a.publish()
 		a.startFeed()
-		// Rooms are the point of logging in: bring them up right away.
 		_ = a.NetworkUp()
+		a.replaceTunnel()
 	}()
 	return LoginStarted{Email: form.Email, Code: login.Code, ExpiresAt: login.ExpiresAt}, nil
 }
@@ -100,7 +98,8 @@ func (a *App) Logout() error {
 	tunnelUp := !a.discord.idle()
 	a.mu.Unlock()
 	if tunnelUp {
-		_ = a.DiscordDisconnect()
+		// Not DiscordDisconnect, which would be remembered as the person's choice.
+		_ = a.disconnectDiscord()
 	}
 	waitCtx, cancel := a.request()
 	a.await(waitCtx, func() bool { return a.discord.idle() && a.network.down() })

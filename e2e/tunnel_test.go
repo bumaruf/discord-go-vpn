@@ -44,9 +44,13 @@ func TestAV1TokenAloneLeasesNothing(t *testing.T) {
 	s := startService(t)
 	saved := s.saveToken(t, inv.Token)
 
-	on := startApp(t, t.TempDir(), "discord")
-	if code := on.exitCode(t); code == 0 || !strings.Contains(on.out.String(), "entre na sua conta para ligar o túnel do Discord") {
-		t.Errorf("turning Discord on exited %d, want it to ask for the account:\n%s", code, on.out.String())
+	app := dialService(t)
+	app.send(t, control.Request{Op: control.OpConnect})
+	ended := app.waitEvent(t, "the start ending with the reason", func(e control.Event) bool {
+		return e.Session != nil && e.Session.Error != ""
+	})
+	if !strings.Contains(ended.Session.Error, "entre na sua conta para ligar o túnel do Discord") {
+		t.Errorf("the start failed with %q, want it to ask for the account", ended.Session.Error)
 	}
 	if _, err := os.Stat(saved); err != nil {
 		t.Errorf("the saved token is gone: %v", err)

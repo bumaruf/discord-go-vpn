@@ -23,6 +23,7 @@ function state(d: Partial<Discord> = {}, network: NetworkState = 'connected'): S
     server: 'vpn-api.bumaruf.dev',
     default_server: 'vpn-api.bumaruf.dev',
     network: { state: network },
+    rooms_off: [],
     discord: discord(d),
     version: 'dev',
     service_stopped: false,

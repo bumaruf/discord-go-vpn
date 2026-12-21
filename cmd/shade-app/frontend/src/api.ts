@@ -35,6 +35,8 @@ export type State = {
   server_host?: string
   default_server: string
   network: Network
+  /** The ids of the account's rooms turned off on this PC. */
+  rooms_off: string[]
   discord: Discord
   version: string
   pages?: string
@@ -90,7 +92,6 @@ export type LoginStarted = { email: string; code: string; expires_at: string }
 export type LoginResult = { error?: string }
 export type LoginQR = { code: string; expires_at: string }
 export type Link = { kind: 'signup' | 'room'; code: string; server?: string; server_host?: string }
-export type Settings = { auto_discord: boolean; autostart_set: boolean }
 
 export type TransferStage = 'offered' | 'claimed' | 'connecting' | 'moving' | 'done' | 'failed' | 'cancelled'
 
@@ -130,6 +131,8 @@ export const api = {
   rotateCode: (id: string): Promise<Room> => core('RotateCode', id),
   leaveRoom: (id: string): Promise<void> => core('LeaveRoom', id),
   deleteRoom: (id: string): Promise<void> => core('DeleteRoom', id),
+  /** Turns a room on or off on this PC, which remembers it; the "state" event follows. */
+  switchRoom: (id: string, on: boolean): Promise<void> => core('SwitchRoom', id, on),
   activity: async (): Promise<RoomEvent[]> => (await core('Activity')) ?? [],
   takeLink: (): Promise<Link | null> => core('TakeLink'),
   /** The screen the window showed before reopening in a new version, or empty. */
@@ -149,8 +152,6 @@ export const api = {
   declineTransfer: (id: string): Promise<void> => core('DeclineTransfer', id),
   cancelTransfer: (id: string): Promise<void> => core('CancelTransfer', id),
   dismissTransfer: (id: string): Promise<void> => core('DismissTransfer', id),
-  settings: (): Promise<Settings> => core('Settings'),
-  saveSettings: (s: Settings): Promise<void> => core('SaveSettings', s),
   copyText: (text: string): Promise<boolean> => shell('CopyText', text),
   autostart: (): Promise<boolean> => shell('Autostart'),
   setAutostart: (on: boolean): Promise<void> => shell('SetAutostart', on),

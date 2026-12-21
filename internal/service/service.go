@@ -236,6 +236,7 @@ func (s *Service) connect(env map[string]string, account *control.AccountSession
 		s.run(ctx, account.Provisioning())
 		s.mu.Lock()
 		s.phase, s.sup, s.cancel = control.PhaseIdle, nil, nil
+		s.session, s.status = nil, nil
 		s.mu.Unlock()
 		s.broadcast(s.hello(control.PhaseIdle))
 	}()
