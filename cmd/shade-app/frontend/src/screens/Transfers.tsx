@@ -11,17 +11,17 @@ import { transferView } from '../transfer'
 
 const codeLength = 4
 
-type Pending = { kind: 'send'; paths: string[] } | { kind: 'claim'; code: string }
+type Action = { kind: 'send'; paths: string[] } | { kind: 'claim'; code: string }
 
 /** Send dragged files to another PC with a 4-digit code, or receive with one. */
 export function Transfers({ state }: { state: State }) {
   const transfers = useTransfers()
   const blocked = state.network.state === 'no_service' || state.network.state === 'unavailable'
-  const [busy, setBusy] = useState<'' | Pending['kind']>('')
-  const [error, setError] = useState<{ kind: Pending['kind']; text: string } | null>(null)
+  const [busy, setBusy] = useState<'' | Action['kind']>('')
+  const [error, setError] = useState<{ kind: Action['kind']; text: string } | null>(null)
   const [code, setCode] = useState('')
 
-  async function start(action: Pending) {
+  async function start(action: Action) {
     setError(null)
     setBusy(action.kind)
     try {

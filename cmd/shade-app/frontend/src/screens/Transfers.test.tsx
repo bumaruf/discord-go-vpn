@@ -34,11 +34,16 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-it('sends and receives with the room network off without asking', async () => {
+it('sends and receives with the room interface off without asking', async () => {
   await act(async () => actor.emit('files_dropped', ['/home/rafa/fotos']))
   expect(sendFiles.mock.calls).toEqual([[['/home/rafa/fotos']]])
 
   await act(() => actor.fill('Código de transferência', '4821'))
   await act(() => actor.click('Continuar'))
   expect(claimTransfer.mock.calls).toEqual([['4821']])
+})
+
+it('says on the card that the connection is only for the transfer', async () => {
+  await act(async () => actor.emit('transfers', [{ ...transfer, stage: 'moving' }]))
+  expect(document.body.textContent).toContain('A conexão com Lia abre só para esta transferência')
 })

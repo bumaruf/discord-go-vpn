@@ -356,7 +356,7 @@ func (a *App) awaitingAccept(id string) bool {
 	return r != nil && r.awaitingAccept()
 }
 
-// startFlow brings the room interface up if it is down, with the rooms turned off still off.
+// startFlow brings the room interface up if it is down.
 func (a *App) startFlow() (*transferflow.Flow, error) {
 	if err := a.roomsUp(); err != nil {
 		return nil, err
@@ -380,12 +380,6 @@ func (a *App) roomsUp() error {
 	n := a.network
 	a.mu.Unlock()
 	switch n.State {
-	case NetworkConnected:
-		return nil
-	case NetworkNoService:
-		return errNoService
-	case NetworkUnavailable:
-		return errors.New(n.Error)
 	case NetworkOff:
 		if err := a.NetworkUp(); err != nil {
 			return err
@@ -396,14 +390,19 @@ func (a *App) roomsUp() error {
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, roomsUpTimeout)
 	defer cancel()
-	if a.await(ctx, func() bool { return a.network.State == NetworkConnected }) {
+	a.await(ctx, func() bool {
+		n = a.network
+		return n.State == NetworkConnected || n.State == NetworkNoService || n.State == NetworkUnavailable
+	})
+	switch {
+	case n.State == NetworkConnected:
 		return nil
-	}
-	a.mu.Lock()
-	why := a.network.Error
-	a.mu.Unlock()
-	if why != "" {
-		return errors.Join(errRoomsNotUp, errors.New(why))
+	case n.State == NetworkNoService:
+		return errNoService
+	case n.State == NetworkUnavailable:
+		return errors.New(n.Error)
+	case n.Error != "":
+		return errors.Join(errRoomsNotUp, errors.New(n.Error))
 	}
 	return errRoomsNotUp
 }

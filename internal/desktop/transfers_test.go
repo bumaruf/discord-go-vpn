@@ -3,6 +3,7 @@ package desktop
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -169,7 +170,7 @@ func TestTheAppReceivesOnlyOnceThePersonAccepts(t *testing.T) {
 	}
 }
 
-func TestTransfersBringTheRoomNetworkUpKeepingTheRoomsTurnedOff(t *testing.T) {
+func TestTransfersBringTheRoomInterfaceUpKeepingTheRoomsTurnedOff(t *testing.T) {
 	paths := dragged(t, map[string]string{"a.jpg": "um"})
 	for name, tc := range map[string]struct {
 		role  string
@@ -211,7 +212,7 @@ func TestTransfersBringTheRoomNetworkUpKeepingTheRoomsTurnedOff(t *testing.T) {
 					t.Errorf("started = %+v, %v, want %s", got.Transfer, got.err, tc.stage)
 				}
 			case <-time.After(5 * time.Second):
-				t.Fatal("the transfer never started once the room network came up")
+				t.Fatal("the transfer never started once the room interface came up")
 			}
 			assertRoomsOff(t, app, "x", "y")
 		})
@@ -219,43 +220,119 @@ func TestTransfersBringTheRoomNetworkUpKeepingTheRoomsTurnedOff(t *testing.T) {
 }
 
 func TestTheRoomInterfaceLosesThePairWhenTheTransferEnds(t *testing.T) {
-	for _, stage := range []string{StageDone, StageFailed, StageCancelled} {
-		t.Run(stage, func(t *testing.T) {
-			srv, link := transferflowtest.NewServer(), transferflowtest.NewLink()
-			app, _, svc := transferApp(t, srv, apiclient.TransferSender, link, false)
-			svc.roomsStatus(t, app, roomsupervisor.StateConnected, NetworkConnected)
+	ctx := context.Background()
+	for role, accepted := range map[string]func(t *testing.T, app *App, other *transferflow.Flow, stage string) (id string){
+		apiclient.TransferSender: func(t *testing.T, app *App, other *transferflow.Flow, stage string) string {
 			offer, err := app.SendFiles(dragged(t, map[string]string{"a.jpg": "um"}))
 			if err != nil {
 				t.Fatal(err)
 			}
-			receiver := counterpart(srv, apiclient.TransferReceiver, link)
-			if _, err := receiver.Claim(context.Background(), offer.Code); err != nil {
+			if _, err := other.Claim(ctx, offer.Code); err != nil {
 				t.Fatal(err)
 			}
 			if stage == StageDone {
 				dir := t.TempDir()
-				go func() { _, _ = receiver.Receive(context.Background(), offer.ID, dir) }()
-			} else if _, err := receiver.API.AcceptTransfer(context.Background(), offer.ID); err != nil {
+				go func() { _, _ = other.Receive(ctx, offer.ID, dir) }()
+			} else if _, err := other.API.AcceptTransfer(ctx, offer.ID); err != nil {
 				t.Fatal(err)
 			}
-
-			if req := svc.next(t); req.Op != control.OpPairSet || req.Pair.ID != offer.ID {
-				t.Fatalf("request = %+v, want the pair", req)
+			return offer.ID
+		},
+		apiclient.TransferReceiver: func(t *testing.T, app *App, other *transferflow.Flow, stage string) string {
+			b, err := transfer.Collect(dragged(t, map[string]string{"a.jpg": "um"}))
+			if err != nil {
+				t.Fatal(err)
 			}
-			svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateConnected, DirectPairs: []string{offer.ID}}})
-			switch stage {
-			case StageFailed:
-				waitStage(t, app, offer.ID, StageMoving)
-				srv.SetState(apiclient.TransferFailed)
-			case StageCancelled:
-				waitStage(t, app, offer.ID, StageMoving)
-				if err := app.CancelTransfer(offer.ID); err != nil {
-					t.Fatal(err)
+			offer, err := other.Offer(ctx, b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if stage == StageDone {
+				go func() { _ = other.Send(ctx, offer, b) }()
+			}
+			if _, err := app.ClaimTransfer(offer.Code); err != nil {
+				t.Fatal(err)
+			}
+			if err := app.AcceptTransfer(offer.ID); err != nil {
+				t.Fatal(err)
+			}
+			return offer.ID
+		},
+	} {
+		for _, stage := range []string{StageDone, StageFailed, StageCancelled} {
+			t.Run(role+" "+stage, func(t *testing.T) {
+				srv, link := transferflowtest.NewServer(), transferflowtest.NewLink()
+				app, _, svc := transferApp(t, srv, role, link, false)
+				svc.roomsStatus(t, app, roomsupervisor.StateConnected, NetworkConnected)
+				otherRole := apiclient.TransferReceiver
+				if role == otherRole {
+					otherRole = apiclient.TransferSender
 				}
+				id := accepted(t, app, counterpart(srv, otherRole, link), stage)
+
+				if req := svc.next(t); req.Op != control.OpPairSet || req.Pair.ID != id {
+					t.Fatalf("request = %+v, want the pair", req)
+				}
+				svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateConnected, DirectPairs: []string{id}}})
+				switch stage {
+				case StageFailed:
+					waitStage(t, app, id, StageMoving)
+					srv.SetState(apiclient.TransferFailed)
+				case StageCancelled:
+					waitStage(t, app, id, StageMoving)
+					if err := app.CancelTransfer(id); err != nil {
+						t.Fatal(err)
+					}
+				}
+				svc.expectPairRemoved(t, id)
+				waitStage(t, app, id, stage)
+			})
+		}
+	}
+}
+
+func TestATransferIsRefusedWithoutTheServiceOrRoomsOnTheServer(t *testing.T) {
+	const noRooms = "o servidor não tem salas"
+	paths := dragged(t, map[string]string{"a.jpg": "um"})
+	starts := map[string]func(app *App) error{
+		"send":    func(app *App) error { _, err := app.SendFiles(paths); return err },
+		"receive": func(app *App) error { _, err := app.ClaimTransfer("1234"); return err },
+	}
+	for name, start := range starts {
+		for state, tc := range map[string]struct {
+			become func(t *testing.T, svc *fakeService)
+			want   string
+		}{
+			NetworkUnavailable: {func(t *testing.T, svc *fakeService) {
+				svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateUnavailable, LastError: noRooms}})
+			}, noRooms},
+			NetworkNoService: {func(_ *testing.T, svc *fakeService) { _ = svc.conn.Close() }, errNoService.Error()},
+		} {
+			for _, known := range []bool{true, false} {
+				t.Run(fmt.Sprintf("%s %s known=%v", name, state, known), func(t *testing.T) {
+					app, _, svc := transferApp(t, transferflowtest.NewServer(), apiclient.TransferSender, transferflowtest.NewLink(), false)
+					eventually(t, func() bool { return app.State().Network.State == NetworkOff })
+					refused := make(chan error, 1)
+					if known {
+						tc.become(t, svc)
+						eventually(t, func() bool { return app.State().Network.State == state })
+						refused <- start(app)
+					} else {
+						go func() { refused <- start(app) }()
+						svc.expect(t, control.OpRoomsUp)
+						tc.become(t, svc)
+					}
+					select {
+					case err := <-refused:
+						if err == nil || err.Error() != tc.want {
+							t.Errorf("refused with %v, want %q", err, tc.want)
+						}
+					case <-time.After(5 * time.Second):
+						t.Fatal("the transfer still waits for the room interface")
+					}
+				})
 			}
-			svc.expectPairRemoved(t, offer.ID)
-			waitStage(t, app, offer.ID, stage)
-		})
+		}
 	}
 }
 

@@ -134,7 +134,7 @@ func TestTransferMovesAFolderDirectly(t *testing.T) {
 	}
 }
 
-// The sender has every room off, and even the room network down, which the app brings back up.
+// The sender has every room off, and even the room interface down, which the app brings back up.
 func TestTransferNeedsNoRoomOnAndTurnsNoneOn(t *testing.T) {
 	r := newTransferRig(t, "envia4@e2e.test", "recebe4@e2e.test", nil)
 	joinRoom(t, r.sender, r.receiver)
@@ -147,7 +147,7 @@ func TestTransferNeedsNoRoomOnAndTurnsNoneOn(t *testing.T) {
 		off[id] = "switched off"
 	}
 	service.send(t, control.Request{Op: control.OpRoomsDown})
-	service.waitEvent(t, "the room network down", func(e control.Event) bool {
+	service.waitEvent(t, "the room interface down", func(e control.Event) bool {
 		return e.Rooms != nil && e.Rooms.State == roomsupervisor.StateStopped
 	})
 
