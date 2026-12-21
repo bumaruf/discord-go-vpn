@@ -1,5 +1,4 @@
-// The fixed names in README.md → "Arquivos da release". The landing page offers the same files,
-// and site/site_test.go checks both against the Makefile's release list.
+// The fixed names in README.md → "Arquivos da release", shared with the landing page's test.
 import RELEASE_FILES from './release-files.json'
 
 /** The newest release on GitHub, the one the auto-update reads too, with the files of every system. */

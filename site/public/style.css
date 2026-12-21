@@ -398,7 +398,7 @@ h1 {
   padding: 0 16px;
   font-size: 15px;
 }
-#ver-opcoes {
+#options-toggle {
   height: 44px;
   font-size: 15px;
 }
@@ -644,7 +644,7 @@ figcaption {
   justify-content: space-between;
   gap: 12px;
 }
-#demo-resumo {
+#demo-summary {
   min-width: 0;
   display: flex;
   align-items: center;
@@ -654,7 +654,7 @@ figcaption {
   font-weight: 600;
   letter-spacing: -0.01em;
 }
-#demo-resumo::before {
+#demo-summary::before {
   content: '';
   width: 8px;
   height: 8px;
@@ -663,13 +663,13 @@ figcaption {
   background: #5c5c5c;
   transition: background-color 300ms;
 }
-#demo-resumo[data-tone='connecting']::before {
+#demo-summary[data-tone='connecting']::before {
   background: var(--amber);
 }
-#demo-resumo[data-tone='on']::before {
+#demo-summary[data-tone='on']::before {
   background: var(--green);
 }
-#demo-tocar {
+#demo-play {
   height: 36px;
   padding: 0 10px;
   gap: 6px;
@@ -986,12 +986,6 @@ figcaption {
 }
 .closing-actions .button-outline {
   padding: 0 20px;
-}
-.closing-actions [data-copy] {
-  gap: 0.3em;
-}
-.closing-actions [data-copy] svg {
-  margin-right: 6px;
 }
 
 /* Footer */

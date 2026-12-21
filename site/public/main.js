@@ -1,6 +1,3 @@
-// The page works without this file: it picks the visitor's download out of the ones already in
-// the HTML, closes the full list, and brings the demo and the entrances to life.
-
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 
 function detectSystem(userAgent) {
@@ -14,9 +11,9 @@ function detectSystem(userAgent) {
 function setUpDownloads(system) {
   document.documentElement.dataset.system = system
 
-  const toggle = document.querySelector('#ver-opcoes')
-  const options = document.querySelector('#opcoes')
-  const otherSystems = document.querySelector('#outros-sistemas')
+  const toggle = document.querySelector('#options-toggle')
+  const options = document.querySelector('#options')
+  const otherSystems = document.querySelector('#other-systems')
   const showOptions = (open) => {
     options.hidden = !open
     toggle.setAttribute('aria-expanded', String(open))
@@ -34,33 +31,32 @@ function setUpDownloads(system) {
 }
 
 function setUpCopy() {
-  const buttons = document.querySelectorAll('[data-copy]')
-  const announcement = document.querySelector('#aviso')
+  const buttons = [...document.querySelectorAll('[data-copy]')].map((button) => {
+    const label = button.querySelector('[data-copy-label]')
+    return { button, label, idle: label.textContent, copied: label.dataset.copiedLabel }
+  })
+  const announcement = document.querySelector('#announcement')
   const command = document.querySelector('[data-command]').textContent
   let reset
 
-  const show = (label, copied) => {
-    for (const button of buttons) {
-      button.toggleAttribute('data-copied', copied)
-      button.querySelector('[data-copy-label]').textContent = label
+  const show = (state, message) => {
+    for (const { button, label, idle, copied } of buttons) {
+      button.toggleAttribute('data-copied', state === 'copied')
+      label.textContent = { idle, copied, failed: 'Não deu para copiar' }[state]
     }
+    announcement.textContent = message
   }
   const copy = async () => {
     clearTimeout(reset)
     try {
       await navigator.clipboard.writeText(command)
-      show('Copiado', true)
-      announcement.textContent = 'Comando copiado.'
+      show('copied', 'Comando copiado.')
     } catch {
-      announcement.textContent = 'Não deu para copiar. Selecione o comando e copie.'
-      show('Não deu para copiar', false)
+      show('failed', 'Não deu para copiar. Selecione o comando e copie.')
     }
-    reset = setTimeout(() => {
-      show('Copiar', false)
-      announcement.textContent = ''
-    }, 2200)
+    reset = setTimeout(() => show('idle', ''), 2200)
   }
-  for (const button of buttons) button.addEventListener('click', copy)
+  for (const { button } of buttons) button.addEventListener('click', copy)
 }
 
 function setUpDemo() {
@@ -72,8 +68,8 @@ function setUpDemo() {
   const loop = [off, connecting, connecting, discordOnly, joining, ...Array(5).fill(finished)]
 
   const demo = document.querySelector('#demo')
-  const summary = document.querySelector('#demo-resumo')
-  const play = document.querySelector('#demo-tocar')
+  const summary = document.querySelector('#demo-summary')
+  const play = document.querySelector('#demo-play')
   const items = [...demo.querySelectorAll('[data-item]')]
   const timers = {}
   let state = finished
@@ -125,15 +121,20 @@ function setUpDemo() {
     else start()
   })
 
-  // Touching a switch takes over from the loop.
+  const connect = (name) => {
+    clearTimeout(timers[name])
+    timers[name] = setTimeout(() => render({ ...state, [name]: 'on' }), name === 'discord' ? 1800 : 900)
+  }
+  // Touching a switch takes over from the loop, so what the loop left connecting finishes here.
   const toggleItem = (name) => {
     stop()
     pausedByVisitor = true
     clearTimeout(timers[name])
+    for (const other in state) if (other !== name && state[other] === 'connecting') connect(other)
     if (state[name] !== 'off') return render({ ...state, [name]: 'off' })
     if (reducedMotion.matches) return render({ ...state, [name]: 'on' })
     render({ ...state, [name]: 'connecting' })
-    timers[name] = setTimeout(() => render({ ...state, [name]: 'on' }), name === 'discord' ? 1800 : 900)
+    connect(name)
   }
   for (const item of items) {
     const button = item.querySelector('[role="switch"]')

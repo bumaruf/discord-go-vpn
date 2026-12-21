@@ -101,7 +101,7 @@
     </header>
 
     <main>
-      <section id="inicio" class="hero" aria-labelledby="titulo">
+      <section id="inicio" class="hero" aria-labelledby="hero-title">
         <a class="news press" href="#mudou">
           Usava o Shade antes? Veja o que mudou
           <span class="news-arrow" aria-hidden="true"
@@ -121,7 +121,7 @@
           </svg>
         </div>
 
-        <h1 id="titulo">Só o Discord passa pela VPN.</h1>
+        <h1 id="hero-title">Só o Discord passa pela VPN.</h1>
         <p class="lead">
           O resto do PC segue na rede normal: jogos, navegador e downloads. E dá para jogar com os amigos numa sala que
           funciona como uma LAN e mandar arquivos direto de um PC para o outro.
@@ -153,7 +153,7 @@
             <button class="button button-primary press" type="button" data-copy>
               <svg class="icon-copy" width="15" height="15" aria-hidden="true"><use href="#copy"></use></svg
               ><svg class="icon-copied" width="15" height="15" aria-hidden="true"><use href="#check"></use></svg
-              ><span data-copy-label>Copiar</span>
+              ><span data-copy-label data-copied-label="Copiado">Copiar</span>
               <span class="sr-only">o comando de instalação</span>
             </button>
           </div>
@@ -166,22 +166,22 @@
           </p>
 
           <button
-            id="ver-opcoes"
+            id="options-toggle"
             class="button button-ghost press"
             type="button"
             aria-expanded="true"
-            aria-controls="opcoes"
+            aria-controls="options"
             data-needs-script
           >
             <span data-options-label>Opções de download</span
             ><svg class="chevron" width="16" height="16" aria-hidden="true"><use href="#chevron"></use></svg>
           </button>
 
-          <div id="opcoes" class="options">
+          <div id="options" class="options">
             <div class="option-grid">
-              <section class="option" data-system-card="windows" aria-labelledby="op-windows">
+              <section class="option" data-system-card="windows" aria-labelledby="option-windows">
                 <div class="option-title">
-                  <h2 id="op-windows">Windows</h2>
+                  <h2 id="option-windows">Windows</h2>
                   <span class="badge" data-for="windows">seu sistema</span>
                 </div>
                 <div class="download-list">
@@ -204,9 +204,9 @@
                 </div>
               </section>
 
-              <section class="option" data-system-card="linux" aria-labelledby="op-linux">
+              <section class="option" data-system-card="linux" aria-labelledby="option-linux">
                 <div class="option-title">
-                  <h2 id="op-linux">Linux</h2>
+                  <h2 id="option-linux">Linux</h2>
                   <span class="badge" data-for="linux">seu sistema</span>
                 </div>
                 <div class="option-command">
@@ -217,7 +217,7 @@
                   <button class="button button-outline press" type="button" data-copy data-needs-script>
                     <svg class="icon-copy" width="14" height="14" aria-hidden="true"><use href="#copy"></use></svg
                     ><svg class="icon-copied" width="14" height="14" aria-hidden="true"><use href="#check"></use></svg
-                    ><span data-copy-label>Copiar</span>
+                    ><span data-copy-label data-copied-label="Copiado">Copiar</span>
                     <span class="sr-only">o comando de instalação</span>
                   </button>
                 </div>
@@ -250,9 +250,9 @@
                 <p>Os pacotes são para PCs de 64 bits (x64).</p>
               </section>
 
-              <section class="option" data-system-card="android" aria-labelledby="op-android">
+              <section class="option" data-system-card="android" aria-labelledby="option-android">
                 <div class="option-title">
-                  <h2 id="op-android">Android</h2>
+                  <h2 id="option-android">Android</h2>
                   <span class="badge" data-for="android">seu sistema</span>
                 </div>
                 <a
@@ -279,9 +279,9 @@
         </p>
       </section>
 
-      <section id="o-que-faz" class="features" aria-labelledby="faz-titulo" data-reveal>
+      <section id="features" class="features" aria-labelledby="features-title" data-reveal>
         <div class="features-text">
-          <h2 id="faz-titulo">Um interruptor para cada coisa.</h2>
+          <h2 id="features-title">Um interruptor para cada coisa.</h2>
           <p class="features-lead">Você liga só o que for usar agora. O que fica desligado não muda nada no PC.</p>
           <ul>
             <li>
@@ -323,11 +323,11 @@
           </ul>
         </div>
 
-        <figure id="demo" aria-labelledby="demo-legenda">
+        <figure id="demo" aria-labelledby="demo-caption">
           <div class="demo-panel">
             <div class="demo-status">
-              <span id="demo-resumo" data-tone="on">Discord no túnel · 1 sala ligada</span>
-              <button id="demo-tocar" class="button button-ghost press" type="button" data-needs-script>
+              <span id="demo-summary" data-tone="on">Discord no túnel · 1 sala ligada</span>
+              <button id="demo-play" class="button button-ghost press" type="button" data-needs-script>
                 <svg class="icon-pause" width="13" height="13" aria-hidden="true"><use href="#pause"></use></svg
                 ><svg class="icon-play" width="13" height="13" aria-hidden="true"><use href="#play"></use></svg
                 ><span data-play-label>Reproduzir</span>
@@ -418,16 +418,16 @@
               </button>
             </div>
           </div>
-          <figcaption id="demo-legenda">
+          <figcaption id="demo-caption">
             Demonstração com salas e IPs de exemplo.
             <span data-needs-script>Os interruptores funcionam: experimente.</span>
           </figcaption>
         </figure>
       </section>
 
-      <section id="como-funciona" class="steps" aria-labelledby="como-titulo" data-reveal>
+      <section id="como-funciona" class="steps" aria-labelledby="steps-title" data-reveal>
         <div class="steps-inner">
-          <h2 id="como-titulo">Como funciona</h2>
+          <h2 id="steps-title">Como funciona</h2>
           <ol>
             <li>
               <span class="mono-label">01</span>
@@ -455,11 +455,11 @@
         </div>
       </section>
 
-      <section id="mudou" class="changed" aria-labelledby="mudou-titulo" data-reveal>
+      <section id="mudou" class="changed" aria-labelledby="changed-title" data-reveal>
         <div class="changed-card">
           <div class="changed-title">
             <span class="mono-label">Versão nova</span>
-            <h2 id="mudou-titulo">Usava o Shade antes?</h2>
+            <h2 id="changed-title">Usava o Shade antes?</h2>
           </div>
           <div class="changed-text">
             <p>
@@ -475,7 +475,7 @@
         </div>
       </section>
 
-      <section class="closing" aria-labelledby="fim-titulo" data-reveal>
+      <section class="closing" aria-labelledby="closing-title" data-reveal>
         <svg width="44" height="44" viewBox="0 0 24 24" aria-hidden="true">
           <g clip-path="url(#sun)">
             <circle cx="12" cy="12" r="8" fill="#ededed"></circle>
@@ -483,7 +483,7 @@
           </g>
           <circle cx="12" cy="12" r="8" fill="none" stroke="#ededed" stroke-width="1.2"></circle>
         </svg>
-        <h2 id="fim-titulo">Com o convite na mão, falta só instalar.</h2>
+        <h2 id="closing-title">Com o convite na mão, falta só instalar.</h2>
         <p>Sem convite? Peça a quem te falou do Shade.</p>
         <div class="closing-actions">
           <a
@@ -503,10 +503,9 @@
           <button class="button button-primary button-large press" type="button" data-for="linux" data-copy>
             <svg class="icon-copy" width="17" height="17" aria-hidden="true"><use href="#copy"></use></svg
             ><svg class="icon-copied" width="17" height="17" aria-hidden="true"><use href="#check"></use></svg
-            ><span data-copy-label>Copiar</span>
-            o comando de instalação
+            ><span data-copy-label data-copied-label="Comando copiado">Copiar o comando de instalação</span>
           </button>
-          <a id="outros-sistemas" class="button button-outline button-large press" href="#baixar"
+          <a id="other-systems" class="button button-outline button-large press" href="#baixar"
             >Ver as opções de download</a
           >
         </div>
@@ -528,6 +527,6 @@
       </div>
     </footer>
 
-    <p id="aviso" class="sr-only" role="status"></p>
+    <p id="announcement" class="sr-only" role="status"></p>
   </body>
 </html>

@@ -88,7 +88,6 @@ RELEASE     := $(BIN)-linux-amd64 $(BIN)-windows-amd64.exe $(BIN)-windows-arm64.
                $(BIN)-setup-windows-amd64.exe $(BIN)-setup-windows-arm64.exe $(PACKAGES)
 APK         := $(BIN).apk
 
-# site/site_test.go checks the landing page's links against this list.
 release-files:
 	@echo $(RELEASE) $(APK)
 
