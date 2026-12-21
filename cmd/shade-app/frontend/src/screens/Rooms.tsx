@@ -123,7 +123,6 @@ export function Rooms({
 
       {screen.name === 'new' && (
         <NewRoom
-          key={screen.mode + (screen.link?.code ?? '')}
           initial={screen}
           state={state}
           onClose={() => go({ name: 'rooms' })}

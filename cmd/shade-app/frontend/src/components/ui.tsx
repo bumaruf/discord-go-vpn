@@ -123,21 +123,6 @@ export function Alert({
   )
 }
 
-export function Avatar({ name, dim, className }: { name: string; dim?: boolean; className?: string }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        'inline-flex size-6 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold shadow-[0_0_0_2px_var(--card)]',
-        dim ? 'bg-muted text-muted-foreground' : 'bg-foreground text-background',
-        className,
-      )}
-    >
-      {(name.trim()[0] ?? '?').toUpperCase()}
-    </span>
-  )
-}
-
 export function Toggle({
   checked,
   onChange,

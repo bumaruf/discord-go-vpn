@@ -26,8 +26,6 @@ export function App() {
   // Outlives the rooms screen, which comes back from another tab on the same room.
   const [lastRoom, setLastRoom] = useState<Room | null>(null)
   const [invite, setInvite] = useState<Link | null>(null)
-  // The server of a room link opened before signing in, where its account is.
-  const [roomServer, setRoomServer] = useState('')
 
   useEffect(() => {
     api.reopenedScreen().then((saved) => saved && setScreen(restoredScreen(saved)))
@@ -41,10 +39,7 @@ export function App() {
     const open = (link: Link) => {
       api.takeLink()
       if (link.kind === 'signup') setInvite(link)
-      else {
-        setScreen({ name: 'new', mode: 'join', link })
-        setRoomServer(link.server ?? '')
-      }
+      else setScreen({ name: 'new', mode: 'join', link })
     }
     api.takeLink().then((link) => link && open(link))
     return on<Link>('link', open)
@@ -52,10 +47,7 @@ export function App() {
 
   // A room link opened before signing in is still there after.
   useEffect(() => {
-    if (loggedIn) {
-      setInvite(null)
-      setRoomServer('')
-    }
+    if (loggedIn) setInvite(null)
     else {
       setLastRoom(null)
       setScreen((s) => (s.name === 'new' ? s : { name: 'home' }))
@@ -63,6 +55,9 @@ export function App() {
   }, [loggedIn])
 
   if (!state) return null
+
+  // Where the account of a waiting room link is.
+  const roomServer = (screen.name === 'new' && screen.link?.server) || ''
 
   if (!loggedIn)
     return <Login state={state} invite={invite} roomServer={roomServer} onDropInvite={() => setInvite(null)} />
