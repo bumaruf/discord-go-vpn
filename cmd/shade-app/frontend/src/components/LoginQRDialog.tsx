@@ -5,6 +5,7 @@ import { api, errorText } from '../api'
 import { loginLink, loginQRCountdown, loginQRExpiry, needsNewLoginQR } from '../login'
 import { Button } from './Button'
 import { cn } from './cn'
+import { EclipseMark } from './Eclipse'
 import { Modal } from './Modal'
 import { Spinner } from './Spinner'
 import { useNow } from './useNow'
@@ -178,9 +179,8 @@ export function LoginQR({ text }: { text: string }) {
       <g transform={`translate(${size / 2} ${size / 2})`} shapeRendering="geometricPrecision">
         <rect x={-hole / 2} y={-hole / 2} width={hole} height={hole} fill="#fff" />
         <rect x={-plate / 2} y={-plate / 2} width={plate} height={plate} rx={plate / 4} fill="#000" />
-        <g transform={`scale(${plate / 40}) translate(-12 -12)`} fill="#ededed">
-          <circle cx="12" cy="12" r="8" fill="none" stroke="#ededed" strokeWidth="1.8" />
-          <path d="M12 4a8 8 0 0 1 0 16a4.5 8 0 0 0 0-16z" />
+        <g transform={`scale(${plate / 40}) translate(-12 -12)`} color="#ededed">
+          <EclipseMark />
         </g>
       </g>
     </svg>

@@ -14,7 +14,7 @@ const lasting = (ms: number) => async () => ({ code: newCode(), expires_at: new 
 
 export default {
   qr: opened(lasting(120_000)),
-  /** Expired at once: the old QR stays faded until the next one, 10 seconds later. */
+  /** Expired at once: the old QR stays blurred until the next one. */
   renewing: opened(lasting(900)),
   generating: opened(() => new Promise(() => {})),
   error: opened(async () => {

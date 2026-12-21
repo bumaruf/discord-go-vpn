@@ -49,6 +49,16 @@ export function EclipseSign({ className = 'size-13' }: { className?: string }) {
   )
 }
 
+/** The brand's mark as build/brand/shade-mark.svg draws it, in the current color on a 24-unit square. */
+export function EclipseMark() {
+  return (
+    <>
+      <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M12 4a8 8 0 0 1 0 16a4.5 8 0 0 0 0-16z" fill="currentColor" />
+    </>
+  )
+}
+
 function Disc({ moon }: { moon: string }) {
   const clip = useId()
   return (

@@ -1,20 +1,11 @@
 import type { ButtonHTMLAttributes, FormEvent, InputHTMLAttributes, ReactNode } from 'react'
 import { cn } from './cn'
+import { EclipseMark } from './Eclipse'
 
 export { cn }
 
 // Sizes and variants follow the panel's components (panel/components/ui), so the app and the
 // panel read as one product.
-
-/** The Eclipse mark, as build/brand/shade-mark.svg draws it. */
-function Eclipse() {
-  return (
-    <svg viewBox="2 2 20 20">
-      <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="1.8" />
-      <path d="M12 4a8 8 0 0 1 0 16a4.5 8 0 0 0 0-16z" fill="currentColor" />
-    </svg>
-  )
-}
 
 export function BrandMark({ className }: { className?: string }) {
   return (
@@ -25,7 +16,9 @@ export function BrandMark({ className }: { className?: string }) {
         className,
       )}
     >
-      <Eclipse />
+      <svg viewBox="2 2 20 20">
+        <EclipseMark />
+      </svg>
     </span>
   )
 }

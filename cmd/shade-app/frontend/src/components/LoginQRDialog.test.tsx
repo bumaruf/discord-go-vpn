@@ -12,17 +12,21 @@ import { LoginQR, LoginQRDialog } from './LoginQRDialog'
 const g = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 g.IS_REACT_ACT_ENVIRONMENT = true
 
+function draw(text: string) {
+  const svg = renderToStaticMarkup(<LoginQR text={text} />)
+  return { svg, side: Number(svg.match(/width="(\d+)"/)![1]) }
+}
+
 /** What a reader makes of the QR drawn on the dialog's dark surface, width pixels wide. */
 function read(text: string, width: number, { blur = 0, turn = 0, glare = 0 } = {}): string | undefined {
-  const qr = renderToStaticMarkup(<LoginQR text={text} />)
-  const side = Number(qr.match(/width="(\d+)"/)![1])
+  const { svg, side } = draw(text)
   const scale = width / side
   const canvas = width * 1.6
   const scene = `<svg xmlns="http://www.w3.org/2000/svg" width="${canvas}" height="${canvas}">
     <defs><filter id="blur"><feGaussianBlur stdDeviation="${blur || 0.001}"/></filter></defs>
     <rect width="100%" height="100%" fill="#0b0b0b"/>
     <g filter="url(#blur)"><g transform="rotate(${turn} ${canvas / 2} ${canvas / 2}) translate(${width * 0.3} ${width * 0.3}) scale(${scale})">
-      ${qr}<circle cx="${side * 0.7}" cy="${side * 0.4}" r="${side * glare}" fill="#fff"/>
+      ${svg}<circle cx="${side * 0.7}" cy="${side * 0.4}" r="${side * glare}" fill="#fff"/>
     </g></g></svg>`
   const image = new Resvg(scene).render()
   return jsQR(new Uint8ClampedArray(image.pixels), image.width, image.height)?.data
@@ -30,14 +34,14 @@ function read(text: string, width: number, { blur = 0, turn = 0, glare = 0 } = {
 
 describe('the login QR with the mark over it', () => {
   const { link } = loginLinks[0]
-  const side = Number(renderToStaticMarkup(<LoginQR text={link} />).match(/width="(\d+)"/)![1])
+  const { svg, side } = draw(link)
 
   it.each(loginLinks)('reads back as the link of $server', ({ link }) => {
     expect(read(link, side)).toBe(link)
   })
 
   it('covers the middle with the mark', () => {
-    const middle = new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}">${renderToStaticMarkup(<LoginQR text={link} />)}</svg>`).render()
+    const middle = new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}">${svg}</svg>`).render()
     const lightness = (x: number, y: number) => middle.pixels[4 * (y * side + x)]
     const center = Math.floor(side / 2)
     expect([-19, -6, 6, 19].map((dx) => lightness(center + dx, center) > 128)).toEqual([false, false, true, false])
@@ -51,7 +55,6 @@ describe('the login QR with the mark over it', () => {
   })
 
   it('has whole-pixel modules and the four white ones around them the standard asks for', () => {
-    const svg = renderToStaticMarkup(<LoginQR text={link} />)
     const [x, , modules] = svg.match(/viewBox="([^"]+)"/)![1].split(' ').map(Number)
     expect(x).toBe(-4)
     expect(side % modules).toBe(0)
@@ -86,6 +89,11 @@ describe('LoginQRDialog', () => {
     await open()
     expect(text()).toContain('Gerando o QR…')
     expect(qr()).toBeNull()
+    expect([...document.querySelectorAll('ol li')].map((li) => li.textContent)).toEqual([
+      '1Abra o Shade no Android',
+      '2Toque em Ler QR do PC',
+      '3Aponte a câmera para o código',
+    ])
 
     await act(async () => answer({ code: 'um', expires_at: inTwoMinutes() }))
     expect(text()).not.toContain('Gerando')
@@ -105,6 +113,15 @@ describe('LoginQRDialog', () => {
     expect(create).toHaveBeenCalledTimes(2)
     expect(qr()!.innerHTML).not.toBe(first)
     expect(text()).toContain('Vale por mais 2:00')
+  })
+
+  it('hides the expired QR until the next one', async () => {
+    vi.spyOn(api, 'createLoginQR').mockResolvedValue({ code: 'um', expires_at: new Date(askedAt + 5_000).toISOString() })
+    await open()
+    expect(qr()!.parentElement!.className).not.toContain('blur')
+    await pass(6_000)
+    expect(text()).toContain('Gerando outro QR…')
+    expect(qr()!.parentElement!.className).toContain('blur')
   })
 
   it('takes the expired QR away when the next one fails', async () => {
