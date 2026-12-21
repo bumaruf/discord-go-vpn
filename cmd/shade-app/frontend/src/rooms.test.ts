@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
+import roomsFixture from '../../../../testdata/contracts/rooms.json'
 import type { Member, Room, RoomPreview } from './api'
 import { canLeave, invitationText, memberConnection, roomBadge, roomLink, people, roomMeta, roomPresence, roomReach, seats } from './rooms'
 
 function member(account_id: string, online: boolean, owner = false): Member {
-  return { account_id, nickname: account_id, address: '10.20.1.1', owner, online }
+  return { account_id, nickname: account_id, address: '10.20.1.1', owner, online, switched_off: false }
 }
 
 function room(members: Member[], extra: Partial<Room> = {}): Room {
@@ -158,5 +159,11 @@ describe('seats', () => {
 
   it('says a room at its limit is full', () => {
     expect(seats(preview(5, 5))).toEqual({ text: 'de Rafa · 5 de 5 · lotada', full: true })
+  })
+})
+
+describe('Room', () => {
+  it('has the shape of the rooms fixture, which provisiond is checked against', () => {
+    expectTypeOf<(typeof roomsFixture.rooms)[number]>().toEqualTypeOf<Room>()
   })
 })

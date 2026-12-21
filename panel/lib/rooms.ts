@@ -17,7 +17,10 @@ export interface RoomsResponse {
       nickname: string
       address: string
       owner: boolean
+      /** Reachable in this room. */
       online: boolean
+      /** Connected, with this room turned off. Both are false without a connection. */
+      switched_off: boolean
     }[]
   }[]
 }

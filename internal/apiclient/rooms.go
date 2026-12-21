@@ -6,12 +6,15 @@ import (
 	"net/url"
 )
 
+// Member is an account in a room. Online means reachable there; SwitchedOff, connected with
+// this room turned off. Both are false without a connection.
 type Member struct {
-	AccountID string `json:"account_id"`
-	Nickname  string `json:"nickname"`
-	Address   string `json:"address"`
-	Owner     bool   `json:"owner"`
-	Online    bool   `json:"online"`
+	AccountID   string `json:"account_id"`
+	Nickname    string `json:"nickname"`
+	Address     string `json:"address"`
+	Owner       bool   `json:"owner"`
+	Online      bool   `json:"online"`
+	SwitchedOff bool   `json:"switched_off"`
 }
 
 type Room struct {

@@ -264,6 +264,9 @@ func TestRoomEventsAndActivity(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("connect = %d %q", rec.Code, rec.Body.String())
 	}
+	if name, _ := next(); name != "rooms" {
+		t.Errorf("after lucas connected = %s, want rooms, for his status", name)
+	}
 	if name, data := next(); name != "peers" || !strings.Contains(data, `"addresses":["10.20.1.2"]`) || strings.Contains(data, "lan_endpoints") {
 		t.Errorf("after lucas connected = %s %s", name, data)
 	}

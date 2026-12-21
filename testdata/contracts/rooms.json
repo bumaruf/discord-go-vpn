@@ -14,14 +14,16 @@
           "nickname": "otavio",
           "address": "10.20.7.1",
           "owner": true,
-          "online": true
+          "online": true,
+          "switched_off": false
         },
         {
           "account_id": "65f1a2b3c4d5e6f7a8b9c0d2",
           "nickname": "lucas",
           "address": "10.20.7.3",
           "owner": false,
-          "online": false
+          "online": false,
+          "switched_off": true
         }
       ]
     }
