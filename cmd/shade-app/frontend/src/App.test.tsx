@@ -12,6 +12,8 @@ vi.mock('@wailsio/runtime', () => import('../dev/runtime'))
 
 const g = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 g.IS_REACT_ACT_ENVIRONMENT = true
+// jsdom has no layout to scroll.
+Element.prototype.scrollIntoView = () => {}
 
 let root: Root
 

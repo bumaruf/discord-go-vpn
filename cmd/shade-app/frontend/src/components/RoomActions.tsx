@@ -2,7 +2,7 @@ import { KeyRound, Plus } from 'lucide-react'
 import type { Screen } from '../App'
 import { Button } from './ui'
 
-/** "Entrar com código" and "Criar sala", on the home and rooms screens. */
+/** "Entrar com código" and "Criar sala", on the home screen. */
 export function RoomActions({ go }: { go: (s: Screen) => void }) {
   return (
     <>
