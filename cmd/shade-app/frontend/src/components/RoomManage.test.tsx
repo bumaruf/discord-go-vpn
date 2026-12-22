@@ -14,6 +14,8 @@ const g = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 g.IS_REACT_ACT_ENVIRONMENT = true
 // jsdom has no layout to scroll.
 Element.prototype.scrollIntoView = () => {}
+// jsdom has no layout to scroll.
+Element.prototype.scrollIntoView = () => {}
 
 const [valheim, mine] = rooms
 let root: Root
