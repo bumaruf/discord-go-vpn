@@ -66,7 +66,7 @@ func Open() (*Device, error) {
 		dev.Close()
 		return nil, fmt.Errorf("subindo a interface das salas: %w", err)
 	}
-	if err := routeSpecial(name); err != nil {
+	if err := openRoutes(name); err != nil {
 		dev.Close()
 		return nil, err
 	}
@@ -95,8 +95,13 @@ func (d *Device) Apply(cfg Config) error {
 		}
 	}
 	add, remove := addressDelta(d.applied.Addresses, cfg.Addresses)
-	if err := syncAddresses(d.name, add, remove); err != nil {
-		return err
+	if len(add)+len(remove) > 0 {
+		if err := syncAddresses(d.name, add, remove); err != nil {
+			return err
+		}
+		if err := syncRoutes(d.name, cfg.TakesBroadcasts()); err != nil {
+			return err
+		}
 	}
 	d.applied = cfg
 	return nil

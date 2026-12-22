@@ -364,3 +364,48 @@ func TestAConnectionThatExpiredWhileAsleepComesBackAtOnce(t *testing.T) {
 	h.elapse(t, renewEvery)
 	waitFor(t, func() bool { return h.api.connections() == 2 })
 }
+
+func TestTheLANKeepsItsBroadcastsUnlessARoomIsOn(t *testing.T) {
+	api := twoRooms()
+	h := start(t, api, "x", "y")
+	h.waitAddresses(t)
+	iface := <-h.ifaces
+	takes := func(want bool, when string) {
+		t.Helper()
+		if got := iface.last().TakesBroadcasts(); got != want {
+			t.Errorf("%s: takes the broadcasts = %v", when, got)
+		}
+	}
+	takes(false, "every room off")
+
+	h.sup.SetPair(pairFor(pairKey))
+	waitFor(t, func() bool { _, ok := peerOf(iface.last(), pairKey); return ok })
+	takes(false, "a transfer with every room off")
+
+	h.sup.SelectRooms([]string{"x"})
+	h.waitAddresses(t, "10.20.9.1/24")
+	takes(true, "one room on")
+
+	h.sup.SelectRooms([]string{"x", "y"})
+	h.waitAddresses(t)
+	takes(false, "every room off again")
+	if len(h.ifaces) != 0 || api.connections() != 1 {
+		t.Errorf("%d interfaces more and %d connections, want the same ones", len(h.ifaces), api.connections())
+	}
+
+	close(iface.down)
+	iface = <-h.ifaces
+	waitFor(t, func() bool { return api.connections() == 2 })
+	h.waitAddresses(t)
+	takes(false, "reconnected with every room off")
+}
+
+func TestAnAccountWithoutRoomsLeavesTheLANItsBroadcasts(t *testing.T) {
+	api := newFakeAPI()
+	api.rooms = []apiclient.Room{}
+	h := start(t, api)
+	h.waitAddresses(t)
+	if (<-h.ifaces).last().TakesBroadcasts() {
+		t.Error("takes the broadcasts with no room")
+	}
+}
