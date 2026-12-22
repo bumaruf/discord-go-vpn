@@ -578,6 +578,11 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `GET` | `/v2/transfers`, `/v2/transfers/{id}` | `Bearer gvs_…` | as transferências da conta, abertas e terminadas há pouco; ler uma aceita a mantém viva |
 | `POST` | `/v2/transfers/{id}/accept` | `Bearer gvs_…` | quem pediu o código aceita; os dois lados passam a ver o par (`pairing`): chave e endpoints do outro, endereços de par e o segredo |
 | `POST` | `/v2/transfers/{id}/close` | `Bearer gvs_…` | `{outcome}`: `done`, `cancelled` (também recusar) ou `failed`, de qualquer lado |
+| `POST` | `/v2/links` | `Bearer gvs_…` | cria um envio por link (experimental): → `id` e `expires_at`; `429` com 3 links da conta em uso |
+| `DELETE` | `/v2/links/{id}` | `Bearer gvs_…` | encerra o link |
+| `GET` | `/v2/links/{id}/offer` | `Bearer gvs_…` | espera até 10 s alguém abrir o link: `{visit, sdp, mac}`, ou `204` se ninguém abriu |
+| `POST` | `/v2/links/{id}/visits/{visit}/answer` | `Bearer gvs_…` | a resposta do app a quem abriu: `{sdp, mac}`, ou `{refused}` com `wrong_secret` ou `busy`; `410` se a pessoa já saiu |
+| `POST`, `OPTIONS` | `/v2/links/{id}/offer` | nenhuma, de qualquer origem (CORS) | o navegador deixa a oferta `{sdp, mac}` e espera até 10 s a resposta do app: `403` link com o segredo errado, `404` link que não existe, `409` quem enviou está offline, `423` outra pessoa está baixando, `429` tentativas demais, `503` visitas demais esperando |
 | `POST` | `/v2/lease` | `Bearer gvs_…` | o `/lease` de uma conta: `{pubkey, label, os_user}`; até 5 túneis do Discord ao mesmo tempo por conta |
 | `POST` | `/v2/renew`, `/v2/release` | `Bearer gvs_…` | `{id}`; como `/renew` e `/release`, só para os acessos da própria conta |
 
@@ -595,6 +600,8 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 
 **Transferência de arquivos.** O servidor só faz o encontro, em memória: o código de 4 dígitos, quem envia e quem recebe, e o par. Nenhum arquivo passa por ele. Cada lado recebe um endereço de par em `10.20.0.0/24`, que nenhuma sala usa (o `10.20.0.1` é da própria `wg1` e fica de fora), e liga um peer direto ao outro PC só com esse endereço. Nenhum caminho pela `wg1` chega lá: o peer do relay no app só leva as `/24` das salas, os allowed IPs de cada peer na `wg1` não têm `10.20.0.0/24`, e o `rooms-firewall.sh` não encaminha essa faixa. Sem conexão direta, a transferência falha.
 
+**Envio por link (experimental).** O servidor também só faz o encontro, em memória: guarda a oferta WebRTC do navegador pelos segundos que o app leva para responder. Ele não recebe o arquivo nem o nome dele. As duas mensagens vão assinadas com o segredo que fica depois do `#` do link, que nunca chega ao servidor, então nem ele consegue abrir o link ou se pôr no meio. Um restart do `provisiond` apaga os links: o app avisa e a pessoa gera outro. Esse encontro não usa a `wg1`, e funciona num servidor sem salas.
+
 ### Tempos e limites
 
 | O quê | Valor |
@@ -606,6 +613,8 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 | Envios abertos por conta | 3 |
 | Códigos errados | 5 por conta por hora; um código aberto é anulado depois de 20 erros de quaisquer contas |
 | Transferência aceita sem ninguém ler | expira em 3 min (os apps leem a cada minuto enquanto ela corre) |
+| Envio por link | até 24 h, com o app aberto; 3 links por conta (no limite, o novo toma o lugar de um cujo app fechou); o app conta como offline depois de 30 s sem consultar |
+| Quem abre um link, sem conta | por rede (o IPv4, ou o `/64` do IPv6): 30 ofertas e 20 links inexistentes por minuto, e 2 visitas esperando no mesmo link; cada oferta tem até 32 KiB, cada link até 8 visitas esperando, e o servidor todo até 256 |
 | Leitura dos endpoints na `wg1` | a cada 2 s |
 | Feed de atividade (`room_events`) | apagado depois de 90 dias |
 | Validade de um pedido de login (link e código) | 10 min, uma vez só |

@@ -1,0 +1,4 @@
+{
+  "sdp": "v=0\r\no=- 3 4 IN IP4 127.0.0.1\r\ns=-\r\na=fingerprint:sha-256 12:34\r\n",
+  "mac": "AZRXKsHVHRVX6xcCwdMhth_fGRFPyNUsxdH6ioaERcc"
+}

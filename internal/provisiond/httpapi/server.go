@@ -17,6 +17,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/auth"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/config"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/lease"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/links"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/live"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/metrics"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/rooms"
@@ -69,6 +70,9 @@ type server struct {
 	roomsPublicKey  string
 	loginsByEmail   windowLimiter
 	loginsByAddress windowLimiter
+
+	links      *links.Service
+	linkOffers windowLimiter
 }
 
 // Options holds what the routes are served from.
@@ -91,6 +95,7 @@ type Options struct {
 	RoomConnections *rooms.Connections
 	RoomEvents      *rooms.Broker
 	Transfers       *transfers.Service // nil without rooms
+	Links           *links.Service
 	RoomsEndpoint   string
 	RoomsPublicKey  string
 	Endpoint        string
@@ -129,6 +134,9 @@ func New(o Options) http.Handler {
 
 		loginsByEmail:   windowLimiter{max: loginsPerEmail, window: loginWindow},
 		loginsByAddress: windowLimiter{max: loginsPerAddress, window: loginWindow},
+
+		links:      o.Links,
+		linkOffers: windowLimiter{max: linkOffersPerAddress, window: linkOfferWindow},
 	}
 	return s.routes()
 }
