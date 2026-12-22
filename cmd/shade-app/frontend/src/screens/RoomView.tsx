@@ -6,7 +6,7 @@ import { cn } from '../components/cn'
 import { ErrorLine } from '../components/ErrorLine'
 import { RoomLeave } from '../components/RoomLeave'
 import { RoomManage } from '../components/RoomManage'
-import { RoomSwitch } from '../components/RoomSwitch'
+import { RoomSwitch, switchTextColor } from '../components/RoomSwitch'
 import { toast } from '../components/toast'
 import { useCopy } from '../components/useCopy'
 import { invitationText, memberStatuses, myAddress, roomConnection, roomHeading, serviceDown, type MemberStatus } from '../rooms'
@@ -53,7 +53,7 @@ export function RoomView({
           <div className="flex items-center">
             <span
               aria-live="polite"
-              className={cn('text-[13px] font-medium transition-colors duration-240', connectionLook[connection.state])}
+              className={cn('text-[13px] font-medium transition-colors duration-240', switchTextColor[connection.state])}
             >
               {connection.text}
             </span>
@@ -115,12 +115,6 @@ function useCopyAddress() {
 }
 
 type Connection = ReturnType<typeof roomConnection>
-
-const connectionLook: Record<Connection['state'], string> = {
-  off: 'text-muted-foreground',
-  connecting: 'text-warning',
-  on: 'text-success',
-}
 
 function MyAddress({ address, state, connection }: { address: string; state: State; connection: Connection }) {
   const { copied, copyAddress } = useCopyAddress()

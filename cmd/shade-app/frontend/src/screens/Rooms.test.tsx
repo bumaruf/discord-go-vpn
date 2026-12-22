@@ -247,6 +247,12 @@ it('turns the room off from its own screen, which follows', async () => {
   )
 })
 
+it('has no room turned off by the service being down', async () => {
+  await open({ name: 'room', id: valheim.id }, network({ state: 'no_service' }))
+  expect(member('Rafa')).toContain('offline')
+  expect(document.querySelector('nav[aria-label="Suas salas"]')!.textContent).not.toContain('desligada')
+})
+
 it('shows on the home screen what the room’s own screen turned off', async () => {
   await open({ name: 'room', id: valheim.id })
   api.switchRoom = async () => actor.emit('state', { ...signedIn, rooms_off: [valheim.id] })

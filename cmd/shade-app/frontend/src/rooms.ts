@@ -35,8 +35,8 @@ export type MemberStatus = {
   online: boolean
 }
 
-/** This PC in a room: its switch, and the accounts it reaches directly in any room. */
-type Reach = { state: ReturnType<typeof roomSwitch>; direct?: string[] }
+/** This PC in a room: in it, with it turned off, or not connected; and who it reaches directly in any room. */
+type Reach = { state: 'on' | 'off' | 'away'; direct?: string[] }
 
 /**
  * Where a member is and how this PC reaches them: directly or via the server, which only a PC with
@@ -54,7 +54,10 @@ export function memberStatus(member: Member, me: string, { state, direct = [] }:
 
 /** Every member's status, in the room's order. */
 export function memberStatuses(room: Room, state: State): MemberStatus[] {
-  const reach = { state: roomSwitch(room, state), direct: state.network.direct }
+  const on = roomSwitch(room, state) === 'on'
+  // Turned off is not offline, which is having no connection at all.
+  const off = turnedOff(room, state) && state.network.state === 'connected'
+  const reach: Reach = { state: on ? 'on' : off ? 'off' : 'away', direct: state.network.direct }
   return room.members.map((m) => memberStatus(m, state.account.id, reach))
 }
 
@@ -66,12 +69,17 @@ export function myAddress(room: Room, me: string): string | undefined {
 /** Without the service, nothing on this PC turns on. */
 export const serviceDown = (state: State) => state.network.state === 'no_service'
 
+/** Whether the person turned the room off on this PC. */
+export const turnedOff = (room: Room, state: State) => state.rooms_off.includes(room.id)
+
+export type RoomSwitchState = Exclude<SwitchState, 'error'>
+
 /**
  * What a room's switch shows on this PC: the person's choice, and "on" only once the room's address
  * is on the interface. Without the service nothing is on its way, so it reads as off.
  */
-export function roomSwitch(room: Room, state: State): Exclude<SwitchState, 'error'> {
-  if (serviceDown(state) || state.rooms_off.includes(room.id)) return 'off'
+export function roomSwitch(room: Room, state: State): RoomSwitchState {
+  if (serviceDown(state) || turnedOff(room, state)) return 'off'
   const mine = myAddress(room, state.account.id)
   const held = state.network.addresses?.some((a) => a.split('/')[0] === mine)
   return held ? 'on' : 'connecting'
@@ -80,7 +88,7 @@ export function roomSwitch(room: Room, state: State): Exclude<SwitchState, 'erro
 const names = new Intl.ListFormat('pt-BR')
 
 /** A room's switch in words, with what the person gets from it now. */
-export function roomConnection(room: Room, state: State): { state: ReturnType<typeof roomSwitch>; text: string; detail: string } {
+export function roomConnection(room: Room, state: State): { state: RoomSwitchState; text: string; detail: string } {
   const me = state.account.id
   const others = room.members.filter((m) => m.account_id !== me && m.online)
   switch (roomSwitch(room, state)) {
