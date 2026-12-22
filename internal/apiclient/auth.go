@@ -87,12 +87,6 @@ func (c *Client) WaitApproval(ctx context.Context, login LoginResponse) (string,
 	}
 }
 
-func (c *Client) Me(ctx context.Context) (Account, error) {
-	var out Account
-	err := c.do(ctx, "GET", "/v2/me", nil, &out)
-	return out, err
-}
-
 func (c *Client) Logout(ctx context.Context) error {
 	return c.do(ctx, "POST", "/v2/auth/logout", struct{}{}, nil)
 }

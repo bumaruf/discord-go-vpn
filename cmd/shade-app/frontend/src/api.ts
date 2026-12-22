@@ -1,4 +1,5 @@
 import { Call, Events } from '@wailsio/runtime'
+import { sentence } from './format'
 
 // The Go side is internal/desktop (bound as main.service) and cmd/shade-app's
 // shell (main.shell); these types mirror their JSON.
@@ -21,6 +22,8 @@ export type Discord = {
   tunneled: boolean
   progress?: string
   error?: string
+  /** A problem the tunnel runs despite. */
+  warning?: string
   since?: string
   rtt_ms: number
   metered: boolean
@@ -30,6 +33,8 @@ export type Discord = {
 
 export type State = {
   logged_in: boolean
+  /** Signing out, which can take a while; nothing turns on meanwhile. */
+  signing_out: boolean
   account: Account
   server: string
   server_host?: string
@@ -74,19 +79,6 @@ export type RoomPreview = {
   max_members: number
 }
 
-export type RoomEvent = {
-  id: string
-  room_id: string
-  room_name: string
-  kind: string
-  actor_id: string
-  actor_nickname: string
-  target_id?: string
-  target_nickname?: string
-  detail?: string
-  at: string
-}
-
 export type LoginForm = { server: string; email: string; invite_code: string; nickname: string }
 export type LoginStarted = { email: string; code: string; expires_at: string }
 export type LoginResult = { error?: string }
@@ -107,7 +99,7 @@ export type Transfer = {
   folder?: boolean
   files: number
   bytes: number
-  progress?: { path: string; file: number; files: number; done: number; total: number }
+  progress?: { done: number; total: number }
   /** Where a receiver saves, and the names the dragged files and folders got there. */
   dir?: string
   saved?: string[]
@@ -136,7 +128,6 @@ export const api = {
   deleteRoom: (id: string): Promise<void> => core('DeleteRoom', id),
   /** Turns a room on or off on this PC, which remembers it; the "state" event follows. */
   switchRoom: (id: string, on: boolean): Promise<void> => core('SwitchRoom', id, on),
-  activity: async (): Promise<RoomEvent[]> => (await core('Activity')) ?? [],
   takeLink: (): Promise<Link | null> => core('TakeLink'),
   /** The screen the window showed before reopening in a new version, or empty. */
   reopenedScreen: (): Promise<string> => core('ReopenedScreen'),
@@ -171,8 +162,11 @@ export function on<T>(
   return Events.On(name, (ev: { data: unknown }) => fn(ev.data as T))
 }
 
-/** The text of a failed call: the Go side already translated it. */
-export function errorText(err: unknown): string {
+/** Why a call failed, as the sentence a control shows. */
+export const errorText = (err: unknown): string => sentence(errorReason(err))
+
+/** The same, to go after other words: the Go side already translated it. */
+export function errorReason(err: unknown): string {
   if (err instanceof Error) return err.message
   if (typeof err === 'string') return err
   return 'algo deu errado'

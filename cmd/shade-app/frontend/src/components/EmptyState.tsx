@@ -4,12 +4,10 @@ import type { ReactNode } from 'react'
 export function EmptyState({
   title,
   children,
-  art = <Orbits />,
   actions,
 }: {
   title: string
   children: ReactNode
-  art?: ReactNode
   actions?: ReactNode
 }) {
   return (
@@ -17,7 +15,7 @@ export function EmptyState({
       aria-label={title}
       className="flex min-w-0 flex-1 animate-enter flex-col items-center justify-center gap-[18px] px-10 py-6 text-center"
     >
-      {art}
+      <Orbits />
       <div className="flex max-w-[360px] flex-col gap-1.5">
         <h1 className="text-xl leading-[26px] font-semibold tracking-[-0.02em]">{title}</h1>
         <p className="text-pretty text-muted-foreground">{children}</p>

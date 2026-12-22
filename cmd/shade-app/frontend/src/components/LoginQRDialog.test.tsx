@@ -136,7 +136,7 @@ describe('LoginQRDialog', () => {
   it('shows why there is no QR and asks again when told to', async () => {
     const create = vi.spyOn(api, 'createLoginQR').mockRejectedValueOnce(new Error('sem resposta do servidor'))
     await open()
-    expect(document.querySelector('[role="alert"]')!.textContent).toContain('sem resposta do servidor')
+    expect(document.querySelector('[role="alert"]')!.textContent).toContain('Sem resposta do servidor.')
     expect(qr()).toBeNull()
 
     create.mockResolvedValue({ code: 'dois', expires_at: inTwoMinutes() })

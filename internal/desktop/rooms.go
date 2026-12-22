@@ -7,10 +7,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 )
 
-const (
-	activityLimit = 30
-	feedRetry     = 5 * time.Second
-)
+const feedRetry = 5 * time.Second
 
 func (a *App) Rooms() ([]apiclient.Room, error) {
 	a.mu.Lock()
@@ -79,12 +76,6 @@ func (a *App) DeleteRoom(id string) error {
 		return struct{}{}, c.DeleteRoom(ctx, id)
 	})
 	return err
-}
-
-func (a *App) Activity() ([]apiclient.Event, error) {
-	return call(a, func(ctx context.Context, c *apiclient.Client) ([]apiclient.Event, error) {
-		return c.Activity(ctx, activityLimit)
-	})
 }
 
 // change runs a change and tells the room interface at once, rather than

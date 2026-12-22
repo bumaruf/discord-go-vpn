@@ -46,3 +46,9 @@ export function showCode(code: string): string {
 export function cleanCode(code: string): string {
   return code.toUpperCase().replace(/[^A-Z0-9]/g, '')
 }
+
+/** The Go side's reason for an error, which it words to follow other text, ending in a full stop. */
+export const withFullStop = (reason: string) => (/[.!?…]$/.test(reason) ? reason : `${reason}.`)
+
+/** The reason standing alone, as a sentence. */
+export const sentence = (reason: string) => withFullStop(reason.charAt(0).toUpperCase() + reason.slice(1))

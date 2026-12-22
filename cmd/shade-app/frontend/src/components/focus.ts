@@ -1,10 +1,13 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
 /** The control Tab must land on to stay among count of them, or null when the browser's own move does. */
 export function wrapFocus(index: number, count: number, back: boolean): number | null {
   if (back) return index <= 0 ? count - 1 : null
   return index === -1 || index === count - 1 ? 0 : null
 }
+
+/** WebKitGTK names Shift+Tab only by its code. */
+export const isTab = (e: { key: string; code: string }) => e.key === 'Tab' || e.code === 'Tab'
 
 const focusable = 'a[href], button:enabled, input:enabled, select:enabled, textarea:enabled, [tabindex]'
 
@@ -53,7 +56,7 @@ export function useDialogFocus(panel: RefObject<HTMLElement | null>, onClose: ()
       if (e.key === 'Escape') {
         e.preventDefault()
         close.current()
-      } else if (e.key === 'Tab') {
+      } else if (isTab(e)) {
         const inside = controls(el)
         const next = wrapFocus(inside.indexOf(document.activeElement as HTMLElement), inside.length, e.shiftKey)
         if (next === null) return
@@ -81,4 +84,24 @@ export function useDialogFocus(panel: RefObject<HTMLElement | null>, onClose: ()
       if (back instanceof HTMLElement) back.focus()
     }
   }, [panel, opener])
+}
+
+/**
+ * Keeps Tab going round the window while no dialog holds it: past the last control, WebKitGTK gives
+ * the keyboard to the window around the page, which never gives it back.
+ */
+export function useWindowFocus() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!isTab(e) || e.defaultPrevented || openDialogs.length > 0) return
+      const all = controls(document.body)
+      const active = document.activeElement ?? document.body
+      const ahead = e.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING
+      if (active !== document.body && all.some((el) => active.compareDocumentPosition(el) & ahead)) return
+      e.preventDefault()
+      all.at(e.shiftKey ? -1 : 0)?.focus()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
 }

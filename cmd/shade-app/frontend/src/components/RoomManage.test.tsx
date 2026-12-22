@@ -127,8 +127,8 @@ it('goes back to the saved limit when the server refuses another', async () => {
   updateRoom.mockImplementation(refuse('o limite precisa ser de 2 a 253 pessoas'))
   await click('5')
   expect(limit()).toBe('8')
-  expect(button('5')!.closest('.flex-col')!.parentElement!.textContent).toContain('o limite precisa')
-  expect(errors()).toEqual(['o limite precisa ser de 2 a 253 pessoas'])
+  expect(button('5')!.closest('.flex-col')!.parentElement!.textContent).toContain('O limite precisa')
+  expect(errors()).toEqual(['O limite precisa ser de 2 a 253 pessoas.'])
 })
 
 it('shows the new code', async () => {
@@ -195,14 +195,14 @@ it('says beside the action what the server refused, and stays open', async () =>
   transferRoom.mockImplementation(refuse('essa pessoa não está na sala'))
   await click('Passar a sala para Duda')
   await click('Passar')
-  const row = [...drawer()!.querySelectorAll('li')].find((li) => li.textContent!.includes('essa pessoa não está na sala'))
+  const row = [...drawer()!.querySelectorAll('li')].find((li) => li.textContent!.includes('Essa pessoa não está na sala.'))
   expect(row?.textContent).toContain('Passar a sala para Duda?')
 
   api.deleteRoom = refuse('o servidor não respondeu')
   await click('Apagar sala')
-  expect(errors()).not.toContain('essa pessoa não está na sala')
+  expect(errors()).not.toContain('Essa pessoa não está na sala.')
   await click('Apagar sala')
-  expect(errors()).toContain('o servidor não respondeu')
+  expect(errors()).toContain('O servidor não respondeu.')
   expect(drawer()!.querySelector('h2')!.textContent).toBe(`Gerenciar ${mine.name}`)
 })
 
@@ -219,7 +219,7 @@ it('keeps the question open when leaving fails', async () => {
   api.leaveRoom = refuse('o servidor não respondeu')
   await click('Sair da sala')
   await act(async () => document.querySelector<HTMLElement>('[role="dialog"] [type="submit"]')!.click())
-  expect(drawer()!.textContent).toContain('o servidor não respondeu')
+  expect(drawer()!.textContent).toContain('O servidor não respondeu.')
 })
 
 it('offers a limit that is none of the ready-made ones', async () => {
@@ -253,7 +253,7 @@ it('keeps the question until its answer comes back', async () => {
   expect(updateRoom).not.toHaveBeenCalled()
 
   await act(async () => fail(new Error('o servidor não respondeu')))
-  expect(errors()).toEqual(['Tirar Duda da sala?', 'o servidor não respondeu'])
+  expect(errors()).toEqual(['Tirar Duda da sala?', 'O servidor não respondeu.'])
   expect(button('Cancelar')!.disabled).toBe(false)
 })
 
@@ -276,14 +276,21 @@ it('gives the focus back to Apagar sala when deleting is cancelled', async () =>
   expect(errors()).toEqual([])
 })
 
+it.each(['Passar a sala para Duda', 'Tirar Duda da sala'])('gives the focus back when the question is cancelled: %s', async (name) => {
+  await manage()
+  await click(name)
+  await click('Cancelar')
+  expect(document.activeElement).toBe(button(name))
+})
+
 it('says under the name and the code why each was refused', async () => {
   await manage()
   updateRoom.mockImplementation(refuse('nome recusado'))
   rotateCode.mockImplementation(refuse('código recusado'))
   await act(() => actor.fill('Nome', 'CS'))
   await click('Salvar')
-  expect(document.querySelector('form [role="alert"]')!.textContent).toBe('nome recusado')
+  expect(document.querySelector('form [role="alert"]')!.textContent).toBe('Nome recusado.')
   await click('Trocar o código')
-  expect(errors()).toEqual(['código recusado'])
-  expect(button('Trocar o código')!.parentElement!.parentElement!.textContent).toContain('código recusado')
+  expect(errors()).toEqual(['Código recusado.'])
+  expect(button('Trocar o código')!.parentElement!.parentElement!.textContent).toContain('Código recusado.')
 })

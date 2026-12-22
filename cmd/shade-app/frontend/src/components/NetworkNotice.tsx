@@ -5,8 +5,8 @@ import { Button } from './Button'
 import { EmptyState } from './EmptyState'
 import { Notice } from './Notice'
 
-/** Says, over a screen that needs the rooms network, why it isn't up and the one way out. */
-export function NetworkNotice({ state }: { state: State }) {
+/** Says, over a screen that needs the rooms network, why it isn't up and the one way out, once that is settled (useSettled). */
+export function NetworkNotice({ state, settled }: { state: State; settled: boolean }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const { state: network, error: reason } = state.network
@@ -25,6 +25,7 @@ export function NetworkNotice({ state }: { state: State }) {
 
   switch (network) {
     case 'no_service':
+      if (!settled) return null
       if (!state.service_stopped)
         return (
           <Notice tone="danger" title="O serviço do Shade não está respondendo neste PC">
@@ -36,7 +37,7 @@ export function NetworkNotice({ state }: { state: State }) {
           tone="danger"
           title="O serviço do Shade está parado neste PC"
           action={
-            <Button size="sm" disabled={busy} onClick={() => act(api.restartService)}>
+            <Button size="sm" busy={busy} onClick={() => act(api.restartService)}>
               <RotateCw />
               {busy ? 'Reiniciando…' : 'Reiniciar serviço'}
             </Button>
@@ -46,12 +47,13 @@ export function NetworkNotice({ state }: { state: State }) {
         </Notice>
       )
     case 'off':
+      if (!settled) return null
       return (
         <Notice
           tone="warning"
           title="A rede das salas está desligada neste PC"
           action={
-            <Button size="sm" disabled={busy} onClick={() => act(api.networkUp)}>
+            <Button size="sm" busy={busy} onClick={() => act(api.networkUp)}>
               Ligar
             </Button>
           }

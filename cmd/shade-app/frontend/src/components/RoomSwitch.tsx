@@ -10,7 +10,17 @@ export const switchTextColor: Record<RoomSwitchState, string> = {
 }
 
 /** Turns this PC's connection to a room on and off. onError hears why a click failed, and '' at each click. */
-export function RoomSwitch({ room, state, onError }: { room: Room; state: State; onError: (text: string) => void }) {
+export function RoomSwitch({
+  room,
+  state,
+  describedBy,
+  onError,
+}: {
+  room: Room
+  state: State
+  describedBy: string
+  onError: (text: string) => void
+}) {
   async function change(on: boolean) {
     onError('')
     try {
@@ -23,6 +33,7 @@ export function RoomSwitch({ room, state, onError }: { room: Room; state: State;
   return (
     <Switch
       label={`Conexão com a sala ${room.name}`}
+      describedBy={describedBy}
       state={roomSwitch(room, state)}
       disabled={serviceDown(state)}
       onChange={change}

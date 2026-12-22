@@ -93,6 +93,17 @@ func (a *App) CancelLogin() {
 // session, then ends the session on the server and here. The server releases a lease only with
 // the session, so it is revoked once the service reports both down, or when that takes too long.
 func (a *App) Logout() error {
+	// lending waits for a click already on its way to the service, which then comes down too.
+	a.lending.Lock()
+	a.mu.Lock()
+	already := a.signingOut
+	a.signingOut = true
+	a.mu.Unlock()
+	a.lending.Unlock()
+	if already {
+		return nil
+	}
+	a.publish()
 	quitCtx, cancelQuit := a.request()
 	a.quitTransfers(quitCtx)
 	cancelQuit()
@@ -100,14 +111,14 @@ func (a *App) Logout() error {
 	a.stopFeed()
 	_ = a.networkDown()
 	a.mu.Lock()
-	tunnelUp := !a.discord.idle()
+	tunnelUp := !a.discord.idle() || a.connectSent
 	a.mu.Unlock()
 	if tunnelUp {
 		// Not DiscordDisconnect, which would be remembered as the person's choice.
 		_ = a.disconnectDiscord()
 	}
 	waitCtx, cancel := a.request()
-	a.await(waitCtx, func() bool { return a.discord.idle() && a.network.down() })
+	a.await(waitCtx, func() bool { return a.discord.idle() && !a.connectSent && a.network.down() })
 	cancel()
 
 	ctx, cancel := a.request()
@@ -121,7 +132,7 @@ func (a *App) Logout() error {
 func (a *App) signedOut() {
 	apiclient.ForgetSession()
 	a.mu.Lock()
-	a.session, a.loggedIn = apiclient.Session{}, false
+	a.session, a.loggedIn, a.signingOut = apiclient.Session{}, false, false
 	a.mu.Unlock()
 	a.stopFeed()
 	a.forgetTransfers()

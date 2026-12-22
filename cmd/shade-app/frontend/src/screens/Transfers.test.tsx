@@ -39,6 +39,7 @@ beforeEach(async () => {
   await act(async () => root.render(<App />))
 })
 afterEach(() => {
+  vi.useRealTimers()
   act(() => root.unmount())
   document.body.replaceChildren()
 })
@@ -58,6 +59,25 @@ it('sends and receives with the room interface off without asking', async () => 
   await act(() => actor.fill('Código de 4 dígitos', '4821'))
   await act(() => actor.click('Continuar'))
   expect(claimTransfer.mock.calls).toEqual([['4821']])
+})
+
+it('keeps the keyboard on the button that failed, to try again', async () => {
+  const { acceptTransfer } = requests
+  await act(() => actor.click('Receber'))
+  await transfers(receiving)
+  let fail = (_: Error) => {}
+  acceptTransfer.mockImplementation(() => new Promise((_, reject) => (fail = reject)))
+  const accept = [...document.querySelectorAll<HTMLButtonElement>('section button')].find((b) => b.textContent === 'Receber')!
+  await act(async () => accept.click())
+  // A browser takes the focus from a disabled button.
+  expect([accept.disabled, accept.getAttribute('aria-disabled')]).toEqual([false, 'true'])
+  expect(text()).toContain('Ligando a rede das salas…')
+  await act(async () => accept.click())
+  expect(acceptTransfer).toHaveBeenCalledOnce()
+  await act(async () => fail(new Error('o serviço do Shade não está respondendo')))
+  expect(text()).toContain('O serviço do Shade não está respondendo.')
+  await act(async () => accept.click())
+  expect(acceptTransfer).toHaveBeenCalledTimes(2)
 })
 
 it('takes a drop only on the sending side, while it is free', async () => {
@@ -175,7 +195,7 @@ it('answers, cancels and closes the transfer on screen', async () => {
 })
 
 it('shows where a failed transfer stopped and why', async () => {
-  const progress = { path: 'a.jpg', file: 1, files: 3, done: 15, total: 30 }
+  const progress = { done: 15, total: 30 }
   await transfers({ ...sending, stage: 'failed', error: 'a conexão caiu', progress })
   expect(text()).toContain('Parou em 50%')
   expect(text()).toContain('A conexão caiu.')
@@ -191,7 +211,7 @@ it('shows the speed of what is moving', async () => {
     await act(async () => root.render(<App />))
     const MB = 1024 * 1024
     for (let i = 0; i <= 20; i++) {
-      const progress = { path: 'a.jpg', file: 1, files: 3, done: i * MB, total: 100 * MB }
+      const progress = { done: i * MB, total: 100 * MB }
       await transfers({ ...sending, stage: 'moving', peer: 'Lia', progress })
       await act(() => vi.advanceTimersByTimeAsync(200))
     }
@@ -205,7 +225,9 @@ it.each([
   ['no_service', 'O serviço do Shade não está respondendo neste PC'],
   ['unavailable', 'Este servidor está sem salas'],
 ] as const)('says why it cannot transfer: %s', async (network, says) => {
+  vi.useFakeTimers()
   await act(async () => actor.emit('state', { ...signedIn, network: { state: network } }))
+  await act(async () => vi.advanceTimersByTime(5000))
   expect(text()).toContain(says)
   await drop()
   expect(sendFiles).not.toHaveBeenCalled()

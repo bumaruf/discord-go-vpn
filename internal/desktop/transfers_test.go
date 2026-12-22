@@ -923,3 +923,29 @@ func TestOnlyAStoppedSendGoesAgain(t *testing.T) {
 		t.Errorf("the running send = %+v, want it untouched", tr)
 	}
 }
+
+// The service may restart, into an update for one, between the code and the answer.
+func TestAcceptingWaitsForARoomNetworkThatWentDown(t *testing.T) {
+	srv, link := transferflowtest.NewServer(), transferflowtest.NewLink()
+	app, _, svc := transferApp(t, srv, apiclient.TransferReceiver, link, false)
+	svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateConnected}})
+	eventually(t, func() bool { return app.State().Network.State == NetworkConnected })
+	sender := counterpart(srv, apiclient.TransferSender, link)
+	claimed := claimFrom(t, app, sender, dragged(t, map[string]string{"a.jpg": "um"}))
+	svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateStopped}})
+	eventually(t, func() bool { return app.State().Network.State == NetworkOff })
+
+	accepted := make(chan error, 1)
+	go func() { accepted <- app.AcceptTransfer(claimed.ID) }()
+	if req := svc.next(t); req.Op != control.OpRoomsUp {
+		t.Fatalf("request = %+v, want the rooms up", req)
+	}
+	if st := srv.State(); st != apiclient.TransferClaimed {
+		t.Fatalf("server state %q before the rooms are up, want claimed", st)
+	}
+	svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateConnected}})
+	if err := <-accepted; err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, func() bool { return srv.State() == apiclient.TransferAccepted })
+}

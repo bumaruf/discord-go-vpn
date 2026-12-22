@@ -62,9 +62,11 @@ type App struct {
 	// savingSettings orders the writes of app.json; it is taken before mu.
 	savingSettings sync.Mutex
 
-	mu          sync.Mutex
-	session     apiclient.Session
-	loggedIn    bool
+	mu       sync.Mutex
+	session  apiclient.Session
+	loggedIn bool
+	// signingOut refuses to turn anything on while Logout waits for what is on to come down.
+	signingOut  bool
 	cancelLogin context.CancelFunc
 	cancelFeed  context.CancelFunc
 	// feedOpened says the events opened and no retryUnavailable used it yet.
@@ -72,8 +74,11 @@ type App struct {
 	service    *control.Conn
 	network    Network
 	discord    Discord
-	settings   Settings
-	link       *Link
+	// connectSent says the service was asked for the tunnel and hasn't shown it since, so an idle
+	// Discord isn't the last word.
+	connectSent bool
+	settings    Settings
+	link        *Link
 	// discordRestored says this run already put the account's tunnel back as it was left.
 	discordRestored bool
 	// lentSession is the last session token the service took with the room network.
@@ -128,6 +133,17 @@ func (a *App) Start(ctx context.Context) {
 	go a.followService(ctx)
 }
 
+// mayTurnOn says why nothing can turn on now, if so. Callers hold mu.
+func (a *App) mayTurnOn() error {
+	switch {
+	case !a.loggedIn:
+		return errSignedOut
+	case a.signingOut:
+		return errSigningOut
+	}
+	return nil
+}
+
 func (a *App) client() *apiclient.Client {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -161,8 +177,10 @@ func (a *App) failed(err error) error {
 
 // State is everything the window draws its frame from.
 type State struct {
-	LoggedIn bool              `json:"logged_in"`
-	Account  apiclient.Account `json:"account"`
+	LoggedIn bool `json:"logged_in"`
+	// SigningOut is a logout under way, which can take a while.
+	SigningOut bool              `json:"signing_out"`
+	Account    apiclient.Account `json:"account"`
 	// Server is in BaseURL's spelling, as Link.Server.
 	Server        string  `json:"server"`
 	ServerHost    string  `json:"server_host,omitempty"`
@@ -190,7 +208,7 @@ func (a *App) State() State {
 		server = canonical
 	}
 	return State{
-		LoggedIn: a.loggedIn, Account: a.session.Account, Server: server, ServerHost: apiclient.Host(server),
+		LoggedIn: a.loggedIn, SigningOut: a.signingOut, Account: a.session.Account, Server: server, ServerHost: apiclient.Host(server),
 		DefaultServer: apiclient.DefaultServer, Network: a.network, Discord: a.discord, RoomsOff: a.roomsOff(),
 		Version: a.version, Pages: apiclient.PagesFor(server),
 		HostName: hostName(a.session.Account.Nickname), ServiceStopped: a.serviceStopped,

@@ -45,6 +45,7 @@
 /* The app's own: the panel and the Android app don't have them. */
 :root {
   --app-bar: 52px;
+  --drawer: 388px;
 
   --surface-sunken: #050505;
   --surface-inset: #080808;

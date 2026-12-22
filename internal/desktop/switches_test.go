@@ -410,10 +410,12 @@ func TestNothingElseTheWindowDoesTurnsARememberedRoomOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc.expect(t, control.OpConnect)
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseStarting}})
 	if err := app.DiscordDisconnect(); err != nil {
 		t.Fatal(err)
 	}
 	svc.expect(t, control.OpDisconnect)
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
 	if _, err := app.JoinRoom("y"); err != nil {
 		t.Fatal(err)
 	}

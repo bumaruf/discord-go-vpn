@@ -192,3 +192,27 @@ func TestRestartKeepsRoomsSwitchedOff(t *testing.T) {
 		t.Errorf("from a file without switched_off: online %v, switched off %v; want every room on", online, off)
 	}
 }
+
+// A renewal asked for right after joining can be answered before the refresh, with the old addresses.
+func TestTheRefreshTellsTheAccountItsRoomsChanged(t *testing.T) {
+	ctx := context.Background()
+	f := newFixtureWith(t, func(*rooms.Connections) rooms.Notifier { return heldNotifier{} })
+	if _, err := f.conns.Connect(ctx, rooms.ConnectRequest{ID: "c1", AccountID: otavio.ID, PubKey: "key-otavio"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Create(ctx, otavio, "X", 5); err != nil {
+		t.Fatal(err)
+	}
+	broker := rooms.NewBroker()
+	f.conns.SetBroker(broker)
+	sub, unsubscribe := broker.Subscribe(otavio.ID)
+	defer unsubscribe()
+	f.conns.Refresh(otavio.ID)
+	if sub.Take()&rooms.SignalRooms == 0 {
+		t.Error("the account isn't told to renew for its new address")
+	}
+	f.conns.Refresh(otavio.ID)
+	if sub.Take()&rooms.SignalRooms != 0 {
+		t.Error("a refresh that changed nothing told the account to renew")
+	}
+}

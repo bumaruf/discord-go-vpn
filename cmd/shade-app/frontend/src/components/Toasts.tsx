@@ -6,7 +6,7 @@ import { onToast, shownToast } from './toast'
 export function Toasts() {
   const current = useSyncExternalStore(onToast, shownToast)
   return (
-    <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-4 z-60 flex justify-center">
+    <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-4 z-60 flex justify-center [body:has([data-drawer])_&]:right-(--drawer)">
       {current && (
         <div
           key={current.id}

@@ -1,10 +1,7 @@
-import type { Discord as ServiceDiscord, Room, State } from './api'
+import type { Discord, Room, State } from './api'
 import type { SwitchState } from './components/Switch'
-import { formatRate, since } from './format'
+import { formatRate, sentence, since, withFullStop } from './format'
 import { roomSwitch, serviceDown } from './rooms'
-
-/** desktop.Discord with the problem the tunnel runs despite. */
-export type Discord = ServiceDiscord & { warning?: string }
 
 /**
  * Where Discord's tunnel is. "outside" is a tunnel still wanted with Discord on the normal
@@ -29,19 +26,25 @@ const phaseOf = (state: State) => (state.discord.phase === 'idle' ? 'idle' : 'bu
 
 /**
  * What the person asked of the tunnel, until the service shows it. It takes the clicks one at a
- * time, so due holds the phases still to come, in order.
+ * time, so due holds the phases still to come, in order. since tells the tunnel that was up apart
+ * from the next one, when the phases between them went by unseen.
  */
-export type TunnelAsk = { on: boolean; due: ('idle' | 'busy')[] }
+export type TunnelAsk = { on: boolean; due: ('idle' | 'busy')[]; since?: string }
 
 export function askTunnel(last: TunnelAsk | null, on: boolean, state: State): TunnelAsk {
   const due = last?.due ?? []
   const next = on ? 'busy' : 'idle'
-  return { on, due: (due.at(-1) ?? phaseOf(state)) === next ? due : [...due, next] }
+  return {
+    on,
+    due: (due.at(-1) ?? phaseOf(state)) === next ? due : [...due, next],
+    since: last ? last.since : state.discord.since,
+  }
 }
 
 /** What is left of an ask once the service is in this state. */
 export function settleAsk(ask: TunnelAsk | null, state: State): TunnelAsk | null {
   if (!ask || serviceDown(state)) return null
+  if (ask.on && state.discord.healthy && state.discord.since !== ask.since) return null
   const due = ask.due[0] === phaseOf(state) ? ask.due.slice(1) : ask.due
   if (due.length === 0) return null
   return due === ask.due ? ask : { ...ask, due }
@@ -82,17 +85,13 @@ function runningStatus(d: Discord, now: number): { kind: TunnelKind; line: strin
   // statustext's word for a tunnel on its way down, whoever turned it off.
   if (d.label === 'desligado') return { kind: 'stopping', line: lines.stopping }
   // The error of the last attempt outlives it, so the line stays put while the service tries again.
-  if (d.error && d.tunneled) return { kind: 'reconnecting', line: `Reconectando… ${capitalized(withFullStop(d.error))}` }
+  if (d.error && d.tunneled) return { kind: 'reconnecting', line: `Reconectando… ${sentence(d.error)}` }
   if (d.error)
     return { kind: 'outside', line: `O Discord está na rede normal, e o app segue tentando. Motivo: ${withFullStop(d.error)}` }
   return { kind: 'connecting', line: d.progress || lines.connecting }
 }
 
-/** The service's reason, which it words to follow another text, ending in a full stop. */
-const withFullStop = (reason: string) => (/[.!?…]$/.test(reason) ? reason : `${reason}.`)
-const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
-
-export type TunnelMeasure = { kind: 'rtt' | 'download' | 'upload'; value: string }
+type TunnelMeasure = { kind: 'rtt' | 'download' | 'upload'; value: string }
 
 /** The readings of a tunnel that is on; download and upload only from a transport that meters traffic. */
 export function tunnelMeasures(d: Discord): TunnelMeasure[] {

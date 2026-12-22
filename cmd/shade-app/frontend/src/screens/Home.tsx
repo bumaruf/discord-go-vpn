@@ -1,5 +1,5 @@
 import { Check, Copy, KeyRound, Plus, Smartphone, Upload } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import type { Room, State } from '../api'
 import type { Screen } from '../App'
 import { Button, IconButton } from '../components/Button'
@@ -11,18 +11,26 @@ import { RoomsError } from '../components/RoomsError'
 import { RoomSwitch, switchTextColor } from '../components/RoomSwitch'
 import { toast } from '../components/toast'
 import { useCopy } from '../components/useCopy'
-import { useLasting } from '../components/useLasting'
 import { useTunnel } from '../components/useTunnel'
 import { headline, type HeadlineTone } from '../home'
 import { myAddress, roomConnection, roomSummary, serviceDown, type RoomSwitchState } from '../rooms'
 import type { RoomList } from '../store'
 
-// The app looks for the service every 3 s, which restarts into an update, and brings the rooms
-// network up a moment after finding it.
-const settleMs = 4500
-
 /** What is on, in one sentence, and the switches: Discord's tunnel and one per room. */
-export function Home({ state, list, go }: { state: State; list: RoomList; go: (s: Screen) => void }) {
+export function Home({
+  state,
+  list,
+  settled,
+  go,
+  sendFiles,
+}: {
+  state: State
+  list: RoomList
+  settled: boolean
+  go: (s: Screen) => void
+  /** Opens the files on the side that sends. */
+  sendFiles: () => void
+}) {
   const { rooms, error, reload } = list
   const { tunnel, turn } = useTunnel(state)
   const [phoneLogin, setPhoneLogin] = useState(false)
@@ -31,8 +39,6 @@ export function Home({ state, list, go }: { state: State; list: RoomList; go: (s
   const network = state.network.state
   const down = serviceDown(state)
   const roomsWanted = rooms?.some((r) => !state.rooms_off.includes(r.id)) ?? false
-  const networkOff = useLasting(network === 'off' && roomsWanted, settleMs)
-  const missing = useLasting(down, settleMs)
 
   return (
     // No height of its own, so the rooms scroll here and not the whole screen.
@@ -46,7 +52,7 @@ export function Home({ state, list, go }: { state: State; list: RoomList; go: (s
           <span className="truncate">{text}</span>
         </h1>
         <div className="flex flex-none gap-2">
-          <Button variant="outline" size="sm" onClick={() => go({ name: 'transfers' })}>
+          <Button variant="outline" size="sm" onClick={sendFiles}>
             <Upload />
             Enviar arquivo
           </Button>
@@ -57,7 +63,7 @@ export function Home({ state, list, go }: { state: State; list: RoomList; go: (s
         </div>
       </div>
 
-      {((down && state.service_stopped) || missing || networkOff) && <NetworkNotice state={state} />}
+      {(down || (network === 'off' && roomsWanted)) && <NetworkNotice state={state} settled={settled} />}
 
       <DiscordCard state={state} tunnel={tunnel} turn={turn} />
 
@@ -132,6 +138,7 @@ const roomLooks: Record<RoomSwitchState, { row: string; dot: string }> = {
 function RoomRow({ room, state, open }: { room: Room; state: State; open: () => void }) {
   const [error, setError] = useState('')
   const { copied, copy } = useCopy()
+  const status = useId()
   const me = state.account.id
   const people = roomSummary(room, me)
   const connection = roomConnection(room, state)
@@ -166,6 +173,8 @@ function RoomRow({ room, state, open }: { room: Room; state: State; open: () => 
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
         <span
+          id={status}
+          aria-live="polite"
           className={cn(
             'flex items-center gap-[7px] text-[13px] leading-[18px] font-medium transition-colors duration-240',
             switchTextColor[connection.state],
@@ -193,7 +202,7 @@ function RoomRow({ room, state, open }: { room: Room; state: State; open: () => 
           </IconButton>
         </div>
       )}
-      <RoomSwitch room={room} state={state} onError={setError} />
+      <RoomSwitch room={room} state={state} describedBy={status} onError={setError} />
     </li>
   )
 }

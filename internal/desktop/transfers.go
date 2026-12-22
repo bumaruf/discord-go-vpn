@@ -48,11 +48,8 @@ var (
 )
 
 type TransferProgress struct {
-	Path  string `json:"path"`
-	File  int    `json:"file"`
-	Files int    `json:"files"`
-	Done  int64  `json:"done"`
-	Total int64  `json:"total"`
+	Done  int64 `json:"done"`
+	Total int64 `json:"total"`
 }
 
 // Transfer is a file transfer as the window draws it. Role is the server's.
@@ -148,6 +145,10 @@ func (a *App) findTransfer(id string) *transferRun {
 // there. The start counts in flows; the returned context ends with the transfer's cancel.
 func (a *App) takeSide(r *transferRun) (context.Context, error) {
 	a.mu.Lock()
+	if err := a.mayTurnOn(); err != nil {
+		a.mu.Unlock()
+		return nil, err
+	}
 	for _, other := range a.transfers {
 		if other.Role == r.Role && !other.ended() {
 			a.mu.Unlock()
@@ -349,7 +350,8 @@ func (a *App) watchOffer(ctx context.Context, r *transferRun) {
 	}
 }
 
-// AcceptTransfer receives a claimed offer into Downloads/Shade, reporting with EventTransfers.
+// AcceptTransfer receives a claimed offer into Downloads/Shade, reporting with EventTransfers. An
+// offer whose accept failed here can be accepted again.
 func (a *App) AcceptTransfer(id string) error {
 	if !a.awaitingAccept(id) {
 		return errTransferEnded
@@ -362,7 +364,8 @@ func (a *App) AcceptTransfer(id string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return errors.New(errtext.Translate(err))
 	}
-	flow, err := a.newFlow()
+	// The offer outlives a room network that went down since, and the server's accept doesn't.
+	flow, err := a.startFlow(a.ctx)
 	if err != nil {
 		return err
 	}
@@ -589,7 +592,7 @@ func (a *App) reportFlow(r *transferRun, flow *transferflow.Flow) {
 
 func (a *App) reportProgress(r *transferRun, p transfer.Progress) {
 	a.mu.Lock()
-	r.Progress = &TransferProgress{Path: p.Path, File: p.File, Files: p.Files, Done: p.Done, Total: p.Total}
+	r.Progress = &TransferProgress{Done: p.Done, Total: p.Total}
 	now := time.Now()
 	due := p.Done == p.Total || now.Sub(r.lastProgress) >= progressEvery
 	if due {

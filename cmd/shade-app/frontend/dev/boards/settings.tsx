@@ -18,7 +18,6 @@ export default {
   'autostart-refused': settings({ autostart: async () => false, setAutostart: refuses }, (actor) =>
     actor.click('Iniciar com o sistema'),
   ),
-  leaving: settings({ logout: () => new Promise(() => {}) }, (actor) => actor.click('Sair da conta')),
   'long-names': settings({
     state: async () => ({
       ...signedIn,
@@ -27,4 +26,5 @@ export default {
       version: 'v2.0.0-rc.12',
     }),
   }),
+  'signing-out': { render: () => <App />, api: { state: async () => ({ ...signedIn, signing_out: true }) } },
 } satisfies Boards

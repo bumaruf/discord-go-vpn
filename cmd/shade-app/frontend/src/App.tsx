@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
 import { api, on, type Link, type Room } from './api'
+import { Centered } from './components/Centered'
+import { useWindowFocus } from './components/focus'
 import { Shell } from './components/Shell'
+import { Spinner } from './components/Spinner'
+import { useSettled } from './components/useSettled'
 import { Home } from './screens/Home'
 import { Login } from './screens/Login'
 import { Rooms } from './screens/Rooms'
@@ -19,11 +23,13 @@ export type Screen =
   | { name: 'settings' }
 
 export function App() {
+  useWindowFocus()
   const state = useAppState()
   const loggedIn = state?.logged_in ?? false
   const roomList = useRooms(loggedIn)
   const { rooms } = roomList
   const transfers = useTransfers(loggedIn)
+  const settled = useSettled(state)
   const [screen, setScreen] = useState<Screen>({ name: 'home' })
   // Outlives the rooms screen, which comes back from another tab on the same room.
   const [lastRoom, setLastRoom] = useState<Room | null>(null)
@@ -33,9 +39,11 @@ export function App() {
     api.reopenedScreen().then((saved) => saved && setScreen(restoredScreen(saved)))
   }, [])
 
+  // A reopened window comes back on the room too, which the rooms screen names only once picked.
+  const shown = screen.name === 'rooms' && lastRoom ? JSON.stringify({ name: 'room', id: lastRoom.id }) : JSON.stringify(screen)
   useEffect(() => {
-    api.setScreen(JSON.stringify(screen))
-  }, [screen])
+    api.setScreen(shown)
+  }, [shown])
 
   useEffect(() => {
     const open = (link: Link) => {
@@ -64,15 +72,29 @@ export function App() {
   if (!loggedIn)
     return <Login state={state} invite={invite} roomServer={roomServer} onDropInvite={() => setInvite(null)} />
 
+  if (state.signing_out)
+    return (
+      <Centered>
+        <p role="status" className="flex items-center gap-2 text-muted-foreground">
+          <Spinner />
+          Saindo da conta…
+        </p>
+      </Centered>
+    )
+
   const section = sectionOf(screen)
+  const sendFiles = () => {
+    transfers.show('send')
+    setScreen({ name: 'transfers' })
+  }
 
   return (
     <Shell state={state} rooms={rooms} section={section} go={setScreen}>
-      {screen.name === 'home' && <Home state={state} list={roomList} go={setScreen} />}
+      {screen.name === 'home' && <Home state={state} list={roomList} settled={settled} go={setScreen} sendFiles={sendFiles} />}
       {section === 'rooms' && (
-        <Rooms state={state} list={roomList} screen={screen} last={lastRoom} onShown={setLastRoom} go={setScreen} />
+        <Rooms state={state} list={roomList} settled={settled} screen={screen} last={lastRoom} onShown={setLastRoom} go={setScreen} />
       )}
-      {screen.name === 'transfers' && <Transfers state={state} transfers={transfers} />}
+      {screen.name === 'transfers' && <Transfers state={state} transfers={transfers} settled={settled} />}
       {screen.name === 'settings' && <Settings state={state} />}
     </Shell>
   )

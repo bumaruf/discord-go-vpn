@@ -372,13 +372,17 @@ func (c *Connections) Refresh(accountID string) {
 		return
 	}
 	conn := c.byID[id]
-	before := c.roomMates(conn)
+	before, had := c.roomMates(conn), conn.Memberships
 	if err := c.setRooms(conn, memberships, conn.SwitchedOff); err != nil {
 		log.Printf("rooms: updating the peer of %s: %v", wireguard.ShortKey(conn.PubKey), err)
 		return
 	}
 	c.broker.Notify(SignalPeers, append(before, c.roomMates(conn)...)...)
 	c.broker.Notify(SignalPeers, accountID)
+	if !slices.Equal(had, memberships) {
+		// The device may have renewed before this, and been given the addresses from before.
+		c.broker.Notify(SignalRooms, accountID)
+	}
 }
 
 // Get returns the account's connection, if it has one.

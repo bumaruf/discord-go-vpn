@@ -41,7 +41,7 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | período | period | O intervalo de consumo escolhido no painel: hoje, 7 dias, 30 dias ou desde o início. Vai na URL como `?period=`. |
 | túnel | tunnel | O túnel WireGuard por onde passa o Discord, levantado pelo transporte do cliente. |
 | perfil | profile | Configuração WireGuard que o cliente usa: a que vem de um lease ou, no app Android, um `.conf`. |
-| app | desktop app | O Shade de PC, um programa só: o `shade` no Linux e o `shade.exe` no Windows. Aberto, mostra a janela (túnel do Discord, salas e conta) e só fala com o serviço, que o mesmo arquivo roda. Fica na bandeja ao fechar a janela. |
+| app | desktop app | O Shade de PC, um programa só: o `shade` no Linux e o `shade.exe` no Windows. Aberto, mostra a janela (túnel do Discord, salas, arquivos e conta) e só fala com o serviço, que o mesmo arquivo roda. Fica na bandeja ao fechar a janela. |
 | janela | window | O app aberto na tela. No Linux, o `shade` leva a janela dentro e a carrega da memória só quando o WebKitGTK 6 existe (`internal/window`). |
 | bandeja | tray | O ícone do app na área de notificação, onde ele fica ao fechar a janela. |
 | serviço | service | O processo com privilégio que segura o túnel do Discord e a rede das salas e atende o app: no Linux, root sob o systemd, pelo socket de controle; no Windows, o serviço `shade` como SYSTEM, pelo pipe `\\.\pipe\shade`. |
@@ -68,7 +68,7 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | ligar, desligar (a sala) | turn a room on, turn a room off | Entrar e sair da rede de uma sala neste PC sem deixar de ser membro: o endereço na sala continua reservado. Uma sala nova começa ligada. |
 | desligado | switched off | O membro que está conectado, mas com aquela sala desligada neste momento. Campo `switched_off`. Diferente de *offline*, que é sem conexão. |
 | conexão direta | direct connection | O caminho entre dois PCs da mesma sala sem passar pelo servidor (P2P); sem ela, o tráfego vai **via servidor** (relay). |
-| atividade | activity | O feed com o que aconteceu nas salas da conta: entradas, saídas, expulsões, nome e limite novos, código trocado, sala passada. |
+| atividade | activity | O registro do que aconteceu nas salas da conta: entradas, saídas, expulsões, nome e limite novos, código trocado, sala passada. O servidor grava e serve em `/v2/activity`; o app não mostra. |
 | configurações | settings | Os limites que o painel muda sem reiniciar o servidor: quem cria salas, salas por conta, pessoas por sala e túneis do Discord por conta. |
 | configurações do app | app settings | As preferências locais da tela Configurações do app, aberta pelo menu da conta, como iniciar com o sistema. O mesmo arquivo (`app.json`) guarda como cada conta deixou o túnel e as salas. Não confundir com as configurações do servidor. |
 | suspender (conta) | suspend | Bloquear uma conta: sessões, túneis e conexão de sala caem na hora, e ela não entra de novo até ser reativada. |

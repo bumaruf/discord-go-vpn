@@ -49,7 +49,7 @@ export function useRooms(enabled: boolean): RoomList {
     },
     [reload],
   )
-  const add = useCallback((room: Room) => change((list) => [...list.filter((r) => r.id !== room.id), room]), [change])
+  const add = useCallback((room: Room) => change((list) => (list.some((r) => r.id === room.id) ? list : [...list, room])), [change])
   const remove = useCallback((id: string) => change((list) => list.filter((r) => r.id !== id)), [change])
 
   useEffect(() => {

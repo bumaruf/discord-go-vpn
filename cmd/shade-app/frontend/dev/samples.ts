@@ -32,6 +32,7 @@ export const roomsUp: Network = { state: 'connected', addresses: ['10.20.3.4/24'
 
 export const signedIn: State = {
   logged_in: true,
+  signing_out: false,
   account: me,
   server: 'https://shade.exemplo.com',
   server_host: 'shade.exemplo.com',
@@ -96,7 +97,6 @@ export const rooms: Room[] = [
 export const sampleApi: Partial<Api> = {
   state: async () => signedIn,
   rooms: async () => rooms,
-  activity: async () => [],
   transfers: async () => [],
   takeLink: async () => null,
   reopenedScreen: async () => '',

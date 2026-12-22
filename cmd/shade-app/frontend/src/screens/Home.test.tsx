@@ -58,6 +58,7 @@ it('turns the tunnel on, at once in the switch and in the title', async () => {
   expect(discordConnect).toHaveBeenCalledOnce()
   expect(tunnelSwitch().getAttribute('aria-checked')).toBe('true')
   expect(title()).toMatch(/^Conectando o Discord…/)
+  expect(document.getElementById(tunnelSwitch().getAttribute('aria-describedby')!)!.textContent).toMatch(/^Conectando…/)
   await now({ discord: starting })
   await now({ discord: discordOn })
   expect(title()).toMatch(/^Discord no túnel/)
@@ -107,6 +108,8 @@ it('turns each room on and off on its own, connecting until its address is there
   expect(switchRoom).toHaveBeenLastCalledWith(minecraft.id, true)
   await now({ rooms_off: [] })
   expect(row(minecraft).textContent).toContain('Conectando…')
+  const words = document.getElementById(roomSwitch(minecraft).getAttribute('aria-describedby')!)!
+  expect([words.textContent, words.getAttribute('aria-live')]).toEqual(['Conectando…', 'polite'])
   await now({ network: { ...roomsUp, addresses: [...roomsUp.addresses!, '10.20.12.3/24'] } })
   expect(row(minecraft).textContent).toContain('Conectada')
   expect(row(minecraft).textContent).toContain('10.20.12.3')
@@ -119,7 +122,7 @@ it('says in the room itself why its switch did not work', async () => {
   await open()
   switchRoom.mockRejectedValueOnce(new Error('não deu para salvar a escolha'))
   await act(async () => roomSwitch(cs).click())
-  expect(row(cs).querySelector('[role="alert"]')!.textContent).toBe('não deu para salvar a escolha')
+  expect(row(cs).querySelector('[role="alert"]')!.textContent).toBe('Não deu para salvar a escolha.')
   expect(document.querySelectorAll('[role="alert"]')).toHaveLength(1)
   await act(async () => roomSwitch(cs).click())
   expect(document.querySelector('[role="alert"]')).toBeNull()
@@ -132,6 +135,13 @@ it('keeps the rooms in the order the server sends, whoever is online', async () 
   expect(names()).toEqual(list.map((r) => r.name))
   await now({ rooms_off: [cs.id] })
   expect(names()).toEqual(list.map((r) => r.name))
+})
+
+it('says so when a copy fails', async () => {
+  await open()
+  Object.assign(api, { copyText: async () => false })
+  await click('Copiar seu IP em CS de domingo, 10.20.8.2')
+  expect(shownToast()?.text).toBe('Não deu para copiar. Tente de novo.')
 })
 
 it('copies my address in a room and opens the room from its name', async () => {
@@ -155,7 +165,10 @@ it('tells the person to restart the PC only once the service stays away', async 
   vi.useFakeTimers()
   await open({ discord: discordOff, network: { state: 'no_service' } })
   expect(title()).toBe('Serviço fora do ar · nada liga até ele voltar')
-  expect(document.querySelector('[role="alert"]')).toBeNull()
+  for (const tab of ['Arquivos', 'Salas', 'Início']) {
+    await act(async () => [...document.querySelectorAll<HTMLElement>('header nav button')].find((b) => b.textContent!.startsWith(tab))!.click())
+    expect(document.querySelector('[role="alert"]')).toBeNull()
+  }
   await act(async () => vi.advanceTimersByTime(5000))
   expect(document.querySelector('[role="alert"]')!.textContent).toContain('Reinicie o PC')
 })
@@ -188,7 +201,7 @@ it('shows only Discord on a server without rooms', async () => {
 it('says so when the rooms do not load', async () => {
   let list: () => Promise<Room[]> = () => Promise.reject(new Error('o servidor não respondeu'))
   await open({}, () => list())
-  expect(document.querySelector('[role="alert"]')!.textContent).toContain('o servidor não respondeu')
+  expect(document.querySelector('[role="alert"]')!.textContent).toContain('O servidor não respondeu.')
   list = async () => rooms
   await click('Tentar de novo')
   expect(rows()).toHaveLength(3)
@@ -201,4 +214,8 @@ it('opens the files and the phone login from its shortcuts', async () => {
   await click('Fechar')
   await click('Enviar arquivo')
   expect(title()).toBe('Arquivos')
+  await click('Receber')
+  await click('Início')
+  await click('Enviar arquivo')
+  expect(document.body.textContent).toContain('Solte arquivos ou pastas aqui')
 })

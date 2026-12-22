@@ -1,6 +1,7 @@
 import { Copy, Download, File, Folder, Link, RotateCw, Upload, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, errorText, on, type State, type Transfer } from '../api'
+import { Avatar } from '../components/Avatar'
 import { Button } from '../components/Button'
 import { CodeBoxes } from '../components/CodeBoxes'
 import { cn } from '../components/cn'
@@ -10,6 +11,7 @@ import { ProgressBar } from '../components/ProgressBar'
 import { Tabs, tabId } from '../components/Tabs'
 import { TextField } from '../components/TextField'
 import { toast } from '../components/toast'
+import { useCopy } from '../components/useCopy'
 import { useNow } from '../components/useNow'
 import { speed, transferView, type TransferView } from '../transfer'
 import type { Side, Transfers as Sides } from '../useTransfers'
@@ -22,7 +24,7 @@ const sides: { value: Side; label: string }[] = [
 ]
 
 /** Send dragged or picked files to another PC with a 4-digit code, or receive with one, a step at a time. */
-export function Transfers({ state, transfers }: { state: State; transfers: Sides }) {
+export function Transfers({ state, transfers, settled }: { state: State; transfers: Sides; settled: boolean }) {
   const { side, show, sending, receiving } = transfers
   const now = useNow()
   const noService = state.network.state === 'no_service'
@@ -60,7 +62,7 @@ export function Transfers({ state, transfers }: { state: State; transfers: Sides
         {view && [view.title, view.text].filter(Boolean).join('. ')}
       </p>
 
-      {noService && <NetworkNotice state={state} />}
+      {noService && <NetworkNotice state={state} settled={settled} />}
 
       <div
         ref={panel}
@@ -71,7 +73,7 @@ export function Transfers({ state, transfers }: { state: State; transfers: Sides
         className="flex flex-col outline-none"
       >
         {current && view && !claiming ? (
-          <TransferCard key={side} transfer={current} view={view} transfers={transfers} />
+          <TransferCard key={side} transfer={current} view={view} transfers={transfers} networkUp={networkUp} />
         ) : side === 'send' ? (
           <DropZone transfers={transfers} blocked={noService} />
         ) : (
@@ -118,7 +120,7 @@ function DropZone({ transfers, blocked }: { transfers: Sides; blocked: boolean }
             Sem limite de tamanho. Você recebe um código para passar a quem vai receber.
           </span>
         </div>
-        <Button variant="outline" disabled={!free} onClick={transfers.pick}>
+        <Button variant="outline" busy={!free} disabled={blocked} onClick={transfers.pick}>
           Escolher arquivos
         </Button>
       </div>
@@ -166,7 +168,7 @@ function CodeForm({
         </span>
         <div className="flex gap-2">
           {starting && <CancelButton transfer={starting} size="md" />}
-          <Button type="submit" disabled={busy || blocked || code.length !== codeLength}>
+          <Button type="submit" busy={busy} disabled={blocked || code.length !== codeLength}>
             {busy ? 'Buscando…' : 'Continuar'}
           </Button>
         </div>
@@ -177,17 +179,22 @@ function CodeForm({
 
 const card = 'flex animate-enter flex-col rounded-[18px] border border-line bg-card p-5 shadow-raised'
 
-function TransferCard({ transfer: t, view: v, transfers }: { transfer: Transfer; view: TransferView; transfers: Sides }) {
+function TransferCard({
+  transfer: t,
+  view: v,
+  transfers,
+  networkUp,
+}: {
+  transfer: Transfer
+  view: TransferView
+  transfers: Sides
+  networkUp: boolean
+}) {
   return (
     <section aria-label={v.name} className={cn(card, 'gap-[18px]')}>
       {v.asker && (
         <div className="flex items-center gap-2.5">
-          <span
-            aria-hidden
-            className="flex size-7 flex-none items-center justify-center rounded-full border border-line-control bg-surface-hover text-xs font-semibold"
-          >
-            {(v.asker.trim()[0] ?? '?').toUpperCase()}
-          </span>
+          <Avatar nickname={v.asker} />
           <span className="min-w-0 truncate text-base leading-[22px] font-medium">{v.text}</span>
         </div>
       )}
@@ -212,7 +219,7 @@ function TransferCard({ transfer: t, view: v, transfers }: { transfer: Transfer;
 
       {v.code && <Code code={v.code} />}
       {v.step === 'waiting' && <Waiting view={v} />}
-      {v.step === 'answer' && <Answer transfer={t} />}
+      {v.step === 'answer' && <Answer transfer={t} networkUp={networkUp} />}
       {v.step === 'moving' && <Moving view={v} />}
       {v.step === 'done' && <Done view={v} close={() => transfers.close(transfers.side, t.id)} />}
       {v.step === 'failed' && <Failed transfer={t} view={v} transfers={transfers} />}
@@ -244,31 +251,33 @@ function CancelButton({ transfer, size = 'sm' }: { transfer: Transfer; size?: 's
   const [asked, setAsked] = useState(false)
   function cancel() {
     setAsked(true)
-    api.cancelTransfer(transfer.id).catch(() => setAsked(false))
+    api.cancelTransfer(transfer.id).catch((err: unknown) => {
+      setAsked(false)
+      toast(errorText(err), 'news')
+    })
   }
   return (
-    <Button variant="ghost" size={size} disabled={asked} onClick={cancel} className="text-muted-foreground">
+    <Button variant="ghost" size={size} busy={asked} onClick={cancel} className="text-muted-foreground">
       {asked ? 'Cancelando…' : 'Cancelar'}
     </Button>
   )
 }
 
 function Code({ code }: { code: string }) {
-  const { error, act } = useAct()
-  const copy = async () => {
-    if (await api.copyText(code)) toast('Código copiado. Mande para quem vai receber.')
+  const { copy } = useCopy()
+  const copyCode = async () => {
+    if (await copy('code', code)) toast('Código copiado. Mande para quem vai receber.')
   }
   return (
     <div className="flex flex-col gap-2.5">
       <span className="text-xs leading-4 text-muted-foreground">Código para quem vai receber</span>
       <div className="flex items-center justify-between gap-4">
         <CodeBoxes code={code} onCard />
-        <Button onClick={() => act(copy)}>
+        <Button onClick={copyCode}>
           <Copy />
           Copiar código
         </Button>
       </div>
-      <ErrorLine>{error}</ErrorLine>
     </div>
   )
 }
@@ -299,21 +308,23 @@ function DirectNotice({ children }: { children: ReactNode }) {
   )
 }
 
-function Answer({ transfer: t }: { transfer: Transfer }) {
+function Answer({ transfer: t, networkUp }: { transfer: Transfer; networkUp: boolean }) {
   const { busy, error, act } = useAct()
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-xs leading-4 text-faint">Vai para a pasta Downloads/Shade.</span>
+        <span role="status" className="text-xs leading-4 text-faint">
+          {busy && !networkUp ? 'Ligando a rede das salas… até 30 segundos' : 'Vai para a pasta Downloads/Shade.'}
+        </span>
         <div className="flex gap-2">
           <Button
             variant="ghost"
-            disabled={busy}
+            busy={busy}
             onClick={() => act(() => api.declineTransfer(t.id), () => toast('Pedido recusado'))}
           >
             Recusar
           </Button>
-          <Button disabled={busy} onClick={() => act(() => api.acceptTransfer(t.id))}>
+          <Button busy={busy} onClick={() => act(() => api.acceptTransfer(t.id))}>
             <Download />
             Receber
           </Button>
@@ -398,10 +409,10 @@ function Failed({ transfer: t, view: v, transfers }: { transfer: Transfer; view:
       <div className="flex justify-end gap-2">
         {t.role === 'sender' ? (
           <>
-            <Button variant="ghost" disabled={busy.send} onClick={close}>
+            <Button variant="ghost" busy={busy.send} onClick={close}>
               Fechar
             </Button>
-            <Button disabled={busy.send} onClick={() => resend(t.id)}>
+            <Button busy={busy.send} onClick={() => resend(t.id)}>
               <RotateCw />
               Gerar outro código
             </Button>

@@ -46,6 +46,7 @@ export default {
   ),
   'limit-refused': manage(cs, { updateRoom: refused('não consegui falar com o banco agora; tente de novo em instantes') }, '16'),
   'code-refused': manage(cs, { rotateCode: refused('não consegui falar com o servidor') }, 'Trocar o código'),
+  'code-changed': manage(cs, { rotateCode: async () => cs }, 'Trocar o código'),
   delete: manage(cs, {}, 'Apagar sala'),
   'delete-refused': manage(cs, { deleteRoom: refused('não consegui falar com o servidor') }, 'Apagar sala', 'Apagar sala'),
   leave: roomBoard(valheim, (actor) => actor.click('Sair da sala')),

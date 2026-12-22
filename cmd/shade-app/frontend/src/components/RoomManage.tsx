@@ -3,6 +3,7 @@ import { useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { api, errorText, type Member, type Room } from '../api'
 import { showCode } from '../format'
 import { memberStatus } from '../rooms'
+import { Avatar } from './Avatar'
 import { Button } from './Button'
 import { Drawer } from './Drawer'
 import { ErrorLine } from './ErrorLine'
@@ -280,7 +281,8 @@ function PersonRow({
   return (
     <li className="flex min-h-[46px] flex-col justify-center gap-1 border-b border-line-faint py-1">
       {asking === kick || asking === transfer ? (
-        <div className="flex items-center gap-2.5">
+        // Keyed, so the buttons are new ones, which take the focus as they come.
+        <div key="question" className="flex items-center gap-2.5">
           <span role="alert" className="min-w-0 flex-1 animate-enter text-[13px] leading-[18px] wrap-anywhere">
             {asking === kick ? `Tirar ${nickname} da sala?` : `Passar a sala para ${nickname}? Você deixa de ser o dono.`}
           </span>
@@ -310,13 +312,8 @@ function PersonRow({
           )}
         </div>
       ) : (
-        <div className="flex items-center gap-2.5">
-          <span
-            aria-hidden
-            className="flex size-7 flex-none items-center justify-center rounded-full border border-line-control bg-surface-hover text-[11px] font-semibold"
-          >
-            {(nickname.trim()[0] ?? '?').toUpperCase()}
-          </span>
+        <div key="person" className="flex items-center gap-2.5">
+          <Avatar nickname={nickname} className="size-7 text-[11px]" />
           <span className="flex min-w-0 flex-1 flex-col">
             <span title={nickname} className="truncate leading-[18px] font-medium">
               {nickname}

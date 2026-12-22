@@ -100,6 +100,22 @@ it('doesn’t let into a full room', async () => {
   expect(submit().disabled).toBe(true)
 })
 
+it('opens a room the person is already in, even a full one, instead of joining it', async () => {
+  const previewRoom = vi.fn(async () => ({ ...preview, members: 8 }))
+  const joinRoom = vi.fn(enter)
+  const mine: Link = { ...link, code: rooms[1].code }
+  await open({ takeLink: async () => mine, previewRoom, joinRoom })
+  expect(dialog()!.textContent).toContain('você já está nesta sala')
+  expect(dialog()!.textContent).not.toContain('lotada')
+  await click('Abrir a sala')
+  expect(dialog()).toBeNull()
+  expect(document.querySelector('h1')!.textContent).toBe(rooms[1].name)
+  expect([...document.querySelectorAll('nav[aria-label="Suas salas"] li')].map((li) => li.querySelector('button')!.title)).toEqual(
+    rooms.map((r) => r.name),
+  )
+  expect(joinRoom).not.toHaveBeenCalled()
+})
+
 it('looks again for a room the server failed to answer about', async () => {
   let asked = 0
   await open({
@@ -107,7 +123,7 @@ it('looks again for a room the server failed to answer about', async () => {
     previewRoom: async () => (asked++ === 0 ? Promise.reject(new Error('o servidor não respondeu')) : preview),
   })
   await type('q7l5nx')
-  expect(dialog()!.textContent).toContain('o servidor não respondeu')
+  expect(dialog()!.textContent).toContain('O servidor não respondeu.')
   await click('Tentar de novo')
   expect(dialog()!.textContent).toContain(lethal.name)
   expect(document.activeElement).toBe(code())
@@ -126,7 +142,7 @@ it('keeps the room in sight when joining it fails', async () => {
   await open({ ...joining, joinRoom: () => Promise.reject(new Error('a sala está cheia')) })
   await type('q7l5nx')
   await click('Entrar na sala')
-  expect(dialog()!.querySelector('[role="alert"]')!.textContent).toBe('a sala está cheia')
+  expect(dialog()!.querySelector('[role="alert"]')!.textContent).toBe('A sala está cheia.')
   expect(dialog()!.textContent).toContain(lethal.name)
   expect(submit().disabled).toBe(false)
 })
@@ -273,7 +289,7 @@ it('says why a room could not be created and keeps what was typed', async () => 
   await open({ ...at({ name: 'new', mode: 'create' }), createRoom: () => Promise.reject(new Error(reason)) })
   await act(() => actor.fill('Nome da sala', lethal.name))
   await click('Criar e copiar convite')
-  expect(dialog()!.querySelector('[role="alert"]')!.textContent).toBe(reason)
+  expect(dialog()!.querySelector('[role="alert"]')!.textContent).toBe('Você já é dono do máximo de salas; apague uma para criar outra.')
   expect(dialog()!.querySelector('input')!.value).toBe(lethal.name)
 })
 

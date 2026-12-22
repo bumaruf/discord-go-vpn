@@ -11,6 +11,7 @@ import { TextField } from '../components/TextField'
 import { toast } from '../components/toast'
 import { useNow } from '../components/useNow'
 import { cn } from '../components/cn'
+import { sentence } from '../format'
 import { countdownText, emailError, loginIntro, loginRequestExpiry, nicknameError, requestExpired, serverLabel, v1Notice } from '../login'
 
 /** A login waiting for the email to be confirmed, and the form it asks again on a resend. */
@@ -71,7 +72,7 @@ export function Login({
       on<LoginResult>('login', (res) => {
         if (res.error) {
           setRequest(null)
-          setError(res.error)
+          setError(sentence(res.error))
         }
       }),
     [],
@@ -194,7 +195,7 @@ export function Login({
           </div>
         )}
         <Refusal>{error}</Refusal>
-        <Button type="submit" size="lg" disabled={busy}>
+        <Button type="submit" size="lg" busy={busy}>
           {busy ? <Spinner /> : <Mail />}
           Enviar link de entrada
         </Button>
@@ -224,11 +225,11 @@ export function Login({
 
 const quiet = 'press rounded-lg text-faint hover:bg-surface-hover hover:text-foreground'
 
-/** What the server answered, as the Go side translated it, in the form's own voice. */
+/** What the server answered, which no field stands for. */
 function Refusal({ children }: { children: string }) {
   if (!children) return null
   return (
-    <p role="alert" className="text-[13px] leading-[18px] text-pretty text-danger first-letter:uppercase">
+    <p role="alert" className="text-[13px] leading-[18px] text-pretty text-danger">
       {children}
     </p>
   )
@@ -287,11 +288,11 @@ function Waiting({
       </div>
       <Refusal>{error}</Refusal>
       <div className="flex gap-2">
-        <Button variant="outline" onClick={onResend} disabled={busy}>
+        <Button variant="outline" onClick={onResend} busy={busy}>
           {busy ? <Spinner /> : <RotateCw />}
           Reenviar
         </Button>
-        <Button variant="ghost" onClick={onBack} disabled={busy}>
+        <Button variant="ghost" onClick={onBack} busy={busy}>
           <ArrowLeft />
           Trocar e-mail
         </Button>

@@ -9,14 +9,14 @@ import (
 
 // DiscordConnect turns Discord's tunnel on and remembers it as the account's choice.
 func (a *App) DiscordConnect() error {
-	a.mu.Lock()
-	loggedIn := a.loggedIn
-	a.mu.Unlock()
-	if !loggedIn {
-		return errSignedOut
-	}
 	a.lending.Lock()
 	defer a.lending.Unlock()
+	a.mu.Lock()
+	err := a.mayTurnOn()
+	a.mu.Unlock()
+	if err != nil {
+		return err
+	}
 	if err := a.connectDiscord(); err != nil {
 		return err
 	}
@@ -71,8 +71,10 @@ func (a *App) signIn(sess apiclient.Session) {
 // restoreDiscord turns the tunnel on if the account left it on, once per opening and sign-in: a
 // later connection to the service keeps what the person chose since.
 func (a *App) restoreDiscord() {
+	a.lending.Lock()
+	defer a.lending.Unlock()
 	a.mu.Lock()
-	due := a.loggedIn && a.service != nil && !a.discordRestored
+	due := a.mayTurnOn() == nil && a.service != nil && !a.discordRestored
 	if due {
 		a.discordRestored = true
 	}
@@ -100,12 +102,12 @@ func (a *App) replaceTunnel() {
 // isn't there takes the choice when it comes back.
 func (a *App) SwitchRoom(id string, on bool) error {
 	a.mu.Lock()
-	loggedIn, down := a.loggedIn, a.network.down()
+	err, down := a.mayTurnOn(), a.network.down()
 	a.mu.Unlock()
-	if !loggedIn {
-		return errSignedOut
+	if err != nil {
+		return err
 	}
-	err := a.rememberRoom(id, on)
+	err = a.rememberRoom(id, on)
 	if on && down {
 		_ = a.NetworkUp()
 	} else {

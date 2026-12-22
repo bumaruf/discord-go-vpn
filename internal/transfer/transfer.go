@@ -50,13 +50,8 @@ type Options struct {
 	Content func(Content)
 }
 
-// Progress is reported after each chunk: File counts from 1.
-type Progress struct {
-	Path               string
-	File, Files        int
-	FileDone, FileSize int64
-	Done, Total        int64
-}
+// Progress is the bytes of all the files, reported after each chunk.
+type Progress struct{ Done, Total int64 }
 
 // Item is a file of the manifest: its slash-separated path under the receiver's folder.
 type Item struct {
@@ -93,31 +88,22 @@ func (o Options) stall() time.Duration {
 // tracker turns bytes moved into Progress reports.
 type tracker struct {
 	opt   Options
-	items []Item
 	total int64
 	done  int64
 }
 
 func newTracker(items []Item, opt Options) *tracker {
-	t := &tracker{opt: opt, items: items}
+	t := &tracker{opt: opt}
 	for _, item := range items {
 		t.total += item.Size
 	}
 	return t
 }
 
-// file returns the callback for the i-th item's chunks.
-func (t *tracker) file(i int) func(int64) {
-	var fileDone int64
-	return func(n int64) {
-		fileDone += n
-		t.done += n
-		if t.opt.Progress != nil {
-			t.opt.Progress(Progress{
-				Path: t.items[i].Path, File: i + 1, Files: len(t.items),
-				FileDone: fileDone, FileSize: t.items[i].Size, Done: t.done, Total: t.total,
-			})
-		}
+func (t *tracker) add(n int64) {
+	t.done += n
+	if t.opt.Progress != nil {
+		t.opt.Progress(Progress{Done: t.done, Total: t.total})
 	}
 }
 
@@ -200,11 +186,11 @@ func send(conn *stallConn, bundle Bundle, opt Options) error {
 	items := bundle.items()
 	err := writeFrame(conn, manifest{Items: items})
 	progress := newTracker(items, opt)
-	for i, e := range bundle.entries {
+	for _, e := range bundle.entries {
 		if err != nil {
 			break
 		}
-		err = sendFile(conn, e, progress.file(i))
+		err = sendFile(conn, e, progress.add)
 	}
 	if err != nil {
 		conn.Close()

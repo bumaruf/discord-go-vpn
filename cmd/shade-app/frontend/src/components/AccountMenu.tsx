@@ -2,7 +2,9 @@ import { LogOut, Settings2, Smartphone } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { api, type State } from '../api'
 import type { Screen } from '../App'
+import { Avatar } from './Avatar'
 import { cn } from './cn'
+import { isTab } from './focus'
 import { LoginQRDialog } from './LoginQRDialog'
 import { segmentForKey } from './segments'
 
@@ -62,7 +64,7 @@ export function AccountMenu({ state, go }: { state: State; go: (s: Screen) => vo
       close()
     }
     // With the focus back on the button, the browser's own Tab goes on from there.
-    if (e.key === 'Tab') close()
+    if (isTab(e)) close()
     const next = segmentForKey<Item>([...items], item, e.key)
     if (!next) return
     e.preventDefault()
@@ -81,12 +83,7 @@ export function AccountMenu({ state, go }: { state: State; go: (s: Screen) => vo
         onKeyDown={onButtonKey}
         className={cn('flex size-10 items-center justify-center rounded-full press hover:bg-surface-hover', open && 'bg-surface-hover')}
       >
-        <span
-          aria-hidden
-          className="flex size-7 items-center justify-center rounded-full bg-foreground text-xs font-semibold text-black"
-        >
-          {(nickname.trim()[0] ?? '?').toUpperCase()}
-        </span>
+        <Avatar self nickname={nickname} />
       </button>
 
       {open && (

@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { actor } from '../../dev/actor'
-import { sampleApi, signedOut } from '../../dev/samples'
+import { sampleApi, signedIn, signedOut } from '../../dev/samples'
 import { api } from '../api'
 import { App } from '../App'
 
@@ -77,12 +77,13 @@ it('follows a change made in the settings of the system', async () => {
   expect(isOn()).toBe(false)
 })
 
-it('signs out once, until the sign-in screen takes over', async () => {
+it('leaves nothing to click while signing out, until the sign-in screen takes over', async () => {
   await open()
   await click('Sair da conta')
-  const button = [...document.querySelectorAll('main button')].find((b) => b.textContent === 'Saindo…')
-  expect(button?.hasAttribute('disabled')).toBe(true)
   expect(logout).toHaveBeenCalledOnce()
+  await act(async () => actor.emit('state', { ...signedIn, signing_out: true }))
+  expect(document.body.textContent).toContain('Saindo da conta…')
+  expect(document.querySelector('button')).toBeNull()
   await act(async () => actor.emit('state', signedOut))
   expect(document.querySelector('main [role="switch"]')).toBeNull()
 })

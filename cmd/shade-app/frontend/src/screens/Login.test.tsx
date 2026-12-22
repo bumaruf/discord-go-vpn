@@ -102,6 +102,6 @@ it('shows why a resend failed, still waiting on the first email', async () => {
   await click('Enviar link de entrada')
   vi.mocked(api.startLogin).mockRejectedValueOnce(new Error('o servidor não respondeu'))
   await click('Reenviar')
-  expect(page()).toContain('o servidor não respondeu')
+  expect(page()).toContain('O servidor não respondeu.')
   expect(page()).toContain('Esperando a confirmação')
 })

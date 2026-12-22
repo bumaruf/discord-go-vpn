@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, errorText, type State } from '../api'
+import { api, errorReason, type State } from '../api'
 import { askTunnel, settleAsk, tunnelStatus, type TunnelAsk, type TunnelStatus } from '../home'
 
 // A start the service began and failed between two renders leaves nothing to settle the ask.
@@ -32,7 +32,7 @@ export function useTunnel(state: State): { tunnel: TunnelStatus; turn: (on: bool
       await (on ? api.discordConnect() : api.discordDisconnect())
     } catch (err) {
       setAsk(null)
-      setCallError(errorText(err))
+      setCallError(errorReason(err))
     }
   }
 
