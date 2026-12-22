@@ -11,18 +11,18 @@ import { RoomSwitch, switchTextColor } from '../components/RoomSwitch'
 import { toast } from '../components/toast'
 import { useCopy } from '../components/useCopy'
 import { invitationText, memberStatuses, myAddress, roomConnection, roomHeading, serviceDown, type MemberStatus } from '../rooms'
-import { othersOnline } from '../summary'
 
 /** A room: this PC's address in it, and who is there and how this PC reaches them. */
 export function RoomView({
   state,
   room,
-  reload,
+  onChanged,
   onGone,
 }: {
   state: State
   room: Room
-  reload: () => void
+  /** The room as a change just left it. */
+  onChanged: (room: Room) => void
   /** The person left the room or deleted it. */
   onGone: () => void
 }) {
@@ -88,20 +88,9 @@ export function RoomView({
             <MemberRow key={m.account_id} member={m} self={m.account_id === me} status={statuses[i]} />
           ))}
         </ul>
-        {!othersOnline(room, me) && (
-          <div className="mt-1.5 flex flex-none animate-enter items-center justify-between gap-3 rounded-xl border border-dashed border-line-control px-4 py-3.5">
-            <span className="flex flex-col">
-              <span className="font-medium">Ninguém mais online agora</span>
-              <span className="text-xs text-faint">Mande o convite para chamar a galera.</span>
-            </span>
-            <Button variant="outline" size="sm" onClick={invite}>
-              Copiar convite
-            </Button>
-          </div>
-        )}
       </div>
 
-      {dialog === 'manage' && owner && <RoomManage room={room} onChanged={reload} onDeleted={onGone} onClose={close} />}
+      {dialog === 'manage' && owner && <RoomManage room={room} onChanged={onChanged} onDeleted={onGone} onClose={close} />}
       {dialog === 'leave' && !owner && <RoomLeave room={room} onLeft={onGone} onClose={close} />}
     </section>
   )

@@ -29,7 +29,7 @@ export function RoomManage({
   onClose,
 }: {
   room: Room
-  onChanged: () => void
+  onChanged: (room: Room) => void
   onDeleted: () => void
   onClose: () => void
 }) {
@@ -41,9 +41,8 @@ export function RoomManage({
   const [pending, setPending] = useState<Save | null>(null)
   const waits = (save: Save) => pending !== null && pending !== save
 
-  // The limit just chosen, until the room comes back with it.
+  // The limit just chosen, until its answer.
   const [chosenLimit, setChosenLimit] = useState<number | null>(null)
-  if (chosenLimit === room.max_members) setChosenLimit(null)
 
   const others = room.members.filter((m) => m.account_id !== room.owner_id)
   const newName = name.trim()
@@ -83,7 +82,7 @@ export function RoomManage({
     run('name', async () => {
       const saved = await api.updateRoom(room.id, newName, unchangedLimit)
       setName((typed) => (typed === name ? saved.name : typed))
-      onChanged()
+      onChanged(saved)
       toast('Nome salvo')
     })
 
@@ -93,36 +92,32 @@ export function RoomManage({
     setChosenLimit(limit)
     enqueue('limit', async () => {
       try {
-        await api.updateRoom(room.id, unchangedName, limit)
-      } catch (err) {
-        setChosenLimit(null)
-        throw err
+        onChanged(await api.updateRoom(room.id, unchangedName, limit))
+      } finally {
+        // Unless another was chosen meanwhile.
+        setChosenLimit((chosen) => (chosen === limit ? null : chosen))
       }
-      onChanged()
       toast(`Limite: até ${limit} pessoas`)
     })
   }
 
   const rotateCode = () =>
     run('code', async () => {
-      await api.rotateCode(room.id)
-      onChanged()
+      onChanged(await api.rotateCode(room.id))
       toast('Código trocado. O antigo não funciona mais.')
     })
 
   const kick = ({ account_id, nickname }: Member) =>
     run(`kick:${account_id}`, async () => {
-      await api.kickMember(room.id, account_id)
+      onChanged(await api.kickMember(room.id, account_id))
       setQuestion(null)
-      onChanged()
       toast(`${nickname} saiu da sala`)
     })
 
   const transfer = ({ account_id, nickname }: Member) =>
     run(`transfer:${account_id}`, async () => {
-      await api.transferRoom(room.id, account_id)
+      onChanged(await api.transferRoom(room.id, account_id))
       onClose()
-      onChanged()
       toast(`${room.name} agora é de ${nickname}`)
     })
 

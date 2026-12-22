@@ -112,7 +112,7 @@ export function Rooms({
                 key={room.id}
                 state={state}
                 room={room}
-                reload={reload}
+                onChanged={list.put}
                 onGone={() => {
                   onShown(null)
                   list.remove(room.id)
@@ -130,7 +130,7 @@ export function Rooms({
           rooms={rooms}
           onClose={() => go({ name: 'rooms' })}
           onEntered={(entered) => {
-            list.add(entered)
+            list.put(entered)
             pick(entered.id)
           }}
         />
