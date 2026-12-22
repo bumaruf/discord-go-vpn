@@ -1,6 +1,6 @@
 import { App } from '../../src/App'
 import type { Api, Board, Boards } from '../board'
-import { discordOff, rooms, signedIn } from '../samples'
+import { discordOff, rooms, signedIn, withNameTaken } from '../samples'
 
 const settings = (api: Partial<Api> = {}, play?: Board['play']): Board => ({
   render: () => <App />,
@@ -44,7 +44,7 @@ export default {
     },
   ),
   'name-taken': settings({
-    rooms: async () => rooms.slice(0, 1).map((r) => ({ ...r, members: r.members.map((m) => ({ ...m, name_taken: m.account_id === 'rafa' })) })),
+    rooms: async () => rooms.slice(0, 1).map((r) => withNameTaken(r, 'Rafa')),
   }),
   'nickname-empty': settings({}, (actor) => actor.fill('Apelido', '!!')),
   'signing-out': { render: () => <App />, api: { state: async () => ({ ...signedIn, signing_out: true }) } },

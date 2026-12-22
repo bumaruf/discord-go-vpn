@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { actor } from '../../dev/actor'
-import { rooms, sampleApi, signedIn, signedOut } from '../../dev/samples'
+import { rooms, sampleApi, signedIn, signedOut, withNameTaken } from '../../dev/samples'
 import { api } from '../api'
 import { App } from '../App'
 
@@ -147,7 +147,7 @@ it('names the rooms where someone who arrived first has the address', async () =
   api.rooms = sampleApi.rooms!
   await open()
   await act(async () => {
-    api.rooms = async () => [{ ...valheim, members: valheim.members.map((m) => ({ ...m, name_taken: m.account_id === 'rafa' })) }, cs]
+    api.rooms = async () => [withNameTaken(valheim, 'Rafa'), cs]
     actor.emit('rooms', null)
   })
   expect(field()).toContain(`Em ${valheim.name}, ele é de quem chegou antes.`)

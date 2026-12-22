@@ -1,5 +1,5 @@
 import { Check, Copy, Pencil } from 'lucide-react'
-import { useRef, useState, type ReactNode, type Ref } from 'react'
+import { useRef, useState, type ComponentProps, type ReactNode, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import type { Room, State } from '../api'
 import { myAddress, nameTaken, roomConnection, serviceDown } from '../rooms'
@@ -12,7 +12,7 @@ import { useCopyAddress } from './useCopyAddress'
 export function MyAddress({ state, room }: { state: State; room: Room }) {
   const [editing, setEditing] = useState(false)
   const editButton = useRef<HTMLButtonElement>(null)
-  const taken = nameTaken(room, state.account.id)
+  const taken = nameTaken(room, state.account)
   const live = roomConnection(room, state).state === 'on'
 
   function close() {
@@ -61,30 +61,29 @@ function Addresses({
   const name = taken ? undefined : state.host_name
 
   const copyIP = address && (
-    <Button
+    <CopyButton
+      text="Copiar IP"
+      copied={copied === address}
       variant={name ? 'ghost' : 'outline'}
       size={name ? 'xs' : 'sm'}
       className={cn(name && 'text-muted-foreground')}
       onClick={() => copyAddress(address, 'Seu IP')}
-    >
-      {copied === address ? <Check /> : <Copy />}
-      {copied === address ? 'Copiado' : 'Copiar IP'}
-    </Button>
+    />
   )
 
   if (!name)
     return (
       <>
         <Hint title="Seu IP nesta sala">{address && reachHint(state, room)}</Hint>
-        <Main text={address ?? 'ainda sem IP'} live={live}>
+        <AddressLine text={address ?? 'ainda sem IP'} live={live}>
           {copyIP}
-        </Main>
-        <Second>
+        </AddressLine>
+        <Footer>
           <p className={cn('min-w-0 flex-1 text-xs leading-4 text-pretty', taken ? 'text-warning' : 'text-muted-foreground')}>
             {taken ? (
               <>
                 Nesta sala, <span className="font-mono wrap-anywhere">{state.host_name}</span> é de quem chegou antes: só o IP
-                chega até você.
+                leva até você.
               </>
             ) : (
               'Escolha um apelido e os amigos entram pelo seu nome.'
@@ -94,24 +93,29 @@ function Addresses({
             <Pencil />
             {state.account.nickname ? 'Mudar meu apelido' : 'Escolher apelido'}
           </Button>
-        </Second>
+        </Footer>
       </>
     )
 
   return (
     <>
       <Hint title="Seu nome nesta sala">{reachHint(state, room)}</Hint>
-      <Main text={name} live={live}>
-        <Button variant="outline" size="sm" aria-label={`Copiar ${name}`} onClick={() => copyAddress(name, 'Seu nome')}>
-          {copied === name ? <Check /> : <Copy />}
-          {copied === name ? 'Copiado' : 'Copiar'}
-        </Button>
+      <AddressLine text={name} live={live}>
+        {/* As wide as "Copiado", or a long name would shrink for a moment. */}
+        <CopyButton
+          text="Copiar"
+          copied={copied === name}
+          size="sm"
+          className="min-w-[102px]"
+          aria-label={`Copiar ${name}`}
+          onClick={() => copyAddress(name, 'Seu nome')}
+        />
         <Button ref={editButton} variant="outline" size="sm" aria-label="Editar meu nome" onClick={onEdit}>
           <Pencil />
           Editar
         </Button>
-      </Main>
-      <Second>
+      </AddressLine>
+      <Footer>
         <p className="flex min-w-0 flex-1 items-baseline gap-2 text-xs text-faint">
           {address ? (
             <>
@@ -124,8 +128,17 @@ function Addresses({
           )}
         </p>
         {copyIP}
-      </Second>
+      </Footer>
     </>
+  )
+}
+
+function CopyButton({ text, copied, ...props }: ComponentProps<typeof Button> & { text: string; copied: boolean }) {
+  return (
+    <Button variant="outline" {...props}>
+      {copied ? <Check /> : <Copy />}
+      {copied ? 'Copiado' : text}
+    </Button>
   )
 }
 
@@ -142,7 +155,7 @@ function Hint({ title, children }: { title: string; children?: ReactNode }) {
 const charWidth = 0.6
 
 /** What to pass on, in the largest type that shows all of it, and its buttons. The heights are the TextField's. */
-function Main({ text, live, children }: { text: string; live: boolean; children: ReactNode }) {
+function AddressLine({ text, live, children }: { text: string; live: boolean; children: ReactNode }) {
   return (
     <div className="mt-1.5 flex h-10 items-center gap-2">
       <span className="@container min-w-0 flex-1">
@@ -161,7 +174,7 @@ function Main({ text, live, children }: { text: string; live: boolean; children:
   )
 }
 
-function Second({ children }: { children: ReactNode }) {
+function Footer({ children }: { children: ReactNode }) {
   return <div className="mt-1.5 flex min-h-[38px] items-center gap-3 border-t border-line">{children}</div>
 }
 

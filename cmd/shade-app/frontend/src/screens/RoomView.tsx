@@ -135,19 +135,23 @@ function MemberRow({ member, self, status }: { member: Member; self: boolean; st
           {[self && 'você', member.owner && 'dono'].filter(Boolean).join(' · ')}
         </span>
       </span>
-      <span className="w-[104px] flex-none">
-        <button
-          type="button"
-          aria-label={`Copiar ${whose('IP')}, ${address}`}
-          title="Copiar IP"
-          onClick={copyIP}
-          className={cn(
-            '-mx-1.5 rounded-md px-1.5 py-1 font-mono text-xs press hover:bg-surface-hover hover:text-foreground',
-            copied === address ? 'text-success' : 'text-muted-foreground',
-          )}
-        >
-          {address}
-        </button>
+      <span className="w-[104px] flex-none font-mono text-xs text-muted-foreground">
+        {name ? (
+          <button
+            type="button"
+            aria-label={`Copiar ${whose('IP')}, ${address}`}
+            title="Copiar IP"
+            onClick={copyIP}
+            className={cn(
+              '-mx-1.5 rounded-md px-1.5 py-1 press hover:bg-surface-hover hover:text-foreground',
+              copied === address && 'text-success',
+            )}
+          >
+            {address}
+          </button>
+        ) : (
+          <span className="selectable">{address}</span>
+        )}
       </span>
       <span className={cn('flex w-[92px] flex-none items-center gap-1.5 text-xs', look.text)}>
         <span aria-hidden className={cn('size-[7px] flex-none rounded-full', look.dot)} />

@@ -56,7 +56,7 @@ export function useNickname(state: State, takenIn: string[] = []) {
 
 /** The nickname in the settings, saved beside it. */
 export function NicknameField({ state, rooms }: { state: State; rooms: Room[] | null }) {
-  const takenIn = (rooms ?? []).filter((r) => nameTaken(r, state.account.id)).map((r) => r.name)
+  const takenIn = (rooms ?? []).filter((r) => nameTaken(r, state.account)).map((r) => r.name)
   const { nickname, saving, save, field } = useNickname(state, takenIn)
 
   return (
@@ -87,7 +87,7 @@ export function NicknameField({ state, rooms }: { state: State; rooms: Room[] | 
 
 /**
  * The nickname edited where its room name shows. The field holds the nickname as written, capitals
- * and spaces included, since that is what is saved; the hint has the address it gives.
+ * and spaces included, since that is what is saved.
  */
 export function NicknameEditor({ state, takenIn, onClose }: { state: State; takenIn: string[]; onClose: () => void }) {
   const { nickname, saving, save, field } = useNickname(state, takenIn)

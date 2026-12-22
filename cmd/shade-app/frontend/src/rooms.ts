@@ -1,4 +1,4 @@
-import type { Member, Room, State } from './api'
+import type { Account, Member, Room, State } from './api'
 import type { SwitchState } from './components/Switch'
 import { showCode } from './format'
 
@@ -66,8 +66,12 @@ export function myAddress(room: Room, me: string): string | undefined {
   return room.members.find((m) => m.account_id === me)?.address
 }
 
-/** Whether this person's room name is someone else's in the room, who arrived first. */
-export const nameTaken = (room: Room, me: string) => room.members.some((m) => m.account_id === me && m.name_taken)
+/**
+ * Whether this person's room name is someone else's in the room, who arrived first. A room read
+ * before the nickname changed says it of the old one.
+ */
+export const nameTaken = (room: Room, me: Account) =>
+  room.members.some((m) => m.account_id === me.id && m.nickname === me.nickname && m.name_taken)
 
 /** Without the service, nothing on this PC turns on. */
 export const serviceDown = (state: State) => state.network.state === 'no_service'

@@ -2,7 +2,7 @@ import type { Network, State } from '../../src/api'
 import { App } from '../../src/App'
 import type { Actor } from '../actor'
 import type { Api, Board, Boards } from '../board'
-import { me, member, room, rooms, roomsUp, signedIn } from '../samples'
+import { me, member, room, rooms, roomsUp, signedIn, withNameTaken } from '../samples'
 
 const at = (screen: object) => ({ reopenedScreen: async () => JSON.stringify(screen) })
 
@@ -27,9 +27,10 @@ const many = [crowd, ...rooms, ...Array.from({ length: 9 }, (_, i) => room(`Sala
 ]))]
 
 const full = { ...valheim, members: [...valheim.members, ...['Téo', 'Bia', 'Nico', 'Gui'].map((n, i) => member(n, `10.20.3.${i + 5}`, { online: i % 2 === 0 }))] }
+const longName = 'Maximiliano Albuquerques'
 const named = (nickname: string, host_name?: string) => withState({ account: { ...me, nickname }, host_name })
 const takenName: Partial<Api> = {
-  rooms: async () => [{ ...valheim, members: valheim.members.map((m) => ({ ...m, name_taken: m.account_id === 'rafa' })) }, cs],
+  rooms: async () => [withNameTaken(valheim, 'Rafa'), cs],
 }
 const refusal = (why: string): Partial<Api> => ({ updateNickname: () => Promise.reject(new Error(why)) })
 
@@ -66,10 +67,16 @@ export default {
   })(),
   'my-name-copied': roomsBoard({}, (actor) => actor.click('Copiar rafa.shade')),
   'my-ip-copied': roomsBoard({}, (actor) => actor.click('Copiar IP')),
-  'my-name-long': roomsBoard(named('Maximiliano Albuquerques', 'maximiliano-albuquerques.shade')),
+  'my-name-long': roomsBoard(named(longName, 'maximiliano-albuquerques.shade')),
   'my-name-spaces': roomsBoard(named('Rafa Lima', 'rafa-lima.shade')),
   'name-taken': roomsBoard(takenName),
-  'name-taken-long': roomsBoard({ ...takenName, ...named('Maximiliano Albuquerques', 'maximiliano-albuquerques.shade') }),
+  'name-taken-long': roomsBoard({
+    ...named(longName, 'maximiliano-albuquerques.shade'),
+    rooms: async () => [
+      withNameTaken({ ...valheim, members: valheim.members.map((m) => (m.nickname === 'Rafa' ? { ...m, nickname: longName } : m)) }, longName),
+      cs,
+    ],
+  }),
   'name-taken-off': roomsBoard({ ...takenName, ...withState({ rooms_off: [valheim.id] }) }),
   nameless: roomsBoard(named(''), (actor) => actor.click('Agora não')),
   'nameless-editing': roomsBoard(named(''), async (actor) => {
@@ -85,7 +92,7 @@ export default {
   'edit-name': roomsBoard({}, edit),
   'edit-name-spaces': roomsBoard(named('Rafa Lima', 'rafa-lima.shade'), edit),
   'edit-name-typed': roomsBoard({}, type('Ráfa Lima')),
-  'edit-name-long': roomsBoard({}, type('Maximiliano Albuquerques')),
+  'edit-name-long': roomsBoard({}, type(longName)),
   'edit-name-taken': roomsBoard(takenName, (actor) => actor.click('Mudar meu apelido')),
   'edit-name-off': roomsBoard(withState({ rooms_off: [valheim.id] }), edit),
   'edit-name-invalid': roomsBoard({}, submit('L')),
@@ -96,7 +103,7 @@ export default {
   ),
   'edit-name-refused-long': roomsBoard(
     refusal('o endereço maximiliano-albuquerques.shade já é de outra pessoa na sala Campeonato de sexta à noite da galera; escolha outro apelido'),
-    submit('Maximiliano Albuquerques'),
+    submit(longName),
   ),
   'edit-name-server-down': roomsBoard(refusal('não consegui falar com o servidor: a conexão foi recusada'), submit('Rafael')),
   'room-off': roomsBoard({ ...at({ name: 'room', id: cs.id }), ...withState({ rooms_off: [cs.id] }) }),
