@@ -45,6 +45,7 @@ const (
 	OutcomeDropped     Outcome = "dropped"
 	OutcomeFileChanged Outcome = "file_changed"
 	OutcomeDisk        Outcome = "disk"
+	OutcomeTooLarge    Outcome = "too_large"
 )
 
 // Result is how a visit went, with nothing that names a person, a file or an address.
@@ -64,6 +65,7 @@ var (
 	errDropped    = errors.New("the connection to the browser dropped")
 	errRefused    = errors.New("the page stopped the download")
 	errDisk       = errors.New("the page could not write the file")
+	errTooLarge   = errors.New("the page can't hold a file this large")
 	errReplaced   = errors.New("the link was opened again")
 	errBadMessage = errors.New("unexpected message from the page")
 )
@@ -218,10 +220,12 @@ func (v *visit) outcome(err error) Outcome {
 		return OutcomeFileChanged
 	case errors.Is(err, context.Canceled):
 		return OutcomeCancelled
-	case v.started.IsZero():
-		return OutcomeLeft
 	case errors.Is(err, errDisk):
 		return OutcomeDisk
+	case errors.Is(err, errTooLarge):
+		return OutcomeTooLarge
+	case v.started.IsZero():
+		return OutcomeLeft
 	case errors.Is(err, errRefused):
 		return OutcomeRefused
 	}
@@ -263,13 +267,13 @@ func (v *visit) serve(ctx context.Context, dc *webrtc.DataChannel) error {
 	}
 	v.onOpened()
 	start, err := v.next(ctx)
+	v.result.Browser = cleanBrowser(start.Browser)
 	if err != nil {
 		return err
 	}
 	if start.Type != msgStart {
 		return errBadMessage
 	}
-	v.result.Browser = cleanBrowser(start.Browser)
 	file, err := v.file.open()
 	if err != nil {
 		return err
@@ -308,6 +312,8 @@ func stopError(m message) error {
 		return nil
 	case m.Reason == stopDisk:
 		return errDisk
+	case m.Reason == stopTooLarge:
+		return errTooLarge
 	}
 	return errRefused
 }

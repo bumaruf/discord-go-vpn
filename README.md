@@ -232,6 +232,31 @@ segundos e então cancela, apagando o arquivo pela metade. Quem envia pode entã
 gerar outro código, que manda os mesmos arquivos desde o começo. Nome repetido
 vira `nome (1).ext`.
 
+### Enviar um arquivo por link (experimental)
+
+Quem não tem o Shade também recebe: em **Arquivos → Enviar**, no quadro
+*Enviar por link*, escolha um arquivo e mande o link que aparece. A pessoa abre
+no navegador, vê o nome e o tamanho, clica em **Baixar** e o arquivo vai direto
+do seu PC para ela. O servidor só apresenta os dois lados; ele não recebe o
+arquivo, nem o nome, nem o segredo do link, que fica depois do `#`.
+
+É um recurso em teste, e o app e a página dizem isso. O que saber antes:
+
+- O app precisa ficar aberto até o download acabar. Fechar o app encerra o link,
+  que vale por até 24 horas. Vai um arquivo por link, um link e um download por vez.
+- Os dois lados veem o IP um do outro, e o servidor STUN da Cloudflare vê o de
+  ambos.
+- Sem caminho direto, não funciona, e os dois lados leem isso em até 30
+  segundos. As salas e o túnel do Discord nunca servem de caminho.
+- Acima de 500 MB, só no Chrome ou no Edge de PC, que gravam direto no disco;
+  os outros navegadores guardam o arquivo na memória.
+- A página confere o tamanho e mostra o SHA-256 que o app calculou, para quem
+  quiser comparar.
+
+**Copiar detalhes**, dos dois lados, junta o resultado, a velocidade, o navegador
+e o tipo de conexão, sem nomes, IPs nem o link, para quem testa contar o que
+aconteceu. Nada é enviado sozinho.
+
 ### O app
 
 O Shade é um app de janela, feito com o Wails: o mesmo Go do cliente por baixo
@@ -678,6 +703,12 @@ Scripts: Edit* na conta e *Workers Routes: Edit* na zona `bumaruf.dev`. Antes de
 confira que `shade` não tem um registro de DNS: no CI, o wrangler tenta
 substituí-lo sem perguntar.
 
+A página do envio por link (`/share`) escolhe o servidor pelo próprio endereço: em
+`shade.bumaruf.dev` fala com o de produção, e em qualquer outro, com o de preview.
+Para testar um pull request, gere o app com `make app SERVER=<PREVIEW_DOMAIN>
+SITE=<endereço do preview do site>`. `npm run e2e` abre a página num Chromium de
+verdade contra o envio em Go.
+
 ### Lançando os downloads do site
 
 Até a v2.0.0 sair, a página mostra "Em breve" no lugar dos downloads. Quem decide é
@@ -771,8 +802,8 @@ internal/wg/           lê o .conf
 mobile/                a API Go que o gomobile empacota para o app Android
 panel/                 painel de administração (Next.js num Cloudflare Worker)
 server/                o que roda na VPS (Docker Compose, Caddy, scripts)
-site/                  a landing page: arquivos estáticos em public/, sem etapa de build, num Cloudflare Worker
-testdata/contracts/    os formatos de rede que o Go e o painel conferem
+site/                  a landing page e a página do envio por link: arquivos estáticos em public/, sem etapa de build, num Cloudflare Worker
+testdata/contracts/    os formatos de rede que o Go, o painel e o site conferem
 docs/                  glossário dos termos do domínio e notas de suporte
 install.sh             o script de instalação do Linux: baixa a release e a entrega ao programa (internal/sysinstall)
 ```

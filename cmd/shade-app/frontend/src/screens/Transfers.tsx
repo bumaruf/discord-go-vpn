@@ -11,10 +11,12 @@ import { ProgressBar } from '../components/ProgressBar'
 import { Tabs, tabId } from '../components/Tabs'
 import { TextField } from '../components/TextField'
 import { toast } from '../components/toast'
+import { useAct } from '../components/useAct'
 import { useCopy } from '../components/useCopy'
 import { useNow } from '../components/useNow'
 import { speed, transferView, type TransferView } from '../transfer'
 import type { Side, Transfers as Sides } from '../useTransfers'
+import { ShareLink } from './ShareLink'
 
 const codeLength = 4
 const panelId = 'transfer-panel'
@@ -79,6 +81,7 @@ export function Transfers({ state, transfers, settled }: { state: State; transfe
         ) : (
           <CodeForm transfers={transfers} blocked={noService} starting={current} wait={view} />
         )}
+        {side === 'send' && <ShareLink idle={!current} />}
       </div>
     </div>
   )
@@ -225,25 +228,6 @@ function TransferCard({
       {v.step === 'failed' && <Failed transfer={t} view={v} transfers={transfers} />}
     </section>
   )
-}
-
-/** Runs what a button asks of Go, which keeps it pressed until it answers, and says why it failed. */
-function useAct() {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  async function act(call: () => Promise<unknown>, onDone?: () => void) {
-    setBusy(true)
-    setError('')
-    try {
-      await call()
-      onDone?.()
-    } catch (err) {
-      setError(errorText(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return { busy, error, act }
 }
 
 /** Cancelling ends when the server hears it, which takes the transfer off the screen. */

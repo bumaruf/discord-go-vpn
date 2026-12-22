@@ -15,7 +15,7 @@
 #   make release-files the names of the files a release publishes (RELEASE and the APK)
 #   make android   Android APK (needs the Android SDK and NDK)
 #
-# SERVER=host and PAGES=url build clients for another server than the official one;
+# SERVER=host, PAGES=url and SITE=url build clients for another server than the official one;
 # test-build.yml builds the beta clients in CI.
 
 BIN     := shade
@@ -36,6 +36,9 @@ LDFLAGS += -X github.com/bumaruf/discord-go-vpn/internal/apiclient.DefaultServer
 endif
 ifneq ($(PAGES),)
 LDFLAGS += -X github.com/bumaruf/discord-go-vpn/internal/apiclient.DefaultPages=$(PAGES)
+endif
+ifneq ($(SITE),)
+LDFLAGS += -X github.com/bumaruf/discord-go-vpn/internal/apiclient.DefaultSite=$(SITE)
 endif
 
 .PHONY: all app app-web window dist packages check-packages release-files wintun sign icon syso lint check-names test e2e clean provisiond android

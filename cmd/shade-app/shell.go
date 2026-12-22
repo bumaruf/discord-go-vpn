@@ -36,19 +36,31 @@ func (s *shell) CopyText(text string) bool { return s.app.Clipboard.SetText(text
 
 // PickFiles asks for the files to send in the system's dialog; none when the person cancels.
 func (s *shell) PickFiles() ([]string, error) {
-	paths, err := s.app.Dialog.OpenFile().
-		SetTitle("Escolher arquivos para enviar").
+	return picked(s.openFile("Escolher arquivos para enviar").PromptForMultipleSelection())
+}
+
+// PickFile asks for one file, with an empty answer when the person cancels.
+func (s *shell) PickFile() (string, error) {
+	return picked(s.openFile("Escolher um arquivo para o link").PromptForSingleSelection())
+}
+
+func (s *shell) openFile(title string) *application.OpenFileDialogStruct {
+	return s.app.Dialog.OpenFile().
+		SetTitle(title).
 		SetButtonText("Escolher").
 		AddFilter("Todos os arquivos", "*").
-		AttachToWindow(s.window).
-		PromptForMultipleSelection()
+		AttachToWindow(s.window)
+}
+
+func picked[T any](choice T, err error) (T, error) {
+	var none T
 	switch {
 	case err == nil:
-		return paths, nil
+		return choice, nil
 	case err.Error() == windowsPickCancelled:
-		return nil, nil
+		return none, nil
 	}
-	return nil, errors.New(errtext.Translate(err))
+	return none, errors.New(errtext.Translate(err))
 }
 
 // windowsPickCancelled is how Wails says on Windows that the person cancelled, with an error in

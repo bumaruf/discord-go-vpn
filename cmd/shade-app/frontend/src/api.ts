@@ -111,6 +111,32 @@ export type Transfer = {
   error?: string
 }
 
+export type ShareOutcome = 'done' | 'cancelled' | 'refused' | 'no_path' | 'dropped' | 'file_changed' | 'disk' | 'too_large'
+
+/** How a download through a share link went, for the person's report. */
+export type ShareResult = {
+  outcome: ShareOutcome
+  bytes: number
+  seconds: number
+  connection?: 'lan_ipv4' | 'lan_ipv6' | 'internet_ipv4' | 'internet_ipv6'
+  browser?: string
+  /** This PC learned its public address, without which only its own network connects. */
+  public_address: boolean
+  system: string
+}
+
+/** A link that sends one file to a browser. */
+export type ShareLink = {
+  stage: 'preparing' | 'ready' | 'opened' | 'sending' | 'ended' | 'failed'
+  url?: string
+  expires_at?: string
+  name: string
+  size: number
+  sent: number
+  last?: ShareResult
+  error?: string
+}
+
 const core = (method: string, ...args: unknown[]) => Call.ByName(`main.service.${method}`, ...args)
 const shell = (method: string, ...args: unknown[]) => Call.ByName(`main.shell.${method}`, ...args)
 
@@ -155,8 +181,13 @@ export const api = {
   declineTransfer: (id: string): Promise<void> => core('DeclineTransfer', id),
   cancelTransfer: (id: string): Promise<void> => core('CancelTransfer', id),
   dismissTransfer: (id: string): Promise<void> => core('DismissTransfer', id),
+  currentShareLink: (): Promise<ShareLink | null> => core('CurrentShareLink'),
+  startShareLink: (path: string): Promise<void> => core('StartShareLink', path),
+  closeShareLink: (): Promise<void> => core('CloseShareLink'),
   /** Asks for files in the system's dialog; none when the person cancels. */
   pickFiles: async (): Promise<string[]> => (await shell('PickFiles')) ?? [],
+  /** Asks for one file; empty when the person cancels. */
+  pickFile: (): Promise<string> => shell('PickFile'),
   copyText: (text: string): Promise<boolean> => shell('CopyText', text),
   autostart: (): Promise<boolean> => shell('Autostart'),
   setAutostart: (on: boolean): Promise<void> => shell('SetAutostart', on),
@@ -164,7 +195,7 @@ export const api = {
 
 /** Listens to an event from internal/desktop; returns the unsubscribe. */
 export function on<T>(
-  name: 'state' | 'login' | 'rooms' | 'link' | 'transfers' | 'files_dropped',
+  name: 'state' | 'login' | 'rooms' | 'link' | 'transfers' | 'share_link' | 'files_dropped',
   fn: (data: T) => void,
 ): () => void {
   return Events.On(name, (ev: { data: unknown }) => fn(ev.data as T))

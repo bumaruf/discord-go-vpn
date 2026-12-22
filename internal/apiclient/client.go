@@ -23,10 +23,19 @@ var DefaultServer = "vpn-api.bumaruf.dev"
 // the room links people share; set beside DefaultServer.
 var DefaultPages = "https://vpn.bumaruf.dev"
 
+// DefaultSite is where DefaultServer's share page lives; set beside DefaultServer. The page talks
+// only to the server it was made for.
+var DefaultSite = "https://shade.bumaruf.dev"
+
+// SiteFor is where server's share page lives, known only for the default server.
+func SiteFor(server string) string { return forDefault(server, DefaultSite) }
+
 // PagesFor is where server's public pages live, known only for the default server.
-func PagesFor(server string) string {
+func PagesFor(server string) string { return forDefault(server, DefaultPages) }
+
+func forDefault(server, address string) string {
 	if def, err := BaseURL(""); err == nil && server == def {
-		return DefaultPages
+		return address
 	}
 	return ""
 }

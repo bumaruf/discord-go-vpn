@@ -106,6 +106,30 @@ jobs:
           sudo ip netns list; ip -br link
           sudo dmesg | tail -50
 
+  site:
+    name: Site (share page in Chrome)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm ci
+      - run: npm test
+      # The runner's own Chrome, against the real Go sender.
+      - run: CHROMIUM="$(command -v google-chrome)" npm run e2e
+      # Large enough to show in the tab's memory if the page held on to it.
+      - run: CHROMIUM="$(command -v google-chrome)" SHARE_SIZE=1073741824 node --test --test-name-pattern=whole share.e2e.mjs
+
   # Required by the main ruleset, where a skipped job counts as passed, so it runs unless
   # panel-changed succeeded and saw no change. A push to main always runs it: deploy.yml wants
   # it green on the commit it deploys.

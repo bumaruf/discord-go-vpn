@@ -2,7 +2,7 @@ name: Test build
 
 # Clients for the beta: they install beside the released ones and never update
 # themselves (server/README.md, Liberando a v2 aos poucos). A push to the test-build
-# branch builds them; TEST_SERVER and TEST_PAGES, as repository variables or inputs,
+# branch builds them; TEST_SERVER, TEST_PAGES and TEST_SITE, as repository variables or inputs,
 # point them at another server. The manual run exists only once this file is on the
 # default branch.
 on:
@@ -16,6 +16,9 @@ on:
       pages:
         description: that server's panel URL, for room links
         required: false
+      site:
+        description: the site whose share page talks to that server
+        required: false
 
 jobs:
   build:
@@ -25,6 +28,7 @@ jobs:
     env:
       SERVER: ${{ inputs.server || vars.TEST_SERVER }}
       PAGES: ${{ inputs.pages || vars.TEST_PAGES }}
+      SITE: ${{ inputs.site || vars.TEST_SITE }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -38,7 +42,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - run: sudo apt-get update -q && sudo apt-get install -yq libgtk-4-dev libwebkitgtk-6.0-dev nsis p7zip-full rpm libarchive-tools
-      - run: make dist SERVER="$SERVER" PAGES="$PAGES"
+      - run: make dist SERVER="$SERVER" PAGES="$PAGES" SITE="$SITE"
       - run: make check-packages
       - run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" ANDROID_TEST_BUILD=1 make android SERVER="$SERVER" PAGES="$PAGES"
       - uses: actions/upload-artifact@v6

@@ -26,6 +26,8 @@ const (
 	stopFileChanged = "file_changed"
 	// stopDisk: the page could not write the file.
 	stopDisk = "disk"
+	// stopTooLarge: the browser can't write to the disk, and the file doesn't fit in its memory.
+	stopTooLarge = "too_large"
 )
 
 // message is any of the messages; a type fills only its own fields.
@@ -35,7 +37,7 @@ type message struct {
 	Name       string     `json:"name,omitempty"`
 	Size       *int64     `json:"size,omitempty"`
 	Connection Connection `json:"connection,omitempty"`
-	// Of start: the browser and its system, for the sender's report.
+	// Of start and of the page's stop: the browser and its system, for the sender's report.
 	Browser string `json:"browser,omitempty"`
 	// Of ack: how much the page has written.
 	Bytes int64 `json:"bytes,omitempty"`

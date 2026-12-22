@@ -5,6 +5,13 @@
   Permissions-Policy: camera=(), geolocation=(), microphone=(), payment=(), usb=()
   Cross-Origin-Opener-Policy: same-origin
 
+# The share page alone talks to provisiond. Without the "!" the browser would apply both policies.
+/share
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src https://vpn-api.bumaruf.dev https://vpn-api-preview.bumaruf.dev; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  ! Referrer-Policy
+  Referrer-Policy: no-referrer
+
 # File names carry no hash, so everything else keeps the default: revalidate on every visit.
 /fonts/*
   Cache-Control: public, max-age=604800
