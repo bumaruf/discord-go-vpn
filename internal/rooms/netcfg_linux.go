@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+
+	"github.com/bumaruf/discord-go-vpn/internal/roomname"
 )
 
 func prepareTUN() error { return nil }
@@ -42,12 +44,12 @@ func syncRoutes(name string, broadcasts bool) error {
 	return nil
 }
 
-// setDNS sends .sala lookups to the interface through systemd-resolved.
+// setDNS sends .shade lookups to the interface through systemd-resolved.
 func setDNS(name string) error {
 	if err := run("resolvectl", "dns", name, DNSAddress.String()); err != nil {
 		return err
 	}
-	return run("resolvectl", "domain", name, "~"+DNSDomain)
+	return run("resolvectl", "domain", name, "~"+roomname.Domain)
 }
 
 // allowMembers has nothing to open: Linux has no inbound firewall by default,

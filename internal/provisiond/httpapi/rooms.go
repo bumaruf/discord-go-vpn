@@ -18,6 +18,8 @@ type roomMemberJSON struct {
 	Owner       bool   `json:"owner"`
 	Online      bool   `json:"online"`
 	SwitchedOff bool   `json:"switched_off"`
+	// NameTaken: the nickname's room name (internal/roomname) is another member's in this room.
+	NameTaken bool `json:"name_taken"`
 }
 
 type roomJSON struct {
@@ -368,6 +370,7 @@ func (s *server) toRoomJSON(room rooms.RoomWithMembers) roomJSON {
 		CreatedAt:  room.CreatedAt.UTC().Format(time.RFC3339),
 		Members:    make([]roomMemberJSON, len(room.Members)),
 	}
+	taken := rooms.NamesTaken(room.Members)
 	for i, m := range room.Members {
 		online, switchedOff := s.roomConns.Presence(m.AccountID, room.ID)
 		out.Members[i] = roomMemberJSON{
@@ -377,6 +380,7 @@ func (s *server) toRoomJSON(room rooms.RoomWithMembers) roomJSON {
 			Owner:       m.AccountID == room.OwnerID,
 			Online:      online,
 			SwitchedOff: switchedOff,
+			NameTaken:   taken[m.AccountID],
 		}
 	}
 	return out

@@ -22,9 +22,20 @@ export default {
     state: async () => ({
       ...signedIn,
       account: { ...signedIn.account, nickname: 'Maximiliano Albuquerque', email: 'maximiliano.albuquerque@empresa.exemplo.com' },
+      host_name: 'maximiliano-albuquerque.shade',
       server_host: 'servidor-da-galera.casa.exemplo.com.br',
       version: 'v2.0.0-rc.12',
     }),
   }),
+  nickname: settings({}, (actor) => actor.fill('Apelido', 'Rafa Lima')),
+  'nickname-taken': settings(
+    { updateNickname: () => Promise.reject(new Error('o endereço lia.shade já é de outra pessoa na sala Sexta do Valheim; escolha outro apelido')) },
+    async (actor) => {
+      await actor.fill('Apelido', 'Lia')
+      await new Promise((painted) => requestAnimationFrame(painted))
+      await actor.click('Salvar')
+    },
+  ),
+  'nickname-empty': settings({}, (actor) => actor.fill('Apelido', '!!')),
   'signing-out': { render: () => <App />, api: { state: async () => ({ ...signedIn, signing_out: true }) } },
 } satisfies Boards

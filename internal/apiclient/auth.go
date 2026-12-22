@@ -13,6 +13,11 @@ type Account struct {
 	Role     string `json:"role"`
 }
 
+// AccountUpdate is what the person changes in their own account.
+type AccountUpdate struct {
+	Nickname string `json:"nickname"`
+}
+
 // LoginRequest carries InviteCode and Nickname only on signup.
 type LoginRequest struct {
 	Email      string `json:"email"`
@@ -85,6 +90,18 @@ func (c *Client) WaitApproval(ctx context.Context, login LoginResponse) (string,
 		case <-tick.C:
 		}
 	}
+}
+
+func (c *Client) Me(ctx context.Context) (Account, error) {
+	var out Account
+	err := c.do(ctx, "GET", "/v2/me", nil, &out)
+	return out, err
+}
+
+func (c *Client) UpdateAccount(ctx context.Context, req AccountUpdate) (Account, error) {
+	var out Account
+	err := c.do(ctx, "PATCH", "/v2/me", req, &out)
+	return out, err
 }
 
 func (c *Client) Logout(ctx context.Context) error {

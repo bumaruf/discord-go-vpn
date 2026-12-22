@@ -83,6 +83,7 @@ fun MainScreen(actions: ScreenActions) {
     // Read again whenever a session ends or a connect fails: a refusal forgets the token.
     val hasProfile = remember(status == null, connectError, forgotten, account) { actions.hasProfile() }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { Account.refresh() }
 
     // A link from outside the app asks first, since any web page can open one. It asks over
     // any screen, the token's tunnel included: the QR behind it expires in minutes.

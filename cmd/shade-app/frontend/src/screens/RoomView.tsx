@@ -1,4 +1,4 @@
-import { Check, Copy, Link2, LogOut, Settings2 } from 'lucide-react'
+import { Check, Copy, Link2, LogOut, Pencil, Settings2 } from 'lucide-react'
 import { useState } from 'react'
 import type { Member, Room, State } from '../api'
 import { Avatar } from '../components/Avatar'
@@ -19,12 +19,15 @@ export function RoomView({
   room,
   reload,
   onGone,
+  onRename,
 }: {
   state: State
   room: Room
   reload: () => void
   /** The person left the room or deleted it. */
   onGone: () => void
+  /** Goes to where the person changes their nickname. */
+  onRename: () => void
 }) {
   const [dialog, setDialog] = useState<'' | 'manage' | 'leave'>('')
   const [switchError, setSwitchError] = useState('')
@@ -33,6 +36,7 @@ export function RoomView({
   const me = state.account.id
   const owner = room.owner_id === me
   const address = myAddress(room, me)
+  const nameTaken = room.members.some((m) => m.account_id === me && m.name_taken)
   const connection = roomConnection(room, state)
   const statuses = memberStatuses(room, state)
   const close = () => setDialog('')
@@ -79,7 +83,7 @@ export function RoomView({
 
       <ErrorLine>{switchError}</ErrorLine>
 
-      {address && <MyAddress address={address} state={state} connection={connection} />}
+      {address && <MyAddress address={address} state={state} connection={connection} nameTaken={nameTaken} onRename={onRename} />}
 
       <div className="flex min-h-0 flex-col gap-1">
         <h2 className="mb-0.5 flex-none text-[13px] leading-5 font-medium text-muted-foreground">Quem está aqui</h2>
@@ -118,7 +122,19 @@ function useCopyAddress() {
 
 type Connection = ReturnType<typeof roomConnection>
 
-function MyAddress({ address, state, connection }: { address: string; state: State; connection: Connection }) {
+function MyAddress({
+  address,
+  state,
+  connection,
+  nameTaken,
+  onRename,
+}: {
+  address: string
+  state: State
+  connection: Connection
+  nameTaken: boolean
+  onRename: () => void
+}) {
   const { copied, copyAddress } = useCopyAddress()
   const live = connection.state === 'on'
 
@@ -140,8 +156,27 @@ function MyAddress({ address, state, connection }: { address: string; state: Sta
           {address}
         </span>
         <span className="text-xs text-faint">
-          <AddressHint state={state} connection={connection} />
+          <AddressHint state={nameTaken ? { ...state, host_name: undefined } : state} connection={connection} />
+          {state.host_name && !nameTaken && (
+            <button
+              type="button"
+              aria-label="Mudar meu apelido"
+              title="Mudar meu apelido"
+              onClick={onRename}
+              className="-my-1 ml-0.5 inline-flex rounded-md p-1 align-middle press hover:bg-surface-hover hover:text-foreground"
+            >
+              <Pencil className="size-3" />
+            </button>
+          )}
         </span>
+        {nameTaken && (
+          <span className="text-xs text-warning">
+            <span className="font-mono wrap-anywhere">{state.host_name}</span> é de quem chegou antes nesta sala.{' '}
+            <button type="button" onClick={onRename} className="rounded-sm underline underline-offset-2 hover:text-foreground">
+              Mudar meu apelido
+            </button>
+          </span>
+        )}
       </div>
       <Button
         variant="outline"

@@ -81,6 +81,10 @@ const (
 	fieldRoomID        = "roomId"
 	fieldHost          = "host"
 	fieldRole          = "role"
+	fieldNickname      = "nickname"
+	fieldActorNick     = "actorNickname"
+	fieldTargetID      = "targetId"
+	fieldTargetNick    = "targetNickname"
 )
 
 // Stored values.

@@ -12,6 +12,8 @@ const (
 	SignalPeers
 	// SignalTransfers: one of the account's file transfers changed.
 	SignalTransfers
+	// SignalAccount: the account itself changed, such as its nickname.
+	SignalAccount
 )
 
 // Broker fans signals out to each account's open event streams. Signals that arrive while

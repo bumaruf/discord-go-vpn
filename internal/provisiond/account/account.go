@@ -19,6 +19,7 @@ import (
 	"time"
 
 	vpnmail "github.com/bumaruf/discord-go-vpn/internal/provisiond/mail"
+	"github.com/bumaruf/discord-go-vpn/internal/roomname"
 )
 
 // Stored values.
@@ -125,6 +126,7 @@ type Store interface {
 	// ErrInvalidInvite when the invite has no signup left and ErrEmailTaken when the email
 	// already has an account, giving the signup back.
 	CreateAccount(ctx context.Context, a NewAccount) (Account, error)
+	SetNickname(ctx context.Context, accountID, nickname string) error
 
 	InsertRequest(ctx context.Context, r Request) error
 	// FindRequest and FindRequestByLink return nil, nil when nothing matches.
@@ -534,7 +536,22 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 	return s.store.RevokeSession(ctx, hash, s.now())
 }
 
-// InvalidateAccount drops the cached sessions of an account, so a suspension takes effect now.
+// SetNickname gives the account a new nickname, under CleanNickname's rules, and returns the
+// account with it.
+func (s *Service) SetNickname(ctx context.Context, a Account, nickname string) (Account, error) {
+	nickname, ok := CleanNickname(nickname)
+	if !ok {
+		return Account{}, ErrInvalidNickname
+	}
+	if err := s.store.SetNickname(ctx, a.ID, nickname); err != nil {
+		return Account{}, err
+	}
+	s.InvalidateAccount(a.ID)
+	a.Nickname = nickname
+	return a, nil
+}
+
+// InvalidateAccount drops the cached sessions of an account, so a change to it takes effect now.
 func (s *Service) InvalidateAccount(accountID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -626,7 +643,7 @@ func Hash(secret string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// CleanNickname trims the nickname and accepts 2 to 24 printable characters.
+// CleanNickname trims the nickname and accepts 2 to 24 printable characters that make a room name.
 func CleanNickname(raw string) (string, bool) {
 	n := strings.TrimSpace(raw)
 	count := 0
@@ -636,7 +653,7 @@ func CleanNickname(raw string) (string, bool) {
 		}
 		count++
 	}
-	if count < 2 || count > 24 {
+	if count < 2 || count > 24 || roomname.Label(n) == "" {
 		return "", false
 	}
 	return n, true

@@ -717,7 +717,7 @@ func directory(list []apiclient.Room, addresses []netip.Prefix) rooms.Directory 
 		r := rooms.DirectoryRoom{Network: network, Self: self}
 		for _, m := range room.Members {
 			if a, err := netip.ParseAddr(m.Address); err == nil {
-				r.Members = append(r.Members, rooms.DirectoryMember{Nickname: m.Nickname, Address: a})
+				r.Members = append(r.Members, rooms.DirectoryMember{Nickname: m.Nickname, Address: a, NameTaken: m.NameTaken})
 			}
 		}
 		d.Rooms = append(d.Rooms, r)

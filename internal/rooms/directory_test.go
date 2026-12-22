@@ -49,14 +49,6 @@ func valid(t *testing.T, pkt []byte) {
 	}
 }
 
-func TestHostLabel(t *testing.T) {
-	for in, want := range map[string]string{"Otávio": "otavio", "Bia Souza": "bia-souza", " João_Pé ": "joao-pe", "!!": "", "x--y": "x-y"} {
-		if got := HostLabel(in); got != want {
-			t.Errorf("HostLabel(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 func query(t *testing.T, name string, qtype dnsmessage.Type) []byte {
 	t.Helper()
 	b := dnsmessage.NewBuilder(nil, dnsmessage.Header{ID: 77, RecursionDesired: true})
@@ -85,7 +77,7 @@ func answer(t *testing.T, reply []byte) (dnsmessage.Message, ipv4) {
 }
 
 func TestDNSAnswersRoomNames(t *testing.T) {
-	out := testLAN().inspect(query(t, "Bia-Souza.sala.", dnsmessage.TypeA))
+	out := testLAN().inspect(query(t, "Bia-Souza.shade.", dnsmessage.TypeA))
 	if out.pass || len(out.replicas) != 0 {
 		t.Fatalf("outcome = %+v", out)
 	}
@@ -104,14 +96,26 @@ func TestDNSAnswersRoomNames(t *testing.T) {
 	}
 }
 
+func TestDNSAnswersATakenNameForItsOwnerOnly(t *testing.T) {
+	var l lan
+	l.set(Directory{Rooms: []DirectoryRoom{{Network: netip.MustParsePrefix("10.20.7.0/24"), Self: addr("10.20.7.1"), Members: []DirectoryMember{
+		{Nickname: "Ráfa", Address: addr("10.20.7.2"), NameTaken: true},
+		{Nickname: "Rafa", Address: addr("10.20.7.3")},
+	}}}})
+	m, _ := answer(t, l.inspect(query(t, "rafa.shade.", dnsmessage.TypeA)).reply)
+	if len(m.Answers) != 1 || netip.AddrFrom4(m.Answers[0].Body.(*dnsmessage.AResource).A) != addr("10.20.7.3") {
+		t.Errorf("answers = %v, want only the owner's", m.Answers)
+	}
+}
+
 func TestDNSRefusesUnknownNames(t *testing.T) {
-	for _, name := range []string{"ninguem.sala.", "example.com.", "a.bia-souza.sala."} {
+	for _, name := range []string{"ninguem.shade.", "example.com.", "a.bia-souza.shade."} {
 		m, _ := answer(t, testLAN().inspect(query(t, name, dnsmessage.TypeA)).reply)
 		if m.RCode != dnsmessage.RCodeNameError || len(m.Answers) != 0 {
 			t.Errorf("%s: %+v", name, m)
 		}
 	}
-	m, _ := answer(t, testLAN().inspect(query(t, "lucas.sala.", dnsmessage.TypeAAAA)).reply)
+	m, _ := answer(t, testLAN().inspect(query(t, "lucas.shade.", dnsmessage.TypeAAAA)).reply)
 	if m.RCode != dnsmessage.RCodeSuccess || len(m.Answers) != 0 {
 		t.Errorf("AAAA: %+v", m)
 	}

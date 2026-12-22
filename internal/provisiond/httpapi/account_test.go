@@ -191,6 +191,7 @@ func TestAccountContractFixtures(t *testing.T) {
 	t.Run("link request", func(t *testing.T) { contracttest.AssertRoundTrip[linkRequest](t, "auth-link-request.json") })
 	t.Run("link response", func(t *testing.T) { contracttest.AssertRoundTrip[linkResponse](t, "auth-link-response.json") })
 	t.Run("account", func(t *testing.T) { contracttest.AssertRoundTrip[accountJSON](t, "account.json") })
+	t.Run("account update", func(t *testing.T) { contracttest.AssertRoundTrip[accountUpdateRequest](t, "account-update.json") })
 }
 
 func TestAccountLease(t *testing.T) {

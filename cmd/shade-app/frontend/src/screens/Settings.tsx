@@ -5,6 +5,7 @@ import { Avatar } from '../components/Avatar'
 import { Button } from '../components/Button'
 import { cn } from '../components/cn'
 import { LoginQRDialog } from '../components/LoginQRDialog'
+import { NicknameField } from '../components/NicknameField'
 import { Switch } from '../components/Switch'
 
 export function Settings({ state }: { state: State }) {
@@ -38,6 +39,7 @@ export function Settings({ state }: { state: State }) {
                 Sair da conta
               </Button>
             </div>
+            <NicknameField state={state} />
           </Group>
 
           <Group title="Celular">

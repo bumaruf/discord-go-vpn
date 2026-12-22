@@ -175,6 +175,21 @@ func (m *Mongo) DeleteMember(ctx context.Context, roomID, accountID string) (boo
 	return res.DeletedCount == 1, nil
 }
 
+func (m *Mongo) RenameMember(ctx context.Context, accountID, nickname string) error {
+	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
+	defer cancel()
+	for _, copied := range []struct{ collection, id, nickname string }{
+		{roomMembersCollection, fieldAccountID, fieldNickname},
+		{roomEventsCollection, fieldActorID, fieldActorNick},
+		{roomEventsCollection, fieldTargetID, fieldTargetNick},
+	} {
+		if _, err := m.db.Collection(copied.collection).UpdateMany(ctx, bson.M{copied.id: accountID}, bson.M{"$set": bson.M{copied.nickname: nickname}}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (m *Mongo) RoomsOf(ctx context.Context, accountID string) ([]rooms.Room, error) {
 	ctx, cancel := context.WithTimeout(ctx, clientRequestTimeout)
 	defer cancel()

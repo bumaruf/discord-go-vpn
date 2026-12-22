@@ -12,6 +12,8 @@ type Member struct {
 	Owner       bool   `json:"owner"`
 	Online      bool   `json:"online"`
 	SwitchedOff bool   `json:"switched_off"`
+	// NameTaken: the nickname's room name is another member's in this room.
+	NameTaken bool `json:"name_taken"`
 }
 
 type Room struct {

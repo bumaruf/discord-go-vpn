@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"maps"
 	"net"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/auth"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/rooms"
 )
 
 const (
@@ -23,6 +25,7 @@ const (
 const (
 	accountLookupFailedMessage = "não consegui verificar sua conta agora; tente de novo em instantes"
 	suspendedMessage           = "esta conta está suspensa"
+	invalidNicknameMessage     = "o apelido precisa ter de 2 a 24 caracteres, com pelo menos uma letra de A a Z ou um número"
 )
 
 type loginRequest struct {
@@ -56,6 +59,10 @@ type accountJSON struct {
 	Email    string `json:"email"`
 	Nickname string `json:"nickname"`
 	Role     string `json:"role"`
+}
+
+type accountUpdateRequest struct {
+	Nickname string `json:"nickname"`
 }
 
 type linkRequest struct {
@@ -94,6 +101,7 @@ func (s *server) accountRoutes(mux *http.ServeMux) {
 		"POST /v2/auth/confirm": http.HandlerFunc(s.handleConfirm),
 		"POST /v2/auth/logout":  s.requireSession(http.HandlerFunc(s.handleLogout)),
 		"GET /v2/me":            s.requireSession(http.HandlerFunc(s.handleMe)),
+		"PATCH /v2/me":          s.requireSession(http.HandlerFunc(s.handleUpdateAccount)),
 		// The invite page reads it, before anyone has a session.
 		"GET /v2/signup-links/{code}": http.HandlerFunc(s.handleSignupLink),
 	}
@@ -147,7 +155,7 @@ func loginFailure(err error) (status int, message string) {
 	case errors.Is(err, account.ErrInvalidEmail):
 		return http.StatusBadRequest, "e-mail inválido"
 	case errors.Is(err, account.ErrInvalidNickname):
-		return http.StatusBadRequest, "o apelido precisa ter de 2 a 24 caracteres"
+		return http.StatusBadRequest, invalidNicknameMessage
 	case errors.Is(err, account.ErrNoAccount):
 		return http.StatusNotFound, "não há conta com este e-mail; para criar uma, abra o link de convite que te mandaram"
 	case errors.Is(err, account.ErrSuspended):
@@ -256,6 +264,43 @@ func (s *server) handleLogout(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) handleMe(w http.ResponseWriter, r *http.Request) {
 	respond(w, toAccountJSON(identityFrom(r.Context()).Account))
+}
+
+// handleUpdateAccount changes the nickname on the account first, so that a failure halfway leaves
+// the same request to try again.
+func (s *server) handleUpdateAccount(w http.ResponseWriter, r *http.Request) {
+	var p accountUpdateRequest
+	if !decodeRequest(w, r, &p) {
+		return
+	}
+	a := identityFrom(r.Context()).Account
+	if s.rooms != nil && s.nicknameFailed(w, s.rooms.CheckNickname(r.Context(), a.ID, p.Nickname)) {
+		return
+	}
+	a, err := s.accounts.SetNickname(r.Context(), a, p.Nickname)
+	if s.nicknameFailed(w, err) {
+		return
+	}
+	if s.rooms != nil && s.nicknameFailed(w, s.rooms.Rename(r.Context(), a.ID, a.Nickname)) {
+		return
+	}
+	respond(w, toAccountJSON(a))
+}
+
+func (s *server) nicknameFailed(w http.ResponseWriter, err error) bool {
+	var taken *rooms.NameTakenError
+	switch {
+	case err == nil:
+		return false
+	case errors.Is(err, account.ErrInvalidNickname):
+		http.Error(w, invalidNicknameMessage, http.StatusBadRequest)
+	case errors.As(err, &taken):
+		http.Error(w, fmt.Sprintf("o endereço %s já é de outra pessoa na sala %s; escolha outro apelido", taken.Name, taken.Room), http.StatusConflict)
+	default:
+		log.Printf("changing a nickname: %v", err)
+		http.Error(w, "não consegui salvar o apelido agora; tente de novo em instantes", http.StatusServiceUnavailable)
+	}
+	return true
 }
 
 // requireSession answers 401 unless the bearer token is a live session, putting its identity

@@ -45,6 +45,7 @@ export type State = {
   discord: Discord
   version: string
   pages?: string
+  /** What this account answers to in its rooms, where its name isn't taken. */
   host_name?: string
   /** The service is installed but stopped: restartService starts it. */
   service_stopped: boolean
@@ -58,6 +59,8 @@ export type Member = {
   owner: boolean
   online: boolean
   switched_off: boolean
+  /** The address this nickname gives is another member's in this room. */
+  name_taken: boolean
 }
 
 export type Room = {
@@ -114,6 +117,9 @@ export const api = {
   startLogin: (form: LoginForm): Promise<LoginStarted> => core('StartLogin', form),
   cancelLogin: (): Promise<void> => core('CancelLogin'),
   logout: (): Promise<void> => core('Logout'),
+  updateNickname: (nickname: string): Promise<void> => core('UpdateNickname', nickname),
+  /** The address a nickname gives in the rooms, "rafa.shade", or empty when it gives none. */
+  roomName: (nickname: string): Promise<string> => core('RoomName', nickname),
   createLoginQR: (): Promise<LoginQR> => core('CreateLoginQR'),
   signupLink: (server: string, code: string): Promise<{ label: string }> => core('SignupLink', server, code),
   rooms: async (): Promise<Room[]> => (await core('Rooms')) ?? [],

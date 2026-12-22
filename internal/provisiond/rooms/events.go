@@ -25,7 +25,7 @@ const (
 const DefaultActivity = 30
 
 // Event is one line of the activity feed. Nicknames are copied in, so a line still reads
-// right after the person leaves.
+// right after the person leaves; Rename updates the copies.
 type Event struct {
 	ID             string
 	RoomID         string

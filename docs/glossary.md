@@ -52,7 +52,7 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | bloco rápido | tile | Botão do app Android nas configurações rápidas, que liga e desliga o túnel. |
 | entrada de menu | desktop entry | O `.desktop` que abre o Discord no Linux. O cliente usa o que o usuário tem em `~/.local/share/applications` para abrir o Discord no túnel do mesmo jeito que o menu abriria. |
 | conta | account | Quem usa o Shade a partir da v2: um e-mail com apelido, papel (`user` ou `admin`) e estado (ativa ou suspensa). Nasce de um link de convite, ou sem convite para um e-mail listado em `ADMIN_EMAILS`. |
-| apelido | nickname | Como a conta aparece para os outros nas salas e no painel. |
+| apelido | nickname | Como a conta aparece para os outros nas salas e no painel: de 2 a 24 caracteres, com pelo menos uma letra de A a Z ou um número. A pessoa muda o seu no app. |
 | pedido de login | login request | Uma entrada por e-mail em andamento: o código de 4 dígitos, o link do e-mail e o segredo que o app usa para consultar. Vale 10 minutos e uma vez só. |
 | QR de entrada | login QR | O QR que o app do PC, já logado, mostra para o celular entrar na mesma conta sem e-mail. Leva o link `shade://login?server=<servidor>&code=<código>`; o código tem alta entropia, vale 2 minutos e uma vez só, e o servidor guarda só o hash. A troca dá ao celular uma sessão de conta nova, independente da do PC. |
 | código de confirmação | login code | Os 4 dígitos mostrados no app e no e-mail, para a pessoa conferir que o pedido é dela. |
@@ -73,7 +73,7 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | configurações do app | app settings | As preferências locais da tela Configurações do app, aberta pelo menu da conta, como iniciar com o sistema. O mesmo arquivo (`app.json`) guarda como cada conta deixou o túnel e as salas. Não confundir com as configurações do servidor. |
 | suspender (conta) | suspend | Bloquear uma conta: sessões, túneis e conexão de sala caem na hora, e ela não entra de novo até ser reativada. |
 | rede das salas, interface das salas | room interface | A interface `shade0` que o serviço cria com wireguard-go: um endereço por sala e o servidor como peer de todas. O app a liga com `OpRoomsUp`, desliga com `OpRoomsDown` e, com ela de pé, troca as salas desligadas com `OpRoomsSelect`. |
-| nome na sala | room name | `apelido.sala`: o nome DNS de um membro, respondido pelo próprio cliente em `10.20.255.53`. |
+| nome na sala | room name | `apelido.shade`: o nome DNS de um membro, respondido pelo próprio cliente em `10.20.255.53`. Em cada sala é de um membro só, o que entrou primeiro; os outros com o mesmo nome têm `name_taken`. |
 | transferência | transfer | Arquivos que um PC manda para outro, sempre por conexão direta e nunca pelo relay. |
 | oferta, envio | offer | Uma transferência que quem envia abriu e que ainda espera o código. |
 | código de transferência | transfer code | Os 4 dígitos que quem envia passa para quem recebe. Vale 10 minutos e uma vez só. |

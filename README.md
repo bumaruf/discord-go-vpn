@@ -199,9 +199,13 @@ Jogos que procuram partidas na rede local também funcionam: um broadcast que o
 PC manda para a sala (`10.20.n.255`), para `255.255.255.255` ou para um grupo
 multicast vira uma cópia por membro, que chega a ele como pacote comum no
 endereço dele (o socket do jogo, ouvindo em `0.0.0.0`, recebe igual). E cada
-membro tem nome: `apelido.sala` (minúsculo, sem acento, espaço vira hífen)
+membro tem nome: `apelido.shade` (minúsculo, sem acento, espaço vira hífen)
 responde com o IP dele em cada sala em comum, por um DNS que roda dentro do
-próprio cliente em `10.20.255.53`. No Linux o domínio é configurado no
+próprio cliente em `10.20.255.53`. O apelido muda em **Configurações**, que
+mostra o endereço antes de salvar. Se dois apelidos de uma sala dão o mesmo
+nome, ele é de quem entrou primeiro nela: quem entrou depois continua com o IP e
+vê o aviso na sala, e ninguém consegue trocar para um apelido cujo nome já é de
+outra pessoa numa das suas salas. No Linux o domínio é configurado no
 systemd-resolved; no Windows, por uma regra NRPT que sai quando a rede das
 salas desliga.
 

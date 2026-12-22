@@ -87,3 +87,57 @@ it('leaves nothing to click while signing out, until the sign-in screen takes ov
   await act(async () => actor.emit('state', signedOut))
   expect(document.querySelector('main [role="switch"]')).toBeNull()
 })
+
+const nickname = () => document.querySelector<HTMLInputElement>('main form input')!
+const save = () => document.querySelector<HTMLButtonElement>('main form [type="submit"]')!
+const field = () => document.querySelector('main form')!.textContent
+const type = (typed: string) => act(() => actor.fill('Apelido', typed))
+
+it('shows the address a nickname gives, and saves it', async () => {
+  await open()
+  expect(nickname().value).toBe('Rafa')
+  expect(field()).toContain('Seu endereço nas salas: rafa.shade')
+  expect(save().disabled).toBe(true)
+
+  await type(' Ráfa Lima ')
+  expect(field()).toContain('Seu endereço nas salas vai ser rafa-lima.shade')
+  api.updateNickname = vi.fn(async (nickname) =>
+    actor.emit('state', { ...signedIn, account: { ...signedIn.account, nickname }, host_name: 'rafa-lima.shade' }),
+  )
+  await act(async () => save().click())
+  expect(api.updateNickname).toHaveBeenCalledExactlyOnceWith('Ráfa Lima')
+  expect(nickname().value).toBe('Ráfa Lima')
+  expect(field()).toContain('Seu endereço nas salas: rafa-lima.shade')
+  expect(save().disabled).toBe(true)
+})
+
+it('says beside the field why a nickname is refused, and keeps what was typed', async () => {
+  await open()
+  api.updateNickname = vi.fn(async () => {
+    throw new Error('o endereço lia.shade já é de outra pessoa na sala Sexta; escolha outro apelido')
+  })
+  await type('L')
+  await act(async () => save().click())
+  expect(alert()).toBe('O apelido precisa ter pelo menos 2 caracteres.')
+  expect(api.updateNickname).not.toHaveBeenCalled()
+
+  await type('Lia')
+  expect(alert()).toBeUndefined()
+  await act(async () => save().click())
+  expect(alert()).toBe('O endereço lia.shade já é de outra pessoa na sala Sexta; escolha outro apelido.')
+  expect(nickname().value).toBe('Lia')
+
+  await type('!!')
+  expect(field()).toContain('Use pelo menos uma letra de A a Z ou um número')
+})
+
+it('follows a nickname changed on another device, but not over what is being typed', async () => {
+  await open()
+  const renamed = (nickname: string) =>
+    act(async () => actor.emit('state', { ...signedIn, account: { ...signedIn.account, nickname } }))
+  await renamed('Rafael')
+  expect(nickname().value).toBe('Rafael')
+  await type('Rafinha')
+  await renamed('Rafa')
+  expect(nickname().value).toBe('Rafinha')
+})

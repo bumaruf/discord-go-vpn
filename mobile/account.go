@@ -47,6 +47,26 @@ func AccountJSON() string {
 	return string(out)
 }
 
+// RefreshAccount saves the account as the server has it now, such as a nickname changed on the
+// PC. It blocks on the network, and does nothing when the server doesn't answer.
+func RefreshAccount() {
+	sess, ok := apiclient.LoadSession()
+	if !ok {
+		return
+	}
+	ctx, cancel := request()
+	defer cancel()
+	account, err := sess.Client().Me(ctx)
+	if err != nil {
+		return
+	}
+	// The person may have signed out, or into another account, meanwhile.
+	if now, ok := apiclient.LoadSession(); ok && now.Token == sess.Token {
+		now.Account = account
+		_ = apiclient.SaveSession(now)
+	}
+}
+
 // Login is a login waiting for the email's button.
 type Login struct {
 	Email     string

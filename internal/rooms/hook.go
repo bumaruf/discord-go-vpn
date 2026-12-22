@@ -12,7 +12,7 @@ import (
 // storm drops copies instead of growing memory.
 const maxPending = 512
 
-// hookedTUN sits between the system and wireguard-go: it answers .sala
+// hookedTUN sits between the system and wireguard-go: it answers .shade
 // queries and turns broadcasts into one copy per member before encryption.
 type hookedTUN struct {
 	tun.Device

@@ -69,6 +69,14 @@ func (m *Mongo) FindAccount(ctx context.Context, id string) (*account.Account, e
 	return m.findAccount(ctx, bson.M{"_id": oid})
 }
 
+func (m *Mongo) SetNickname(ctx context.Context, accountID, nickname string) error {
+	oid, err := bson.ObjectIDFromHex(accountID)
+	if err != nil {
+		return err
+	}
+	return m.updateExisting(ctx, accountsCollection, bson.M{"_id": oid}, bson.M{"$set": bson.M{fieldNickname: nickname}})
+}
+
 // signupAvailable matches an active invite with this code that hasn't expired and has
 // signups left. An invite without maxSignups takes any number.
 func signupAvailable(now time.Time) bson.M {
