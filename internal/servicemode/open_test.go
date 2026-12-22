@@ -111,6 +111,16 @@ func TestTheWindowOpensFromTheInstall(t *testing.T) {
 			wantHere: false, wantSteps: []string{"install", "reopen"},
 		},
 		{
+			name: "the v1 exe while its service moves: it installs, which waits for the move",
+			exe:  "govpn.exe", registered: services{"govpn": true, "shade": true}, installedExe: true,
+			wantHere: false, wantSteps: []string{"install", "reopen", "remove govpn.exe"},
+		},
+		{
+			name:       "the install while the old service goes: it opens directly",
+			registered: services{"govpn": true, "shade": true}, installedExe: true, fromInstall: true,
+			wantHere: true,
+		},
+		{
 			// v1.1.3's update put this release over govpn.exe and relaunched it.
 			name: "the v1 exe on a machine without its service: it installs, removes the v1 and reopens",
 			exe:  "govpn.exe", beside: []string{"govpn-app.exe"},

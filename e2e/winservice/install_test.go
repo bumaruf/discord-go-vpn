@@ -3,6 +3,7 @@
 package winservice
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,7 +24,7 @@ const uninstallKey = `Software\Microsoft\Windows\CurrentVersion\Uninstall\Shade`
 // service install from where it was downloaded puts the program, the service, the Start menu
 // shortcut, the links and the entry in the list of apps in place, and service uninstall from
 // the install removes them, keeping the person's config folder. Installing again works before
-// the boot that deletes what the uninstall couldn't.
+// the boot that deletes what the uninstall couldn't, twice at once too.
 func TestInstallAndUninstall(t *testing.T) {
 	mc := newMachine(t)
 	downloads := t.TempDir()
@@ -66,8 +67,24 @@ func TestInstallAndUninstall(t *testing.T) {
 		t.Errorf("the person's config folder lost the session: %q, %v", data, err)
 	}
 
-	run(t, downloaded, "service", "install", "-quiet")
+	// The installer and the window installing itself, at once.
+	installs := make(chan error)
+	for range 2 {
+		go func() {
+			out, err := exec.Command(downloaded, "service", "install", "-quiet").CombinedOutput()
+			if err != nil {
+				err = fmt.Errorf("service install: %w\n%s", err, out)
+			}
+			installs <- err
+		}()
+	}
+	for range 2 {
+		if err := <-installs; err != nil {
+			t.Error(err)
+		}
+	}
 	serving(t, mc.m)
+	mc.installed(t)
 }
 
 // shellKeys are the links and the entry in the list of apps, under HKLM.
