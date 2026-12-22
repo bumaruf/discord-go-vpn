@@ -214,6 +214,7 @@ test:
 	sh server/wg-up_test.sh
 	sh server/compose_test.sh
 	sh install_test.sh
+	sh build/release_test.sh
 	sh server/rooms-firewall_test.sh
 	sh server/deploy_test.sh
 	sh server/deploy-preview_test.sh

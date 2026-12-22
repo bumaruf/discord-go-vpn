@@ -49,7 +49,7 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 	owner := addOwner(t)
 	release := startRelease(t)
 	old := buildOldRelease(t, release)
-	release.publish(t, buildNewRelease(t, release))
+	release.publish(t, "latest", newRelease, buildRelease(t, release, newRelease))
 	t.Cleanup(uninstallEverything)
 
 	// The token a v1 install saved, which the update keeps for the app's notice until the
@@ -214,11 +214,12 @@ func addOwner(t *testing.T) string {
 }
 
 type release struct {
-	url     string
-	key     ed25519.PrivateKey
-	public  string
-	dir     string
-	version string
+	url    string
+	key    ed25519.PrivateKey
+	public string
+	dir    string // each release's files, in a folder named by its version
+	// manifests is the version whose manifest each place serves: latest, and the tag beta.
+	manifests map[string]string
 }
 
 func startRelease(t *testing.T) *release {
@@ -231,24 +232,19 @@ func startRelease(t *testing.T) *release {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &release{url: "http://" + listener.Addr().String(), key: key, public: base64.StdEncoding.EncodeToString(pub), dir: t.TempDir()}
+	r := &release{url: "http://" + listener.Addr().String(), key: key, public: base64.StdEncoding.EncodeToString(pub), dir: t.TempDir(), manifests: map[string]string{}}
 	// GitHub's layout: latest/download/<file> and download/<tag>/<file>.
 	mux := http.NewServeMux()
 	mux.HandleFunc("/latest/download/{file}", func(w http.ResponseWriter, req *http.Request) {
-		if r.version == "" {
-			http.NotFound(w, req)
-			return
-		}
-		http.ServeFile(w, req, filepath.Join(r.dir, req.PathValue("file")))
+		http.ServeFile(w, req, filepath.Join(r.dir, r.manifests["latest"], req.PathValue("file")))
 	})
-	mux.Handle("/download/{tag}/", http.StripPrefix("/download/", http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		tag, file, _ := strings.Cut(req.URL.Path, "/")
-		if tag != r.version {
-			http.NotFound(w, req)
-			return
+	mux.HandleFunc("/download/{tag}/{file}", func(w http.ResponseWriter, req *http.Request) {
+		tag := req.PathValue("tag")
+		if version, ok := r.manifests[tag]; ok {
+			tag = version
 		}
-		http.ServeFile(w, req, filepath.Join(r.dir, file))
-	})))
+		http.ServeFile(w, req, filepath.Join(r.dir, tag, req.PathValue("file")))
+	})
 	srv := &http.Server{Handler: mux}
 	go func() { _ = srv.Serve(listener) }()
 	t.Cleanup(func() { _ = srv.Close() })
@@ -262,17 +258,19 @@ func (r *release) ldflags(version string) string {
 		" -X " + updatePkg + ".releasesURL=" + r.url
 }
 
-// publish serves bin as the latest release, under the name the release files carry.
-func (r *release) publish(t *testing.T, bin string) {
+// publish serves bin as version's release, under the name the release files carry, and its
+// manifest at place too: latest, or beta as build/release.sh keeps the channel's.
+func (r *release) publish(t *testing.T, place, version, bin string) {
 	t.Helper()
+	dir := filepath.Join(r.dir, version)
 	platform := update.Platform(runtime.GOOS, runtime.GOARCH)
 	name := update.ReleaseFiles[platform]
 	data, err := os.ReadFile(bin)
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(r.dir, name), string(data), 0o755)
-	m, err := update.BuildManifest(newRelease, r.dir, map[string]string{platform: name})
+	writeFile(t, filepath.Join(dir, name), string(data), 0o755)
+	m, err := update.BuildManifest(version, dir, map[string]string{platform: name})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,9 +278,9 @@ func (r *release) publish(t *testing.T, bin string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(r.dir, update.ManifestName), string(manifest), 0o644)
-	writeFile(t, filepath.Join(r.dir, update.SignatureName), string(signature), 0o644)
-	r.version = newRelease
+	writeFile(t, filepath.Join(dir, update.ManifestName), string(manifest), 0o644)
+	writeFile(t, filepath.Join(dir, update.SignatureName), string(signature), 0o644)
+	r.manifests[place] = version
 }
 
 type oldBuild struct{ src, bin string }
@@ -321,10 +319,10 @@ func buildOldRelease(t *testing.T, r *release) oldBuild {
 	return oldBuild{src: src, bin: bin}
 }
 
-func buildNewRelease(t *testing.T, r *release) string {
+func buildRelease(t *testing.T, r *release, version string) string {
 	t.Helper()
-	bin := filepath.Join(env.work, "shade-"+newRelease)
-	goBuild(t, "..", bin, r.ldflags(newRelease), "./cmd/shade")
+	bin := filepath.Join(env.work, "shade-"+version)
+	goBuild(t, "..", bin, r.ldflags(version), "./cmd/shade")
 	return bin
 }
 

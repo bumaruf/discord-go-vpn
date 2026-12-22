@@ -102,6 +102,8 @@ type App struct {
 	serviceStopped bool
 	// tokenInUserConfig and tokenInService are State.SavedConnectionToken's two places.
 	tokenInUserConfig, tokenInService bool
+	// updateChannel is the service's last word on it; empty without a service.
+	updateChannel control.UpdateChannel
 	// changed is closed, and replaced, at every publish.
 	changed chan struct{}
 	// screen is the one the window shows; reopenTried says this run already tried a reopen.
@@ -218,6 +220,8 @@ type State struct {
 	ServiceStopped bool `json:"service_stopped"`
 	// SavedConnectionToken is control.Hello's, or a token in the person's own config folder.
 	SavedConnectionToken bool `json:"saved_connection_token"`
+	// UpdateChannel is stable or beta, or empty while the service, which keeps it, isn't there.
+	UpdateChannel update.Channel `json:"update_channel"`
 }
 
 func (a *App) State() State {
@@ -232,7 +236,7 @@ func (a *App) State() State {
 		DefaultServer: apiclient.DefaultServer, Network: a.network, Discord: a.discord, RoomsOff: a.roomsOff(),
 		Version: a.version, Pages: apiclient.PagesFor(server),
 		HostName: roomname.Of(a.session.Account.Nickname), ServiceStopped: a.serviceStopped,
-		SavedConnectionToken: a.tokenInUserConfig || a.tokenInService,
+		SavedConnectionToken: a.tokenInUserConfig || a.tokenInService, UpdateChannel: a.updateChannel.Channel,
 	}
 }
 

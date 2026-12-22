@@ -154,3 +154,63 @@ it('names the rooms where someone who arrived first has the address', async () =
   await type('Rafael')
   expect(field()).not.toContain('chegou antes')
 })
+
+const channel = (name: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>('main [role="radio"]')].find((r) => r.textContent === name)!
+const chosen = () => document.querySelector('main [role="radio"][aria-checked="true"]')?.textContent
+const page = () => document.querySelector('main')!.textContent
+
+it('starts on Estável, and changes channel once the service saved it', async () => {
+  await open()
+  expect(chosen()).toBe('Estável')
+  expect(page()).toContain('No Beta, as novidades chegam antes e podem ter falhas.')
+
+  let saved = () => {}
+  api.setUpdateChannel = vi.fn(() => new Promise<void>((resolve) => (saved = resolve)))
+  await click('Beta')
+  await click('Beta')
+  expect(api.setUpdateChannel).toHaveBeenCalledExactlyOnceWith('beta')
+  expect(chosen()).toBe('Estável')
+  await act(async () => {
+    actor.emit('state', { ...signedIn, update_channel: 'beta' })
+    saved()
+  })
+  expect(chosen()).toBe('Beta')
+  expect(page()).toContain('Uma versão nova chega quando você liga o Discord.')
+  expect(page()).toContain('Se voltar ao Estável, fica na versão que tem até sair uma estável mais nova.')
+})
+
+it('says why the channel did not change, until it does', async () => {
+  await open()
+  api.setUpdateChannel = async () => {
+    throw new Error('disco cheio')
+  }
+  await click('Beta')
+  expect(chosen()).toBe('Estável')
+  expect(alert()).toBe('Não deu para mudar: disco cheio')
+  api.setUpdateChannel = async () => actor.emit('state', { ...signedIn, update_channel: 'beta' })
+  await click('Beta')
+  expect(chosen()).toBe('Beta')
+  expect(alert()).toBeUndefined()
+})
+
+it('tells someone who left Beta that nothing is downgraded', async () => {
+  await open()
+  await act(async () => actor.emit('state', { ...signedIn, version: 'v2.1.0-beta.1' }))
+  expect(page()).toContain('Você fica nesta versão de teste até sair uma estável mais nova.')
+})
+
+it('cannot change the channel without the service', async () => {
+  await open()
+  await act(async () => actor.emit('state', { ...signedIn, network: { state: 'no_service' }, update_channel: '' }))
+  expect(channel('Beta').disabled).toBe(true)
+  expect(chosen()).toBeUndefined()
+  expect(alert()).toContain('O serviço do Shade não está respondendo.')
+})
+
+it('offers no channel to a build that never updates', async () => {
+  await open()
+  await act(async () => actor.emit('state', { ...signedIn, version: 'dev' }))
+  expect(channel('Beta')).toBeUndefined()
+  expect(page()).toContain('não se atualiza sozinha')
+})

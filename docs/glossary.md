@@ -50,6 +50,7 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | pacote | package | O Shade de Linux amd64 no formato de uma distro: `.deb`, `.rpm` e Arch (`.pkg.tar.zst`), gerados com o nfpm (`build/package`). Traz só o `/opt/shade/shade`, depende do WebKitGTK 6 e, depois de instalado, roda a mesma instalação do `install.sh`. |
 | atualização automática | update | O cliente de Linux e Windows trocando o próprio executável pela versão mais nova das Releases do GitHub, ao abrir e antes de conectar. Pacote `internal/update`. |
 | manifesto de atualização | update manifest | O `update.json` de cada release: versão e SHA-256 de cada binário, assinado com ed25519 no `update.json.sig`. |
+| canal de atualização | update channel | Quais versões chegam a um PC: Estável (`stable`), o padrão, só as prontas; Beta (`beta`), a mais nova entre as beta (`v2.1.0-beta.1`) e as estáveis. É do PC, e quem guarda é o serviço (`update-channel`, na pasta de configuração dele). |
 | bloco rápido | tile | Botão do app Android nas configurações rápidas, que liga e desliga o túnel. |
 | entrada de menu | desktop entry | O `.desktop` que abre o Discord no Linux. O cliente usa o que o usuário tem em `~/.local/share/applications` para abrir o Discord no túnel do mesmo jeito que o menu abriria. |
 | conta | account | Quem usa o Shade a partir da v2: um e-mail com apelido (depois de escolhido), papel (`user` ou `admin`) e estado (ativa ou suspensa). Nasce de um link de convite, ou sem convite para um e-mail listado em `ADMIN_EMAILS`. |

@@ -36,3 +36,18 @@ func Path(file string) (string, error) {
 	}
 	return filepath.Join(dir, file), nil
 }
+
+// WriteFile replaces file whole, readable only by its owner: a write cut short leaves the old one.
+func WriteFile(file string, data []byte) error {
+	path, err := Path(file)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(path+".tmp", data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(path+".tmp", path)
+}

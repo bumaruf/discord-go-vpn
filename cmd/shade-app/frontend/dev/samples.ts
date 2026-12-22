@@ -46,6 +46,7 @@ export const signedIn: State = {
   host_name: 'rafa.shade',
   service_stopped: false,
   saved_connection_token: false,
+  update_channel: 'stable',
 }
 
 /** Someone who hasn't chosen a nickname, as right after the first sign-in. */

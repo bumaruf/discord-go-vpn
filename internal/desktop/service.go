@@ -117,6 +117,7 @@ func (a *App) followService(ctx context.Context) {
 		a.discord = Discord{Phase: control.PhaseIdle, Label: statustext.StateLabel(supervisor.StateStopped)}
 		a.connectSent, a.discordRestored = false, false
 		a.pairs = nil
+		a.updateChannel = control.UpdateChannel{}
 		a.mu.Unlock()
 		a.endTransfers(transferflow.ErrServiceGone)
 		a.publish()
@@ -172,6 +173,7 @@ func (a *App) listen(conn *control.Conn) {
 			a.discord = idleDiscord(reason)
 			a.discord.Phase, a.discord.Label = ev.Hello.Phase, phaseLabel(ev.Hello.Phase)
 			a.tokenInService = ev.Hello.SavedConnectionToken
+			a.updateChannel.Channel = ev.Hello.UpdateChannel
 			a.mu.Unlock()
 		case ev.Status != nil:
 			a.mu.Lock()
@@ -204,6 +206,10 @@ func (a *App) listen(conn *control.Conn) {
 			a.network = networkFrom(*ev.Rooms)
 			a.mu.Unlock()
 			a.retryUnavailable()
+		case ev.UpdateChannel != nil:
+			a.mu.Lock()
+			a.updateChannel = *ev.UpdateChannel
+			a.mu.Unlock()
 		default:
 			continue
 		}

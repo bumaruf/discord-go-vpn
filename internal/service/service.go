@@ -32,9 +32,10 @@ type Options struct {
 	Version     string
 
 	// Socket, on Linux, defaults to the unit's RuntimeDirectory, else
-	// control.SocketPath; CheckUpdate is off in tests.
-	Socket      string
-	CheckUpdate bool
+	// control.SocketPath.
+	Socket string
+	// InstallUpdate is update.Install; nil never updates.
+	InstallUpdate func(context.Context, update.Channel, update.Progress) (*update.Installed, error)
 
 	// As in supervisor.Options; nil keeps the real ones.
 	NewTransport   func(mode routing.Mode, report transport.Reporter) (transport.Transport, error)
@@ -165,6 +166,7 @@ func (s *Service) serve(conn *control.Conn) {
 func (s *Service) hello(phase string) control.Event {
 	return control.Event{Hello: &control.Hello{
 		Version: s.opts.Version, Phase: phase, SavedConnectionToken: connectiontoken.Saved() != "",
+		UpdateChannel: update.SavedChannel(),
 	}}
 }
 
@@ -214,7 +216,17 @@ func (s *Service) handle(cl *client, req control.Request) {
 		s.setPair(cl, req.Pair)
 	case control.OpPairRemove:
 		s.removePair(cl, req.PairID)
+	case control.OpUpdateChannel:
+		s.setUpdateChannel(req.UpdateChannel)
 	}
+}
+
+// setUpdateChannel only saves the choice: the next start from idle updates.
+func (s *Service) setUpdateChannel(channel update.Channel) {
+	err := update.SaveChannel(update.ParseChannel(string(channel)))
+	s.broadcast(control.Event{UpdateChannel: &control.UpdateChannel{
+		Channel: update.SavedChannel(), Error: errtext.Translate(err),
+	}})
 }
 
 func (s *Service) connect(env map[string]string, account *control.AccountSession) {
@@ -316,10 +328,10 @@ func (s *Service) run(ctx context.Context, account profile.Provisioning) {
 // checkUpdate installs a newer release before the tunnel exists, so updating never
 // drops a call; a failure only means running this version.
 func (s *Service) checkUpdate(ctx context.Context) *update.Installed {
-	if !s.opts.CheckUpdate || !update.Enabled() {
+	if s.opts.InstallUpdate == nil {
 		return nil
 	}
-	installed, err := update.Install(ctx, nil)
+	installed, err := s.opts.InstallUpdate(ctx, update.SavedChannel(), nil)
 	if err != nil {
 		return nil
 	}

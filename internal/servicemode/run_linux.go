@@ -35,11 +35,11 @@ func Run(args []string) int {
 	defer cancel()
 
 	restart, err := service.Run(ctx, service.Options{
-		User:        *owner,
-		DiscordPath: *discordPath,
-		Mode:        routing.ModeNetns,
-		Version:     update.Version,
-		CheckUpdate: true,
+		User:          *owner,
+		DiscordPath:   *discordPath,
+		Mode:          routing.ModeNetns,
+		Version:       update.Version,
+		InstallUpdate: update.Install,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "service:", errtext.Translate(err))

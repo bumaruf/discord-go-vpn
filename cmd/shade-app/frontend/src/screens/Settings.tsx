@@ -1,11 +1,12 @@
 import { LogOut, Smartphone } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { api, errorReason, type Room, type State } from '../api'
+import { api, errorReason, type Room, type State, type UpdateChannel } from '../api'
 import { Avatar } from '../components/Avatar'
 import { Button } from '../components/Button'
 import { cn } from '../components/cn'
 import { LoginQRDialog } from '../components/LoginQRDialog'
 import { NicknameField } from '../components/NicknameField'
+import { Segmented } from '../components/Segmented'
 import { Switch } from '../components/Switch'
 
 export function Settings({ state, rooms }: { state: State; rooms: Room[] | null }) {
@@ -60,15 +61,75 @@ export function Settings({ state, rooms }: { state: State; rooms: Room[] | null 
           <Row label="Servidor" hint="Vem do convite">
             <Value>{state.server_host}</Value>
           </Row>
-          <Row label="Versão" hint="Atualiza sozinho, com assinatura conferida">
+          <Row label="Versão" hint={isDev(state) ? 'Feita à mão: não se atualiza sozinha' : 'Atualiza sozinho, com assinatura conferida'}>
             <Value>{state.version}</Value>
           </Row>
+          {!isDev(state) && <ChannelRow state={state} />}
         </Group>
       </div>
 
       {phoneLogin && <LoginQRDialog server={state.server} onClose={() => setPhoneLogin(false)} />}
     </div>
   )
+}
+
+/** A build made by hand, which never updates (internal/update). */
+const isDev = (state: State) => state.version === 'dev'
+
+const channels: { value: UpdateChannel; label: string }[] = [
+  { value: 'stable', label: 'Estável' },
+  { value: 'beta', label: 'Beta' },
+]
+
+function ChannelRow({ state }: { state: State }) {
+  const label = useId()
+  const channel = state.update_channel
+  const [busy, setBusy] = useState(false)
+  const [refused, setRefused] = useState('')
+  const gone = state.network.state === 'no_service'
+
+  async function change(next: UpdateChannel) {
+    if (busy || next === channel) return
+    setBusy(true)
+    setRefused('')
+    try {
+      await api.setUpdateChannel(next)
+    } catch (err) {
+      setRefused(errorReason(err))
+    }
+    setBusy(false)
+  }
+
+  const error = gone
+    ? 'O serviço do Shade não está respondendo. Só dá para trocar com ele funcionando.'
+    : refused && `Não deu para mudar: ${refused}`
+
+  return (
+    <div className="flex flex-col gap-1.5 px-3.5 py-2.5">
+      <div className="flex items-center gap-3">
+        <span id={label} className="flex-1 font-medium">
+          Atualizações
+        </span>
+        <Segmented
+          labelledBy={label}
+          options={channels.map((c) => ({ ...c, disabled: channel === '' }))}
+          value={channel}
+          onChange={(c) => c && change(c)}
+        />
+      </div>
+      <p role={error ? 'alert' : undefined} className={cn('text-xs wrap-anywhere', error ? 'text-danger' : 'text-faint')}>
+        {error || channelHint(channel, state.version)}
+      </p>
+    </div>
+  )
+}
+
+function channelHint(channel: State['update_channel'], version: string) {
+  if (channel === 'beta')
+    return 'Você testa as novidades antes, e elas podem ter falhas. Uma versão nova chega quando você liga o Discord. Se voltar ao Estável, fica na versão que tem até sair uma estável mais nova.'
+  // A version with a suffix isn't stable: someone who left Beta.
+  if (channel === 'stable' && version.includes('-')) return 'Você fica nesta versão de teste até sair uma estável mais nova.'
+  return 'Você recebe só as versões prontas. No Beta, as novidades chegam antes e podem ter falhas.'
 }
 
 function AutostartRow() {

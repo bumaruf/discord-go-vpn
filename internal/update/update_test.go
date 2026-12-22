@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -38,19 +37,31 @@ func newRelease(t *testing.T, version string, binary []byte, key ed25519.Private
 	return release{manifest, signature, map[string][]byte{version + "/discord-go-vpn": binary}}
 }
 
-func serve(t *testing.T, r release) string {
+func serve(t *testing.T, latest release) string {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		switch path := req.URL.Path; {
-		case path == "/latest/download/"+ManifestName:
-			_, _ = w.Write(r.manifest)
-		case path == "/latest/download/"+SignatureName:
-			_, _ = w.Write(r.signature)
-		case strings.HasPrefix(path, "/download/") && r.binaries[strings.TrimPrefix(path, "/download/")] != nil:
-			_, _ = w.Write(r.binaries[strings.TrimPrefix(path, "/download/")])
-		default:
-			http.NotFound(w, req)
+	return serveChannels(t, latest, release{})
+}
+
+// serveChannels serves latest as GitHub's latest release and beta's manifest where the beta
+// channel's is; a zero release answers 404.
+func serveChannels(t *testing.T, latest, beta release) string {
+	t.Helper()
+	files := map[string][]byte{
+		stableManifest + ManifestName: latest.manifest, stableManifest + SignatureName: latest.signature,
+		betaManifest + ManifestName: beta.manifest, betaManifest + SignatureName: beta.signature,
+	}
+	for _, r := range []release{latest, beta} {
+		for path, data := range r.binaries {
+			files["/download/"+path] = data
 		}
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		data := files[req.URL.Path]
+		if data == nil {
+			http.NotFound(w, req)
+			return
+		}
+		_, _ = w.Write(data)
 	}))
 	t.Cleanup(srv.Close)
 	return srv.URL
@@ -104,13 +115,13 @@ func TestCheckIgnoresMissingPlatform(t *testing.T) {
 	}
 }
 
-func TestCheckReportsReleaseWithoutManifest(t *testing.T) {
+func TestCheckIgnoresReleaseWithoutManifest(t *testing.T) {
 	pub, _ := newKey(t)
 	srv := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(srv.Close)
 
-	if _, _, err := testUpdater(srv.URL, "v1.0.0", pub).check(context.Background()); !errors.Is(err, errNoManifest) {
-		t.Fatalf("err = %v, want errNoManifest", err)
+	if _, asset, err := testUpdater(srv.URL, "v1.0.0", pub).check(context.Background()); err != nil || asset != nil {
+		t.Fatalf("got asset %+v, err %v; want neither", asset, err)
 	}
 }
 

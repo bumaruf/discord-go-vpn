@@ -18,6 +18,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/profile"
 	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
+	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
 
 // Ops a client can ask for.
@@ -36,6 +37,9 @@ const (
 	// or until the client that set it leaves.
 	OpPairSet    = "pair_set"
 	OpPairRemove = "pair_remove"
+	// OpUpdateChannel saves UpdateChannel for the service's next updates; every client gets
+	// Event.UpdateChannel with the answer.
+	OpUpdateChannel = "update_channel"
 )
 
 type Request struct {
@@ -54,6 +58,8 @@ type Request struct {
 	// Pair comes with OpPairSet; PairID names the one OpPairRemove takes away.
 	Pair   *roomsupervisor.Pair `json:"pair,omitempty"`
 	PairID string               `json:"pair_id,omitempty"`
+	// UpdateChannel comes with OpUpdateChannel.
+	UpdateChannel update.Channel `json:"update_channel,omitempty"`
 }
 
 type AccountSession struct {
@@ -103,6 +109,14 @@ type Event struct {
 	Status  *Status             `json:"status,omitempty"`
 	Reading *supervisor.Reading `json:"reading,omitempty"`
 	Rooms   *RoomsStatus        `json:"rooms,omitempty"`
+	// UpdateChannel answers OpUpdateChannel.
+	UpdateChannel *UpdateChannel `json:"update_channel,omitempty"`
+}
+
+// UpdateChannel is the channel saved, with why another one couldn't be, if so.
+type UpdateChannel struct {
+	Channel update.Channel `json:"channel"`
+	Error   string         `json:"error,omitempty"`
 }
 
 // Phases of the service.
@@ -119,6 +133,8 @@ type Hello struct {
 	// SavedConnectionToken says a v1 install left its connection token for the service, which
 	// leases nothing with it: the window only tells that person to ask for a signup link.
 	SavedConnectionToken bool `json:"saved_connection_token,omitempty"`
+	// UpdateChannel is this computer's; empty comes only from a service from before channels.
+	UpdateChannel update.Channel `json:"update_channel,omitempty"`
 }
 
 // Session ends a start: a profile to draw, a failure, or a new version the

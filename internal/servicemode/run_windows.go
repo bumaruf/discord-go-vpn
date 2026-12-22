@@ -78,7 +78,7 @@ func underSCM() bool {
 
 func serve(ctx context.Context) int {
 	restart, err := service.Run(ctx, service.Options{
-		Mode: routing.ModeWiresock, Version: update.Version, CheckUpdate: true,
+		Mode: routing.ModeWiresock, Version: update.Version, InstallUpdate: update.Install,
 	})
 	if err != nil {
 		log.Printf("service: %v", err)

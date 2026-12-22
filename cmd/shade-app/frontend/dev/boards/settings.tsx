@@ -1,6 +1,6 @@
 import { App } from '../../src/App'
 import type { Api, Board, Boards } from '../board'
-import { rooms, signedIn } from '../samples'
+import { discordOff, rooms, signedIn } from '../samples'
 
 const settings = (api: Partial<Api> = {}, play?: Board['play']): Board => ({
   render: () => <App />,
@@ -18,6 +18,13 @@ export default {
   'autostart-refused': settings({ autostart: async () => false, setAutostart: refuses }, (actor) =>
     actor.click('Iniciar com o sistema'),
   ),
+  'channel-beta': settings({ state: async () => ({ ...signedIn, version: 'v2.1.0-beta.1', update_channel: 'beta' }) }),
+  'channel-left-beta': settings({ state: async () => ({ ...signedIn, version: 'v2.1.0-beta.1' }) }),
+  'channel-refused': settings({ setUpdateChannel: refuses }, (actor) => actor.click('Beta')),
+  'channel-no-service': settings({
+    state: async () => ({ ...signedIn, network: { state: 'no_service' }, discord: discordOff, update_channel: '' }),
+  }),
+  'dev-build': settings({ state: async () => ({ ...signedIn, version: 'dev' }) }),
   'long-names': settings({
     state: async () => ({
       ...signedIn,
