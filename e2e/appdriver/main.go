@@ -10,12 +10,14 @@
 //	appdriver rooms
 //	appdriver open
 //	appdriver send PATH...
+//	appdriver send-again PATH...
 //	appdriver receive CODE
 //	appdriver discord
 //	appdriver saved-token
 //
 // open stays open until killed, as the window does. rooms prints one line per member of each room:
-// room id, nickname, status.
+// room id, nickname, status. send-again, once its send fails, asks for another code for the same
+// files and follows that one.
 //
 // It reads and saves the account where the app does, under XDG_CONFIG_HOME, and reaches the
 // service on its socket. It prints what happens and exits nonzero when the click fails.
@@ -59,7 +61,7 @@ func (e *events) Emit(name string, data any) {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: appdriver login|logout|create-room|join-room|room-on|room-off|rooms|open|send|receive|discord|saved-token ...")
+		fmt.Fprintln(os.Stderr, "usage: appdriver login|logout|create-room|join-room|room-on|room-off|rooms|open|send|send-again|receive|discord|saved-token ...")
 		os.Exit(2)
 	}
 	ev := &events{login: make(chan desktop.LoginResult, 1), transfers: make(chan []desktop.Transfer, 1024)}
@@ -107,7 +109,9 @@ func run(app *desktop.App, ev *events, cmd string, args []string) error {
 		fmt.Println("open")
 		select {}
 	case "send":
-		return send(app, ev, args)
+		return send(app, ev, args, false)
+	case "send-again":
+		return send(app, ev, args, true)
 	case "receive":
 		return receive(app, ev, args[0])
 	case "discord":
@@ -193,7 +197,7 @@ func listRooms(app *desktop.App) error {
 	return nil
 }
 
-func send(app *desktop.App, ev *events, paths []string) error {
+func send(app *desktop.App, ev *events, paths []string, again bool) error {
 	if err := greet(app); err != nil {
 		return err
 	}
@@ -201,9 +205,20 @@ func send(app *desktop.App, ev *events, paths []string) error {
 	if err != nil {
 		return err
 	}
+	if err = followSend(ev, t); err == nil || !again {
+		return err
+	}
+	fmt.Println("stopped:", err)
+	if t, err = app.ResendFiles(t.ID); err != nil {
+		return err
+	}
+	return followSend(ev, t)
+}
+
+func followSend(ev *events, t desktop.Transfer) error {
 	fmt.Println("code", t.Code)
 	claimed := false
-	t, err = follow(ev, t.ID, func(t desktop.Transfer) {
+	t, err := follow(ev, t.ID, func(t desktop.Transfer) {
 		if !claimed && t.Peer != "" {
 			claimed = true
 			fmt.Println("claimed by", t.Peer)

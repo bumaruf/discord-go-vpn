@@ -705,3 +705,35 @@ func (l *laggyConn) takeDown() {
 	defer l.mu.Unlock()
 	l.down = true
 }
+
+func TestAgainNamesTheFilesThatAreGone(t *testing.T) {
+	for _, tc := range []struct {
+		gone []string
+		want string
+	}{
+		{[]string{"a"}, "não encontrei a neste PC"},
+		{[]string{"a", "c"}, "não encontrei a e mais 1 arquivo neste PC"},
+		{[]string{"a", "b", "c"}, "não encontrei a e mais 2 arquivos neste PC"},
+	} {
+		dir := t.TempDir()
+		var paths []string
+		for _, name := range []string{"a", "b", "c"} {
+			paths = append(paths, filepath.Join(dir, name))
+			if err := os.WriteFile(paths[len(paths)-1], []byte("um"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		b, err := Collect(paths)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range tc.gone {
+			if err := os.Remove(filepath.Join(dir, name)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := b.Again(); err == nil || err.Error() != tc.want {
+			t.Errorf("without %v: %v, want %q", tc.gone, err, tc.want)
+		}
+	}
+}

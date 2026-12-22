@@ -142,13 +142,15 @@ func removePC(n int) {
 }
 
 // blockDirect drops the UDP between pc a and the other pcs, as a strict NAT does, so the
-// rooms (and transfers) can only meet through the server; it lasts until the test ends.
-func blockDirect(t *testing.T, a *pc) {
+// rooms (and transfers) can only meet through the server, until unblock or the test ends.
+func blockDirect(t *testing.T, a *pc) (unblock func()) {
 	t.Helper()
 	runCmd(t, "iptables", append([]string{"-I", "FORWARD", "1"}, blockDirectRule(a.n)...)...)
-	t.Cleanup(func() {
+	unblock = func() {
 		_ = exec.Command("iptables", append([]string{"-D", "FORWARD"}, blockDirectRule(a.n)...)...).Run()
-	})
+	}
+	t.Cleanup(unblock)
+	return unblock
 }
 
 // blockDirectRule leaves alone the UDP to and from the server, which the root namespace

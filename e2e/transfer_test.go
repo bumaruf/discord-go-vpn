@@ -68,12 +68,20 @@ func (r *transferRig) folder(t *testing.T, files map[string]int) string {
 func (r *transferRig) start(t *testing.T, paths ...string) (send, receive *client) {
 	t.Helper()
 	send = r.sendPC.app(t, r.sender, append([]string{"send"}, paths...)...)
-	if err := waitFor(func() bool { return transferCode.MatchString(send.out.String()) }); err != nil {
-		t.Fatalf("the sender's app printed no code:\n%s", send.out.String())
+	return send, r.receive(t, send, 1)
+}
+
+// receive types the nth code send prints in the receiver's app, accepting.
+func (r *transferRig) receive(t *testing.T, send *client, nth int) *client {
+	t.Helper()
+	var codes [][]string
+	if err := waitUntil(3*waitTimeout, func() bool {
+		codes = transferCode.FindAllStringSubmatch(send.out.String(), -1)
+		return len(codes) >= nth
+	}); err != nil {
+		t.Fatalf("the sender's app printed %d codes, want %d:\n%s", len(codes), nth, send.out.String())
 	}
-	code := transferCode.FindStringSubmatch(send.out.String())[1]
-	receive = r.receivePC.app(t, r.receiver, "receive", code)
-	return send, receive
+	return r.receivePC.app(t, r.receiver, "receive", codes[nth-1][1])
 }
 
 func hashes(t *testing.T, root string) map[string]string {
@@ -206,16 +214,17 @@ func TestTransferFailsWithoutADirectPath(t *testing.T) {
 	}
 }
 
-func TestTransferCutMidwayIsCancelledWithNothingLeft(t *testing.T) {
+func TestTransferCutMidwayLeavesNothingAndGoesAgainWithAnotherCode(t *testing.T) {
 	r := newTransferRig(t, "envia3@e2e.test", "recebe3@e2e.test", func(_, receivePC *pc) { receivePC.slowDown(t, "16mbit") })
 	folder := r.folder(t, map[string]int{"filme.mkv": 64 * mb})
 
-	send, receive := r.start(t, folder)
+	send := r.sendPC.app(t, r.sender, "send-again", folder)
+	receive := r.receive(t, send, 1)
 	moving := regexp.MustCompile(`\s([1-9]\d?)%`)
 	if err := waitUntil(2*waitTimeout, func() bool { return moving.MatchString(receive.out.String()) }); err != nil {
 		t.Fatalf("the transfer never got going:\n%s", receive.out.String())
 	}
-	blockDirect(t, r.receivePC)
+	unblock := blockDirect(t, r.receivePC)
 
 	if code := receive.exitCodeWithin(t, 3*waitTimeout); code == 0 {
 		t.Fatal("the receive succeeded with the path cut")
@@ -223,8 +232,8 @@ func TestTransferCutMidwayIsCancelledWithNothingLeft(t *testing.T) {
 	if !strings.Contains(receive.out.String(), "ficou parada tempo demais") {
 		t.Errorf("the receive did not say the transfer stalled")
 	}
-	if code := send.exitCodeWithin(t, 3*waitTimeout); code == 0 {
-		t.Error("the send succeeded with the path cut")
+	if err := waitUntil(3*waitTimeout, func() bool { return strings.Contains(send.out.String(), "stopped:") }); err != nil {
+		t.Fatalf("the send never stopped with the path cut:\n%s", send.out.String())
 	}
 	var left []string
 	_ = filepath.WalkDir(r.savedDir, func(path string, d fs.DirEntry, err error) error {
@@ -235,5 +244,17 @@ func TestTransferCutMidwayIsCancelledWithNothingLeft(t *testing.T) {
 	})
 	if len(left) != 0 {
 		t.Errorf("left behind %q", slices.Sorted(slices.Values(left)))
+	}
+
+	unblock()
+	receive = r.receive(t, send, 2)
+	if code := receive.exitCodeWithin(t, 3*waitTimeout); code != 0 {
+		t.Fatalf("the receive with another code exited %d", code)
+	}
+	if code := send.exitCode(t); code != 0 {
+		t.Fatalf("the send with another code exited %d", code)
+	}
+	if got, want := hashes(t, filepath.Join(r.savedDir, "fotos")), hashes(t, folder); !maps.Equal(got, want) {
+		t.Errorf("saved %v, want %v", got, want)
 	}
 }

@@ -109,6 +109,33 @@ func Collect(paths []string) (Bundle, error) {
 	return b, nil
 }
 
+// Again is b as its files are now, to send them once more. It fails naming the ones that are gone.
+func (b Bundle) Again() (Bundle, error) {
+	now := Bundle{entries: make([]entry, len(b.entries))}
+	var gone []string
+	for i, e := range b.entries {
+		info, err := os.Stat(e.source)
+		switch {
+		case errors.Is(err, fs.ErrNotExist) || err == nil && !info.Mode().IsRegular():
+			gone = append(gone, e.Path)
+			continue
+		case err != nil:
+			return Bundle{}, fmt.Errorf("lendo %s: %w", e.source, err)
+		}
+		e.Size = info.Size()
+		now.entries[i] = e
+	}
+	switch more := len(gone) - 1; {
+	case more == 0:
+		return Bundle{}, fmt.Errorf("não encontrei %s neste PC", gone[0])
+	case more == 1:
+		return Bundle{}, fmt.Errorf("não encontrei %s e mais 1 arquivo neste PC", gone[0])
+	case more > 1:
+		return Bundle{}, fmt.Errorf("não encontrei %s e mais %d arquivos neste PC", gone[0], more)
+	}
+	return now, nil
+}
+
 func (b *Bundle) add(path, source string, info fs.FileInfo) error {
 	if !info.Mode().IsRegular() {
 		return nil

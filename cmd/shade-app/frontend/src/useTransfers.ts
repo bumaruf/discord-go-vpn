@@ -17,6 +17,13 @@ export type Transfers = {
   busy: Record<Side, boolean>
   error: Record<Side, string>
   send: (paths: string[]) => void
+  /** Sends what the person picks in the system's dialog, which is open while picking. */
+  pick: () => void
+  picking: boolean
+  /** Sends a stopped send's files again. */
+  resend: (id: string) => void
+  /** Takes an ended transfer off its side. */
+  close: (side: Side, id: string) => void
   code: string
   setCode: (code: string) => void
   claim: () => void
@@ -32,6 +39,7 @@ export function useTransfers(loggedIn: boolean): Transfers {
   const [side, setSide] = useState<Side>('send')
   const [busy, setBusy] = useState(free)
   const [error, setError] = useState(noError)
+  const [picking, setPicking] = useState(false)
   const [code, setCode] = useState('')
 
   const shown = useRef<Transfer[]>([])
@@ -75,6 +83,20 @@ export function useTransfers(loggedIn: boolean): Transfers {
     }
   }
 
+  const send = (paths: string[]) => ask('send', () => api.sendFiles(paths))
+
+  async function pick() {
+    setPicking(true)
+    try {
+      const paths = await api.pickFiles()
+      if (paths.length) send(paths)
+    } catch (err) {
+      setError((e) => ({ ...e, send: sentence(errorText(err)) }))
+    } finally {
+      setPicking(false)
+    }
+  }
+
   return {
     side,
     show: setSide,
@@ -83,7 +105,14 @@ export function useTransfers(loggedIn: boolean): Transfers {
     samples,
     busy,
     error,
-    send: (paths) => ask('send', () => api.sendFiles(paths)),
+    send,
+    pick,
+    picking,
+    resend: (id) => ask('send', () => api.resendFiles(id)),
+    close: (from, id) => {
+      setError((e) => ({ ...e, [from]: '' }))
+      api.dismissTransfer(id)
+    },
     code,
     setCode: (next) => {
       setCode(next)

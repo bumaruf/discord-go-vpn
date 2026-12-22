@@ -818,3 +818,108 @@ func TestSigningOutLeavesNoTransferToTheNextAccount(t *testing.T) {
 	}
 	eventually(t, func() bool { return srv.State() == apiclient.TransferCancelled })
 }
+
+// failedSend is a send of paths that the server expired.
+func failedSend(t *testing.T, app *App, srv *transferflowtest.Server, paths []string) Transfer {
+	t.Helper()
+	offer, err := app.SendFiles(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.SetState(apiclient.TransferExpired)
+	return waitStage(t, app, offer.ID, StageFailed)
+}
+
+func TestAStoppedSendGoesAgainFromTheStartWithTheSameFiles(t *testing.T) {
+	srv, link := transferflowtest.NewServer(), transferflowtest.NewLink()
+	app, _, _ := transferApp(t, srv, apiclient.TransferSender, link, true)
+	paths := dragged(t, map[string]string{"a.jpg": "um", "b/c.jpg": "dois"})
+	failed := failedSend(t, app, srv, paths)
+	// Between the two, one file grew and another came to the folder.
+	for name, data := range map[string]string{"a.jpg": "um maior", "novo.jpg": "novo"} {
+		if err := os.WriteFile(filepath.Join(paths[0], name), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	srv.ID = "t2"
+	again, err := app.ResendFiles(failed.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Stage != StageOffered || again.ID != "t2" || again.Code == "" || again.Error != "" || again.Progress != nil ||
+		again.Name != "fotos" || !again.Folder || again.Files != 2 || again.Bytes != 12 {
+		t.Fatalf("again = %+v, want a fresh offer of the same 2 files", again)
+	}
+	if list := app.Transfers(); len(list) != 1 {
+		t.Errorf("transfers = %+v, want only the new one", list)
+	}
+
+	receiver := counterpart(srv, apiclient.TransferReceiver, link)
+	claimed, err := receiver.Claim(context.Background(), again.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if _, err := receiver.Receive(context.Background(), claimed.ID, dir); err != nil {
+		t.Fatal(err)
+	}
+	waitStage(t, app, again.ID, StageDone)
+	for name, want := range map[string]string{"a.jpg": "um maior", "b/c.jpg": "dois", "novo.jpg": ""} {
+		if got, _ := os.ReadFile(filepath.Join(dir, "fotos", name)); string(got) != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestSendingAgainSaysWhichFileIsGone(t *testing.T) {
+	srv := transferflowtest.NewServer()
+	app, _, _ := transferApp(t, srv, apiclient.TransferSender, transferflowtest.NewLink(), true)
+	paths := dragged(t, map[string]string{"a.jpg": "um", "b/c.jpg": "dois"})
+	failed := failedSend(t, app, srv, paths)
+	if err := os.Remove(filepath.Join(paths[0], "b", "c.jpg")); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := app.ResendFiles(failed.ID); err == nil || err.Error() != "não encontrei fotos/b/c.jpg neste PC" {
+		t.Errorf("resend = %v, want it to name fotos/b/c.jpg", err)
+	}
+	if list := app.Transfers(); len(list) != 1 || list[0].Stage != StageFailed {
+		t.Errorf("transfers = %+v, want the failed one still there", list)
+	}
+}
+
+// Without it the person would have to pick the files again.
+func TestASendThatCouldNotGoAgainStaysToBeTriedAgain(t *testing.T) {
+	srv := transferflowtest.NewServer()
+	app, _, svc := transferApp(t, srv, apiclient.TransferSender, transferflowtest.NewLink(), true)
+	failed := failedSend(t, app, srv, dragged(t, map[string]string{"a.jpg": "um"}))
+	_ = svc.conn.Close()
+	eventually(t, func() bool { return app.State().Network.State == NetworkNoService })
+
+	for range 2 {
+		if _, err := app.ResendFiles(failed.ID); err == nil || err.Error() != errNoService.Error() {
+			t.Fatalf("resend = %v, want %v", err, errNoService)
+		}
+		if list := app.Transfers(); len(list) != 1 || list[0].ID != failed.ID || list[0].Error != failed.Error {
+			t.Fatalf("transfers = %+v, want %+v back", list, failed)
+		}
+	}
+}
+
+func TestOnlyAStoppedSendGoesAgain(t *testing.T) {
+	srv, link := transferflowtest.NewServer(), transferflowtest.NewLink()
+	app, _, _ := transferApp(t, srv, apiclient.TransferSender, link, true)
+	offer, err := app.SendFiles(dragged(t, map[string]string{"a.jpg": "um"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{offer.ID, "nenhuma"} {
+		if _, err := app.ResendFiles(id); !errors.Is(err, errNoStoppedSend) {
+			t.Errorf("resend of %s = %v, want %v", id, err, errNoStoppedSend)
+		}
+	}
+	if tr := app.transferNamed(offer.ID); tr.Stage != StageOffered {
+		t.Errorf("the running send = %+v, want it untouched", tr)
+	}
+}

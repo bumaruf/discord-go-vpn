@@ -149,11 +149,15 @@ export const api = {
   restartService: (): Promise<void> => core('RestartService'),
   transfers: async (): Promise<Transfer[]> => (await core('Transfers')) ?? [],
   sendFiles: (paths: string[]): Promise<Transfer> => core('SendFiles', paths),
+  /** Sends a stopped send's files again, from the start and with another code. */
+  resendFiles: (id: string): Promise<Transfer> => core('ResendFiles', id),
   claimTransfer: (code: string): Promise<Transfer> => core('ClaimTransfer', code),
   acceptTransfer: (id: string): Promise<void> => core('AcceptTransfer', id),
   declineTransfer: (id: string): Promise<void> => core('DeclineTransfer', id),
   cancelTransfer: (id: string): Promise<void> => core('CancelTransfer', id),
   dismissTransfer: (id: string): Promise<void> => core('DismissTransfer', id),
+  /** Asks for files in the system's dialog; none when the person cancels. */
+  pickFiles: async (): Promise<string[]> => (await shell('PickFiles')) ?? [],
   copyText: (text: string): Promise<boolean> => shell('CopyText', text),
   autostart: (): Promise<boolean> => shell('Autostart'),
   setAutostart: (on: boolean): Promise<void> => shell('SetAutostart', on),
