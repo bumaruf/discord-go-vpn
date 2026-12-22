@@ -29,7 +29,6 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/settings"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/store"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/tlscert"
-	"github.com/bumaruf/discord-go-vpn/internal/provisiond/transfers"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/wireguard"
 )
 
@@ -127,10 +126,8 @@ func main() {
 	roomsService, roomConns, roomsPub := openRooms(db, limits, roomEvents, *roomsIface, *roomsEndpoint, *roomsFile)
 	background := []func(context.Context){collector.Run}
 	saveLeases := func() error { return registry.Save(*leases) }
-	var transferService *transfers.Service
 	if roomConns != nil {
-		transferService = transfers.New(transfers.Options{Connections: roomConns, Broker: roomEvents, Now: time.Now, Random: rand.Reader})
-		background = append(background, roomConns.Run, transferService.Run)
+		background = append(background, roomConns.Run)
 		saveLeases = func() error {
 			return errors.Join(registry.Save(*leases), roomConns.Save(*roomsFile))
 		}
@@ -157,7 +154,6 @@ func main() {
 			Rooms:           roomsService,
 			RoomConnections: roomConns,
 			RoomEvents:      roomEvents,
-			Transfers:       transferService,
 			Links:           shareLinks,
 			AdminData:       adminData(db),
 			Settings:        limits,

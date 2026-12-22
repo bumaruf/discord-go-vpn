@@ -15,7 +15,7 @@ const (
 	ShareRefusedFailed = "failed"
 )
 
-// ShareLink is a link that sends one file to a browser.
+// ShareLink is a link that sends files to a browser.
 type ShareLink struct {
 	ID        string `json:"id"`
 	ExpiresAt string `json:"expires_at"`
