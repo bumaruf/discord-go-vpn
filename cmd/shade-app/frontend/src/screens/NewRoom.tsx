@@ -1,9 +1,10 @@
 import { Info } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type ClipboardEvent, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { api, errorReason, errorText, type Link, type Room, type State } from '../api'
 import { Avatar } from '../components/Avatar'
 import { Button } from '../components/Button'
 import { cn } from '../components/cn'
+import { CodeInput } from '../components/CodeInput'
 import { Limits, serverDefaultLimit } from '../components/Limits'
 import { Modal } from '../components/Modal'
 import { Spinner } from '../components/Spinner'
@@ -11,7 +12,7 @@ import { useNickname } from '../components/NicknameField'
 import { TextField } from '../components/TextField'
 import { toast } from '../components/toast'
 import { cleanCode, showCode } from '../format'
-import { codeLength, codeStatus, foreignLink, pastedCode, type CodeStatus, type Lookup } from '../joinRoom'
+import { codeChar, roomCodeLength, codeStatus, foreignLink, pastedCode, wholeCode, type CodeStatus, type Lookup } from '../joinRoom'
 import { invitationText } from '../rooms'
 
 type Dialog = {
@@ -127,6 +128,9 @@ function Create({ state, onEntered, onClose }: Dialog) {
   )
 }
 
+/** Between two characters corrected in a whole code, which would each be asked about. */
+const correctingMs = 400
+
 function Join({ rooms, link, onEntered, onClose }: Dialog & { link?: Link; rooms: Room[] | null }) {
   const linked = cleanCode(link?.code ?? '')
   const [code, setCode] = useState(linked)
@@ -148,45 +152,51 @@ function Join({ rooms, link, onEntered, onClose }: Dialog & { link?: Link; rooms
     setBusy(false)
   }
   const latestLink = useRef(link)
+  const correcting = useRef(false)
   useEffect(() => {
     latestLink.current = link
   }, [link])
 
   useEffect(() => {
     setError('')
-    if (code.length !== codeLength || known) {
+    if (!wholeCode(code) || known) {
       setLookup(null)
       return
     }
     setLookup('looking')
     let alive = true
-    api
-      .previewRoom(showCode(code))
-      .then((preview) => alive && setLookup({ preview }))
-      .catch((err: unknown) => alive && setLookup({ error: errorReason(err) }))
+    const ask = () =>
+      api
+        .previewRoom(showCode(code))
+        .then((preview) => alive && setLookup({ preview }))
+        .catch((err: unknown) => alive && setLookup({ error: errorReason(err) }))
+    const timer = correcting.current ? setTimeout(ask, correctingMs) : (ask(), undefined)
+    correcting.current = false
     return () => {
       alive = false
+      clearTimeout(timer)
     }
   }, [code, known, attempt])
 
-  function change(value: string) {
+  function type(next: string) {
+    correcting.current = wholeCode(code) && wholeCode(next)
     setError('')
-    if (!value.includes('://')) {
-      setCode(pastedCode(value))
+    setCode(next)
+  }
+
+  /** A whole code or a link takes the place of what is there. */
+  function paste(text: string) {
+    setError('')
+    if (!text.includes('://')) {
+      const pasted = pastedCode(text)
+      if (pasted) setCode(pasted)
+      else setError('Não achei um código de sala no que você colou.')
       return
     }
     api
-      .openLink(value)
+      .openLink(text)
       .then((ok) => !ok && setError('Esse link não é de uma sala. Cole o código ou o link da sala.'))
       .catch((err: unknown) => setError(errorText(err)))
-  }
-
-  /** A whole code or a link takes the place of what is there, instead of landing in the middle of it. */
-  function paste(e: ClipboardEvent) {
-    const text = e.clipboardData.getData('text')
-    if (busy || (!text.includes('://') && pastedCode(text).length < codeLength)) return
-    e.preventDefault()
-    change(text)
   }
 
   function lookAgain() {
@@ -214,53 +224,46 @@ function Join({ rooms, link, onEntered, onClose }: Dialog & { link?: Link; rooms
   }
 
   const status = codeStatus(lookup, mine)
-  // In the hint's place, which it corrects; under the room it is about.
-  const errorInStatus = error !== '' && status.kind === 'hint'
+  const refused = status.kind === 'missing' || status.kind === 'full' || error !== ''
 
   return (
     <Modal
       title="Entrar com código"
-      description="Ou só abra o link que te mandaram."
+      description="Digite o código, ou cole ele ou o link da sala."
       onClose={onClose}
       onSubmit={join}
       actions={
-        <>
-          <Button variant="ghost" className="px-3.5" onClick={onClose}>
-            Cancelar
-          </Button>
-          <Button type="submit" busy={busy} disabled={status.kind !== 'found' && !mine}>
-            {mine ? 'Abrir a sala' : 'Entrar na sala'}
-          </Button>
-        </>
+        <Button type="submit" busy={busy} disabled={status.kind !== 'found' && !mine}>
+          {mine ? 'Abrir a sala' : 'Entrar na sala'}
+        </Button>
       }
     >
-      <TextField
+      <CodeInput
         ref={field}
         label="Código da sala"
-        size="code"
-        autoFocus
-        autoComplete="off"
-        spellCheck={false}
-        placeholder="K7Q-4MX"
-        value={showCode(code)}
+        length={roomCodeLength}
+        splitAt={3}
+        value={code}
+        accept={codeChar}
+        onChange={type}
+        onText={paste}
         readOnly={busy}
-        onChange={(e) => change(e.target.value)}
-        onPaste={paste}
-        aria-invalid={status.kind === 'missing'}
-        aria-describedby={statusId}
+        invalid={refused}
+        describedBy={statusId}
       />
-      <div id={statusId} aria-live="polite" className="flex min-h-[58px] flex-col justify-center">
-        {errorInStatus ? <Failure>{error}</Failure> : <Status status={status} onRetry={lookAgain} />}
+      {/* As tall as the room it will show, so the window keeps its size. */}
+      <div id={statusId} aria-live="polite" className="flex h-[58px] flex-col justify-center">
+        <Status status={status} error={error} onRetry={lookAgain} />
       </div>
-      {!errorInStatus && <Failure>{error}</Failure>}
     </Modal>
   )
 }
 
-function Status({ status, onRetry }: { status: CodeStatus; onRetry: () => void }) {
+/** What is known of the code, with why joining or pasting failed in the place of the detail it corrects. */
+function Status({ status, error, onRetry }: { status: CodeStatus; error: string; onRetry: () => void }) {
   switch (status.kind) {
-    case 'hint':
-      return <span className="text-xs leading-4 text-faint">{status.text}</span>
+    case 'empty':
+      return <Failure>{error}</Failure>
     case 'looking':
       return (
         <span className="flex items-center gap-2 text-[13px] text-muted-foreground">
@@ -269,11 +272,11 @@ function Status({ status, onRetry }: { status: CodeStatus; onRetry: () => void }
         </span>
       )
     case 'missing':
-      return <span className="animate-enter text-[13px] leading-[18px] text-danger">{status.text}</span>
+      return <Failure>{error || status.text}</Failure>
     case 'error':
       return (
         <div className="flex animate-enter items-center justify-between gap-3">
-          <span className="text-[13px] leading-[18px] text-danger">{status.text}</span>
+          <span className="text-[13px] leading-[18px] text-danger">{error || status.text}</span>
           <Button variant="outline" size="sm" onClick={onRetry}>
             Tentar de novo
           </Button>
@@ -293,7 +296,15 @@ function Status({ status, onRetry }: { status: CodeStatus; onRetry: () => void }
             <span title={status.name} className="truncate font-medium">
               {status.name}
             </span>
-            <span className={cn('text-xs leading-4', full ? 'text-warning' : 'text-faint')}>{status.text}</span>
+            {error ? (
+              <span role="alert" title={error} className="truncate text-xs leading-4 text-danger">
+                {error}
+              </span>
+            ) : (
+              <span title={status.text} className={cn('truncate text-xs leading-4', full ? 'text-warning' : 'text-faint')}>
+                {status.text}
+              </span>
+            )}
           </span>
         </div>
       )

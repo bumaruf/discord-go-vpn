@@ -18,6 +18,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/profile"
 	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/routing"
+	"github.com/bumaruf/discord-go-vpn/internal/signin"
 	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/transport"
 	"github.com/bumaruf/discord-go-vpn/internal/update"
@@ -228,6 +229,36 @@ func (s *Service) handle(cl *client, req control.Request) {
 		s.removePair(cl, req.PairID)
 	case control.OpUpdateChannel:
 		s.setUpdateChannel(req.UpdateChannel)
+	case control.OpInvitePass:
+		// Off the loop, which the server could hold: the client may ask for something else.
+		go s.invitePass(cl, req.Email)
+	}
+}
+
+// passTimeout leaves the window time to say why, and to finish its login: both fit in
+// desktop.requestTimeout.
+const passTimeout = 10 * time.Second
+
+func (s *Service) invitePass(cl *client, email string) {
+	ctx, cancel := context.WithTimeout(s.ctx, passTimeout)
+	defer cancel()
+	answer := &control.InvitePass{Email: email}
+	pass := signin.SavedPass()
+	if pass == nil {
+		answer.Error = "este PC não tem mais o acesso da versão antiga"
+	} else if key, err := pass(ctx, email); err != nil {
+		answer.Error = errtext.Translate(err)
+	} else {
+		answer.Key = key
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, here := s.clients[cl]; !here {
+		return
+	}
+	select {
+	case cl.out <- control.Event{InvitePass: answer}:
+	default:
 	}
 }
 

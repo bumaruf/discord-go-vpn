@@ -34,7 +34,11 @@ var sixDigits = regexp.MustCompile(`\b\d{6}\b`)
 
 func emailedCode(t *testing.T, email string) string {
 	t.Helper()
-	sent := env.resend.waitEmail(t, email)
+	return codeIn(t, env.resend.waitEmail(t, email))
+}
+
+func codeIn(t *testing.T, sent resendEmail) string {
+	t.Helper()
 	code := sixDigits.FindString(sent.Text)
 	if code == "" {
 		t.Fatalf("no code in the email:\n%s", sent.Text)
@@ -143,5 +147,30 @@ func TestAV1InviteSignsUpOnePerson(t *testing.T) {
 	}
 	if _, status := loginTyped(t, second, pass(second)); status != http.StatusGone {
 		t.Errorf("a second person on an individual v1 invite = %d, want 410", status)
+	}
+}
+
+// What a v1.1 app and its login command do: they show 4 digits and wait for the email's button.
+func TestAV1ClientSignsInByTheButton(t *testing.T) {
+	const email = "antiga@e2e.test"
+	key := createAccessKey(t)
+	var login typedLogin
+	if status, body := postPublic(t, "/v2/auth/login", map[string]any{"email": email, "device_name": "e2e", "invite_code": key}, &login); status != http.StatusOK || len(login.Code) != 4 {
+		t.Fatalf("a v1 login = %d %s, want a 4-digit code", status, body)
+	}
+	if got := enterCode(t, login, login.Code); got != http.StatusGone {
+		t.Errorf("the shown code typed = %d, want 410", got)
+	}
+	poll := map[string]any{"request_id": login.RequestID, "poll_secret": login.PollSecret}
+	var answer struct {
+		Status string `json:"status"`
+		Token  string `json:"session_token"`
+	}
+	if postPublic(t, "/v2/auth/poll", poll, &answer); answer.Status != "pending" {
+		t.Errorf("before the button, the poll says %q", answer.Status)
+	}
+	confirmLogin(t, env.resend.waitEmail(t, email))
+	if postPublic(t, "/v2/auth/poll", poll, &answer); answer.Status != "approved" || answer.Token == "" {
+		t.Errorf("after the button, the poll says %+v", answer)
 	}
 }

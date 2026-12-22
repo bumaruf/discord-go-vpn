@@ -206,6 +206,10 @@ func (a *App) listen(conn *control.Conn) {
 			a.network = networkFrom(*ev.Rooms)
 			a.mu.Unlock()
 			a.retryUnavailable()
+		case ev.InvitePass != nil:
+			a.mu.Lock()
+			a.invitePass = ev.InvitePass
+			a.mu.Unlock()
 		case ev.UpdateChannel != nil:
 			a.mu.Lock()
 			a.updateChannel = *ev.UpdateChannel

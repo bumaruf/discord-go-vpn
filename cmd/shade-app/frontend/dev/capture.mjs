@@ -1,4 +1,5 @@
-// Captures boards at the app's window size and at a larger one:
+// Captures boards at the window's size and at the least height it takes on a short screen, and
+// says which ones scroll:
 //   npm run capture -- [<board or prefix>...] [--out <dir>] [--reduced-motion]
 // Uses Playwright's headless Chromium, or the one in CHROMIUM.
 import { spawn } from 'node:child_process'
@@ -10,8 +11,8 @@ import { parseArgs } from 'node:util'
 import { createServer } from 'vite'
 
 const sizes = [
-  [800, 560],
-  [1280, 800],
+  [880, 640],
+  [880, 464],
 ]
 
 const { values, positionals: wanted } = parseArgs({
@@ -31,6 +32,9 @@ const settle = `(async () => {
   const entrances = document.getAnimations().filter((a) => a.effect.getComputedTiming().endTime !== Infinity)
   await Promise.allSettled(entrances.map((a) => a.finished))
 })()`
+
+const scrolls = `[...document.querySelectorAll('*')].some((el) =>
+  el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY))`
 
 /** Starts the browser and speaks its DevTools protocol. */
 async function launch() {
@@ -89,12 +93,13 @@ try {
       await page('Page.navigate', { url: `http://127.0.0.1:${server.httpServer.address().port}/dev/?board=${id}` })
       const { exceptionDetails } = await page('Runtime.evaluate', { expression: settle, awaitPromise: true })
       if (exceptionDetails) throw new Error(`${id}: ${exceptionDetails.exception?.description ?? exceptionDetails.text}`)
+      const { result: scrolling } = await page('Runtime.evaluate', { expression: scrolls })
       const { data } = await page('Page.captureScreenshot')
       await browser.send('Target.closeTarget', { targetId })
 
       const file = join(out, `${id.replace('/', '-')}-${width}x${height}.png`)
       writeFileSync(file, Buffer.from(data, 'base64'))
-      console.log(file)
+      console.log(file, scrolling.value ? '(scrolls)' : '')
     }
   }
 } finally {

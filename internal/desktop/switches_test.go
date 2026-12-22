@@ -37,9 +37,9 @@ func newAccountServer(t *testing.T, rooms ...string) *accountServer {
 	mux.HandleFunc("POST /v2/auth/login", func(w http.ResponseWriter, r *http.Request) {
 		var req struct{ Email string }
 		_ = json.NewDecoder(r.Body).Decode(&req)
-		fmt.Fprintf(w, `{"request_id":%q,"poll_secret":"s","code":"4821","expires_at":"2099-12-11T12:00:00Z"}`, req.Email)
+		fmt.Fprintf(w, `{"request_id":%q,"poll_secret":"s","expires_at":"2099-12-11T12:00:00Z"}`, req.Email)
 	})
-	mux.HandleFunc("POST /v2/auth/poll", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /v2/auth/code", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			ID string `json:"request_id"`
 		}
@@ -103,6 +103,9 @@ func (s *accountServer) signIn(t *testing.T, app *App, account string) {
 	t.Helper()
 	if _, err := app.StartLogin(LoginForm{Server: s.URL, Email: account}); err != nil {
 		t.Fatal(err)
+	}
+	if refusal := app.EnterCode("482913"); refusal != (CodeRefusal{}) {
+		t.Fatal(refusal)
 	}
 	eventually(t, func() bool { st := app.State(); return st.LoggedIn && st.Account.ID == account })
 }

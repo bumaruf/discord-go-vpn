@@ -4,69 +4,70 @@ import type { Actor } from '../actor'
 import type { Api, Board, Boards } from '../board'
 import { me, signedOut } from '../samples'
 
-const waitingFor = (seconds: number) => async (form: LoginForm) => ({
+const sentFor = (seconds: number) => async (form: LoginForm) => ({
   email: form.email,
-  code: '4821',
   expires_at: new Date(Date.now() + seconds * 1000).toISOString(),
+  key_required: false,
 })
+const newEmail = (key_problem?: string) => async (form: LoginForm) =>
+  form.access_key ? sentFor(598)(form) : { email: form.email, expires_at: '', key_required: true, key_problem }
 
-const outside: Partial<Api> = { state: async () => signedOut, startLogin: waitingFor(598), cancelLogin: async () => {} }
-
-const withLink: Partial<Api> = {
-  ...outside,
-  takeLink: async () => ({ kind: 'signup', code: 'K7Q4MXR2', server: signedOut.default_server }),
-  signupLink: async () => ({ label: 'Turma do Valheim' }),
+const outside: Partial<Api> = {
+  state: async () => signedOut,
+  startLogin: sentFor(598),
+  enterCode: async () => ({ error: 'código errado; confira o e-mail mais novo', over: false }),
+  cancelLogin: async () => {},
 }
-
 const refuse = (reason: string) => async () => Promise.reject(new Error(reason))
-
-const board = (api: Partial<Api>, play?: Board['play']): Board => ({ render: () => <App />, api, play })
+const board = (api: Partial<Api> = {}, play?: Board['play']): Board => ({ render: () => <App />, api: { ...outside, ...api }, play })
 
 const ask = async (actor: Actor, email = me.email) => {
   await actor.fill('E-mail', email)
-  await actor.click('Enviar link de entrada')
+  await actor.click('Continuar')
 }
+const giveKey = async (actor: Actor, key = 'SHADE-RE5T-SMNJ-H8QB') => {
+  await ask(actor)
+  await actor.fill('Chave de acesso', key)
+  await new Promise((painted) => requestAnimationFrame(painted))
+  await actor.click('Continuar')
+}
+const type = async (actor: Actor, code: string) => {
+  await ask(actor)
+  await actor.press(...code)
+}
+const v1 = { state: async () => ({ ...signedOut, saved_connection_token: true }) }
 
 export default {
-  signin: board(outside),
-  signup: board(withLink),
-  v1: board({ ...outside, state: async () => ({ ...signedOut, saved_connection_token: true }) }),
-  code: board(outside, ask),
-  'bad-email': board(outside, (actor) => ask(actor, 'rafa.exemplo.com')),
-  'signup-bad-email': board(withLink, (actor) => ask(actor, 'rafa@exemplo')),
-  refused: board(
+  email: board(),
+  'bad-email': board({}, (actor) => ask(actor, 'rafa.exemplo.com')),
+  sending: board({ startLogin: () => new Promise(() => {}) }, ask),
+  offline: board({ startLogin: refuse('não consegui falar com o servidor; confira a sua internet') }, ask),
+  v1: board(v1),
+  room: board({ takeLink: async () => ({ code: 'K7Q4MX', server: signedOut.default_server, server_host: 'shade.exemplo.com' }) }),
+  server: board({}, (actor) => actor.click('servidor: shade.exemplo.com')),
+  key: board({ startLogin: newEmail() }, ask),
+  'key-empty': board({ startLogin: newEmail() }, (actor) => giveKey(actor, '')),
+  'key-refused': board(
     {
-      ...outside,
-      startLogin: refuse('não há conta com este e-mail; para criar uma, abra o link de convite que te mandaram'),
+      startLogin: async (form) =>
+        form.access_key ? refuse('esta chave de acesso não vale: confira, ou peça outra a quem te convidou')() : newEmail()(form),
     },
+    giveKey,
+  ),
+  'key-after-v1': board(
+    { ...v1, startLogin: newEmail('o convite da versão antiga foi revogado; peça uma chave de acesso a quem te convidou') },
     ask,
   ),
-  'dead-signup-link': board({
-    ...withLink,
-    signupLink: refuse('este convite não vale mais; peça um novo a quem te convidou'),
-  }),
-  server: board(outside, (actor) => actor.click('servidor: shade.exemplo.com')),
-  expired: board({ ...outside, startLogin: waitingFor(1) }, async (actor) => {
+  code: board({}, ask),
+  'code-half': board({}, (actor) => type(actor, '482')),
+  'code-checking': board({ enterCode: () => new Promise(() => {}) }, (actor) => type(actor, '482913')),
+  'code-wrong': board({}, (actor) => type(actor, '482914')),
+  'code-over': board({ enterCode: async () => ({ error: 'código errado muitas vezes; peça outro', over: true }) }, (actor) =>
+    type(actor, '482914'),
+  ),
+  'code-expired': board({ startLogin: sentFor(1) }, async (actor) => {
     await ask(actor)
     await new Promise((resolve) => setTimeout(resolve, 2000))
   }),
-  'expired-by-server': board(outside, async (actor) => {
-    await ask(actor)
-    await actor.click('Reenviar')
-    actor.emit('login', { error: 'o pedido de entrada expirou; peça um novo' })
-  }),
-  'resend-failed': board(
-    {
-      ...outside,
-      startLogin: (() => {
-        let asked = 0
-        return (form: LoginForm) =>
-          asked++ === 0 ? waitingFor(598)(form) : refuse('não consegui falar com o servidor; confira a sua internet')()
-      })(),
-    },
-    async (actor) => {
-      await ask(actor)
-      await actor.click('Reenviar')
-    },
-  ),
+  'code-long-email': board({}, (actor) => ask(actor, 'maria.eduarda.dos.santos.albuquerque@universidade-federal.exemplo.com.br')),
 } satisfies Boards

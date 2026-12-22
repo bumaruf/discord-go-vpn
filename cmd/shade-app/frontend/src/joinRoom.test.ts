@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import provisiondRooms from '../../../../internal/provisiond/httpapi/rooms.go?raw'
+import roomsPackage from '../../../../internal/provisiond/rooms/rooms.go?raw'
 import type { RoomPreview } from './api'
-import { codeStatus, foreignLink, pastedCode } from './joinRoom'
+import { codeAlphabet, codeChar, codeStatus, foreignLink, pastedCode } from './joinRoom'
 
 const preview = (members: number, max_members: number): RoomPreview => ({
   name: 'CS de domingo',
@@ -12,8 +13,8 @@ const preview = (members: number, max_members: number): RoomPreview => ({
 })
 
 describe('codeStatus', () => {
-  it('says how to fill the code before there is one to look up', () => {
-    expect(codeStatus(null)).toEqual({ kind: 'hint', text: 'Seis letras e números. Colar o link da sala também vale.' })
+  it('says nothing before there is a whole code to look up', () => {
+    expect(codeStatus(null)).toEqual({ kind: 'empty' })
   })
 
   it('says it is looking', () => {
@@ -32,7 +33,7 @@ describe('codeStatus', () => {
       kind: 'full',
       name: 'CS de domingo',
       owner: 'Téo',
-      text: 'de Téo · 8 de 8 · lotada: peça ao dono para aumentar o limite',
+      text: 'Lotada, 8 de 8: peça mais vagas ao dono, Téo',
     })
   })
 
@@ -41,7 +42,7 @@ describe('codeStatus', () => {
     expect(provisiondRooms).toContain(`"${error}"`)
     expect(codeStatus({ error })).toEqual({
       kind: 'missing',
-      text: 'Nenhuma sala com esse código. Confira com quem te mandou.',
+      text: 'Nenhuma sala com esse código. Confira se é o mais novo com quem te mandou.',
     })
   })
 
@@ -51,15 +52,14 @@ describe('codeStatus', () => {
 })
 
 describe('foreignLink', () => {
-  const link = { kind: 'room', code: 'Q2W7RT', server: 'https://outro.exemplo.net' } as const
+  const link = { code: 'Q2W7RT', server: 'https://outro.exemplo.net', server_host: 'outro.exemplo.net' }
 
   it('is a room link from another server than the account’s', () => {
     expect(foreignLink(link, 'https://shade.exemplo.com')).toBe(true)
     expect(foreignLink(link, 'https://outro.exemplo.net')).toBe(false)
   })
 
-  it('is not a code without a server', () => {
-    expect(foreignLink({ kind: 'room', code: 'Q2W7RT' }, 'https://shade.exemplo.com')).toBe(false)
+  it('is not a code typed without a link', () => {
     expect(foreignLink(undefined, 'https://shade.exemplo.com')).toBe(false)
   })
 })
@@ -69,11 +69,34 @@ describe('pastedCode', () => {
     ['k7q4mx', 'K7Q4MX'],
     ['K7Q-4MX', 'K7Q4MX'],
     [' k7q 4mx ', 'K7Q4MX'],
-    ['K7Q-4MXA', 'K7Q4MX'],
+    ['o código é K7Q4MX, entra lá', 'K7Q4MX'],
+    ['o código é KQXMPR', 'KQXMPR'],
+    ['K7Q4MXA', ''],
+    ['K7Q-0MX', ''],
+    ['entra na minha sala', ''],
     ['K7', 'K7'],
     // What the app copies on a server without public pages.
     ['Entra na minha sala "Rei-dos CS" no Shade com o código K7Q-4MX', 'K7Q4MX'],
   ])('reads %s', (typed, code) => {
     expect(pastedCode(typed)).toBe(code)
+  })
+})
+
+describe('codeChar', () => {
+  it('knows provisiond’s alphabet', () => {
+    expect(roomsPackage).toContain(`"${codeAlphabet}"`)
+  })
+
+  it.each([
+    ['k', 'K'],
+    ['7', '7'],
+    ['1', 'L'],
+    ['i', 'L'],
+    ['0', ''],
+    ['o', ''],
+    ['-', ''],
+    ['ç', ''],
+  ])('takes %s as "%s"', (typed, char) => {
+    expect(codeChar(typed)).toBe(char)
   })
 })

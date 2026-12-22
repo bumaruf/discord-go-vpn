@@ -123,7 +123,6 @@ export default {
           <TextField label="E-mail" placeholder="voce@exemplo.com" error="" />
           <TextField label="E-mail" defaultValue="rafa.exemplo.com" error="Confira o e-mail: falta o @." />
           <TextField label="Nome" size="md" defaultValue="Sexta do Valheim" action={<Button variant="outline">Salvar</Button>} />
-          <TextField label="Código da sala" size="code" placeholder="K7Q-4MX" hint="Colar o link da sala também vale." />
           <TextField label="Código de 4 dígitos" size="digits" placeholder="0000" />
         </div>
       </Frame>

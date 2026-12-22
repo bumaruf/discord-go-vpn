@@ -40,6 +40,9 @@ const (
 	// OpUpdateChannel saves UpdateChannel for the service's next updates; every client gets
 	// Event.UpdateChannel with the answer.
 	OpUpdateChannel = "update_channel"
+	// OpInvitePass trades the connection token a v1 install left for the service for a key that
+	// signs Email up; Event.InvitePass answers only the client that asked, and the token stays here.
+	OpInvitePass = "invite_pass"
 )
 
 type Request struct {
@@ -60,6 +63,8 @@ type Request struct {
 	PairID string               `json:"pair_id,omitempty"`
 	// UpdateChannel comes with OpUpdateChannel.
 	UpdateChannel update.Channel `json:"update_channel,omitempty"`
+	// Email comes with OpInvitePass.
+	Email string `json:"email,omitempty"`
 }
 
 type AccountSession struct {
@@ -111,6 +116,15 @@ type Event struct {
 	Rooms   *RoomsStatus        `json:"rooms,omitempty"`
 	// UpdateChannel answers OpUpdateChannel.
 	UpdateChannel *UpdateChannel `json:"update_channel,omitempty"`
+	// InvitePass answers OpInvitePass.
+	InvitePass *InvitePass `json:"invite_pass,omitempty"`
+}
+
+// InvitePass is a key for one signup, or why there is none.
+type InvitePass struct {
+	Email string `json:"email"`
+	Key   string `json:"key,omitempty"`
+	Error string `json:"error,omitempty"`
 }
 
 // UpdateChannel is the channel saved, with why another one couldn't be, if so.
@@ -131,7 +145,7 @@ type Hello struct {
 	Version string `json:"version"`
 	Phase   string `json:"phase"`
 	// SavedConnectionToken says a v1 install left its connection token for the service, which
-	// leases nothing with it: the window only tells that person to ask for a signup link.
+	// leases nothing with it: the window signs that person up with it (OpInvitePass).
 	SavedConnectionToken bool `json:"saved_connection_token,omitempty"`
 	// UpdateChannel is this computer's; empty comes only from a service from before channels.
 	UpdateChannel update.Channel `json:"update_channel,omitempty"`

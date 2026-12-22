@@ -118,7 +118,7 @@ it('closes the new room screen back on the room it covered', async () => {
   await open({ name: 'room', id: cs.id })
   await click('Entrar com código')
   expect(document.querySelector('[role="dialog"]')).not.toBeNull()
-  await click('Cancelar')
+  await click('Fechar')
   expect(document.querySelector('[role="dialog"]')).toBeNull()
   expect(shown()).toBe(cs.name)
 })

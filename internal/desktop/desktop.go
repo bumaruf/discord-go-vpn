@@ -17,6 +17,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/roomname"
 	"github.com/bumaruf/discord-go-vpn/internal/sharelink"
+	"github.com/bumaruf/discord-go-vpn/internal/signin"
 	"github.com/bumaruf/discord-go-vpn/internal/transferflow"
 	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
@@ -29,8 +30,6 @@ type Emitter interface {
 // Event names the frontend listens to.
 const (
 	EventState = "state"
-	// EventLogin carries a LoginResult once the email's button is pressed or the request ends.
-	EventLogin = "login"
 	// EventRooms says the rooms or their members changed, so lists should reload.
 	EventRooms = "rooms"
 	// EventLink carries a Link opened from outside, such as a shade:// URL.
@@ -83,9 +82,13 @@ type App struct {
 	// accountChecked is State.AccountChecked.
 	accountChecked bool
 	// signingOut refuses to turn anything on while Logout waits for what is on to come down.
-	signingOut  bool
-	cancelLogin context.CancelFunc
-	cancelFeed  context.CancelFunc
+	signingOut bool
+	// login is the one waiting for its code, and invitePass the service's last answer to it.
+	login *signin.Login
+	// loginAsks counts StartLogin's and CancelLogin's calls: an answer one of them overtook is dropped.
+	loginAsks  int
+	invitePass *control.InvitePass
+	cancelFeed context.CancelFunc
 	// feedOpened says the events opened and no retryUnavailable used it yet.
 	feedOpened bool
 	service    *control.Conn

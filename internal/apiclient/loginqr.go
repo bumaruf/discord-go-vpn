@@ -2,7 +2,6 @@ package apiclient
 
 import (
 	"context"
-	"errors"
 	"net/url"
 	"strings"
 )
@@ -28,15 +27,11 @@ func (c *Client) CreateLoginQR(ctx context.Context) (LoginQR, error) {
 // RedeemLoginQR spends a login QR's code on a new session of its account; a used, expired or
 // unknown code is a 410.
 func (c *Client) RedeemLoginQR(ctx context.Context, code, deviceName string) (string, Account, error) {
-	var out PollResponse
+	var out SessionResponse
 	if err := c.do(ctx, "POST", "/v2/auth/login-qr/redeem", loginQRRedeem{Code: code, DeviceName: deviceName}, &out); err != nil {
 		return "", Account{}, err
 	}
-	token, account, ok := out.session()
-	if !ok {
-		return "", Account{}, errors.New("o servidor não devolveu a sessão")
-	}
-	return token, account, nil
+	return out.session()
 }
 
 // ParseLoginLink reads the link a login QR carries, shade://login?server=<host>&code=<code>;
