@@ -224,3 +224,55 @@ it('keeps the name this PC answers to under its address', async () => {
   await act(async () => actor.emit('state', { ...signedIn, network: { state: 'off' } }))
   expect(document.body.textContent).toContain('ninguém alcança este IP nem rafa.sala.')
 })
+
+const text = () => document.body.textContent
+const roomSwitch = () => document.querySelector<HTMLElement>(`[role="switch"][aria-label="Conexão com a sala ${valheim.name}"]`)!
+const member = (name: string) =>
+  [...document.querySelectorAll('section li')].find((li) => li.querySelector(`[title="${name}"]`))!.textContent
+
+it('turns the room off from its own screen, which follows', async () => {
+  await open({ name: 'room', id: valheim.id })
+  expect(member('Lia')).toContain('direto')
+  expect(member('Caio')).toContain('via servidor')
+  api.switchRoom = vi.fn(async () => actor.emit('state', { ...signedIn, rooms_off: [valheim.id] }))
+  await act(async () => roomSwitch().click())
+  expect(api.switchRoom).toHaveBeenCalledExactlyOnceWith(valheim.id, false)
+  expect(roomSwitch().getAttribute('aria-checked')).toBe('false')
+  expect(document.querySelector('section [aria-live]')!.textContent).toBe('Desligada')
+  expect(text()).toContain('Ligue a sala para alcançarem você neste IP ou em rafa.sala.')
+  expect(member('Rafa')).toContain('desligado')
+  for (const name of ['Lia', 'Caio']) expect(member(name)).toMatch(/online$/)
+  expect(document.querySelector(`button[title="${valheim.name}"]`)!.textContent).toBe(
+    `${valheim.name}desligada · Lia, Caio online · 1 desligado`,
+  )
+})
+
+it('has no room turned off by the service being down', async () => {
+  await open({ name: 'room', id: valheim.id }, network({ state: 'no_service' }))
+  expect(member('Rafa')).toContain('offline')
+  expect(document.querySelector('nav[aria-label="Suas salas"]')!.textContent).not.toContain('desligada')
+})
+
+it('shows on the home screen what the room’s own screen turned off', async () => {
+  await open({ name: 'room', id: valheim.id })
+  api.switchRoom = async () => actor.emit('state', { ...signedIn, rooms_off: [valheim.id] })
+  await act(async () => roomSwitch().click())
+  await click('Início')
+  expect(roomSwitch().getAttribute('aria-checked')).toBe('false')
+})
+
+it('says why the switch failed, until the next click', async () => {
+  await open({ name: 'room', id: valheim.id })
+  api.switchRoom = () => Promise.reject(new Error('não consegui gravar os ajustes'))
+  await act(async () => roomSwitch().click())
+  expect(document.querySelector('section [role="alert"]')!.textContent).toBe('não consegui gravar os ajustes')
+  api.switchRoom = async () => {}
+  await act(async () => roomSwitch().click())
+  expect(document.querySelector('section [role="alert"]')).toBeNull()
+})
+
+it('says why the room is taking long to turn on', async () => {
+  await open({ name: 'room', id: valheim.id }, network({ state: 'connected', addresses: [], error: 'sem resposta' }))
+  expect(document.querySelector('section [aria-live]')!.textContent).toBe('Conectando…')
+  expect(text()).toContain('Tentando de novo: sem resposta')
+})

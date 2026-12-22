@@ -1,124 +1,223 @@
-import { ChevronRight } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
-import { api, on, type Room, type RoomEvent, type State } from '../api'
+import { Check, Copy, KeyRound, Plus, Smartphone, Upload } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import type { Room, State } from '../api'
 import type { Screen } from '../App'
+import { Button, IconButton } from '../components/Button'
+import { cn } from '../components/cn'
 import { DiscordCard } from '../components/DiscordCard'
-import { NetworkBanner } from '../components/NetworkBanner'
-import { PageHeader } from '../components/PageHeader'
-import { RoomActions } from '../components/RoomActions'
-import { Avatar, AvatarStack, Card, CardHeader } from '../components/ui'
-import { age, eventVerb } from '../format'
-import { onlineSummary } from '../home'
-import { people, roomPresence } from '../rooms'
-import { homeRooms, onlineRoomCount, recentActivity } from '../summary'
+import { LoginQRDialog } from '../components/LoginQRDialog'
+import { NetworkNotice } from '../components/NetworkNotice'
+import { RoomsError } from '../components/RoomsError'
+import { RoomSwitch, switchTextColor } from '../components/RoomSwitch'
+import { toast } from '../components/toast'
+import { useCopy } from '../components/useCopy'
+import { useLasting } from '../components/useLasting'
+import { useTunnel } from '../components/useTunnel'
+import { headline, type HeadlineTone } from '../home'
+import { myAddress, roomConnection, roomSummary, serviceDown, type RoomSwitchState } from '../rooms'
+import type { RoomList } from '../store'
 
-export function Home({ state, rooms, go }: { state: State; rooms: Room[] | null; go: (s: Screen) => void }) {
-  const events = useActivity()
-  const me = state.account.id
-  const unavailable = state.network.state === 'unavailable'
+// The app looks for the service every 3 s, which restarts into an update, and brings the rooms
+// network up a moment after finding it.
+const settleMs = 4500
+
+/** What is on, in one sentence, and the switches: Discord's tunnel and one per room. */
+export function Home({ state, list, go }: { state: State; list: RoomList; go: (s: Screen) => void }) {
+  const { rooms, error, reload } = list
+  const { tunnel, turn } = useTunnel(state)
+  const [phoneLogin, setPhoneLogin] = useState(false)
+  const { text, tone, live } = headline(state, tunnel, rooms)
+
+  const network = state.network.state
+  const down = serviceDown(state)
+  const roomsWanted = rooms?.some((r) => !state.rooms_off.includes(r.id)) ?? false
+  const networkOff = useLasting(network === 'off' && roomsWanted, settleMs)
+  const missing = useLasting(down, settleMs)
 
   return (
-    <>
-      <PageHeader
-        title="Início"
-        // A non-breaking space keeps the line's height while there is nothing to say.
-        description={rooms === null || unavailable ? ' ' : onlineSummary(onlineRoomCount(rooms, me))}
-        actions={!unavailable && <RoomActions go={go} />}
-      />
-
-      <DiscordCard state={state} />
-
-      {unavailable ? (
-        <NetworkBanner state={state} />
-      ) : (
-        <div className="grid flex-1 grid-cols-[minmax(0,1fr)_248px] gap-4">
-          <Section label="Suas salas">
-            <CardHeader
-              title="Suas salas"
-              action={
-                <button
-                  type="button"
-                  onClick={() => go({ name: 'rooms' })}
-                  className="text-[13px] text-muted-foreground hover:text-foreground"
-                >
-                  Ver todas
-                </button>
-              }
-            />
-            {rooms?.length === 0 && (
-              <div className="flex flex-col gap-1 p-4">
-                <span className="font-medium">Nenhuma sala ainda</span>
-                <span className="text-[13px] text-muted-foreground">
-                  Crie uma e mande o código para a galera, ou entre com o código que te mandaram.
-                </span>
-              </div>
-            )}
-            {homeRooms(rooms, me).map((room) => (
-              <RoomRow key={room.id} room={room} open={() => go({ name: 'room', id: room.id })} />
-            ))}
-          </Section>
-
-          <Section label="Atividade">
-            <CardHeader title="Atividade" />
-            {events.length === 0 && <p className="px-4 py-3 text-[13px] text-muted-foreground">Nada por aqui ainda.</p>}
-            <ul className="flex flex-col py-1">
-              {recentActivity(events).map((e) => (
-                <li key={e.id} className="flex items-start gap-2.5 px-4 py-[5px]">
-                  <Avatar name={e.actor_nickname} className="mt-px" />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-[13px] leading-[18px] text-muted-foreground">
-                      <b className="font-medium text-foreground">{e.actor_nickname}</b>{' '}
-                      {eventVerb(e.kind, e.target_nickname, e.detail)}
-                    </span>
-                    <span className="truncate text-xs leading-4 text-muted-foreground">
-                      {e.room_name} · {age(e.at)}
-                    </span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Section>
+    // No height of its own, so the rooms scroll here and not the whole screen.
+    <div className="flex min-h-0 flex-[1_1_0px] flex-col gap-3.5 pt-0.5">
+      <div className="flex flex-none items-center justify-between gap-4">
+        <h1
+          aria-live="polite"
+          className="flex min-w-0 items-center gap-2.5 text-lg leading-6 font-semibold tracking-[-0.02em]"
+        >
+          <LiveDot color={headlineDot[tone]} live={live} className="size-2" />
+          <span className="truncate">{text}</span>
+        </h1>
+        <div className="flex flex-none gap-2">
+          <Button variant="outline" size="sm" onClick={() => go({ name: 'transfers' })}>
+            <Upload />
+            Enviar arquivo
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setPhoneLogin(true)}>
+            <Smartphone />
+            Entrar no celular
+          </Button>
         </div>
+      </div>
+
+      {((down && state.service_stopped) || missing || networkOff) && <NetworkNotice state={state} />}
+
+      <DiscordCard state={state} tunnel={tunnel} turn={turn} />
+
+      {network === 'unavailable' ? (
+        <Hint title="Este servidor está sem salas">
+          Quem cuida dele ainda não ligou as salas. O túnel do Discord funciona normalmente.
+        </Hint>
+      ) : (
+        <>
+          {error && <RoomsError error={error} onRetry={reload} />}
+          {rooms?.length === 0 && (
+            <Hint
+              title="Nenhuma sala ainda"
+              actions={
+                <>
+                  <Button size="sm" onClick={() => go({ name: 'new', mode: 'create' })}>
+                    <Plus />
+                    Criar sala
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => go({ name: 'new', mode: 'join' })}>
+                    <KeyRound />
+                    Entrar com código
+                  </Button>
+                </>
+              }
+            >
+              Uma sala é uma rede só sua com os amigos, para jogar junto como se estivessem na mesma casa.
+            </Hint>
+          )}
+          {rooms && rooms.length > 0 && (
+            <section aria-labelledby="home-rooms" className="flex min-h-0 flex-col gap-1.5">
+              <div className="flex flex-none items-baseline justify-between px-1">
+                <h2 id="home-rooms" className="text-[13px] leading-5 font-medium text-muted-foreground">
+                  Suas salas
+                </h2>
+                <span className="text-xs text-faint">Ligue só as que for usar agora</span>
+              </div>
+              {/* The negative margin leaves the focus ring room inside the scrolling box. */}
+              <ul
+                className={cn(
+                  '-m-1 flex min-h-0 flex-col gap-1.5 overflow-y-auto p-1 transition-opacity duration-320 stagger',
+                  down && 'locked',
+                )}
+              >
+                {rooms.map((r) => (
+                  <RoomRow key={r.id} room={r} state={state} open={() => go({ name: 'room', id: r.id })} />
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
       )}
-    </>
+
+      {phoneLogin && <LoginQRDialog server={state.server} onClose={() => setPhoneLogin(false)} />}
+    </div>
   )
 }
 
-function Section({ label, children }: { label: string; children: ReactNode }) {
+const headlineDot: Record<HeadlineTone, string> = {
+  success: 'bg-success',
+  warning: 'bg-warning',
+  destructive: 'bg-destructive',
+  muted: 'bg-disabled',
+}
+
+const roomLooks: Record<RoomSwitchState, { row: string; dot: string }> = {
+  off: { row: 'border-muted bg-surface-inset', dot: 'bg-idle' },
+  connecting: { row: 'border-muted bg-surface-inset', dot: 'bg-warning' },
+  on: { row: 'border-success-line bg-surface-live', dot: 'bg-success' },
+}
+
+function RoomRow({ room, state, open }: { room: Room; state: State; open: () => void }) {
+  const [error, setError] = useState('')
+  const { copied, copy } = useCopy()
+  const me = state.account.id
+  const people = roomSummary(room, me)
+  const connection = roomConnection(room, state)
+  const look = roomLooks[connection.state]
+  const address = myAddress(room, me)
+  const detail = error || connection.detail
+
+  async function copyAddress(ip: string) {
+    if (await copy('address', ip)) toast(`Seu IP em ${room.name} copiado: ${ip}`)
+  }
+
   return (
-    <section aria-label={label} className="min-w-0">
-      <Card className="flex h-full flex-col overflow-hidden">{children}</Card>
+    <li
+      className={cn(
+        'flex h-15 flex-none items-center gap-4 rounded-[14px] border pr-3 pl-4 shadow-raised transition-colors duration-320 ease-out-soft',
+        look.row,
+      )}
+    >
+      <div className="flex w-[220px] flex-none flex-col items-start">
+        <button
+          type="button"
+          title={room.name}
+          onClick={open}
+          className="max-w-full truncate rounded-sm leading-[18px] font-medium decoration-disabled underline-offset-3 press hover:underline"
+        >
+          {room.name}
+        </button>
+        <span title={people.text} className="flex max-w-full items-center gap-1.5 text-xs leading-4 text-faint">
+          <span aria-hidden className={cn('size-1.5 flex-none rounded-full', people.online ? 'bg-success' : 'bg-idle')} />
+          <span className="truncate">{people.text}</span>
+        </span>
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span
+          className={cn(
+            'flex items-center gap-[7px] text-[13px] leading-[18px] font-medium transition-colors duration-240',
+            switchTextColor[connection.state],
+          )}
+        >
+          <LiveDot color={look.dot} live={connection.state === 'connecting'} className="size-[7px]" />
+          {connection.text}
+        </span>
+        <span
+          role={error ? 'alert' : undefined}
+          title={detail}
+          className={cn('truncate text-xs leading-4', error ? 'text-danger' : 'text-faint')}
+        >
+          {detail}
+        </span>
+      </div>
+      {connection.state === 'on' && address && (
+        <div className="flex flex-none animate-enter items-center gap-1">
+          <div className="flex flex-col items-end">
+            <span className="text-[11px] leading-[14px] text-faint">seu IP</span>
+            <span className="selectable font-mono text-[13px] leading-[18px]">{address}</span>
+          </div>
+          <IconButton label={`Copiar seu IP em ${room.name}, ${address}`} title="Copiar IP" onClick={() => copyAddress(address)}>
+            {copied ? <Check className="text-success" /> : <Copy />}
+          </IconButton>
+        </div>
+      )}
+      <RoomSwitch room={room} state={state} onError={setError} />
+    </li>
+  )
+}
+
+/** Takes the place of the room list when there is none. */
+function Hint({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
+  return (
+    <section
+      aria-label={title}
+      className="flex flex-none animate-enter items-center gap-4 rounded-[14px] border border-dashed border-line-control py-3.5 pr-3.5 pl-4"
+    >
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="font-medium">{title}</span>
+        <span className="text-[13px] leading-[18px] text-pretty text-muted-foreground">{children}</span>
+      </div>
+      {actions && <div className="flex flex-none gap-2">{actions}</div>}
     </section>
   )
 }
 
-function RoomRow({ room, open }: { room: Room; open: () => void }) {
+function LiveDot({ color, live, className }: { color: string; live: boolean; className: string }) {
   return (
-    <button
-      type="button"
-      onClick={open}
-      className="flex h-11 flex-none items-center gap-3 border-b border-muted px-4 text-left transition-colors hover:bg-muted/50"
-    >
-      <span className="flex min-w-0 flex-1 items-baseline gap-2 overflow-hidden whitespace-nowrap">
-        <span className="truncate font-medium">{room.name}</span>
-        <span className="text-[13px] text-muted-foreground">{roomPresence(room)}</span>
-      </span>
-      <AvatarStack people={people(room)} />
-      <ChevronRight className="size-4 text-muted-foreground" />
-    </button>
+    <span aria-hidden className={cn('relative flex-none rounded-full transition-colors duration-300', color, className)}>
+      {live && <span className={cn('absolute inset-0 animate-gv-ping rounded-full', color)} />}
+    </span>
   )
-}
-
-function useActivity(): RoomEvent[] {
-  const [events, setEvents] = useState<RoomEvent[]>([])
-  useEffect(() => {
-    const load = () =>
-      api
-        .activity()
-        .then(setEvents)
-        .catch(() => {})
-    load()
-    return on('rooms', load)
-  }, [])
-  return events
 }

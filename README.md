@@ -230,10 +230,11 @@ segundos e então cancela, apagando o arquivo pela metade. Nome repetido vira
 
 O Shade é um app de janela, feito com o Wails: o mesmo Go do cliente por baixo
 e uma interface web por cima, no visual do painel. Ele
-mostra o túnel do Discord (conectar, RTT, download e upload), as salas com quem
-está online, o IP de cada um e se a conexão é direta ou via servidor, a
-atividade das salas, a criação e a entrada por código, as transferências de
-arquivos e as configurações. Fica na bandeja ao fechar a janela.
+mostra, no Início, um interruptor para o túnel do Discord (com RTT, download e
+upload) e um para cada sala. As outras telas mostram as salas, com o mesmo
+interruptor, quem está online, o IP de cada um e se a conexão é direta ou via
+servidor, a criação e a entrada por código, as transferências de arquivos e as
+configurações. Fica na bandeja ao fechar a janela.
 
 Quem segura a rede é sempre o serviço (Linux ou Windows): o app só conversa com
 ele e empresta a sessão da conta para o túnel e a rede das salas subirem. O app
@@ -750,7 +751,8 @@ install.sh             o script de instalação do Linux: baixa a release e a en
 - **A rede das salas fica com os broadcasts.** Com ela ligada, o que vai para
   `255.255.255.255` vai para as salas e não para a rede física da casa: a
   descoberta entre dois PCs da mesma casa (Steam In-Home Streaming, por exemplo)
-  só volta desligando a rede das salas no app.
+  só volta saindo da conta no app. Desligar as salas não basta: a rede continua
+  de pé, vazia.
 - **A qualidade depende da saída.** IPs de VPN pública gratuita costumam ser
   compartilhados e saturados; um servidor próprio dá banda dedicada (veja
   [`server/`](server/README.md)).

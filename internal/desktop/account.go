@@ -96,7 +96,9 @@ func (a *App) Logout() error {
 	quitCtx, cancelQuit := a.request()
 	a.quitTransfers(quitCtx)
 	cancelQuit()
-	_ = a.NetworkDown()
+	// Its events could bring the rooms back up meanwhile.
+	a.stopFeed()
+	_ = a.networkDown()
 	a.mu.Lock()
 	tunnelUp := !a.discord.idle()
 	a.mu.Unlock()
@@ -120,11 +122,8 @@ func (a *App) signedOut() {
 	apiclient.ForgetSession()
 	a.mu.Lock()
 	a.session, a.loggedIn = apiclient.Session{}, false
-	if a.cancelFeed != nil {
-		a.cancelFeed()
-		a.cancelFeed = nil
-	}
 	a.mu.Unlock()
+	a.stopFeed()
 	a.forgetTransfers()
 	a.publish()
 }

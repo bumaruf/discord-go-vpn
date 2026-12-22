@@ -74,3 +74,23 @@ func TestAPathWithSpacesIsQuoted(t *testing.T) {
 		t.Errorf("enabled %v, entry:\n%s", a.Enabled(), data)
 	}
 }
+
+// Desktops turn an entry off by marking it, without removing it.
+func TestAnEntryTurnedOffInTheDesktopsSettingsIsOff(t *testing.T) {
+	for _, mark := range []string{"Hidden=true", "X-GNOME-Autostart-enabled=false"} {
+		a := Autostart{Dir: t.TempDir(), Executable: "/opt/shade/shade"}
+		entry := "[Desktop Entry]\nExec=/opt/shade/shade --hidden\n" + mark + "\n"
+		if err := os.WriteFile(a.Path(), []byte(entry), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if a.Enabled() {
+			t.Errorf("enabled with %s", mark)
+		}
+		if err := a.Set(true); err != nil {
+			t.Fatal(err)
+		}
+		if !a.Enabled() {
+			t.Errorf("Set(true) kept %s", mark)
+		}
+	}
+}

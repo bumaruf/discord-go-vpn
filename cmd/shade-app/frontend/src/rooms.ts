@@ -1,18 +1,6 @@
-import type { Member, Network, Room } from './api'
+import type { Member, Room, State } from './api'
+import type { SwitchState } from './components/Switch'
 import { showCode } from './format'
-
-const onlineCount = (room: Room) => room.members.filter((m) => m.online).length
-
-/** A room's members as its avatars show them. */
-export function people(room: Room): { id: string; name: string; online: boolean }[] {
-  return room.members.map((m) => ({ id: m.account_id, name: m.nickname, online: m.online }))
-}
-
-/** A room's row on the home screen: "3 de 8 online". */
-export function roomPresence(room: Room): string {
-  const online = onlineCount(room)
-  return online === 0 ? 'ninguém online' : `${online} de ${room.max_members} online`
-}
 
 const switchedOffCount = (count: number) => (count === 0 ? '' : `${count} ${count === 1 ? 'desligado' : 'desligados'}`)
 const joined = (...parts: string[]) => parts.filter(Boolean).join(' · ')
@@ -30,11 +18,9 @@ export function roomSummary(room: Room, me: string): { text: string; online: boo
   }
 }
 
-type Reach = Pick<Network, 'state' | 'direct'>
-
 /** The line under the room's title: how many are in it now, me included, and its limit. */
-export function roomHeading(room: Room, me: string, network: Reach): string {
-  const all = room.members.map((m) => memberStatus(m, me, network))
+export function roomHeading(room: Room, state: State): string {
+  const all = memberStatuses(room, state)
   const online = all.filter((s) => s.online).length
   return joined(
     online > 0 ? `${online} online` : 'ninguém online',
@@ -49,20 +35,84 @@ export type MemberStatus = {
   online: boolean
 }
 
+/** This PC in a room: in it, with it turned off, or not connected; and who it reaches directly in any room. */
+type Reach = { state: 'on' | 'off' | 'away'; direct?: string[] }
+
 /**
- * Where a member is and how this PC reaches them: directly or via the server, which only a PC on
- * the rooms network can tell. Of itself the PC knows better than the server, which takes a while
- * to notice a drop.
+ * Where a member is and how this PC reaches them: directly or via the server, which only a PC with
+ * the room on can tell. Of itself the PC knows better than the server, which takes a while to notice.
  */
 export function memberStatus(member: Member, me: string, { state, direct = [] }: Reach): MemberStatus {
-  const connected = state === 'connected'
   const self = member.account_id === me
-  if (member.switched_off) return { kind: 'switched_off', text: 'desligado', online: false }
-  if (self ? !connected : !member.online) return { kind: 'offline', text: 'offline', online: false }
+  if (self ? state === 'off' : member.switched_off) return { kind: 'switched_off', text: 'desligado', online: false }
+  if (self ? state !== 'on' : !member.online) return { kind: 'offline', text: 'offline', online: false }
   if (self) return { kind: 'self', text: 'este PC', online: true }
-  if (!connected) return { kind: 'online', text: 'online', online: true }
+  if (state !== 'on') return { kind: 'online', text: 'online', online: true }
   if (direct.includes(member.account_id)) return { kind: 'direct', text: 'direto', online: true }
   return { kind: 'relay', text: 'via servidor', online: true }
+}
+
+/** Every member's status, in the room's order. */
+export function memberStatuses(room: Room, state: State): MemberStatus[] {
+  const on = roomSwitch(room, state) === 'on'
+  // Turned off is not offline, which is having no connection at all.
+  const off = turnedOff(room, state) && state.network.state === 'connected'
+  const reach: Reach = { state: on ? 'on' : off ? 'off' : 'away', direct: state.network.direct }
+  return room.members.map((m) => memberStatus(m, state.account.id, reach))
+}
+
+/** This person's address in the room. */
+export function myAddress(room: Room, me: string): string | undefined {
+  return room.members.find((m) => m.account_id === me)?.address
+}
+
+/** Without the service, nothing on this PC turns on. */
+export const serviceDown = (state: State) => state.network.state === 'no_service'
+
+/** Whether the person turned the room off on this PC. */
+export const turnedOff = (room: Room, state: State) => state.rooms_off.includes(room.id)
+
+export type RoomSwitchState = Exclude<SwitchState, 'error'>
+
+/**
+ * What a room's switch shows on this PC: the person's choice, and "on" only once the room's address
+ * is on the interface. Without the service nothing is on its way, so it reads as off.
+ */
+export function roomSwitch(room: Room, state: State): RoomSwitchState {
+  if (serviceDown(state) || turnedOff(room, state)) return 'off'
+  const mine = myAddress(room, state.account.id)
+  const held = state.network.addresses?.some((a) => a.split('/')[0] === mine)
+  return held ? 'on' : 'connecting'
+}
+
+const names = new Intl.ListFormat('pt-BR')
+
+/** A room's switch in words, with what the person gets from it now. */
+export function roomConnection(room: Room, state: State): { state: RoomSwitchState; text: string; detail: string } {
+  const me = state.account.id
+  const others = room.members.filter((m) => m.account_id !== me && m.online)
+  switch (roomSwitch(room, state)) {
+    case 'connecting': {
+      const { error } = state.network
+      const detail = error ? `Tentando de novo: ${error}` : 'Entrando na rede da sala'
+      return { state: 'connecting', text: 'Conectando…', detail }
+    }
+    case 'on': {
+      const statuses = memberStatuses(room, state)
+      const direct = statuses.filter((s) => s.kind === 'direct').length
+      const relay = statuses.filter((s) => s.kind === 'relay').length
+      const reach = joined(direct > 0 ? `direto com ${direct}` : '', relay > 0 ? `via servidor com ${relay}` : '')
+      return { state: 'on', text: 'Conectada', detail: reach || 'Ninguém mais online agora' }
+    }
+    case 'off': {
+      const online = others.map((m) => m.nickname)
+      return {
+        state: 'off',
+        text: 'Desligada',
+        detail: online.length > 0 ? `Ligue para jogar com ${names.format(online)}` : 'Ninguém para alcançar agora',
+      }
+    }
+  }
 }
 
 /** The room on screen: the chosen one, or the first while none is chosen or it is gone. */

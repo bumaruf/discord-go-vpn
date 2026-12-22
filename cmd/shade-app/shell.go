@@ -3,8 +3,11 @@
 package main
 
 import (
+	"errors"
+
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/window"
 )
 
@@ -33,18 +36,29 @@ func (s *shell) CopyText(text string) bool { return s.app.Clipboard.SetText(text
 
 func (s *shell) Autostart() bool { return s.autostart.Enabled() }
 
-func (s *shell) SetAutostart(on bool) error { return s.autostart.Set(on) }
+func (s *shell) SetAutostart(on bool) error {
+	if err := s.autostart.Set(on); err != nil {
+		return errors.New(errtext.Translate(err))
+	}
+	return nil
+}
+
+// autostartID names the app's entry in the system, as Wails does by default.
+const autostartID = "shade"
 
 type wailsAutostart struct{ m *application.AutostartManager }
 
 func (w wailsAutostart) Enabled() bool {
 	on, err := w.m.IsEnabled()
-	return err == nil && on
+	return err == nil && on && !window.StartupTurnedOff(autostartID)
 }
 
 func (w wailsAutostart) Set(on bool) error {
 	if on {
-		return w.m.EnableWithOptions(application.AutostartOptions{Arguments: []string{window.HiddenFlag}})
+		if err := window.ForgetStartupTurnedOff(autostartID); err != nil {
+			return err
+		}
+		return w.m.EnableWithOptions(application.AutostartOptions{Identifier: autostartID, Arguments: []string{window.HiddenFlag}})
 	}
 	return w.m.Disable()
 }

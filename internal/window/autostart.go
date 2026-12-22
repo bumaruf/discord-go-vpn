@@ -38,12 +38,17 @@ func (a Autostart) Enabled() bool {
 	if err != nil {
 		return false
 	}
+	starts := false
 	for _, line := range strings.Split(string(data), "\n") {
-		if strings.TrimSpace(line) == a.execLine() {
-			return true
+		switch strings.TrimSpace(line) {
+		case a.execLine():
+			starts = true
+		case "Hidden=true", "X-GNOME-Autostart-enabled=false":
+			// How a desktop's own settings turn an entry off.
+			return false
 		}
 	}
-	return false
+	return starts
 }
 
 func (a Autostart) Set(on bool) error {

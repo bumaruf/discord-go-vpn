@@ -114,4 +114,6 @@ var errnoText = map[syscall.Errno]string{
 	syscall.EPERM:        "operação não permitida",
 	syscall.ENOENT:       "arquivo ou diretório não encontrado",
 	syscall.EEXIST:       "já existe",
+	syscall.EROFS:        "o disco é somente leitura",
+	syscall.ENOSPC:       "o disco está cheio",
 }
