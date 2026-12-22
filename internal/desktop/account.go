@@ -93,7 +93,7 @@ func (a *App) CancelLogin() {
 // the session on the server and here. The server releases a lease only with the session, so it
 // is revoked once the service reports both down, or when that takes too long.
 func (a *App) Logout() error {
-	_ = a.NetworkDown()
+	_ = a.networkDown()
 	a.mu.Lock()
 	tunnelUp := !a.discord.idle()
 	a.mu.Unlock()

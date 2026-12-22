@@ -384,6 +384,55 @@ func TestTwoAccountsKeepTheirOwnSwitches(t *testing.T) {
 	assertRoomsOff(t, app, "x")
 }
 
+// Only the room's switch, and no longer being in the room, change what is remembered.
+func TestNothingElseTheWindowDoesTurnsARememberedRoomOn(t *testing.T) {
+	srv := newAccountServer(t, "x", "y")
+	app, svc := signedInApp(t, srv)
+	switchRoom(t, app, "x", false)
+	svc.expect(t, control.OpRoomsSelect, "x")
+
+	if _, err := app.Rooms(); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.NetworkUp(); err != nil {
+		t.Fatal(err)
+	}
+	svc.expect(t, control.OpRoomsUp, "x")
+	if err := app.DiscordConnect(); err != nil {
+		t.Fatal(err)
+	}
+	svc.expect(t, control.OpConnect)
+	if err := app.DiscordDisconnect(); err != nil {
+		t.Fatal(err)
+	}
+	svc.expect(t, control.OpDisconnect)
+	if err := app.MarkAutostartSet(); err != nil {
+		t.Fatal(err)
+	}
+	assertRoomsOff(t, app, "x")
+
+	done := make(chan error, 1)
+	go func() { done <- app.Logout() }()
+	svc.expect(t, control.OpRoomsDown)
+	svc.roomsStatus(t, app, roomsupervisor.StateStopped, NetworkOff)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	srv.signIn(t, app, "ana")
+	svc.expect(t, control.OpRoomsUp, "x")
+
+	svc.roomsStatus(t, app, roomsupervisor.StateConnected, NetworkConnected)
+	svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateSignedOut}})
+	eventually(t, func() bool { return !app.State().LoggedIn })
+	srv.signIn(t, app, "ana")
+	svc.expect(t, control.OpRoomsUp, "x")
+
+	reopened, _, svc := openApp(t, func(*App) {})
+	assertRoomsOff(t, reopened, "x")
+	svc.idle(t)
+	svc.expect(t, control.OpRoomsUp, "x")
+}
+
 func TestARoomJoinedAgainStartsOn(t *testing.T) {
 	srv := newAccountServer(t, "x", "y")
 	app, svc := signedInApp(t, srv)

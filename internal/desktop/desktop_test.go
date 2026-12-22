@@ -378,29 +378,54 @@ func TestReplayedSignedOutKeepsTheSession(t *testing.T) {
 	}
 }
 
-// The service says Hello again whenever the Discord tunnel starts or stops; only the first
-// one of a connection brings the rooms up, so rooms turned off stay off.
-func TestRoomsTurnedOffStayOffAcrossHellos(t *testing.T) {
-	app, _, svc := newApp(t, Settings{})
-	app.mu.Lock()
-	app.loggedIn, app.session = true, apiclient.Session{Server: "x", Token: "gvs_ok"}
-	app.mu.Unlock()
-	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
-	if req := svc.next(t); req.Op != control.OpRoomsUp {
-		t.Fatalf("first request = %+v, want rooms up", req)
-	}
-	if err := app.NetworkDown(); err != nil {
+// The service says Hello again whenever the Discord tunnel starts or stops, as a logout makes it
+// do: only the first one of a connection brings the rooms up.
+func TestTheTunnelStoppingInALogoutBringsNoRoomsUp(t *testing.T) {
+	app, _, svc := newSignedInApp(t, Settings{})
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseRunning}})
+	svc.expect(t, control.OpRoomsUp)
+	svc.roomsStatus(t, app, roomsupervisor.StateConnected, NetworkConnected)
+
+	done := make(chan error, 1)
+	go func() { done <- app.Logout() }()
+	svc.expect(t, control.OpRoomsDown)
+	svc.expect(t, control.OpDisconnect)
+	svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateStopped}})
+	// Not idle yet, so the logout still waits, signed in.
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseStarting}})
+	svc.quiet(t)
+	svc.idle(t)
+	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if req := svc.next(t); req.Op != control.OpRoomsDown {
-		t.Fatalf("request = %+v, want rooms down", req)
-	}
-	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseStarting}})
-	select {
-	case req := <-svc.requests:
-		t.Fatalf("a later Hello sent %+v", req)
-	case <-time.After(2 * replayWait):
-	}
+}
+
+// The room routes, the events among them, answer 404 while the server has the rooms off, so the
+// events opening is the server having turned them on.
+func TestRoomsTheServerTurnsOnComeUpWithTheWindowOpen(t *testing.T) {
+	on := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v2/events" {
+			http.NotFound(w, r)
+			return
+		}
+		select {
+		case <-on:
+		case <-r.Context().Done():
+			return
+		}
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	t.Cleanup(srv.Close)
+	app, _, svc := startApp(t, func(a *App) {
+		a.loggedIn, a.session = true, apiclient.Session{Server: srv.URL, Token: "gvs_ok"}
+	})
+	svc.idle(t)
+	svc.expect(t, control.OpRoomsUp)
+	svc.roomsStatus(t, app, roomsupervisor.StateUnavailable, NetworkUnavailable)
+	close(on)
+	svc.expect(t, control.OpRoomsUp)
 }
 
 // A start the service refuses, such as with a suspended account, leaves the tunnel off with why.

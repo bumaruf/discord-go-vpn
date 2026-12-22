@@ -11,7 +11,10 @@ async function until<T>(what: string, find: () => T | undefined): Promise<T> {
   throw new Error(`no ${what} on this board`)
 }
 
-const nameOf = (el: Element) => (el.getAttribute('aria-label') ?? el.textContent ?? '').trim()
+const nameOf = (el: Element) => {
+  const label = document.getElementById(el.getAttribute('aria-labelledby') ?? '')
+  return (el.getAttribute('aria-label') ?? (label ?? el).textContent ?? '').trim()
+}
 
 /** Uses the screen like a person would, waiting for each thing to be there. */
 export const actor = {

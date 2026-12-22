@@ -111,7 +111,11 @@ func (a *App) startFeed() {
 	go func() {
 		for ctx.Err() == nil {
 			err := a.client().Events(ctx, func(name string, _ []byte) {
-				if name == apiclient.EventRooms || name == apiclient.EventPeers {
+				switch name {
+				case apiclient.EventOpen:
+					// The server has events only with the rooms on.
+					a.retryUnavailable()
+				case apiclient.EventRooms, apiclient.EventPeers:
 					a.emit.Emit(EventRooms, nil)
 				}
 			})

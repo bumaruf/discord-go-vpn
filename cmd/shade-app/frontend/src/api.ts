@@ -141,7 +141,6 @@ export const api = {
   /** A pasted room link (or the invitation text around it) opens like a clicked one. */
   openLink: (text: string): Promise<boolean> => core('OpenLink', text),
   networkUp: (): Promise<void> => core('NetworkUp'),
-  networkDown: (): Promise<void> => core('NetworkDown'),
   discordConnect: (): Promise<void> => core('DiscordConnect'),
   discordDisconnect: (): Promise<void> => core('DiscordDisconnect'),
   restartService: (): Promise<void> => core('RestartService'),
