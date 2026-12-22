@@ -398,6 +398,13 @@ func TestTheLANKeepsItsBroadcastsUnlessARoomIsOn(t *testing.T) {
 	waitFor(t, func() bool { return api.connections() == 2 })
 	h.waitAddresses(t)
 	takes(false, "reconnected with every room off")
+
+	h.sup.SelectRooms([]string{"x"})
+	h.waitAddresses(t, "10.20.9.1/24")
+	close(iface.down)
+	iface = <-h.ifaces
+	waitFor(t, func() bool { return iface.everTouched("10.20.9.0/24") })
+	takes(true, "reconnected with a room on")
 }
 
 func TestAnAccountWithoutRoomsLeavesTheLANItsBroadcasts(t *testing.T) {

@@ -82,7 +82,6 @@ func TestBroadcastsLeaveTheLANOnlyWhileARoomIsOn(t *testing.T) {
 		t.Fatal("the pair never got on the interface")
 	}
 	arrives("a transfer with the room off", lan, mate)
-	// Its last address went with the room, and the kernel takes the routes along.
 	if route := pcA.ip(t, "route", "get", "10.20.0.3"); !strings.Contains(route, "dev shade0") {
 		t.Errorf("the transfer's peer is routed by %s", route)
 	}

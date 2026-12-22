@@ -30,12 +30,12 @@ func syncAddresses(name string, add, remove []netip.Prefix) error {
 }
 
 func openRoutes(name string) error {
-	for _, dst := range interfaceRanges() {
-		if err := netsh("interface", "ipv4", "add", "route", dst, name, "store=active"); err != nil {
+	for _, args := range windowsOpenCommands(name) {
+		if err := netsh(args...); err != nil {
 			return err
 		}
 	}
-	return syncRoutes(name, false)
+	return nil
 }
 
 func syncRoutes(name string, broadcasts bool) error {
