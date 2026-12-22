@@ -68,6 +68,16 @@ describe('transferView', () => {
     })
   })
 
+  it('says, while it connects and moves, that the connection is only for this transfer', () => {
+    const notice = 'A conexão com Caio abre só para esta transferência, com as salas ligadas ou não.'
+    for (const role of ['sender', 'receiver'] as const) {
+      expect(transferView(transfer({ role, stage: 'connecting' })).notice).toBe(notice)
+      expect(transferView(transfer({ role, stage: 'moving' })).notice).toBe(notice)
+      for (const stage of ['offered', 'claimed', 'done', 'failed', 'cancelled'] as const)
+        expect(transferView(transfer({ role, stage })).notice).toBeUndefined()
+    }
+  })
+
   it('shows an empty bar while the first bytes have not been counted', () => {
     expect(transferView(transfer({ role: 'receiver', stage: 'moving' }))).toMatchObject({
       text: 'Recebendo…',

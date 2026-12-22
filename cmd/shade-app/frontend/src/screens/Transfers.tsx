@@ -1,42 +1,33 @@
-import { ArrowDownLeft, ArrowUpRight, Check, Copy, Download, Network, Upload, X } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Check, Copy, Download, Upload, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, errorText, on, type State, type Transfer } from '../api'
 import { NetworkBanner } from '../components/NetworkBanner'
 import { PageHeader } from '../components/PageHeader'
 import { ProgressBar } from '../components/ProgressBar'
-import { Alert, Button, Card, CodeInput, CodeText, cn, Dot, ErrorText, Field, FormCard } from '../components/ui'
+import { Button, Card, CodeInput, CodeText, cn, Dot, ErrorText, Field, FormCard } from '../components/ui'
 import { useCopy } from '../components/useCopy'
 import { useTransfers } from '../store'
 import { transferView } from '../transfer'
 
 const codeLength = 4
 
-type Pending = { kind: 'send'; paths: string[] } | { kind: 'claim'; code: string }
+type Action = { kind: 'send'; paths: string[] } | { kind: 'claim'; code: string }
 
 /** Send dragged files to another PC with a 4-digit code, or receive with one. */
 export function Transfers({ state }: { state: State }) {
   const transfers = useTransfers()
   const blocked = state.network.state === 'no_service' || state.network.state === 'unavailable'
-  // An action asked while the room interface is off waits here for the person's yes.
-  const [asking, setAsking] = useState<Pending | null>(null)
-  const [busy, setBusy] = useState<'' | Pending['kind']>('')
-  const [turningOn, setTurningOn] = useState(false)
-  const [error, setError] = useState<{ kind: Pending['kind']; text: string } | null>(null)
+  const [busy, setBusy] = useState<'' | Action['kind']>('')
+  const [error, setError] = useState<{ kind: Action['kind']; text: string } | null>(null)
   const [code, setCode] = useState('')
 
-  async function start(action: Pending, turnOnRooms: boolean) {
-    if (state.network.state === 'off' && !turnOnRooms) {
-      setAsking(action)
-      return
-    }
-    setAsking(null)
+  async function start(action: Action) {
     setError(null)
     setBusy(action.kind)
-    setTurningOn(turnOnRooms)
     try {
-      if (action.kind === 'send') await api.sendFiles(action.paths, turnOnRooms)
+      if (action.kind === 'send') await api.sendFiles(action.paths)
       else {
-        await api.claimTransfer(action.code, turnOnRooms)
+        await api.claimTransfer(action.code)
         setCode('')
       }
     } catch (err) {
@@ -49,16 +40,14 @@ export function Transfers({ state }: { state: State }) {
   // The listener outlives renders; it starts with what the latest render knows.
   const dropped = useRef((_: string[]) => {})
   dropped.current = (paths) => {
-    if (!blocked && busy === '') start({ kind: 'send', paths }, false)
+    if (!blocked && busy === '') start({ kind: 'send', paths })
   }
   useEffect(() => on<string[] | null>('files_dropped', (paths) => paths?.length && dropped.current(paths)), [])
 
   function claim(e: FormEvent) {
     e.preventDefault()
-    start({ kind: 'claim', code }, false)
+    start({ kind: 'claim', code })
   }
-
-  const working = (label: string) => (turningOn ? 'Ligando a rede das salas…' : label)
 
   return (
     <>
@@ -69,22 +58,6 @@ export function Transfers({ state }: { state: State }) {
 
       {blocked && <NetworkBanner state={state} />}
 
-      {asking && (
-        <Alert
-          icon={<Network className="size-4 flex-none text-muted-foreground" />}
-          action={
-            <>
-              <Button variant="ghost" onClick={() => setAsking(null)}>
-                Agora não
-              </Button>
-              <Button onClick={() => start(asking, true)}>Ligar e continuar</Button>
-            </>
-          }
-        >
-          A transferência passa pela rede das salas, que está desligada neste PC. Ligar agora?
-        </Alert>
-      )}
-
       <div className={cn('grid flex-none grid-cols-2 gap-4', blocked && 'pointer-events-none opacity-50')}>
         <FormCard title="Enviar" description="Você recebe um código de 4 dígitos para passar a quem recebe.">
           <div
@@ -94,7 +67,7 @@ export function Transfers({ state }: { state: State }) {
           >
             <span className="flex items-center gap-2 font-medium">
               <Upload className="size-4 text-muted-foreground" />
-              {busy === 'send' ? working('Preparando…') : 'Arraste arquivos ou pastas para cá'}
+              {busy === 'send' ? 'Preparando…' : 'Arraste arquivos ou pastas para cá'}
             </span>
             <span className="text-xs text-muted-foreground">Sem limite de tamanho. As pastas chegam como estão.</span>
           </div>
@@ -116,7 +89,7 @@ export function Transfers({ state }: { state: State }) {
             {/* Centered on the taller code field. */}
             <Button type="submit" className="mb-1.5" disabled={busy !== '' || code.length !== codeLength}>
               <Download />
-              {busy === 'claim' ? working('Buscando…') : 'Continuar'}
+              {busy === 'claim' ? 'Buscando…' : 'Continuar'}
             </Button>
           </form>
           <ErrorText>{error?.kind === 'claim' && error.text}</ErrorText>
@@ -168,6 +141,7 @@ function TransferCard({ transfer: t }: { transfer: Transfer }) {
         >
           {v.text}
         </span>
+        {v.notice && <span className="text-xs text-muted-foreground">{v.notice}</span>}
         {v.progress && <ProgressBar percent={v.progress.percent} className="mt-1" />}
         <ErrorText>{error}</ErrorText>
       </div>

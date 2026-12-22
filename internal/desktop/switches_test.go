@@ -32,6 +32,7 @@ type accountServer struct {
 func newAccountServer(t *testing.T, rooms ...string) *accountServer {
 	t.Helper()
 	s := &accountServer{rooms: rooms}
+	closing := make(chan struct{})
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v2/auth/login", func(w http.ResponseWriter, r *http.Request) {
 		var req struct{ Email string }
@@ -68,10 +69,17 @@ func newAccountServer(t *testing.T, rooms ...string) *accountServer {
 		_ = json.NewDecoder(r.Body).Decode(&req)
 		s.enter(w, req.Code)
 	})
-	mux.HandleFunc("GET /v2/events", func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
+	mux.HandleFunc("GET /v2/events", func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-closing:
+		}
+	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {})
 	s.Server = httptest.NewServer(mux)
 	t.Cleanup(func() {
+		// An event stream opened after CloseClientConnections would hold Close forever.
+		close(closing)
 		s.CloseClientConnections()
 		s.Close()
 	})

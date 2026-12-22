@@ -6,6 +6,8 @@ import { fileCount, formatBytes } from './format'
 export type TransferView = {
   title: string
   text: string
+  /** What the transfer opens on the network, while it does. */
+  notice?: string
   failed: boolean
   tone: Tone
   live: boolean
@@ -34,6 +36,10 @@ export function transferView(t: Transfer): TransferView {
   return {
     title: sending ? `Enviar ${size}` : `${size} de ${peer}`,
     text: stageText(t, sending, peer, size),
+    notice:
+      t.stage === 'connecting' || t.stage === 'moving'
+        ? `A conexão com ${peer} abre só para esta transferência, com as salas ligadas ou não.`
+        : undefined,
     failed: t.stage === 'failed',
     tone: tones[t.stage],
     live: !ended,

@@ -37,7 +37,6 @@ const (
 )
 
 var (
-	errRoomsOff      = errors.New("a rede das salas está desligada neste PC, e a transferência passa por ela")
 	errRoomsNotUp    = errors.New("a rede das salas não ligou")
 	errTransferEnded = errors.New("essa transferência já acabou")
 )
@@ -144,14 +143,13 @@ func (a *App) forgetTransfer(id string) {
 }
 
 // SendFiles offers the dragged files and folders and sends them to whoever claims the code
-// and accepts, reporting with EventTransfers. With the room interface off it fails with
-// errRoomsOff, unless turnOnRooms says the person agreed to turn it on.
-func (a *App) SendFiles(paths []string, turnOnRooms bool) (Transfer, error) {
+// and accepts, reporting with EventTransfers.
+func (a *App) SendFiles(paths []string) (Transfer, error) {
 	bundle, err := transfer.Collect(paths)
 	if err != nil {
 		return Transfer{}, errors.New(errtext.Translate(err))
 	}
-	flow, err := a.startFlow(turnOnRooms)
+	flow, err := a.startFlow()
 	if err != nil {
 		return Transfer{}, err
 	}
@@ -175,9 +173,8 @@ func (a *App) SendFiles(paths []string, turnOnRooms bool) (Transfer, error) {
 }
 
 // ClaimTransfer spends the code and returns the offer for the person to accept or decline.
-// The room interface is needed as for SendFiles.
-func (a *App) ClaimTransfer(code string, turnOnRooms bool) (Transfer, error) {
-	flow, err := a.startFlow(turnOnRooms)
+func (a *App) ClaimTransfer(code string) (Transfer, error) {
+	flow, err := a.startFlow()
 	if err != nil {
 		return Transfer{}, err
 	}
@@ -359,9 +356,9 @@ func (a *App) awaitingAccept(id string) bool {
 	return r != nil && r.awaitingAccept()
 }
 
-// startFlow makes sure the room interface is up, turning it on only when the person agreed.
-func (a *App) startFlow(turnOnRooms bool) (*transferflow.Flow, error) {
-	if err := a.roomsUp(turnOnRooms); err != nil {
+// startFlow brings the room interface up if it is down.
+func (a *App) startFlow() (*transferflow.Flow, error) {
+	if err := a.roomsUp(); err != nil {
 		return nil, err
 	}
 	return a.newFlow()
@@ -378,21 +375,12 @@ func (a *App) newFlow() (*transferflow.Flow, error) {
 	return flow, nil
 }
 
-func (a *App) roomsUp(turnOn bool) error {
+func (a *App) roomsUp() error {
 	a.mu.Lock()
 	n := a.network
 	a.mu.Unlock()
 	switch n.State {
-	case NetworkConnected:
-		return nil
-	case NetworkNoService:
-		return errNoService
-	case NetworkUnavailable:
-		return errors.New(n.Error)
 	case NetworkOff:
-		if !turnOn {
-			return errRoomsOff
-		}
 		if err := a.NetworkUp(); err != nil {
 			return err
 		}
@@ -402,14 +390,19 @@ func (a *App) roomsUp(turnOn bool) error {
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, roomsUpTimeout)
 	defer cancel()
-	if a.await(ctx, func() bool { return a.network.State == NetworkConnected }) {
+	a.await(ctx, func() bool {
+		n = a.network
+		return n.State == NetworkConnected || n.State == NetworkNoService || n.State == NetworkUnavailable
+	})
+	switch {
+	case n.State == NetworkConnected:
 		return nil
-	}
-	a.mu.Lock()
-	why := a.network.Error
-	a.mu.Unlock()
-	if why != "" {
-		return errors.Join(errRoomsNotUp, errors.New(why))
+	case n.State == NetworkNoService:
+		return errNoService
+	case n.State == NetworkUnavailable:
+		return errors.New(n.Error)
+	case n.Error != "":
+		return errors.Join(errRoomsNotUp, errors.New(n.Error))
 	}
 	return errRoomsNotUp
 }

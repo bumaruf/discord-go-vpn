@@ -15,6 +15,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/bumaruf/discord-go-vpn/internal/control"
+	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 )
 
 var transferCode = regexp.MustCompile(`code (\d{4})`)
@@ -129,6 +132,51 @@ func TestTransferMovesAFolderDirectly(t *testing.T) {
 			t.Errorf("the %s never said %q:\n%s", said.name, said.want, said.c.out.String())
 		}
 	}
+}
+
+// The sender has every room off, and even the room interface down, which the app brings back up.
+func TestTransferNeedsNoRoomOnAndTurnsNoneOn(t *testing.T) {
+	r := newTransferRig(t, "envia4@e2e.test", "recebe4@e2e.test", nil)
+	joinRoom(t, r.sender, r.receiver)
+	joinRoom(t, r.sender, r.receiver)
+	service := r.sendPC.dial(t)
+	service.send(t, control.Request{Op: control.OpRoomsRefresh})
+	off := map[string]string{}
+	for id := range addressesByRoom(t, service.waitConnected(t, 2)) {
+		r.sendPC.click(t, r.sender, "room-off", id)
+		off[id] = "switched off"
+	}
+	service.send(t, control.Request{Op: control.OpRoomsDown})
+	service.waitEvent(t, "the room interface down", func(e control.Event) bool {
+		return e.Rooms != nil && e.Rooms.State == roomsupervisor.StateStopped
+	})
+
+	folder := r.folder(t, map[string]int{"a.jpg": 4 * mb})
+	send, receive := r.start(t, folder)
+	if code := receive.exitCodeWithin(t, 2*waitTimeout); code != 0 {
+		t.Fatalf("the receive exited %d", code)
+	}
+	if code := send.exitCode(t); code != 0 {
+		t.Fatalf("the send exited %d", code)
+	}
+	if got, want := hashes(t, filepath.Join(r.savedDir, "fotos")), hashes(t, folder); !maps.Equal(got, want) {
+		t.Fatalf("saved %v, want %v", got, want)
+	}
+
+	// Everything the service said since the transfer began, up to the pair leaving.
+	paired := false
+	service.waitEvent(t, "the pair off the interface", func(e control.Event) bool {
+		if e.Rooms == nil {
+			return false
+		}
+		if len(e.Rooms.Addresses) > 0 {
+			t.Fatalf("a room came on during the transfer: %+v", e.Rooms)
+		}
+		paired = paired || len(e.Rooms.DirectPairs) > 0
+		return paired && len(e.Rooms.DirectPairs) == 0
+	})
+	r.sendPC.dial(t).waitConnected(t, 0)
+	r.receivePC.waitStatuses(t, r.receiver, "envia4", off)
 }
 
 func TestTransferFailsWithoutADirectPath(t *testing.T) {
