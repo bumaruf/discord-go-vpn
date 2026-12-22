@@ -212,7 +212,8 @@ servidor, entre quaisquer duas contas (não precisam ter sala em comum), e
 chegam em `Downloads/Shade`. Na aba **Arquivos** do app, arraste
 arquivos e pastas para a área de envio e passe o código que aparece; quem
 recebe digita o código, vê quem manda, quantos arquivos e o tamanho, e clica em
-**Receber**. Os dois lados acompanham o progresso e podem cancelar. Funciona
+**Receber**. Os dois lados acompanham o progresso e podem cancelar, e cada PC
+faz um envio e um recebimento por vez. Funciona
 com qualquer combinação de salas ligadas e desligadas, sem mudar nenhuma: a
 conexão com o outro PC abre só para a transferência e fecha no fim.
 

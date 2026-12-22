@@ -29,6 +29,27 @@ func (b Bundle) Bytes() int64 {
 	return total
 }
 
+func (b Bundle) Content() Content { return contentOf(b.items()) }
+
+// Content names what a transfer carries: its only file or folder at the top, or nothing when
+// there are several.
+type Content struct {
+	Name   string
+	Folder bool
+}
+
+func contentOf(items []Item) Content {
+	var only Content
+	for i, item := range items {
+		top, _, folder := strings.Cut(item.Path, "/")
+		if i > 0 && top != only.Name {
+			return Content{}
+		}
+		only = Content{Name: top, Folder: folder}
+	}
+	return only
+}
+
 func (b Bundle) items() []Item {
 	out := make([]Item, len(b.entries))
 	for i, e := range b.entries {

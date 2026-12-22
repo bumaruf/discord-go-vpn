@@ -200,5 +200,5 @@ it('opens the files and the phone login from its shortcuts', async () => {
   expect(document.querySelector('[role="dialog"]')!.textContent).toContain('celular')
   await click('Fechar')
   await click('Enviar arquivo')
-  expect(title()).toBe('Transferências')
+  expect(title()).toBe('Arquivos')
 })

@@ -1,135 +1,179 @@
 import { describe, expect, it } from 'vitest'
 import type { Transfer } from './api'
-import { transferView } from './transfer'
+import { sideTransfer, speed, transferView, withSample, type Sample } from './transfer'
 
 const MB = 1024 * 1024
 
-function transfer(t: Partial<Transfer> = {}): Transfer {
-  return { id: 't1', role: 'sender', stage: 'offered', peer: 'Caio', files: 2, bytes: 3 * MB, ...t }
+function sent(t: Partial<Transfer> = {}): Transfer {
+  return { id: 't1', role: 'sender', stage: 'offered', peer: 'Lia', name: 'fotos', folder: true, files: 312, bytes: 1434 * MB, ...t }
 }
+function received(t: Partial<Transfer> = {}): Transfer {
+  return { id: 't2', role: 'receiver', stage: 'claimed', peer: 'Lia', files: 1, bytes: 850 * MB, ...t }
+}
+const progress = (done: number, total: number) => ({ path: 'fotos/a.jpg', file: 1, files: 2, done, total })
 
-describe('transferView', () => {
-  it('shows an offered code to copy, until when it is good, and lets the sender cancel', () => {
+describe('what a transfer carries', () => {
+  it('is what the sender dropped', () => {
+    expect(transferView(sent())).toMatchObject({ name: 'fotos', detail: 'pasta · 312 arquivos · 1,40 GB', folder: true })
+    expect(transferView(sent({ name: 'trailer.mp4', folder: false, files: 1, bytes: 850 * MB }))).toMatchObject({
+      name: 'trailer.mp4',
+      detail: '850 MB',
+      folder: false,
+    })
+    expect(transferView(sent({ name: undefined, folder: false, files: 5, bytes: 3 * MB }))).toMatchObject({
+      name: '5 arquivos',
+      detail: '3,00 MB',
+    })
+  })
+
+  it('has no name for the receiver until it begins', () => {
+    expect(transferView(received())).toMatchObject({ name: '1 arquivo', detail: '850 MB', asker: 'Lia' })
+    const begun = received({ stage: 'moving', name: 'trailer.mp4', progress: progress(1, 2) })
+    expect(transferView(begun)).toMatchObject({ name: 'trailer.mp4', detail: '850 MB' })
+    expect(transferView(begun).asker).toBeUndefined()
+  })
+})
+
+describe('the step of a transfer', () => {
+  it('waits for the room interface, then for the code, before there is an offer', () => {
+    const starting = sent({ stage: 'starting', peer: undefined })
+    expect(transferView(starting, { networkUp: false })).toMatchObject({
+      step: 'waiting',
+      text: 'Ligando a rede das salas…',
+      hint: 'até 30 segundos',
+      cancellable: true,
+    })
+    expect(transferView(starting, { networkUp: true })).toMatchObject({ step: 'waiting', text: 'Gerando o código…' })
+    expect(transferView(received({ stage: 'starting', files: 0, bytes: 0 }), { networkUp: true }).text).toBe('Procurando o código…')
+  })
+
+  it('shows the code and until when it is good', () => {
     // No zone in the time, so it reads the same in any time zone.
-    const v = transferView(transfer({ code: '4821', expires_at: '2026-12-18T14:05:00' }))
-    expect(v).toMatchObject({
-      title: 'Enviar 2 arquivos (3,00 MB)',
-      text: 'Passe o código para quem vai receber. Vale até 14:05, uma vez só.',
-      code: '4821',
-      tone: 'warning',
-      live: true,
-      failed: false,
-      actions: 'cancel',
+    expect(transferView(sent({ code: '4827', expires_at: '2026-12-18T14:05:00', peer: undefined }))).toMatchObject({
+      step: 'waiting',
+      code: '4827',
+      text: 'Esperando digitarem o código no outro PC…',
+      hint: 'vale até 14:05, uma vez só',
+      cancellable: true,
     })
-    expect(v.progress).toBeUndefined()
   })
 
-  it('shows no code while the server has not handed one out', () => {
-    expect(transferView(transfer({ code: undefined })).code).toBeUndefined()
-  })
-
-  it('asks the receiver to accept or decline what the sender offers', () => {
-    const v = transferView(transfer({ role: 'receiver', stage: 'claimed', files: 1, bytes: 512 }))
-    expect(v).toMatchObject({
-      title: '1 arquivo (512 B) de Caio',
-      text: 'Caio quer te mandar 1 arquivo (512 B).',
-      actions: 'answer',
-    })
+  it('says who typed the code, without presuming a gender', () => {
+    const v = transferView(sent({ stage: 'claimed' }))
+    expect(v).toMatchObject({ step: 'waiting', text: 'Lia digitou o código. Esperando aceitar…', cancellable: true })
     expect(v.code).toBeUndefined()
   })
 
-  it('tells the sender it waits for the other side to accept', () => {
-    expect(transferView(transfer({ stage: 'claimed', code: '4821' }))).toMatchObject({
-      text: 'Caio usou o código. Esperando aceitar…',
-      actions: 'cancel',
+  it('asks the receiver', () => {
+    expect(transferView(received())).toMatchObject({ step: 'answer', asker: 'Lia', cancellable: false })
+  })
+
+  it.each([sent, received])('connects from the accept to the first byte', (side) => {
+    for (const stage of ['connecting', 'moving'] as const)
+      expect(transferView(side({ stage }))).toMatchObject({
+        step: 'waiting',
+        text: 'Conectando direto com o PC de Lia…',
+        notice: 'A conexão com Lia abre só para esta transferência, com as salas ligadas ou não.',
+        cancellable: true,
+      })
+  })
+
+  it('moves, with the percent, the bytes and the speed', () => {
+    const moving = sent({ stage: 'moving', progress: progress(870 * MB, 1434 * MB) })
+    expect(transferView(moving, { speed: 48 * MB })).toMatchObject({
+      step: 'moving',
+      text: 'Enviando para o PC de Lia',
+      percent: 60,
+      bytes: '870 MB de 1,40 GB · 48,0 MB/s',
+      notice: 'A conexão com Lia abre só para esta transferência, com as salas ligadas ou não.',
+      cancellable: true,
     })
+    expect(transferView(moving).bytes).toBe('870 MB de 1,40 GB')
+    expect(transferView(received({ stage: 'moving', progress: progress(1, 2) })).text).toBe('Recebendo do PC de Lia')
+  })
+
+  it('reaches 100% only with every byte', () => {
+    expect(transferView(sent({ stage: 'moving', progress: progress(999, 1000) })).percent).toBe(99)
+    expect(transferView(sent({ stage: 'moving', progress: progress(1000, 1000) })).percent).toBe(100)
+  })
+
+  it('is done on the other PC, or in the folder it was saved to', () => {
+    expect(transferView(sent({ stage: 'done' }))).toMatchObject({
+      step: 'done',
+      text: 'fotos chegou no PC de Lia.',
+      again: 'Enviar outro',
+      cancellable: false,
+    })
+    expect(transferView(sent({ stage: 'done', name: undefined, files: 5 })).text).toBe('5 arquivos chegaram no PC de Lia.')
+
+    const done = received({ stage: 'done', dir: '/home/rafa/Downloads/Shade' })
+    expect(transferView({ ...done, saved: ['fotos (1)'] })).toMatchObject({
+      step: 'done',
+      text: 'Salvo em Downloads/Shade/fotos (1)',
+      again: 'Receber outro',
+    })
+    expect(transferView({ ...done, saved: ['a.txt', 'b.txt'] }).text).toBe('2 itens salvos em Downloads/Shade')
+    expect(transferView({ ...done, dir: 'C:\\Users\\rafa\\Downloads\\Shade', saved: ['a.txt'] }).text).toBe(
+      'Salvo em Downloads\\Shade\\a.txt',
+    )
+  })
+
+  it('says where it stopped and the real reason', () => {
+    const stopped = sent({ stage: 'failed', error: 'a transferência ficou parada tempo demais', progress: progress(62, 100) })
+    expect(transferView(stopped)).toMatchObject({
+      step: 'failed',
+      title: 'Parou em 62%',
+      text: 'A transferência ficou parada tempo demais.',
+      percent: 62,
+      cancellable: false,
+    })
+  })
+
+  it('says it never began when nothing moved', () => {
+    const v = transferView(sent({ stage: 'failed', error: 'quem ia receber recusou ou desistiu. Gere outro código' }))
+    expect(v).toMatchObject({ title: 'A transferência não começou', text: 'Quem ia receber recusou ou desistiu. Gere outro código.' })
+    expect(v.percent).toBeUndefined()
+    expect(transferView(sent({ stage: 'failed' })).text).toBe('A transferência falhou.')
   })
 
   it('names the other side generically when the peer is unknown', () => {
-    expect(transferView(transfer({ role: 'receiver', stage: 'connecting', peer: undefined }))).toMatchObject({
-      title: '2 arquivos (3,00 MB) de a outra pessoa',
-      text: 'Conectando direto com o PC de a outra pessoa…',
-      tone: 'warning',
-      live: true,
-      actions: 'cancel',
-    })
+    expect(transferView(received({ stage: 'connecting', peer: undefined })).text).toBe('Conectando direto com o PC da outra pessoa…')
+  })
+})
+
+describe('sideTransfer', () => {
+  it('is the one of that side, which a cancelled transfer leaves free', () => {
+    const list = [sent({ stage: 'cancelled' }), received()]
+    expect(sideTransfer(list, 'receiver')?.id).toBe('t2')
+    expect(sideTransfer(list, 'sender')).toBeUndefined()
+  })
+})
+
+describe('speed', () => {
+  // Bursts of 1 MB and 3 MB every 200 ms: 10 MB/s.
+  const bursts = (count: number): Sample[] => {
+    let samples: Sample[] = []
+    for (let i = 0, done = 0; i < count; i++, done += (i % 2 ? 1 : 3) * MB) samples = withSample(samples, { at: i * 200, done })
+    return samples
+  }
+
+  it('is even over uneven bursts', () => {
+    for (const at of [4000, 5000, 6000]) expect(speed(bursts(at / 200 + 1), at)! / MB).toBeCloseTo(10, 0)
   })
 
-  it('shows the file being moved and how far along the bytes are', () => {
-    const v = transferView(
-      transfer({ stage: 'moving', progress: { path: 'fotos/a.jpg', file: 2, files: 3, done: 1 * MB, total: 4 * MB } }),
-    )
-    expect(v).toMatchObject({
-      text: 'Enviando 2 de 3: fotos/a.jpg',
-      tone: 'download',
-      live: true,
-      actions: 'cancel',
-      progress: { percent: 25, bytes: '1,00 MB de 4,00 MB' },
-    })
+  it('waits for a second of progress before saying anything', () => {
+    expect(speed([], 1000)).toBeNull()
+    expect(speed(bursts(4), 600)).toBeNull()
   })
 
-  it('says, while it connects and moves, that the connection is only for this transfer', () => {
-    const notice = 'A conexão com Caio abre só para esta transferência, com as salas ligadas ou não.'
-    for (const role of ['sender', 'receiver'] as const) {
-      expect(transferView(transfer({ role, stage: 'connecting' })).notice).toBe(notice)
-      expect(transferView(transfer({ role, stage: 'moving' })).notice).toBe(notice)
-      for (const stage of ['offered', 'claimed', 'done', 'failed', 'cancelled'] as const)
-        expect(transferView(transfer({ role, stage })).notice).toBeUndefined()
-    }
+  it('falls to zero when the bytes stop', () => {
+    const samples = bursts(26)
+    expect(speed(samples, 6500)! / MB).toBeLessThan(8)
+    expect(speed(samples, 9000)).toBe(0)
   })
 
-  it('shows an empty bar while the first bytes have not been counted', () => {
-    expect(transferView(transfer({ role: 'receiver', stage: 'moving' }))).toMatchObject({
-      text: 'Recebendo…',
-      progress: { percent: 0 },
-    })
-    expect(transferView(transfer({ role: 'receiver', stage: 'moving' })).progress?.bytes).toBeUndefined()
-  })
-
-  it('says a sent transfer is done, with a full bar, and lets it be closed', () => {
-    const v = transferView(
-      transfer({ stage: 'done', progress: { path: 'b.txt', file: 2, files: 2, done: 3 * MB, total: 3 * MB } }),
-    )
-    expect(v).toMatchObject({
-      text: 'Pronto: 2 arquivos enviados para Caio.',
-      tone: 'success',
-      live: false,
-      actions: 'dismiss',
-      progress: { percent: 100 },
-    })
-    expect(transferView(transfer({ stage: 'done', files: 1 })).text).toBe('Pronto: 1 arquivo enviado para Caio.')
-  })
-
-  it('shows no bar on a finished transfer that never reported progress', () => {
-    expect(transferView(transfer({ stage: 'done' })).progress).toBeUndefined()
-  })
-
-  it('says where a received transfer was saved and the names it got there', () => {
-    const received = transfer({ role: 'receiver', stage: 'done', dir: '/home/lia/Downloads' })
-    expect(transferView({ ...received, saved: ['fotos', 'a.txt'] }).text).toBe(
-      'Pronto: salvo em /home/lia/Downloads (fotos, a.txt).',
-    )
-    expect(transferView(received).text).toBe('Pronto: salvo em /home/lia/Downloads.')
-  })
-
-  it('shows a failure in red with its reason, and lets it be closed', () => {
-    expect(transferView(transfer({ stage: 'failed', error: 'a conexão caiu' }))).toMatchObject({
-      text: 'a conexão caiu',
-      failed: true,
-      tone: 'destructive',
-      live: false,
-      actions: 'dismiss',
-    })
-    expect(transferView(transfer({ stage: 'failed' })).text).toBe('A transferência falhou.')
-  })
-
-  it('says a cancelled transfer was cancelled, and lets it be closed', () => {
-    expect(transferView(transfer({ stage: 'cancelled' }))).toMatchObject({
-      text: 'Transferência cancelada.',
-      failed: false,
-      tone: 'muted',
-      live: false,
-      actions: 'dismiss',
-    })
+  it('goes on after a long pause', () => {
+    const resumed = withSample(bursts(26), { at: 25_000, done: 53 * MB })
+    expect(speed(resumed, 25_000)).toBeGreaterThan(0)
   })
 })

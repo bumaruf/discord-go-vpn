@@ -37,6 +37,9 @@ func Receive(ctx context.Context, conn net.Conn, secret, dir string, opt Options
 	if err := checkManifest(m.Items); err != nil {
 		return nil, err
 	}
+	if opt.Content != nil {
+		opt.Content(contentOf(m.Items))
+	}
 	r := &receiver{dir: dir, tops: map[string]string{}, taken: map[string]bool{}}
 	saved, err := r.receive(c, m.Items, opt)
 	if err != nil {

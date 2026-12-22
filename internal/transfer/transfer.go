@@ -46,6 +46,8 @@ type Options struct {
 	Progress     func(Progress)
 	// Connected is Serve's: called once the receiver proved the secret, before the files move.
 	Connected func()
+	// Content is Receive's: what the sender listed, before the files move.
+	Content func(Content)
 }
 
 // Progress is reported after each chunk: File counts from 1.

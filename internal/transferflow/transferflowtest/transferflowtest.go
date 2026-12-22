@@ -3,6 +3,7 @@
 package transferflowtest
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -24,6 +25,9 @@ const (
 // Server is /v2/transfers with one transfer, and GET /v2/events, which says "transfers"
 // on every change, as provisiond does.
 type Server struct {
+	// ID is the transfer's, "t1" when empty.
+	ID string
+
 	mu      sync.Mutex
 	t       apiclient.Transfer
 	streams map[*stream]struct{}
@@ -160,7 +164,7 @@ func (a *API) CreateTransfer(_ context.Context, files int, bytes int64) (apiclie
 	a.srv.mu.Lock()
 	defer a.srv.mu.Unlock()
 	a.srv.t = apiclient.Transfer{
-		ID: "t1", Code: "1234", State: apiclient.TransferOpen, Files: files, Bytes: bytes,
+		ID: cmp.Or(a.srv.ID, "t1"), Code: "1234", State: apiclient.TransferOpen, Files: files, Bytes: bytes,
 		ExpiresAt: "2026-12-14T02:10:00Z",
 	}
 	return a.view(), nil
