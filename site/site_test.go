@@ -179,10 +179,17 @@ func TestOnlyProductionClaimsTheDomain(t *testing.T) {
 
 // The policy in public/_headers has no 'unsafe-inline', so the browser would drop these silently.
 func TestThePageHasNothingInline(t *testing.T) {
-	page, err := os.ReadFile("public/index.html")
-	if err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"public/index.html", "public/share.html"} {
+		page, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkNothingInline(t, name, page)
 	}
+}
+
+func checkNothingInline(t *testing.T, name string, page []byte) {
+	t.Helper()
 	for what, inline := range map[string]*regexp.Regexp{
 		"a style attribute": regexp.MustCompile(`\sstyle\s*=`),
 		"a <style>":         regexp.MustCompile(`<style\b`),
@@ -190,18 +197,35 @@ func TestThePageHasNothingInline(t *testing.T) {
 		"an inline script":  regexp.MustCompile(`<script\b[^>]*>[^<]`),
 	} {
 		if found := inline.Find(page); found != nil {
-			t.Errorf("the page has %s: %q", what, found)
+			t.Errorf("%s has %s: %q", name, what, found)
 		}
 	}
+}
+
+// Only the share page reaches anything but the site's own files, and only provisiond.
+func TestThePoliciesLetInOnlyWhatEachPageNeeds(t *testing.T) {
 	headers, err := os.ReadFile("public/_headers")
 	if err != nil {
 		t.Fatal(err)
 	}
-	policy := regexp.MustCompile(`(?m)^\s+Content-Security-Policy: (.+?)\r?$`).FindSubmatch(headers)
-	if policy == nil {
-		t.Fatal("public/_headers sends no Content-Security-Policy")
+	policies := map[string]string{}
+	var path string
+	for _, line := range strings.Split(string(headers), "\n") {
+		if strings.HasPrefix(line, "/") {
+			path = strings.TrimSpace(line)
+		}
+		if policy, ok := strings.CutPrefix(strings.TrimSpace(line), "Content-Security-Policy: "); ok {
+			policies[path] = policy
+		}
 	}
-	if !regexp.MustCompile(`^default-src 'none'(; [a-z-]+ '(self|none)')+$`).Match(policy[1]) {
-		t.Errorf("the policy %q lets in more than the site's own files", policy[1])
+	const servers = "connect-src https://vpn-api.bumaruf.dev https://vpn-api-preview.bumaruf.dev; "
+	if len(policies) != 2 || policies["/share"] != strings.Replace(policies["/*"], "base-uri", servers+"base-uri", 1) {
+		t.Errorf("the policies are %q, want the share page's to be the site's plus %q", policies, servers)
+	}
+	if !regexp.MustCompile(`^default-src 'none'(; [a-z-]+ '(self|none)')+$`).MatchString(policies["/*"]) {
+		t.Errorf("the policy %q lets in more than the site's own files", policies["/*"])
+	}
+	if !strings.Contains(string(headers), "/share\n  ! Content-Security-Policy\n") {
+		t.Error("the share page keeps the site's policy too, which blocks its requests")
 	}
 }

@@ -2,9 +2,12 @@
   "name": "shade-site",
   "private": true,
   "scripts": {
-    "dev": "wrangler dev"
+    "dev": "wrangler dev",
+    "test": "node --test share-link.test.mjs",
+    "e2e": "node --test --test-reporter=spec share.e2e.mjs"
   },
   "devDependencies": {
+    "playwright-core": "^1.66.1",
     "wrangler": "^4.151.0"
   }
 }

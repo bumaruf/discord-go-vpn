@@ -476,9 +476,10 @@ func (a *App) Stop() {
 	}
 }
 
-// quitTransfers declines the offer waiting for an answer and cancels what is running, which
-// tells the server on its own.
+// quitTransfers closes the share link, declines the offer waiting for an answer and cancels what
+// is running, which tells the server on its own.
 func (a *App) quitTransfers(ctx context.Context) {
+	a.CloseShareLink()
 	a.mu.Lock()
 	var waiting []string
 	for _, r := range a.transfers {
@@ -495,6 +496,7 @@ func (a *App) quitTransfers(ctx context.Context) {
 
 // forgetTransfers leaves nothing of an account's transfers to the next one.
 func (a *App) forgetTransfers() {
+	a.CloseShareLink()
 	a.endTransfers(context.Canceled)
 	a.mu.Lock()
 	for _, r := range a.transfers {

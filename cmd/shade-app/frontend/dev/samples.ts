@@ -102,6 +102,7 @@ export const sampleApi: Partial<Api> = {
   state: async () => signedIn,
   rooms: async () => rooms,
   transfers: async () => [],
+  currentShareLink: async () => null,
   takeLink: async () => null,
   reopenedScreen: async () => '',
   setScreen: async () => {},

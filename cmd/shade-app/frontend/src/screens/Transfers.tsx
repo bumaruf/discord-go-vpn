@@ -15,6 +15,7 @@ import { useCopy } from '../components/useCopy'
 import { useNow } from '../components/useNow'
 import { speed, transferView, type TransferView } from '../transfer'
 import type { Side, Transfers as Sides } from '../useTransfers'
+import { ShareLink } from './ShareLink'
 
 const codeLength = 4
 const panelId = 'transfer-panel'
@@ -79,6 +80,7 @@ export function Transfers({ state, transfers, settled }: { state: State; transfe
         ) : (
           <CodeForm transfers={transfers} blocked={noService} starting={current} wait={view} />
         )}
+        {side === 'send' && <ShareLink idle={!current} />}
       </div>
     </div>
   )
