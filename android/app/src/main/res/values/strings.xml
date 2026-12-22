@@ -48,7 +48,7 @@
     <string name="logout">Sair da conta</string>
     <string name="back">Voltar</string>
     <string name="login_title">Entrar</string>
-    <string name="login_intro">Mandamos um e-mail com um botão para confirmar. Sem senha.</string>
+    <string name="login_intro">Entre para levar o Discord deste celular pelo túnel. Mandamos um e-mail com um botão para confirmar, sem senha.</string>
     <string name="login_submit">Mandar o e-mail</string>
     <string name="login_have_invite">Tenho um convite</string>
     <string name="signup_title">Criar conta</string>

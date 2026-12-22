@@ -12,6 +12,12 @@ export async function GetTheApp({ children }: { children: ReactNode }) {
       <p className="text-sm text-muted-foreground">Ainda não tem o app?</p>
       <DownloadButton choice={choice} variant="outline" className="w-full" />
       <p className="text-xs text-muted-foreground">{children}</p>
+      {choice.system === 'android' && (
+        <p className="text-xs text-muted-foreground">
+          No celular, o Shade leva só o Discord pelo túnel. As salas e os arquivos ficam no app do
+          PC.
+        </p>
+      )}
       <div className="flex justify-center gap-4">
         {choice.system === 'windows' && (
           <a href={choice.arm64Url} className={SMALL_LINK}>

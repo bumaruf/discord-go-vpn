@@ -40,7 +40,7 @@ O projeto tem três partes, e o cliente tem uma versão para Android:
 | Parte | Onde roda | O que faz |
 |---|---|---|
 | **Cliente** (`cmd/shade`, `cmd/shade-app`) | no computador de quem usa | um programa de janela com um serviço em segundo plano: sobe o túnel, põe o Discord dentro dele, liga a rede das salas e transfere arquivos |
-| **App Android** (`android/`, `mobile/`) | no celular de quem usa | o mesmo cliente, com a VPN do Android restrita ao app do Discord |
+| **App Android** (`android/`, `mobile/`) | no celular de quem usa | só o túnel do Discord, com a VPN do Android restrita ao app dele; sem salas nem arquivos |
 | **Servidor** (`server/`, `cmd/provisiond`) | numa VPS | o WireGuard e o `provisiond`, que entrega acessos temporários a quem roda o cliente |
 | **Painel** (`panel/`) | Cloudflare Workers + MongoDB Atlas | onde o administrador vê quem está conectado e derruba acessos, e gera os convites que viram tokens de conexão |
 

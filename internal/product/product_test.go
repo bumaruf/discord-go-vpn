@@ -10,8 +10,8 @@ import (
 )
 
 func TestFilesOutsideGoSayTheSame(t *testing.T) {
-	// The callers that put it after "Shade:" drop the capital and the full stop.
-	tagline := strings.TrimSuffix(strings.TrimPrefix(product.Tagline, "R"), ".")
+	// The callers that put it after "Shade:" lower the capital and drop the full stop.
+	tagline := strings.TrimSuffix(strings.ToLower(product.Tagline[:1])+product.Tagline[1:], ".")
 	for path, wants := range map[string][]string{
 		"build/versioninfo.json":                        {tagline},
 		"build/package/nfpm.yaml":                       {product.Tagline, product.Description},
