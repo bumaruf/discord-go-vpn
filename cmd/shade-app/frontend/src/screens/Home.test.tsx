@@ -58,6 +58,7 @@ it('turns the tunnel on, at once in the switch and in the title', async () => {
   expect(discordConnect).toHaveBeenCalledOnce()
   expect(tunnelSwitch().getAttribute('aria-checked')).toBe('true')
   expect(title()).toMatch(/^Conectando o Discord…/)
+  expect(document.getElementById(tunnelSwitch().getAttribute('aria-describedby')!)!.textContent).toMatch(/^Conectando…/)
   await now({ discord: starting })
   await now({ discord: discordOn })
   expect(title()).toMatch(/^Discord no túnel/)

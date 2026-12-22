@@ -115,6 +115,7 @@ func (a *App) followService(ctx context.Context) {
 		stoppedBefore = stopped
 		a.network = Network{State: NetworkNoService}
 		a.discord = Discord{Phase: control.PhaseIdle, Label: statustext.StateLabel(supervisor.StateStopped)}
+		a.connectSent = false
 		a.pairs = nil
 		a.mu.Unlock()
 		a.endTransfers(transferflow.ErrServiceGone)
@@ -187,6 +188,7 @@ func (a *App) listen(conn *control.Conn) {
 			a.mu.Lock()
 			if ev.Session.Error != "" {
 				a.discord = idleDiscord(ev.Session.Error)
+				a.connectSent = false
 			} else {
 				a.discord.Phase = control.PhaseRunning
 			}
@@ -205,6 +207,11 @@ func (a *App) listen(conn *control.Conn) {
 		default:
 			continue
 		}
+		a.mu.Lock()
+		if !a.discord.idle() {
+			a.connectSent = false
+		}
+		a.mu.Unlock()
 		a.publish()
 		if ev.Hello != nil {
 			if !greeted {
@@ -347,6 +354,19 @@ func (a *App) retryUnavailable() {
 
 func (a *App) refreshNetwork() { _ = a.send(control.Request{Op: control.OpRoomsRefresh}) }
 
-func (a *App) connectDiscord() error { return a.send(control.ConnectRequest()) }
+func (a *App) connectDiscord() error {
+	a.setConnectSent(true)
+	err := a.send(control.ConnectRequest())
+	if err != nil {
+		a.setConnectSent(false)
+	}
+	return err
+}
+
+func (a *App) setConnectSent(sent bool) {
+	a.mu.Lock()
+	a.connectSent = sent
+	a.mu.Unlock()
+}
 
 func (a *App) disconnectDiscord() error { return a.send(control.Request{Op: control.OpDisconnect}) }

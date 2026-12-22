@@ -111,14 +111,14 @@ func (a *App) Logout() error {
 	a.stopFeed()
 	_ = a.networkDown()
 	a.mu.Lock()
-	tunnelUp := !a.discord.idle()
+	tunnelUp := !a.discord.idle() || a.connectSent
 	a.mu.Unlock()
 	if tunnelUp {
 		// Not DiscordDisconnect, which would be remembered as the person's choice.
 		_ = a.disconnectDiscord()
 	}
 	waitCtx, cancel := a.request()
-	a.await(waitCtx, func() bool { return a.discord.idle() && a.network.down() })
+	a.await(waitCtx, func() bool { return a.discord.idle() && !a.connectSent && a.network.down() })
 	cancel()
 
 	ctx, cancel := a.request()

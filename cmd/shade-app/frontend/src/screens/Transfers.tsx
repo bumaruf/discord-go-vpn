@@ -73,7 +73,7 @@ export function Transfers({ state, transfers, settled }: { state: State; transfe
         className="flex flex-col outline-none"
       >
         {current && view && !claiming ? (
-          <TransferCard key={side} transfer={current} view={view} transfers={transfers} />
+          <TransferCard key={side} transfer={current} view={view} transfers={transfers} networkUp={networkUp} />
         ) : side === 'send' ? (
           <DropZone transfers={transfers} blocked={noService} />
         ) : (
@@ -179,7 +179,17 @@ function CodeForm({
 
 const card = 'flex animate-enter flex-col rounded-[18px] border border-line bg-card p-5 shadow-raised'
 
-function TransferCard({ transfer: t, view: v, transfers }: { transfer: Transfer; view: TransferView; transfers: Sides }) {
+function TransferCard({
+  transfer: t,
+  view: v,
+  transfers,
+  networkUp,
+}: {
+  transfer: Transfer
+  view: TransferView
+  transfers: Sides
+  networkUp: boolean
+}) {
   return (
     <section aria-label={v.name} className={cn(card, 'gap-[18px]')}>
       {v.asker && (
@@ -209,7 +219,7 @@ function TransferCard({ transfer: t, view: v, transfers }: { transfer: Transfer;
 
       {v.code && <Code code={v.code} />}
       {v.step === 'waiting' && <Waiting view={v} />}
-      {v.step === 'answer' && <Answer transfer={t} />}
+      {v.step === 'answer' && <Answer transfer={t} networkUp={networkUp} />}
       {v.step === 'moving' && <Moving view={v} />}
       {v.step === 'done' && <Done view={v} close={() => transfers.close(transfers.side, t.id)} />}
       {v.step === 'failed' && <Failed transfer={t} view={v} transfers={transfers} />}
@@ -298,12 +308,14 @@ function DirectNotice({ children }: { children: ReactNode }) {
   )
 }
 
-function Answer({ transfer: t }: { transfer: Transfer }) {
+function Answer({ transfer: t, networkUp }: { transfer: Transfer; networkUp: boolean }) {
   const { busy, error, act } = useAct()
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-xs leading-4 text-faint">Vai para a pasta Downloads/Shade.</span>
+        <span role="status" className="text-xs leading-4 text-faint">
+          {busy && !networkUp ? 'Ligando a rede das salas… até 30 segundos' : 'Vai para a pasta Downloads/Shade.'}
+        </span>
         <div className="flex gap-2">
           <Button
             variant="ghost"

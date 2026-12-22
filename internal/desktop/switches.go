@@ -71,6 +71,8 @@ func (a *App) signIn(sess apiclient.Session) {
 // restoreDiscord turns the tunnel on if the account left it on, once per opening and sign-in: a
 // later connection to the service keeps what the person chose since.
 func (a *App) restoreDiscord() {
+	a.lending.Lock()
+	defer a.lending.Unlock()
 	a.mu.Lock()
 	due := a.mayTurnOn() == nil && a.service != nil && !a.discordRestored
 	if due {

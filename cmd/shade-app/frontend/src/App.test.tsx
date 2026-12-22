@@ -57,7 +57,8 @@ it('keeps Tab going round the window', async () => {
   await reopen({ name: 'home' })
   /** Whether the app moved the focus itself, and not the browser. */
   const tab = (shiftKey = false) => {
-    const e = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true })
+    // As WebKitGTK sends Shift+Tab.
+    const e = new KeyboardEvent('keydown', { key: shiftKey ? 'Unidentified' : 'Tab', code: 'Tab', shiftKey, bubbles: true, cancelable: true })
     act(() => void document.activeElement!.dispatchEvent(e))
     return e.defaultPrevented
   }

@@ -559,6 +559,41 @@ func TestLogoutReleasesTheTunnelAndTheRoomsBeforeRevokingTheSession(t *testing.T
 	}
 }
 
+func TestLogoutTakesDownATunnelTheServiceHasNotShownYet(t *testing.T) {
+	revoked := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v2/auth/logout" {
+			close(revoked)
+		}
+	}))
+	defer srv.Close()
+	app, _, svc := newApp(t, Settings{})
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
+	eventually(t, func() bool { return app.State().Discord.Phase == control.PhaseIdle })
+	app.mu.Lock()
+	app.loggedIn, app.session = true, apiclient.Session{Server: srv.URL, Token: "gvs_ok"}
+	app.mu.Unlock()
+	if err := app.DiscordConnect(); err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan error, 1)
+	go func() { done <- app.Logout() }()
+	for op := ""; op != control.OpDisconnect; op = svc.next(t).Op {
+	}
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseStarting}})
+	select {
+	case <-revoked:
+		t.Fatal("the session was revoked while the tunnel was starting")
+	case <-time.After(200 * time.Millisecond):
+	}
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	<-revoked
+}
+
 func TestLogoutLeavesAnIdleServiceAlone(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	defer srv.Close()

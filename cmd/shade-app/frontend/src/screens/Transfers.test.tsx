@@ -71,6 +71,7 @@ it('keeps the keyboard on the button that failed, to try again', async () => {
   await act(async () => accept.click())
   // A browser takes the focus from a disabled button.
   expect([accept.disabled, accept.getAttribute('aria-disabled')]).toEqual([false, 'true'])
+  expect(text()).toContain('Ligando a rede das salas…')
   await act(async () => accept.click())
   expect(acceptTransfer).toHaveBeenCalledOnce()
   await act(async () => fail(new Error('o serviço do Shade não está respondendo')))
