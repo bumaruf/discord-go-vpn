@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"golang.org/x/net/html"
 )
 
 var downloadLink = regexp.MustCompile(`https://github\.com/bumaruf/discord-go-vpn/releases/latest/download/([^"'\s<>]+)`)
@@ -115,6 +117,121 @@ func TestTheInstallCommandIsThePanels(t *testing.T) {
 	if len(page) != 1 || !slices.Equal(page, panel) {
 		t.Errorf("the page shows %q, the panel %q; want one and the same command", page, panel)
 	}
+}
+
+// parsePage returns the page's <html>.
+func parsePage(t *testing.T) *html.Node {
+	t.Helper()
+	page, err := os.Open("public/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer page.Close()
+	document, err := html.Parse(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for node := range document.ChildNodes() {
+		if node.Type == html.ElementNode {
+			return node
+		}
+	}
+	t.Fatal("the page has no <html>")
+	return nil
+}
+
+func attribute(node *html.Node, key string) (value string, found bool) {
+	for _, attr := range node.Attr {
+		if attr.Key == key {
+			return attr.Val, true
+		}
+	}
+	return "", false
+}
+
+func announcesSoon(root *html.Node) bool {
+	downloads, _ := attribute(root, "data-downloads")
+	return downloads == "soon"
+}
+
+func text(node *html.Node) string {
+	var all strings.Builder
+	for child := range node.Descendants() {
+		if child.Type == html.TextNode {
+			all.WriteString(child.Data)
+		}
+	}
+	return all.String()
+}
+
+// The workflows set SITE_RELEASE_FILES: deploy-site.yml to the files of the latest release, before
+// production, and release.yml to the files of the release about to go out. Without it the test
+// skips, so main stays green on both sides of the launch.
+func TestThePageOffersDownloadsOnlyOnceTheyAreReleased(t *testing.T) {
+	list, set := os.LookupEnv("SITE_RELEASE_FILES")
+	if !set {
+		t.Skip("SITE_RELEASE_FILES is not set")
+	}
+	released := strings.Fields(list)
+	var missing []string
+	for _, name := range pageDownloads(t) {
+		if !slices.Contains(released, name) {
+			missing = append(missing, name)
+		}
+	}
+	soon := announcesSoon(parsePage(t))
+	if !soon && len(missing) > 0 {
+		t.Errorf(`the page links to %v, which the release lacks: put data-downloads="soon" back on its <html>, or publish the release first`, missing)
+	}
+	if soon && len(missing) == 0 {
+		t.Error(`the release has every download and the page still says "Em breve": remove data-downloads="soon" from its <html>`)
+	}
+}
+
+func TestEveryDownloadHidesUntilTheLaunch(t *testing.T) {
+	var walk func(node *html.Node, hides bool)
+	walk = func(node *html.Node, hides bool) {
+		when, _ := attribute(node, "data-when")
+		hides = hides || when == "launched"
+		href, _ := attribute(node, "href")
+		_, copies := attribute(node, "data-copy")
+		download := copies || href == "#baixar" || strings.Contains(href, "/releases") || strings.Contains(node.Data, "install.sh")
+		if download && !hides {
+			t.Errorf(`%q %v shows before the launch: put it under data-when="launched"`, node.Data, node.Attr)
+		}
+		for child := range node.ChildNodes() {
+			walk(child, hides)
+		}
+	}
+	walk(parsePage(t), false)
+
+	style, err := os.ReadFile("public/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule := regexp.MustCompile(`:root\[data-downloads='soon'\] \[data-when='launched'\],\s*:root:not\(\[data-downloads='soon'\]\) \[data-when='soon'\] \{\s*display: none !important;`)
+	if !rule.Match(style) {
+		t.Error("style.css no longer hides what data-when names")
+	}
+}
+
+func TestThePageAnnouncesEverySystemBeforeTheLaunch(t *testing.T) {
+	root := parsePage(t)
+	if !announcesSoon(root) {
+		t.Skip("the downloads are out")
+	}
+	for node := range root.Descendants() {
+		if when, _ := attribute(node, "data-when"); when != "soon" || node.Data != "section" {
+			continue
+		}
+		for _, want := range []string{"Em breve", "Windows", "Linux", "Android"} {
+			if !strings.Contains(text(node), want) {
+				t.Errorf("the section shown before the launch does not say %q", want)
+			}
+		}
+		return
+	}
+	t.Error(`no <section data-when="soon"> takes the place of the downloads`)
 }
 
 func TestTheFaviconIsTheBrandIcon(t *testing.T) {
