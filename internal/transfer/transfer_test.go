@@ -530,7 +530,7 @@ func TestWrongSecretGetsNotOneByte(t *testing.T) {
 	}
 }
 
-func TestProgressNamesEachFileOnBothSides(t *testing.T) {
+func TestProgressAddsUpTheFilesOnBothSides(t *testing.T) {
 	src, dst := t.TempDir(), t.TempDir()
 	write(t, filepath.Join(src, "a.txt"), "aaa")
 	write(t, filepath.Join(src, "b.txt"), "bbbbb")
@@ -554,10 +554,7 @@ func TestProgressNamesEachFileOnBothSides(t *testing.T) {
 	if err := <-sent; err != nil {
 		t.Fatal(err)
 	}
-	want := []Progress{
-		{Path: "a.txt", File: 1, Files: 2, FileDone: 3, FileSize: 3, Done: 3, Total: 8},
-		{Path: "b.txt", File: 2, Files: 2, FileDone: 5, FileSize: 5, Done: 8, Total: 8},
-	}
+	want := []Progress{{Done: 3, Total: 8}, {Done: 8, Total: 8}}
 	for side, p := range map[string][]Progress{"receiver": got, "sender": sentProgress} {
 		if len(p) != 2 || p[0] != want[0] || p[1] != want[1] {
 			t.Errorf("%s progress = %+v, want %+v", side, p, want)

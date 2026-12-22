@@ -47,8 +47,8 @@ export function cleanCode(code: string): string {
   return code.toUpperCase().replace(/[^A-Z0-9]/g, '')
 }
 
-/** An error as a sentence: the Go side writes it to go after others. */
-export function sentence(text: string): string {
-  const started = text.charAt(0).toUpperCase() + text.slice(1)
-  return /[.!?…]$/.test(started) ? started : `${started}.`
-}
+/** The Go side's reason for an error, which it words to follow other text, ending in a full stop. */
+export const withFullStop = (reason: string) => (/[.!?…]$/.test(reason) ? reason : `${reason}.`)
+
+/** The reason standing alone, as a sentence. */
+export const sentence = (reason: string) => withFullStop(reason.charAt(0).toUpperCase() + reason.slice(1))

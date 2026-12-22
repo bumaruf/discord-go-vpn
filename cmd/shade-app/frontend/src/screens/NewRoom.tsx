@@ -15,17 +15,20 @@ import { invitationText } from '../rooms'
 
 type Dialog = {
   state: State
-  rooms: Room[] | null
   /** The person is in the room, created, joined or already in it; the rooms open on it. */
   onEntered: (room: Room) => void
   onClose: () => void
 }
 
 /** The window over the rooms that creates one, or joins one by its code or link. */
-export function NewRoom({ initial: { mode, link }, ...dialog }: Dialog & { initial: { mode: 'create' | 'join'; link?: Link } }) {
+export function NewRoom({
+  initial: { mode, link },
+  rooms,
+  ...dialog
+}: Dialog & { initial: { mode: 'create' | 'join'; link?: Link }; rooms: Room[] | null }) {
   if (mode === 'create') return <Create {...dialog} />
   if (link && foreignLink(link, dialog.state.server)) return <Foreign link={link} {...dialog} />
-  return <Join link={link} {...dialog} />
+  return <Join link={link} rooms={rooms} {...dialog} />
 }
 
 /** Whether the window is still open, for an answer that comes after the person moved on. */
@@ -97,7 +100,7 @@ function Create({ state, onEntered, onClose }: Dialog) {
   )
 }
 
-function Join({ rooms, link, onEntered, onClose }: Dialog & { link?: Link }) {
+function Join({ rooms, link, onEntered, onClose }: Dialog & { link?: Link; rooms: Room[] | null }) {
   const linked = cleanCode(link?.code ?? '')
   const [code, setCode] = useState(linked)
   const [lookup, setLookup] = useState<Lookup>(null)

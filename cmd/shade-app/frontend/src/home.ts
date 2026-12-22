@@ -1,6 +1,6 @@
 import type { Discord, Room, State } from './api'
 import type { SwitchState } from './components/Switch'
-import { formatRate, since } from './format'
+import { formatRate, sentence, since, withFullStop } from './format'
 import { roomSwitch, serviceDown } from './rooms'
 
 /**
@@ -85,15 +85,11 @@ function runningStatus(d: Discord, now: number): { kind: TunnelKind; line: strin
   // statustext's word for a tunnel on its way down, whoever turned it off.
   if (d.label === 'desligado') return { kind: 'stopping', line: lines.stopping }
   // The error of the last attempt outlives it, so the line stays put while the service tries again.
-  if (d.error && d.tunneled) return { kind: 'reconnecting', line: `Reconectando… ${capitalized(withFullStop(d.error))}` }
+  if (d.error && d.tunneled) return { kind: 'reconnecting', line: `Reconectando… ${sentence(d.error)}` }
   if (d.error)
     return { kind: 'outside', line: `O Discord está na rede normal, e o app segue tentando. Motivo: ${withFullStop(d.error)}` }
   return { kind: 'connecting', line: d.progress || lines.connecting }
 }
-
-/** The service's reason, which it words to follow another text, ending in a full stop. */
-const withFullStop = (reason: string) => (/[.!?…]$/.test(reason) ? reason : `${reason}.`)
-const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 type TunnelMeasure = { kind: 'rtt' | 'download' | 'upload'; value: string }
 

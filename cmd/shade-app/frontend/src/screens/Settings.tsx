@@ -33,11 +33,7 @@ export function Settings({ state }: { state: State }) {
                   {email}
                 </span>
               </span>
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => api.logout()}
-              >
+              <Button variant="danger" size="sm" onClick={() => api.logout()}>
                 <LogOut />
                 Sair da conta
               </Button>

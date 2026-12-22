@@ -98,8 +98,8 @@ func (r *receiver) receive(conn io.Reader, items []Item, opt Options) ([]string,
 		saved = append(saved, filepath.Join(r.dir, name))
 	}
 	progress := newTracker(items, opt)
-	for i, item := range items {
-		if err := r.receiveFile(conn, item, progress.file(i)); err != nil {
+	for _, item := range items {
+		if err := r.receiveFile(conn, item, progress.add); err != nil {
 			return nil, err
 		}
 	}

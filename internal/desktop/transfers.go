@@ -145,9 +145,9 @@ func (a *App) findTransfer(id string) *transferRun {
 // there. The start counts in flows; the returned context ends with the transfer's cancel.
 func (a *App) takeSide(r *transferRun) (context.Context, error) {
 	a.mu.Lock()
-	if a.signingOut {
+	if err := a.mayTurnOn(); err != nil {
 		a.mu.Unlock()
-		return nil, errSigningOut
+		return nil, err
 	}
 	for _, other := range a.transfers {
 		if other.Role == r.Role && !other.ended() {
