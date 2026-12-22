@@ -1,0 +1,7 @@
+{
+  "secret": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+  "offer": "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\na=fingerprint:sha-256 AB:CD\r\n",
+  "offer_mac": "lTL1I32xAALP9Svm-qwok3Y_2SzqYmGDH6YgeGMuc7U",
+  "answer": "v=0\r\no=- 3 4 IN IP4 127.0.0.1\r\ns=-\r\na=fingerprint:sha-256 12:34\r\n",
+  "answer_mac": "AZRXKsHVHRVX6xcCwdMhth_fGRFPyNUsxdH6ioaERcc"
+}

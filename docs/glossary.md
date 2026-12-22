@@ -79,4 +79,6 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | oferta, envio | offer | Uma transferência que quem envia abriu e que ainda espera o código. |
 | código de transferência | transfer code | Os 4 dígitos que quem envia passa para quem recebe. Vale 10 minutos e uma vez só. |
 | par | pairing | O que o servidor dá a cada lado de uma transferência aceita para chegar no outro: a chave e os endpoints dele, os endereços de par e o segredo. |
+| envio por link | share link | Um arquivo que o app de PC manda para um navegador, sem conta nem instalação do outro lado, direto por WebRTC. Experimental. O link é `https://shade.bumaruf.dev/share#<id>.<segredo>`; o segredo fica depois do `#` e nunca chega ao servidor. Diferente de *transferência*, que é entre dois apps e pede um código. |
+| visita | visit | Um navegador que abriu um envio por link, da oferta WebRTC até a conexão acabar. O link atende um download por vez. |
 | endereço de par | pair address | O endereço de um PC numa transferência, em `10.20.0.0/24`, fora de todas as salas, para que nada dela possa passar pelo relay. |
