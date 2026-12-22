@@ -561,3 +561,174 @@ func TestTheReceiversCardSaysWhenTheOfferEnds(t *testing.T) {
 		}
 	}
 }
+
+func TestTheAppNamesWhatWasDropped(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"a.jpg", "b.jpg"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("um"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file, other := filepath.Join(dir, "a.jpg"), filepath.Join(dir, "b.jpg")
+	folder := dragged(t, map[string]string{"a.jpg": "um", "b/c.jpg": "dois"})[0]
+	for name, tc := range map[string]struct {
+		paths  []string
+		want   string
+		folder bool
+		files  int
+	}{
+		"a file":            {[]string{file}, "a.jpg", false, 1},
+		"a folder":          {[]string{folder}, "fotos", true, 2},
+		"files":             {[]string{file, other}, "", false, 2},
+		"a file and folder": {[]string{folder, file}, "", false, 3},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, _, _ := transferApp(t, transferflowtest.NewServer(), apiclient.TransferSender, transferflowtest.NewLink(), true)
+			if _, err := app.SendFiles(tc.paths); err != nil {
+				t.Fatal(err)
+			}
+			if tr := app.Transfers()[0]; tr.Name != tc.want || tr.Folder != tc.folder || tr.Files != tc.files {
+				t.Errorf("transfer = %+v, want %q, folder %v, %d files", tr, tc.want, tc.folder, tc.files)
+			}
+		})
+	}
+}
+
+func TestTheReceiverLearnsTheNameOnlyOnceTheTransferBegins(t *testing.T) {
+	srv, link := transferflowtest.NewServer(), transferflowtest.NewLink()
+	app, _, _ := transferApp(t, srv, apiclient.TransferReceiver, link, true)
+	claimed := claimFrom(t, app, counterpart(srv, apiclient.TransferSender, link), dragged(t, map[string]string{"a.jpg": "um", "b.jpg": "dois"}))
+	if claimed.Name != "" || claimed.Files != 2 {
+		t.Errorf("before accepting = %+v, want 2 files without a name", claimed)
+	}
+	if err := app.AcceptTransfer(claimed.ID); err != nil {
+		t.Fatal(err)
+	}
+	if done := waitStage(t, app, claimed.ID, StageDone); done.Name != "fotos" || !done.Folder {
+		t.Errorf("done = %+v, want the folder fotos", done)
+	}
+}
+
+// claimFrom offers paths from sender, which then sends them, and claims the code in the app.
+func claimFrom(t *testing.T, app *App, sender *transferflow.Flow, paths []string) Transfer {
+	t.Helper()
+	b, err := transfer.Collect(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	offer, err := sender.Offer(context.Background(), b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = sender.Send(context.Background(), offer, b) }()
+	claimed, err := app.ClaimTransfer(offer.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return claimed
+}
+
+func TestEachSideHoldsOneTransferAtATime(t *testing.T) {
+	sendSrv, link := transferflowtest.NewServer(), transferflowtest.NewLink()
+	app, _, _ := transferApp(t, sendSrv, apiclient.TransferSender, link, true)
+	paths := dragged(t, map[string]string{"a.jpg": "um"})
+	first, err := app.SendFiles(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.SendFiles(paths); !errors.Is(err, errStillSending) {
+		t.Errorf("a second send = %v, want it refused", err)
+	}
+
+	// The fake server knows one transfer, so what the app receives comes from another.
+	recvSrv := transferflowtest.NewServer()
+	recvSrv.ID = "t2"
+	app.mu.Lock()
+	app.flow.API = recvSrv.API(apiclient.TransferReceiver)
+	app.mu.Unlock()
+	claimed := claimFrom(t, app, counterpart(recvSrv, apiclient.TransferSender, link), paths)
+	if _, err := app.ClaimTransfer("1234"); !errors.Is(err, errStillReceiving) {
+		t.Errorf("a second receive = %v, want it refused", err)
+	}
+	if err := app.AcceptTransfer(claimed.ID); err != nil {
+		t.Fatal(err)
+	}
+	waitStage(t, app, claimed.ID, StageDone)
+	if tr := app.transferNamed(first.ID); tr.Stage != StageOffered {
+		t.Errorf("the send while receiving = %+v, want it still offered", tr)
+	}
+
+	sendSrv.SetState(apiclient.TransferExpired)
+	waitStage(t, app, first.ID, StageFailed)
+	app.mu.Lock()
+	app.flow.API = sendSrv.API(apiclient.TransferSender)
+	app.mu.Unlock()
+	if _, err := app.SendFiles(paths); err != nil {
+		t.Fatalf("a send after the first one ended = %v", err)
+	}
+	if list := app.Transfers(); len(list) != 2 || list[1].Stage != StageOffered {
+		t.Errorf("transfers = %+v, want the new send in the place of the first", list)
+	}
+}
+
+// While the room interface comes up there is no offer yet, but the side is taken and the
+// person can give up.
+func TestATransferWaitingForTheRoomInterfaceShowsAndCancels(t *testing.T) {
+	paths := dragged(t, map[string]string{"a.jpg": "um"})
+	for role, start := range map[string]func(app *App) (Transfer, error){
+		apiclient.TransferSender:   func(app *App) (Transfer, error) { return app.SendFiles(paths) },
+		apiclient.TransferReceiver: func(app *App) (Transfer, error) { return app.ClaimTransfer("1234") },
+	} {
+		t.Run(role, func(t *testing.T) {
+			srv := transferflowtest.NewServer()
+			app, _, svc := transferApp(t, srv, role, transferflowtest.NewLink(), false)
+			eventually(t, func() bool { return app.State().Network.State == NetworkOff })
+			type result struct {
+				Transfer
+				err error
+			}
+			ended := make(chan result, 1)
+			go func() {
+				tr, err := start(app)
+				ended <- result{tr, err}
+			}()
+			svc.expect(t, control.OpRoomsUp)
+			list := app.Transfers()
+			if len(list) != 1 || list[0].Stage != StageStarting {
+				t.Fatalf("transfers = %+v, want one starting", list)
+			}
+			if role == apiclient.TransferSender && list[0].Name != "fotos" {
+				t.Errorf("starting = %+v, want the name of what was dropped", list[0])
+			}
+			if _, err := start(app); err == nil {
+				t.Error("a second one on the same side started too")
+			}
+			if err := app.CancelTransfer(list[0].ID); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case got := <-ended:
+				if got.err != nil || got.Stage != StageCancelled {
+					t.Errorf("start = %+v, %v, want it cancelled without an error", got.Transfer, got.err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the cancelled transfer still waits for the room interface")
+			}
+			if st := srv.State(); st != "" {
+				t.Errorf("the server heard of it: %q", st)
+			}
+		})
+	}
+}
+
+func TestATransferThatCouldNotStartFreesItsSide(t *testing.T) {
+	app, _, svc := transferApp(t, transferflowtest.NewServer(), apiclient.TransferSender, transferflowtest.NewLink(), false)
+	_ = svc.conn.Close()
+	eventually(t, func() bool { return app.State().Network.State == NetworkNoService })
+	if _, err := app.SendFiles(dragged(t, map[string]string{"a.jpg": "um"})); err == nil {
+		t.Fatal("sent without the service")
+	}
+	if list := app.Transfers(); len(list) != 0 {
+		t.Errorf("transfers = %+v, want none", list)
+	}
+}

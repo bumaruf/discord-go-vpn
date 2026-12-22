@@ -8,6 +8,7 @@ import { Settings } from './screens/Settings'
 import { Transfers } from './screens/Transfers'
 import { restoredScreen, sectionOf } from './screen'
 import { useAppState, useRooms } from './store'
+import { useTransfers } from './useTransfers'
 
 export type Screen =
   | { name: 'home' }
@@ -22,6 +23,7 @@ export function App() {
   const loggedIn = state?.logged_in ?? false
   const roomList = useRooms(loggedIn)
   const { rooms } = roomList
+  const transfers = useTransfers(loggedIn)
   const [screen, setScreen] = useState<Screen>({ name: 'home' })
   // Outlives the rooms screen, which comes back from another tab on the same room.
   const [lastRoom, setLastRoom] = useState<Room | null>(null)
@@ -70,7 +72,7 @@ export function App() {
       {section === 'rooms' && (
         <Rooms state={state} list={roomList} screen={screen} last={lastRoom} onShown={setLastRoom} go={setScreen} />
       )}
-      {screen.name === 'transfers' && <Transfers state={state} />}
+      {screen.name === 'transfers' && <Transfers state={state} transfers={transfers} />}
       {screen.name === 'settings' && <Settings state={state} />}
     </Shell>
   )

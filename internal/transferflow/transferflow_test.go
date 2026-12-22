@@ -385,6 +385,31 @@ func TestOnlyTheOtherSidesCancelStopsATransferUnderWay(t *testing.T) {
 	}
 }
 
+// The direct path goes away with the side that cancelled, so only the server can tell the other
+// one: its events do, long before the next KeepAlive.
+func TestACancelReachesTheOtherSideWithoutWaitingForTheKeepAlive(t *testing.T) {
+	s := newSides()
+	s.receiver.KeepAlive = time.Hour
+	ctx := context.Background()
+	code, result := s.offer(t, ctx, bundleOf(t, map[string]string{"a.txt": "um"}))
+	offer, err := s.receiver.Claim(ctx, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	once := false
+	s.receiver.Events.Progress = func(transfer.Progress) {
+		if !once {
+			once = true
+			s.srv.SetState(apiclient.TransferCancelled)
+			time.Sleep(200 * time.Millisecond)
+		}
+	}
+	if _, err := s.receiver.Receive(ctx, offer.ID, t.TempDir()); !errors.Is(err, transfer.ErrPeerGone) {
+		t.Errorf("Receive = %v, want ErrPeerGone", err)
+	}
+	_ = wait(t, result)
+}
+
 // A receiver that fails before it reaches the sender ends the sender, which would otherwise
 // wait for it forever.
 func TestTheReceiverFailingBeforeItConnectsEndsTheSender(t *testing.T) {

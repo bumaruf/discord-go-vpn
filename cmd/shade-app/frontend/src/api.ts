@@ -93,7 +93,7 @@ export type LoginResult = { error?: string }
 export type LoginQR = { code: string; expires_at: string }
 export type Link = { kind: 'signup' | 'room'; code: string; server?: string; server_host?: string }
 
-export type TransferStage = 'offered' | 'claimed' | 'connecting' | 'moving' | 'done' | 'failed' | 'cancelled'
+export type TransferStage = 'starting' | 'offered' | 'claimed' | 'connecting' | 'moving' | 'done' | 'failed' | 'cancelled'
 
 export type Transfer = {
   id: string
@@ -102,6 +102,9 @@ export type Transfer = {
   code?: string
   expires_at?: string
   peer?: string
+  /** The only file or folder at the top: absent when there are several, or before a receiver knows it. */
+  name?: string
+  folder?: boolean
   files: number
   bytes: number
   progress?: { path: string; file: number; files: number; done: number; total: number }

@@ -64,7 +64,9 @@ type Events struct {
 	// Connecting: accepted, looking for the direct path.
 	Connecting func()
 	Connected  func()
-	Progress   func(transfer.Progress)
+	// Content tells a receiver what is coming, which it learns only once connected.
+	Content  func(transfer.Content)
+	Progress func(transfer.Progress)
 }
 
 type Flow struct {
@@ -112,7 +114,7 @@ func (f *Flow) dial(ctx context.Context, local, remote netip.AddrPort) (net.Conn
 
 func (f *Flow) options(connected *atomic.Bool) transfer.Options {
 	return transfer.Options{
-		StallTimeout: f.StallTimeout, Progress: f.Events.Progress,
+		StallTimeout: f.StallTimeout, Progress: f.Events.Progress, Content: f.Events.Content,
 		Connected: func() { connected.Store(true) },
 	}
 }
@@ -349,12 +351,15 @@ func endedErr(state string) error {
 // errPeerEnded marks a ctx the watcher cancelled because the other side ended the transfer.
 var errPeerEnded = errors.New("peer ended the transfer")
 
-// watch asks the server every KeepAlive while the files move, and cancels the returned ctx
-// when the other side cancelled the transfer or the server dropped it. Once connected, a
-// side that failed is left alone: it stops sending, and this side's own stall then says
-// why, as when the direct path is cut and either side may stall first.
+// watch asks the server every KeepAlive while the files move, and whenever its events say the
+// transfers changed, and cancels the returned ctx when the other side cancelled the transfer or
+// the server dropped it. Once connected, a side that failed is left alone: it stops sending,
+// and this side's own stall then says why, as when the direct path is cut and either side may
+// stall first.
 func (f *Flow) watch(ctx context.Context, id string, connected *atomic.Bool) (context.Context, func()) {
 	ctx, cancel := context.WithCancelCause(ctx)
+	changed := make(chan struct{}, 1)
+	go f.followChanges(ctx, changed)
 	go func() {
 		tick := time.NewTicker(f.keepAlive())
 		defer tick.Stop()
@@ -363,6 +368,7 @@ func (f *Flow) watch(ctx context.Context, id string, connected *atomic.Bool) (co
 			case <-ctx.Done():
 				return
 			case <-tick.C:
+			case <-changed:
 			}
 			t, err := f.API.Transfer(ctx, id)
 			failed := t.State == apiclient.TransferFailed && !connected.Load()
@@ -373,6 +379,27 @@ func (f *Flow) watch(ctx context.Context, id string, connected *atomic.Bool) (co
 		}
 	}()
 	return ctx, func() { cancel(nil) }
+}
+
+// followChanges signals changed whenever the event stream opens or says the transfers changed,
+// until ctx ends.
+func (f *Flow) followChanges(ctx context.Context, changed chan<- struct{}) {
+	for {
+		_ = f.API.Events(ctx, func(name string, _ []byte) {
+			if name != apiclient.EventOpen && name != apiclient.EventTransfers {
+				return
+			}
+			select {
+			case changed <- struct{}{}:
+			default:
+			}
+		})
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(f.eventsRetry()):
+		}
+	}
 }
 
 // peerGone tells a transfer the other side ended apart from one this side cancelled.
