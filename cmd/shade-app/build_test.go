@@ -8,7 +8,6 @@ import (
 	"testing"
 )
 
-// Without Wails' production tag, the window has the developer tools and the browser's menu.
 func TestBuildsLeaveTheDeveloperToolsOut(t *testing.T) {
 	if _, err := exec.LookPath("make"); err != nil {
 		t.Skip("needs make")

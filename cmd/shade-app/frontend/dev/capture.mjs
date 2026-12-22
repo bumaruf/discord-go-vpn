@@ -1,20 +1,22 @@
-// Captures boards at the app's window size (internal/window/size.go) and at the one it shrinks to on
-// the smallest screens, or at the sizes given:
+// Captures boards at the app's window sizes, or at the ones given:
 //   npm run capture -- [<board or prefix>...] [--out <dir>] [--size <w>x<h>]... [--reduced-motion]
 // Uses Playwright's headless Chromium, or the one in CHROMIUM.
 import { spawn } from 'node:child_process'
-import { globSync, mkdirSync, writeFileSync } from 'node:fs'
+import { globSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { parseArgs } from 'node:util'
 import { createServer } from 'vite'
 
+// The window's (internal/window/size.go), and what it shrinks to on 1366x768 at 150%.
+const sizesOfTheApp = JSON.parse(readFileSync(new URL('sizes.json', import.meta.url), 'utf8'))
+
 const { values, positionals: wanted } = parseArgs({
   allowPositionals: true,
   options: {
     out: { type: 'string', default: 'dev/captures' },
-    size: { type: 'string', multiple: true, default: ['880x640', '880x464'] },
+    size: { type: 'string', multiple: true, default: sizesOfTheApp },
     'reduced-motion': { type: 'boolean', default: false },
   },
 })

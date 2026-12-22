@@ -32,7 +32,7 @@ DIST    := dist
 VERSION ?= dev
 GOFLAGS := -trimpath
 # production is Wails': without it the window has the developer tools and the browser's menu.
-APP_TAGS := app$(if $(DEVTOOLS),,,production)
+APP_TAGS := app$(if $(filter 1,$(DEVTOOLS)),,,production)
 LDFLAGS := -buildid= -X github.com/bumaruf/discord-go-vpn/internal/update.Version=$(VERSION)
 ifneq ($(SERVER),)
 LDFLAGS += -X github.com/bumaruf/discord-go-vpn/internal/apiclient.DefaultServer=$(SERVER)

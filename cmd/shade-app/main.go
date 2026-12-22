@@ -132,9 +132,14 @@ func main() {
 	window.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
 		em.Emit(desktop.EventFilesDropped, e.Context().DroppedFiles())
 	})
-	// The first time it shows, on the screen the system gave it; then show does it.
+	// Once the window exists; each time it comes back from the tray, show does it.
 	var placed sync.Once
-	window.OnWindowEvent(events.Common.WindowShow, func(*application.WindowEvent) { placed.Do(sh.place) })
+	window.OnWindowEvent(events.Common.WindowShow, func(*application.WindowEvent) {
+		placed.Do(func() {
+			roundCorners(window)
+			sh.place()
+		})
+	})
 	// Closing the window leaves the app in the tray, like the tunnel it shows.
 	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		window.Hide()

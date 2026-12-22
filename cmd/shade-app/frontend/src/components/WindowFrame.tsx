@@ -8,7 +8,7 @@ const FramelessContext = createContext(false)
 export const useFrameless = () => useContext(FramelessContext)
 
 /** Asks the Go side, which made the window, once for all the screens. */
-export function WindowFrame({ children }: { children: ReactNode }) {
+export function FramelessProvider({ children }: { children: ReactNode }) {
   const [frameless, setFrameless] = useState(false)
   useEffect(() => {
     api.frameless().then(setFrameless)

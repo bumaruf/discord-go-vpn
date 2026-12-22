@@ -28,7 +28,12 @@ type autostart interface {
 
 func (s *shell) show() {
 	if s.window != nil {
-		if !s.window.IsVisible() {
+		hidden := !s.window.IsVisible()
+		// Minimised, it is on no screen to be placed on.
+		if s.window.IsMinimised() {
+			s.window.UnMinimise()
+		}
+		if hidden {
 			s.place()
 		}
 		s.window.Show()
@@ -49,7 +54,7 @@ func (s *shell) MinimiseWindow() { s.window.Minimise() }
 // CloseWindow goes through the WindowClosing hook, like Alt+F4.
 func (s *shell) CloseWindow() { s.window.Close() }
 
-// place gives the window its size, in the middle of its screen.
+// place gives the window its size, in the middle of its screen; a Wayland compositor chooses where.
 func (s *shell) place() {
 	screen, err := s.window.GetScreen()
 	if err != nil || screen == nil {
@@ -62,7 +67,6 @@ func (s *shell) place() {
 	// GTK takes a fixed window's size from its minimum.
 	s.window.SetMinSize(width, height).SetSize(width, height)
 	s.window.Center()
-	roundCorners(s.window)
 }
 
 func (s *shell) CopyText(text string) bool { return s.app.Clipboard.SetText(text) }

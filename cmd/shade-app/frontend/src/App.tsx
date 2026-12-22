@@ -5,7 +5,7 @@ import { useWindowFocus } from './components/focus'
 import { Shell } from './components/Shell'
 import { Spinner } from './components/Spinner'
 import { useSettled } from './components/useSettled'
-import { WindowBar, WindowFrame } from './components/WindowFrame'
+import { FramelessProvider, WindowBar } from './components/WindowFrame'
 import { FirstNickname } from './screens/FirstNickname'
 import { Home } from './screens/Home'
 import { Login } from './screens/Login'
@@ -26,9 +26,9 @@ export type Screen =
 
 export function App() {
   return (
-    <WindowFrame>
+    <FramelessProvider>
       <Screens />
-    </WindowFrame>
+    </FramelessProvider>
   )
 }
 
