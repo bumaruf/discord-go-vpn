@@ -204,7 +204,7 @@ WireGuard), e a resposta do outro cliente prova que o caminho vai e volta: só
 então o tráfego passa por ele. As sondas seguem, uma por segundo com tráfego e
 uma a cada 5 s sem, e só para quem tem ou já teve um caminho direto. Com 2 s sem resposta,
 repetindo a sonda a cada meio segundo, o tráfego vai pelo servidor: um jogo fica
-no máximo uns 3,5 s parado. Quem nunca responde mas continua mandando tráfego
+parado uns 3 a 4 segundos. Quem nunca responde mas continua mandando tráfego
 não é dado como perdido. Um PC com a v1, que não conhece as sondas, é reconhecido
 por isso e segue como antes: direto depois do handshake, com até 3 minutos para
 notar uma queda.
