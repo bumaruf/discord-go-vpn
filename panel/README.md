@@ -1,6 +1,6 @@
 # Painel
 
-Interface web de administração da VPN: gerar convites, ver quem está conectado,
+Interface web de administração do Shade: gerar convites, ver quem está conectado,
 bloquear dispositivos e revogar acessos. **Next.js num Cloudflare Worker (OpenNext),
 MongoDB no Atlas.**
 

@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sys/windows/registry"
 
 	"github.com/bumaruf/discord-go-vpn/internal/desktop"
+	"github.com/bumaruf/discord-go-vpn/internal/product"
 	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
 
@@ -91,7 +92,7 @@ func createShortcut(path, target string) error {
 	for name, value := range map[string]string{
 		"TargetPath":       target,
 		"WorkingDirectory": filepath.Dir(target),
-		"Description":      "Discord no túnel e salas para jogar em rede",
+		"Description":      product.Tagline,
 	} {
 		if _, err := oleutil.PutProperty(link, name, value); err != nil {
 			return err

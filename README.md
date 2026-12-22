@@ -1,10 +1,19 @@
 # Shade
 
-Abre o Discord dentro de um túnel WireGuard **sem modificar o cliente** e sem
-instalar uma VPN para o sistema todo.
+Rede privada para a turma jogar, conversar e trocar arquivos.
 
-Só o Discord passa pelo túnel. O resto do computador — navegador, jogos,
-downloads — continua na rede normal. No celular, o app Android faz o mesmo.
+O Shade junta os amigos em salas que funcionam como uma rede local, manda
+arquivos direto do seu PC por um link e leva o Discord por um túnel só dele. O
+resto do PC continua na rede normal.
+
+- **Salas:** quem está na mesma sala se alcança por IP, como numa LAN, e joga em
+  rede pela internet.
+- **Arquivos (experimental):** você manda um link, e quem recebe baixa pelo
+  navegador, direto do seu PC, sem conta e sem instalar nada.
+- **Discord:** abre dentro de um túnel WireGuard, **sem modificar o cliente**. Só
+  o Discord passa por esse túnel: o Shade não é uma VPN para o sistema todo.
+
+No celular, o app Android faz só a parte do Discord.
 
 ## Sumário
 

@@ -19,6 +19,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/desktop"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/platform/console"
+	"github.com/bumaruf/discord-go-vpn/internal/product"
 	"github.com/bumaruf/discord-go-vpn/internal/servicemode"
 	"github.com/bumaruf/discord-go-vpn/internal/window"
 )
@@ -78,7 +79,7 @@ func main() {
 
 	app := application.New(application.Options{
 		Name:        "Shade",
-		Description: "Discord no túnel e salas para jogar em rede",
+		Description: product.Description,
 		Services: []application.Service{
 			application.NewService(&service{core}),
 			application.NewService(sh),
