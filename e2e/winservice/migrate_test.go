@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"golang.org/x/sys/windows/registry"
+	"golang.org/x/sys/windows/svc"
 
 	"github.com/bumaruf/discord-go-vpn/internal/servicemove"
 )
@@ -72,6 +73,12 @@ func TestV1ExeOpenedWhileItsServiceMoves(t *testing.T) {
 	unlock := sync.OnceFunc(release)
 	defer unlock()
 	install(t, mc.m, "govpn", exe)
+	// An install holding the lock stops the service that waits for it.
+	time.Sleep(2 * time.Second)
+	if stop(mc.m, "govpn"); state(mc.m, "govpn") != svc.Stopped {
+		t.Fatal("govpn doesn't stop while it waits for the lock")
+	}
+	restart(t, mc.m, "govpn")
 	var out bytes.Buffer
 	opened := exec.Command(exe, "--hidden")
 	opened.Stdout, opened.Stderr = &out, &out

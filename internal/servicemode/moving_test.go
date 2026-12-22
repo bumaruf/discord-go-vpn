@@ -130,8 +130,7 @@ func TestTheV1ServiceUpdatedInPlaceLeavesOnlyTheInstall(t *testing.T) {
 }
 
 // The service under the current name runs from the install, and only tidies the folder an
-// unreleased build left (servicemove.Mover.RemoveLeftovers). It takes no lock: whoever holds
-// it is waiting for this service to answer.
+// unreleased build left (servicemove.Mover.RemoveLeftovers).
 func TestTheServiceFromTheInstallServes(t *testing.T) {
 	m := newMoving(t, "shade.exe", nil, false, nil)
 	m.Exe = m.Installed

@@ -33,14 +33,24 @@ func TestOneHolderAtATime(t *testing.T) {
 		t.Errorf("access list = %s, want only SYSTEM and administrators: %s", got, want)
 	}
 	release()
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Errorf("the released lock left its file: %v", err)
-	}
-	release, err = TryLock(path)
+
+	// What any user may still open, for the file's attributes, holds nothing.
+	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {
-		t.Fatalf("after the release: %v", err)
+		t.Fatal(err)
 	}
-	release()
+	h, err := windows.CreateFile(name, windows.FILE_READ_ATTRIBUTES, 0, nil, windows.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = windows.CloseHandle(h) }()
+	for range 2 {
+		release, err := TryLock(path)
+		if err != nil {
+			t.Fatalf("after the release: %v", err)
+		}
+		release()
+	}
 }
 
 func TestAKilledHolderReleasesTheLock(t *testing.T) {

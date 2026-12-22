@@ -172,7 +172,8 @@ func StartStoppedService() error {
 		if st, err := s.Query(); err != nil || st.State != svc.Stopped {
 			return err
 		}
-		return s.Start()
+		// An install or a move may have just started it.
+		return ignoring(s.Start(), windows.ERROR_SERVICE_ALREADY_RUNNING)
 	}); err != nil {
 		return err
 	}
@@ -204,7 +205,7 @@ func installService(args []string) int {
 	}
 	defer done()
 	// Reporting waits for the person, so it comes after the lock.
-	if err := locked(func(waited bool) error {
+	if err := withServiceLock(func(waited bool) error {
 		if err := mover.Install(plan, waited); err != nil {
 			return err
 		}
@@ -227,7 +228,7 @@ func lockService(ctx context.Context) (release func(), waited bool, err error) {
 	return servicemove.Acquire(ctx, func() (func(), error) { return servicemove.TryLock(path) })
 }
 
-func locked(do func(waited bool) error) error {
+func withServiceLock(do func(waited bool) error) error {
 	release, waited, err := lockService(context.Background())
 	if err != nil {
 		return err
@@ -357,7 +358,7 @@ func uninstallService(args []string) int {
 		return failWith(err)
 	}
 	defer func() { _ = m.Disconnect() }()
-	if err := locked(func(bool) error {
+	if err := withServiceLock(func(bool) error {
 		c := scm{m}
 		for _, name := range servicemove.Names {
 			if !c.Exists(name) {
@@ -372,6 +373,9 @@ func uninstallService(args []string) int {
 		closeWindows(exe)
 		removeShell()
 		removeFolder(filepath.Dir(exe))
+		if lock, err := programFiles(servicemove.LockFile); err == nil {
+			deleteAtBoot(lock)
+		}
 		return nil
 	}); err != nil {
 		return failWith(err)
@@ -443,18 +447,18 @@ func (c scm) with(name string, do func(*mgr.Service) error) error {
 }
 
 func (c scm) Start(name string) error {
-	return unless(c.with(name, func(s *mgr.Service) error { return s.Start() }), windows.ERROR_SERVICE_ALREADY_RUNNING)
+	return ignoring(c.with(name, func(s *mgr.Service) error { return s.Start() }), windows.ERROR_SERVICE_ALREADY_RUNNING)
 }
 
 func (c scm) Delete(name string) error {
-	return unless(c.with(name, func(s *mgr.Service) error { return s.Delete() }),
+	return ignoring(c.with(name, func(s *mgr.Service) error { return s.Delete() }),
 		windows.ERROR_SERVICE_MARKED_FOR_DELETE, windows.ERROR_SERVICE_DOES_NOT_EXIST)
 }
 
-// unless is err, or nil when it is one of done, which say there was nothing left to do.
-func unless(err error, done ...error) error {
-	for _, d := range done {
-		if errors.Is(err, d) {
+// ignoring is err, or nil when it is one of codes.
+func ignoring(err error, codes ...error) error {
+	for _, code := range codes {
+		if errors.Is(err, code) {
 			return nil
 		}
 	}
@@ -462,7 +466,7 @@ func unless(err error, done ...error) error {
 }
 
 func (c scm) Stop(name string) error {
-	return unless(c.with(name, func(s *mgr.Service) error {
+	return ignoring(c.with(name, func(s *mgr.Service) error {
 		sent := false
 		for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(300 * time.Millisecond) {
 			st, err := s.Query()
@@ -476,7 +480,7 @@ func (c scm) Stop(name string) error {
 				_, err := s.Control(svc.Stop)
 				sent = err == nil
 				// Refused while it starts, as when it comes back from an update, or already stops.
-				if err := unless(err, windows.ERROR_SERVICE_CANNOT_ACCEPT_CTRL, windows.ERROR_SERVICE_NOT_ACTIVE); err != nil {
+				if err := ignoring(err, windows.ERROR_SERVICE_CANNOT_ACCEPT_CTRL, windows.ERROR_SERVICE_NOT_ACTIVE); err != nil {
 					return err
 				}
 			}
