@@ -93,6 +93,8 @@ func (a *App) CancelLogin() {
 // the session on the server and here. The server releases a lease only with the session, so it
 // is revoked once the service reports both down, or when that takes too long.
 func (a *App) Logout() error {
+	// Its events could bring the rooms back up meanwhile.
+	a.stopFeed()
 	_ = a.networkDown()
 	a.mu.Lock()
 	tunnelUp := !a.discord.idle()
@@ -117,11 +119,8 @@ func (a *App) signedOut() {
 	apiclient.ForgetSession()
 	a.mu.Lock()
 	a.session, a.loggedIn = apiclient.Session{}, false
-	if a.cancelFeed != nil {
-		a.cancelFeed()
-		a.cancelFeed = nil
-	}
 	a.mu.Unlock()
+	a.stopFeed()
 	a.publish()
 }
 

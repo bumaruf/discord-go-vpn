@@ -110,10 +110,11 @@ func (a *App) startFeed() {
 	a.mu.Unlock()
 	go func() {
 		for ctx.Err() == nil {
+			a.setFeedOpened(false)
 			err := a.client().Events(ctx, func(name string, _ []byte) {
 				switch name {
 				case apiclient.EventOpen:
-					// The server has events only with the rooms on.
+					a.setFeedOpened(true)
 					a.retryUnavailable()
 				case apiclient.EventRooms, apiclient.EventPeers:
 					a.emit.Emit(EventRooms, nil)
@@ -129,4 +130,20 @@ func (a *App) startFeed() {
 			}
 		}
 	}()
+}
+
+func (a *App) stopFeed() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.cancelFeed != nil {
+		a.cancelFeed()
+		a.cancelFeed = nil
+	}
+	a.feedOpened = false
+}
+
+func (a *App) setFeedOpened(opened bool) {
+	a.mu.Lock()
+	a.feedOpened = opened
+	a.mu.Unlock()
 }

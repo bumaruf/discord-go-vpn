@@ -1,5 +1,5 @@
 import { LogOut, Smartphone } from 'lucide-react'
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { api, errorText, type State } from '../api'
 import { Button } from '../components/Button'
 import { cn } from '../components/cn'
@@ -85,9 +85,16 @@ function AutostartRow() {
   const label = useId()
   // Null until the system answers.
   const [on, setOn] = useState<boolean | null>(null)
-  const [error, setError] = useState('')
+  const [refused, setRefused] = useState<{ on: boolean; why: string } | null>(null)
+  // Only the latest answer counts.
+  const latest = useRef(0)
+  const changing = useRef(false)
 
-  const read = () => api.autostart().then(setOn)
+  async function read() {
+    const id = ++latest.current
+    const now = await api.autostart()
+    if (id === latest.current) setOn(now)
+  }
 
   useEffect(() => {
     read()
@@ -97,14 +104,20 @@ function AutostartRow() {
   }, [])
 
   async function change(next: boolean) {
-    setError('')
+    if (changing.current) return
+    changing.current = true
+    setRefused(null)
     try {
       await api.setAutostart(next)
     } catch (err) {
-      setError(errorText(err))
+      setRefused({ on: next, why: errorText(err) })
     }
     await read()
+    changing.current = false
   }
+
+  // Done since in the system's own settings, it is no longer an error.
+  const error = refused && refused.on !== on ? refused.why : ''
 
   return (
     <Row

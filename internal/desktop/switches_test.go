@@ -406,6 +406,14 @@ func TestNothingElseTheWindowDoesTurnsARememberedRoomOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc.expect(t, control.OpDisconnect)
+	if _, err := app.JoinRoom("y"); err != nil {
+		t.Fatal(err)
+	}
+	svc.expect(t, control.OpRoomsRefresh)
+	if _, err := app.CreateRoom("nova", 0); err != nil {
+		t.Fatal(err)
+	}
+	svc.expect(t, control.OpRoomsRefresh)
 	if err := app.MarkAutostartSet(); err != nil {
 		t.Fatal(err)
 	}

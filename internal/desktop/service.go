@@ -26,7 +26,7 @@ const (
 	NetworkConnecting = "connecting"
 	NetworkConnected  = "connected"
 	NetworkRetrying   = "retrying"
-	// NetworkUnavailable: the server has the rooms off, so the app asks again only once its events open.
+	// NetworkUnavailable: the server has the rooms off; see retryUnavailable.
 	NetworkUnavailable = "unavailable"
 )
 
@@ -197,6 +197,7 @@ func (a *App) listen(conn *control.Conn) {
 			a.mu.Lock()
 			a.network = networkFrom(*ev.Rooms)
 			a.mu.Unlock()
+			a.retryUnavailable()
 		default:
 			continue
 		}
@@ -325,12 +326,16 @@ func (a *App) NetworkUp() error {
 
 func (a *App) networkDown() error { return a.send(control.Request{Op: control.OpRoomsDown}) }
 
-// retryUnavailable asks for the rooms again after the server said it had them off.
+// retryUnavailable asks again for rooms the server had off, once each time its events open: it
+// has them only with the rooms on.
 func (a *App) retryUnavailable() {
 	a.mu.Lock()
-	unavailable := a.network.State == NetworkUnavailable
+	due := a.feedOpened && a.network.State == NetworkUnavailable
+	if due {
+		a.feedOpened = false
+	}
 	a.mu.Unlock()
-	if unavailable {
+	if due {
 		_ = a.NetworkUp()
 	}
 }

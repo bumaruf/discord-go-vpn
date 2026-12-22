@@ -426,6 +426,28 @@ func TestRoomsTheServerTurnsOnComeUpWithTheWindowOpen(t *testing.T) {
 	svc.roomsStatus(t, app, roomsupervisor.StateUnavailable, NetworkUnavailable)
 	close(on)
 	svc.expect(t, control.OpRoomsUp)
+
+	// Once per opening, or a server that still refuses would be asked without end.
+	svc.roomsStatus(t, app, roomsupervisor.StateConnecting, NetworkConnecting)
+	svc.roomsStatus(t, app, roomsupervisor.StateUnavailable, NetworkUnavailable)
+	svc.quiet(t)
+}
+
+// The refusal can reach the window after the server is back and its events open.
+func TestARefusalOlderThanTheEventsIsAskedAgain(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	t.Cleanup(srv.Close)
+	app, _, svc := startApp(t, func(a *App) {
+		a.loggedIn, a.session = true, apiclient.Session{Server: srv.URL, Token: "gvs_ok"}
+	})
+	svc.idle(t)
+	svc.expect(t, control.OpRoomsUp)
+	eventually(t, func() bool { app.mu.Lock(); defer app.mu.Unlock(); return app.feedOpened })
+	svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateUnavailable}})
+	svc.expect(t, control.OpRoomsUp)
 }
 
 // A start the service refuses, such as with a suspended account, leaves the tunnel off with why.
