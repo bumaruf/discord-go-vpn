@@ -210,8 +210,8 @@ salas desliga.
 Arquivos e pastas vão de um PC para outro **sempre direto**, nunca pelo
 servidor, entre quaisquer duas contas (não precisam ter sala em comum), e
 chegam em `Downloads/Shade`. Na aba **Arquivos** do app, arraste
-arquivos e pastas para a área de envio e passe o código que aparece; quem
-recebe digita o código, vê quem manda, quantos arquivos e o tamanho, e clica em
+arquivos e pastas para a área de envio, ou clique em **Escolher arquivos**, e
+passe o código que aparece; quem recebe digita o código, vê quem manda, quantos arquivos e o tamanho, e clica em
 **Receber**. Os dois lados acompanham o progresso e podem cancelar, e cada PC
 faz um envio e um recebimento por vez. Funciona
 com qualquer combinação de salas ligadas e desligadas, sem mudar nenhuma: a
@@ -223,8 +223,9 @@ a chave e os endpoints do outro; o par entra na `shade0` só com peer direto, e 
 `wg1` descarta essa faixa, então nada da transferência passa pelo relay. Sem
 caminho direto em 30 segundos, a transferência falha com uma mensagem clara.
 Cada arquivo é conferido por SHA-256; uma queda no meio pausa por até 60
-segundos e então cancela, apagando o arquivo pela metade. Nome repetido vira
-`nome (1).ext`.
+segundos e então cancela, apagando o arquivo pela metade. Quem envia pode então
+gerar outro código, que manda os mesmos arquivos desde o começo. Nome repetido
+vira `nome (1).ext`.
 
 ### O app
 

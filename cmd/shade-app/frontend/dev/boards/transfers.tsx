@@ -57,6 +57,16 @@ export default {
   declined: board({
     ...sent, stage: 'failed', error: 'quem ia receber recusou ou desistiu. Gere outro código para tentar de novo',
   }),
+  'file-gone': board(
+    { ...sent, stage: 'failed', progress: file(sent, 0.625), error: 'a transferência ficou parada tempo demais e foi cancelada' },
+    {
+      api: { resendFiles: () => Promise.reject(new Error('não encontrei fotos-da-viagem/IMG_0412.jpg neste PC')) },
+      play: (actor) => actor.click('Gerar outro código'),
+    },
+  ),
+  'receive-failed': board({
+    ...received, stage: 'failed', progress: file(received, 0.4), error: 'a conexão com o outro PC caiu',
+  }),
   receive: board(null, { play: receiveTab }),
   'receive-starting': board(null, {
     api: { ...network('connecting'), claimTransfer: () => new Promise(() => {}) },

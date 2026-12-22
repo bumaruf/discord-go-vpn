@@ -1,4 +1,4 @@
-import { Copy, Download, File, Folder, Link, Upload, X } from 'lucide-react'
+import { Copy, Download, File, Folder, Link, RotateCw, Upload, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, errorText, on, type State, type Transfer } from '../api'
 import { Button } from '../components/Button'
@@ -21,7 +21,7 @@ const sides: { value: Side; label: string }[] = [
   { value: 'receive', label: 'Receber' },
 ]
 
-/** Send dragged files to another PC with a 4-digit code, or receive with one, a step at a time. */
+/** Send dragged or picked files to another PC with a 4-digit code, or receive with one, a step at a time. */
 export function Transfers({ state, transfers }: { state: State; transfers: Sides }) {
   const { side, show, sending, receiving } = transfers
   const now = useNow()
@@ -36,7 +36,9 @@ export function Transfers({ state, transfers }: { state: State; transfers: Sides
   const panel = useRef<HTMLDivElement>(null)
   // The button just pressed goes away with its step: the keyboard stays where the next one is.
   useEffect(() => {
-    if (document.activeElement === document.body) panel.current?.focus()
+    if (document.activeElement !== document.body) return
+    const field = panel.current?.querySelector('input')
+    ;(field ?? panel.current)?.focus()
   }, [current?.stage])
 
   if (state.network.state === 'unavailable') return <NoRoomsOnServer />
@@ -69,7 +71,7 @@ export function Transfers({ state, transfers }: { state: State; transfers: Sides
         className="flex flex-col outline-none"
       >
         {current && view && !claiming ? (
-          <TransferCard key={side} transfer={current} view={view} />
+          <TransferCard key={side} transfer={current} view={view} transfers={transfers} />
         ) : side === 'send' ? (
           <DropZone transfers={transfers} blocked={noService} />
         ) : (
@@ -82,7 +84,7 @@ export function Transfers({ state, transfers }: { state: State; transfers: Sides
 
 function DropZone({ transfers, blocked }: { transfers: Sides; blocked: boolean }) {
   const busy = transfers.busy.send
-  const free = !blocked && !busy
+  const free = !blocked && !busy && !transfers.picking
 
   // The listener outlives renders; it sends with what the latest render knows.
   const dropped = useRef((_: string[]) => {})
@@ -116,6 +118,9 @@ function DropZone({ transfers, blocked }: { transfers: Sides; blocked: boolean }
             Sem limite de tamanho. Você recebe um código para passar a quem vai receber.
           </span>
         </div>
+        <Button variant="outline" disabled={!free} onClick={transfers.pick}>
+          Escolher arquivos
+        </Button>
       </div>
       <ErrorLine>{transfers.error.send}</ErrorLine>
     </div>
@@ -172,7 +177,7 @@ function CodeForm({
 
 const card = 'flex animate-enter flex-col rounded-[18px] border border-line bg-card p-5 shadow-raised'
 
-function TransferCard({ transfer: t, view: v }: { transfer: Transfer; view: TransferView }) {
+function TransferCard({ transfer: t, view: v, transfers }: { transfer: Transfer; view: TransferView; transfers: Sides }) {
   return (
     <section aria-label={v.name} className={cn(card, 'gap-[18px]')}>
       {v.asker && (
@@ -209,8 +214,8 @@ function TransferCard({ transfer: t, view: v }: { transfer: Transfer; view: Tran
       {v.step === 'waiting' && <Waiting view={v} />}
       {v.step === 'answer' && <Answer transfer={t} />}
       {v.step === 'moving' && <Moving view={v} />}
-      {v.step === 'done' && <Done transfer={t} view={v} />}
-      {v.step === 'failed' && <Failed transfer={t} view={v} />}
+      {v.step === 'done' && <Done view={v} close={() => transfers.close(transfers.side, t.id)} />}
+      {v.step === 'failed' && <Failed transfer={t} view={v} transfers={transfers} />}
     </section>
   )
 }
@@ -368,18 +373,20 @@ function Outcome({ failed, title, children }: { failed?: boolean; title?: string
   )
 }
 
-function Done({ transfer: t, view: v }: { transfer: Transfer; view: TransferView }) {
+function Done({ view: v, close }: { view: TransferView; close: () => void }) {
   return (
     <div className="flex items-center gap-3.5">
       <Outcome title="Pronto">{v.text}</Outcome>
-      <Button variant="outline" onClick={() => api.dismissTransfer(t.id)}>
+      <Button variant="outline" onClick={close}>
         {v.again}
       </Button>
     </div>
   )
 }
 
-function Failed({ transfer: t, view: v }: { transfer: Transfer; view: TransferView }) {
+function Failed({ transfer: t, view: v, transfers }: { transfer: Transfer; view: TransferView; transfers: Sides }) {
+  const { side, busy, error, resend } = transfers
+  const close = () => transfers.close(side, t.id)
   return (
     <div className="flex flex-col gap-3.5">
       <div className="flex items-center gap-3.5">
@@ -389,10 +396,21 @@ function Failed({ transfer: t, view: v }: { transfer: Transfer; view: TransferVi
       </div>
       {v.percent !== undefined && <ProgressBar percent={v.percent} label={v.title ?? ''} stopped />}
       <div className="flex justify-end gap-2">
-        <Button variant="outline" onClick={() => api.dismissTransfer(t.id)}>
-          Fechar
-        </Button>
+        {t.role === 'sender' ? (
+          <>
+            <Button variant="ghost" disabled={busy.send} onClick={close}>
+              Fechar
+            </Button>
+            <Button disabled={busy.send} onClick={() => resend(t.id)}>
+              <RotateCw />
+              Gerar outro código
+            </Button>
+          </>
+        ) : (
+          <Button onClick={close}>Digitar outro código</Button>
+        )}
       </div>
+      <ErrorLine>{error[side]}</ErrorLine>
     </div>
   )
 }

@@ -11,8 +11,8 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/window"
 )
 
-// shell is what the frontend asks of the system: the clipboard and starting
-// with the session.
+// shell is what the frontend asks of the system: the clipboard, the file
+// dialog and starting with the session.
 type shell struct {
 	app       *application.App
 	window    *application.WebviewWindow
@@ -33,6 +33,27 @@ func (s *shell) show() {
 }
 
 func (s *shell) CopyText(text string) bool { return s.app.Clipboard.SetText(text) }
+
+// PickFiles asks for the files to send in the system's dialog; none when the person cancels.
+func (s *shell) PickFiles() ([]string, error) {
+	paths, err := s.app.Dialog.OpenFile().
+		SetTitle("Escolher arquivos para enviar").
+		SetButtonText("Escolher").
+		AddFilter("Todos os arquivos", "*").
+		AttachToWindow(s.window).
+		PromptForMultipleSelection()
+	switch {
+	case err == nil:
+		return paths, nil
+	case err.Error() == windowsPickCancelled:
+		return nil, nil
+	}
+	return nil, errors.New(errtext.Translate(err))
+}
+
+// windowsPickCancelled is how Wails says on Windows that the person cancelled, with an error in
+// one of its internal packages; on Linux a cancel is no paths.
+const windowsPickCancelled = "cancelled by user"
 
 func (s *shell) Autostart() bool { return s.autostart.Enabled() }
 

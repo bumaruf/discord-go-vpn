@@ -42,6 +42,7 @@ const (
 var (
 	errRoomsNotUp     = errors.New("a rede das salas não ligou")
 	errTransferEnded  = errors.New("essa transferência já acabou")
+	errNoStoppedSend  = errors.New("só um envio que parou pode ir de novo")
 	errStillSending   = errors.New("um envio por vez: espere este acabar ou cancele")
 	errStillReceiving = errors.New("um recebimento por vez: espere este acabar ou cancele")
 )
@@ -69,7 +70,7 @@ type Transfer struct {
 	Files    int               `json:"files"`
 	Bytes    int64             `json:"bytes"`
 	Progress *TransferProgress `json:"progress,omitempty"`
-	// Dir is where a receiver saves; Saved, the names the dragged files and folders got there.
+	// Dir is where a receiver saves; Saved, the names the sent files and folders got there.
 	Dir   string   `json:"dir,omitempty"`
 	Saved []string `json:"saved,omitempty"`
 	Error string   `json:"error,omitempty"`
@@ -88,7 +89,11 @@ func (t Transfer) awaitingAccept() bool {
 type transferRun struct {
 	Transfer
 	// startID was the ID before the offer: a click on Cancel may still carry it.
-	startID      string
+	startID string
+	// bundle is what a sender sends, kept to send again; resends, the stopped send this one is
+	// of, which takes its place back if this one can't start.
+	bundle       transfer.Bundle
+	resends      *transferRun
 	cancel       context.CancelCauseFunc
 	stopWatch    context.CancelFunc
 	lastProgress time.Time
@@ -170,7 +175,14 @@ func (a *App) notStarted(ctx context.Context, r *transferRun, err error) (Transf
 		a.updateTransfer(r, func(r *transferRun) { r.Stage, r.cancel = StageCancelled, nil })
 		return a.copyOf(r), nil
 	}
-	a.forgetTransfer(r.ID)
+	a.mu.Lock()
+	if i := slices.Index(a.transfers, r); i >= 0 && r.resends != nil {
+		a.transfers[i] = r.resends
+	} else if i >= 0 {
+		a.transfers = slices.Delete(a.transfers, i, i+1)
+	}
+	a.mu.Unlock()
+	a.publishTransfers()
 	return Transfer{}, a.failed(err)
 }
 
@@ -187,7 +199,7 @@ func (a *App) forgetTransfer(id string) {
 	a.publishTransfers()
 }
 
-// SendFiles offers the dragged files and folders and sends them to whoever claims the code
+// SendFiles offers the dragged or picked files and folders and sends them to whoever claims the code
 // and accepts, reporting with EventTransfers. Cancelled before the offer, it returns the
 // transfer as cancelled.
 func (a *App) SendFiles(paths []string) (Transfer, error) {
@@ -195,8 +207,29 @@ func (a *App) SendFiles(paths []string) (Transfer, error) {
 	if err != nil {
 		return Transfer{}, errors.New(errtext.Translate(err))
 	}
+	return a.sendBundle(bundle, nil)
+}
+
+// ResendFiles sends the files of a stopped send again, from the start and with another code,
+// as SendFiles does. The stopped one stays if this one can't start.
+func (a *App) ResendFiles(id string) (Transfer, error) {
+	a.mu.Lock()
+	stopped := a.findTransfer(id)
+	ok := stopped != nil && stopped.Role == apiclient.TransferSender && stopped.Stage == StageFailed
+	a.mu.Unlock()
+	if !ok {
+		return Transfer{}, errNoStoppedSend
+	}
+	bundle, err := stopped.bundle.Again()
+	if err != nil {
+		return Transfer{}, errors.New(errtext.Translate(err))
+	}
+	return a.sendBundle(bundle, stopped)
+}
+
+func (a *App) sendBundle(bundle transfer.Bundle, resends *transferRun) (Transfer, error) {
 	content := bundle.Content()
-	r := &transferRun{Transfer: Transfer{
+	r := &transferRun{bundle: bundle, resends: resends, Transfer: Transfer{
 		Role: apiclient.TransferSender, Name: content.Name, Folder: content.Folder,
 		Files: bundle.Files(), Bytes: bundle.Bytes(),
 	}}
@@ -215,6 +248,7 @@ func (a *App) SendFiles(paths []string) (Transfer, error) {
 	a.reportFlow(r, flow)
 	a.updateTransfer(r, func(r *transferRun) {
 		r.ID, r.Stage, r.Code, r.ExpiresAt = offer.ID, StageOffered, offer.Code, offer.ExpiresAt
+		r.resends = nil
 	})
 	started := a.copyOf(r)
 	go func() {

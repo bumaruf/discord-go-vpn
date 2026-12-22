@@ -12,6 +12,7 @@ vi.mock('@wailsio/runtime', () => import('../../dev/runtime'))
 
 const g = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 g.IS_REACT_ACT_ENVIRONMENT = true
+Element.prototype.scrollIntoView = () => {}
 
 const sending: Transfer = { id: 't1', role: 'sender', stage: 'offered', code: '4827', name: 'fotos', folder: true, files: 3, bytes: 30 }
 const receiving: Transfer = { id: 't2', role: 'receiver', stage: 'claimed', peer: 'Lia', files: 1, bytes: 10 }
@@ -22,12 +23,16 @@ let root: Root
 beforeEach(async () => {
   sendFiles.mockClear()
   for (const request of Object.values(requests)) request.mockReset().mockResolvedValue(undefined)
+  pickFiles.mockReset().mockResolvedValue([])
+  resendFiles.mockReset().mockResolvedValue(sending)
   claimTransfer.mockReset().mockResolvedValue(receiving)
   Object.assign(api, sampleApi, {
     state: async () => ({ ...signedIn, network: { state: 'off' } }),
     reopenedScreen: async () => JSON.stringify({ name: 'transfers' }),
     sendFiles,
     claimTransfer,
+    pickFiles,
+    resendFiles,
     ...requests,
   })
   root = createRoot(document.body.appendChild(document.createElement('div')))
@@ -38,6 +43,8 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
+const pickFiles = vi.fn(async (): Promise<string[]> => [])
+const resendFiles = vi.fn(async (..._: unknown[]) => sending)
 const requests = { cancelTransfer: vi.fn(), acceptTransfer: vi.fn(), declineTransfer: vi.fn(), dismissTransfer: vi.fn() }
 const text = () => document.body.textContent
 const transfers = (...list: Transfer[]) => act(async () => actor.emit('transfers', list))
@@ -64,6 +71,55 @@ it('takes a drop only on the sending side, while it is free', async () => {
   await transfers({ ...sending, stage: 'cancelled' })
   await drop()
   expect(sendFiles).toHaveBeenCalledTimes(1)
+})
+
+it('sends the files picked in the dialog, and nothing when it is cancelled', async () => {
+  await act(() => actor.click('Escolher arquivos'))
+  expect(sendFiles).not.toHaveBeenCalled()
+
+  let picked = (_: string[]) => {}
+  pickFiles.mockReturnValue(new Promise((resolve) => (picked = resolve)))
+  await act(() => actor.click('Escolher arquivos'))
+  await act(() => actor.click('Escolher arquivos'))
+  await drop()
+  expect(pickFiles).toHaveBeenCalledTimes(2)
+  expect(sendFiles).not.toHaveBeenCalled()
+  await act(async () => picked(['/home/rafa/a.txt', '/home/rafa/b.txt']))
+  expect(sendFiles.mock.calls).toEqual([[['/home/rafa/a.txt', '/home/rafa/b.txt']]])
+})
+
+it('says why the dialog did not open', async () => {
+  pickFiles.mockRejectedValue(new Error('o seletor não abriu'))
+  await act(() => actor.click('Escolher arquivos'))
+  expect(text()).toContain('O seletor não abriu.')
+})
+
+it('sends a stopped send again, or says which file is gone', async () => {
+  await transfers({ ...sending, stage: 'failed', error: 'a conexão caiu' })
+  resendFiles.mockRejectedValueOnce(new Error('não encontrei fotos/a.jpg neste PC'))
+  await act(() => actor.click('Gerar outro código'))
+  expect(resendFiles).toHaveBeenCalledWith('t1')
+  expect(text()).toContain('A conexão caiu.')
+  expect(text()).toContain('Não encontrei fotos/a.jpg neste PC.')
+
+  await act(() => actor.click('Gerar outro código'))
+  expect(text()).not.toContain('Não encontrei')
+
+  resendFiles.mockRejectedValueOnce(new Error('não encontrei fotos/a.jpg neste PC'))
+  await act(() => actor.click('Gerar outro código'))
+  await act(() => actor.click('Fechar'))
+  await transfers()
+  expect(text()).toContain('Solte arquivos ou pastas aqui')
+  expect(text()).not.toContain('Não encontrei')
+})
+
+it('goes from a stopped receive to typing another code', async () => {
+  await transfers({ ...receiving, stage: 'failed', error: 'a conexão caiu' })
+  await act(() => actor.click('Receber'))
+  await act(() => actor.click('Digitar outro código'))
+  expect(requests.dismissTransfer).toHaveBeenCalledWith('t2')
+  await transfers()
+  expect(document.activeElement).toBe(document.querySelector('input'))
 })
 
 it('keeps each side while the person looks at the other or at another screen', async () => {
