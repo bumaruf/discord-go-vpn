@@ -33,8 +33,8 @@ func (p shadePalette) texts() shadeCopy {
 			{{"◆ ", p.green, false}, {"Transferências", p.text, true}, {" — arquivos direto de um PC para o outro, por link", p.muted, false}},
 			{{"◆ ", p.orange, false}, {"Uma janela de verdade", p.text, true}, {" — no lugar deste terminal", p.muted, false}},
 		},
-		ask:  []span{{"➜ ", p.orange, true}, {"Peça seu ", p.text, true}, {"link de convite", p.blue, true}, {" para criar a sua conta", p.text, true}},
-		note: []span{{"A v2 chega sozinha pela atualização automática e pede uma conta para entrar.", p.muted, false}},
+		ask:  []span{{"➜ ", p.orange, true}, {"Não precisa fazer nada: ", p.text, true}, {"ela chega sozinha", p.blue, true}},
+		note: []span{{"A v2 vem pela atualização automática. Na primeira vez, ela pede o seu e-mail.", p.muted, false}},
 
 		bannerTitle:    []span{{"Shade", p.text, true}, {" v2", p.blue, true}, {" · novidade", p.muted, false}},
 		bannerHeadline: []span{{"O Go VPN vai virar Shade", p.text, true}, {" — a v2 chega pela atualização automática", p.muted, false}},

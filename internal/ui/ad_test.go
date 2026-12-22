@@ -99,7 +99,7 @@ func TestTheAdPlaysOnceOverTheTunnelComingUp(t *testing.T) {
 	m = watch(m, 9)
 	assertScreen(t, m, []string{
 		"O Go VPN vai virar Shade · a v2 está chegando", "Salas", "Transferências", "Uma janela de verdade",
-		"Peça seu link de convite para criar a sua conta", "atualização automática", "enter pular", "q sair",
+		"Não precisa fazer nada: ela chega sozinha", "atualização automática", "enter pular", "q sair",
 	}, []string{"iniciando"})
 
 	// The tunnel comes up behind it.
@@ -123,7 +123,7 @@ func TestTheNextOpeningsShowOnlyTheBanner(t *testing.T) {
 	for range 10 * celebration {
 		m, _ = update(m, frameMsg{})
 	}
-	assertScreen(t, m, []string{bannerText, "Peça seu link de convite", "conectado", "há 1 min"}, []string{"pular"})
+	assertScreen(t, m, []string{bannerText, "Não precisa fazer nada", "conectado", "há 1 min"}, []string{"pular"})
 }
 
 func TestWithoutAnAdNothingChanges(t *testing.T) {
@@ -363,7 +363,7 @@ func TestTheAdWithoutColors(t *testing.T) {
 	if strings.Contains(content, "38;") || strings.Contains(content, "48;") {
 		t.Error("the ad has colours")
 	}
-	assertScreen(t, m, []string{"█", "Salas", "link de convite"}, []string{"·  ✧"})
+	assertScreen(t, m, []string{"█", "Salas", "ela chega sozinha"}, []string{"·  ✧"})
 }
 
 func TestTheAdTakesTheTerminalsBackground(t *testing.T) {
