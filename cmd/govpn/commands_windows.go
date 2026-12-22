@@ -51,20 +51,17 @@ func serve(ctx context.Context) int {
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "service:", errtext.Translate(err))
-		return 1
 	}
-	if restart != nil {
-		// The new binary is in place; the recovery action installService sets
-		// starts it.
-		return 3
-	}
-	return 0
+	return serviceExit(restart != nil, err)
 }
 
 type handler struct{}
 
 func (handler) Execute(_ []string, requests <-chan svc.ChangeRequest, status chan<- svc.Status) (bool, uint32) {
 	status <- svc.Status{State: svc.StartPending}
+	// v1.1.3 registered the service without the restart after an update; serving is what
+	// checks for one.
+	repairRecovery()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan int, 1)
 	go func() { done <- serve(ctx) }()
@@ -74,8 +71,7 @@ func (handler) Execute(_ []string, requests <-chan svc.ChangeRequest, status cha
 		select {
 		case code := <-done:
 			cancel()
-			// A nonzero exit code makes the recovery action restart the service.
-			return code != 0, uint32(code)
+			return code != exitStopped, uint32(code)
 		case req := <-requests:
 			switch req.Cmd {
 			case svc.Interrogate:
@@ -84,11 +80,49 @@ func (handler) Execute(_ []string, requests <-chan svc.ChangeRequest, status cha
 				status <- svc.Status{State: svc.StopPending}
 				cancel()
 				<-done
-				return false, 0
+				return false, exitStopped
 			}
 		}
 	}
 }
+
+func repairRecovery() {
+	m, err := mgr.Connect()
+	if err != nil {
+		logRecovery(err)
+		return
+	}
+	defer func() { _ = m.Disconnect() }()
+	s, err := m.OpenService(serviceName)
+	if err != nil {
+		logRecovery(err)
+		return
+	}
+	defer s.Close()
+	setRecovery(s)
+}
+
+func setRecovery(s *mgr.Service) {
+	if err := restartOnFailure(scmRecovery{s}); err != nil {
+		logRecovery(err)
+	}
+}
+
+func logRecovery(err error) {
+	fmt.Fprintln(os.Stderr, "service: it may stay stopped after an update:", err)
+}
+
+type scmRecovery struct{ s *mgr.Service }
+
+func (r scmRecovery) restartAfter(delays []time.Duration, reset time.Duration) error {
+	actions := make([]mgr.RecoveryAction, len(delays))
+	for i, d := range delays {
+		actions[i] = mgr.RecoveryAction{Type: mgr.ServiceRestart, Delay: d}
+	}
+	return r.s.SetRecoveryActions(actions, uint32(reset.Seconds()))
+}
+
+func (r scmRecovery) countExitCodes() error { return r.s.SetRecoveryActionsOnNonCrashFailures(true) }
 
 func installService() int {
 	console.EnsureElevated()
@@ -118,11 +152,7 @@ func installService() int {
 		return failWith(err)
 	}
 	defer s.Close()
-	_ = s.SetRecoveryActions([]mgr.RecoveryAction{
-		{Type: mgr.ServiceRestart, Delay: 2 * time.Second},
-		{Type: mgr.ServiceRestart, Delay: 10 * time.Second},
-		{Type: mgr.ServiceRestart, Delay: 30 * time.Second},
-	}, uint32((24 * time.Hour).Seconds()))
+	setRecovery(s)
 	if err := s.Start(); err != nil {
 		return failWith(err)
 	}
