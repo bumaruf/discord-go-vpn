@@ -11,6 +11,8 @@ const (
 	ShareRefusedSecret = "wrong_secret"
 	// ShareRefusedBusy: someone is downloading through the link.
 	ShareRefusedBusy = "busy"
+	// ShareRefusedFailed: the app could not take the offer.
+	ShareRefusedFailed = "failed"
 )
 
 // ShareLink is a link that sends one file to a browser.

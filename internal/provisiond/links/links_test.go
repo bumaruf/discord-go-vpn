@@ -58,6 +58,16 @@ func TestAnOfferReachesTheAppAndItsAnswerTheBrowser(t *testing.T) {
 	})
 }
 
+func TestTheLimitsPeopleAreToldHold(t *testing.T) {
+	if TTL != 24*time.Hour {
+		t.Errorf("a link lasts %s, not a day", TTL)
+	}
+	// cmd/provisiond cuts a request after 15s.
+	if PollWait >= 15*time.Second || AnswerWait >= 15*time.Second {
+		t.Errorf("the waits %s and %s outlast the server's timeouts", PollWait, AnswerWait)
+	}
+}
+
 func TestNextGivesUpAfterAWhile(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s := New(time.Now)

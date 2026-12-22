@@ -23,7 +23,7 @@ func newLinkServer(t *testing.T) *linkServer {
 	t.Helper()
 	as := newAccountServer(t)
 	as.links = links.New(as.clock.now)
-	as.linkOffers = windowLimiter{max: linkOffersPerAddress, window: linkOfferWindow}
+	as.linkOffers = windowLimiter{max: linkOffersPerVisitor, window: linkOfferWindow}
 	as.store.AddAccount(account.Account{Email: "ana@exemplo.com", Nickname: "ana"})
 	ls := &linkServer{accountServer: as, session: as.sessionFor(t, "ana@exemplo.com")}
 	rec := as.serve(as.authed(t, http.MethodPost, "/v2/links", ls.session, nil))
@@ -70,6 +70,7 @@ func TestABrowserWithoutAnAccountGetsTheAppsAnswer(t *testing.T) {
 		{linkAnswerRequest{SDP: "answer", MAC: "mac2"}, http.StatusOK},
 		{linkAnswerRequest{Refused: refusedSecret}, http.StatusForbidden},
 		{linkAnswerRequest{Refused: refusedBusy}, http.StatusLocked},
+		{linkAnswerRequest{Refused: refusedFailed}, http.StatusBadGateway},
 	} {
 		ls := newLinkServer(t)
 		answered := make(chan struct{})
@@ -128,28 +129,29 @@ func TestThePublicOfferIsBounded(t *testing.T) {
 	})
 	t.Run("guessing links", func(t *testing.T) {
 		ls := newLinkServer(t)
-		for range maxFailures {
-			if rec := ls.open(t, "[2001:db8:1:2::1]:5000", "guess", browserOffer); rec.Code != http.StatusNotFound {
+		ls.clock.advance(time.Minute) // the app is closed, so each offer is answered at once
+		for range 10 * linkOffersPerVisitor {
+			if rec := ls.open(t, "1.1.1.1:5000", "guess", []int{1}); rec.Code != http.StatusNotFound {
 				t.Fatalf("unknown link = %d", rec.Code)
 			}
 		}
-		if rec := ls.open(t, "[2001:db8:1:2:ffff::9]:5000", ls.id, browserOffer); rec.Code != http.StatusTooManyRequests {
-			t.Errorf("another address of the guesser's network = %d", rec.Code)
-		}
-		if rec := ls.open(t, "[2001:db8:1:3::1]:5000", "guess", browserOffer); rec.Code != http.StatusNotFound {
-			t.Errorf("another network = %d", rec.Code)
+		if rec := ls.open(t, "1.1.1.1:5000", ls.id, browserOffer); rec.Code != http.StatusConflict {
+			t.Errorf("the link, from the guesser's address = %d", rec.Code)
 		}
 	})
 	t.Run("rate", func(t *testing.T) {
 		ls := newLinkServer(t)
 		ls.clock.advance(time.Minute) // the app is closed, so each offer is answered at once
-		for range linkOffersPerAddress {
-			if rec := ls.open(t, "1.1.1.1:5000", ls.id, browserOffer); rec.Code != http.StatusConflict {
+		for range linkOffersPerVisitor {
+			if rec := ls.open(t, "[2001:db8:1:2::1]:5000", ls.id, browserOffer); rec.Code != http.StatusConflict {
 				t.Fatalf("offer to a closed app = %d", rec.Code)
 			}
 		}
-		if rec := ls.open(t, "1.1.1.1:5000", ls.id, browserOffer); rec.Code != http.StatusTooManyRequests {
-			t.Errorf("one more = %d", rec.Code)
+		if rec := ls.open(t, "[2001:db8:1:2:ffff::9]:5000", ls.id, browserOffer); rec.Code != http.StatusTooManyRequests {
+			t.Errorf("one more, from another address of the network = %d", rec.Code)
+		}
+		if rec := ls.open(t, "[2001:db8:1:3::1]:5000", ls.id, browserOffer); rec.Code != http.StatusConflict {
+			t.Errorf("another network = %d", rec.Code)
 		}
 	})
 }
@@ -172,7 +174,7 @@ func TestLinkWireShapesMatchFixtures(t *testing.T) {
 	contracttest.AssertRoundTrip[signedDescription](t, "share-link-answer.json")
 	contracttest.AssertRoundTrip[linkAnswerRequest](t, "share-link-answer.json")
 	contracttest.AssertRoundTrip[linkAnswerRequest](t, "share-link-refusal.json")
-	if refusedBusy != apiclient.ShareRefusedBusy || refusedSecret != apiclient.ShareRefusedSecret {
+	if refusedFailed != apiclient.ShareRefusedFailed || refusedBusy != apiclient.ShareRefusedBusy || refusedSecret != apiclient.ShareRefusedSecret {
 		t.Error("the app and the server name the refusals differently")
 	}
 }

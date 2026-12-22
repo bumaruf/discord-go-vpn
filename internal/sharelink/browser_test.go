@@ -29,18 +29,17 @@ type fakeServer struct {
 	deleted chan string
 	// gone answers 404, as a server that restarted.
 	gone chan struct{}
-	ttl  time.Duration
 }
 
 func newFakeServer() *fakeServer {
 	return &fakeServer{
 		visits: make(chan apiclient.ShareVisit, 8), answers: map[string]chan apiclient.ShareAnswer{},
-		deleted: make(chan string, 1), gone: make(chan struct{}), ttl: time.Hour,
+		deleted: make(chan string, 1), gone: make(chan struct{}),
 	}
 }
 
 func (s *fakeServer) CreateShareLink(context.Context) (apiclient.ShareLink, error) {
-	return apiclient.ShareLink{ID: "link-1", ExpiresAt: time.Now().Add(s.ttl).Format(time.RFC3339)}, nil
+	return apiclient.ShareLink{ID: "link-1", ExpiresAt: time.Now().Add(time.Hour).Format(time.RFC3339)}, nil
 }
 
 func (s *fakeServer) DeleteShareLink(_ context.Context, id string) error {
@@ -246,14 +245,14 @@ func (p *page) download(t *testing.T, size int64) string {
 
 // share runs a link of file on host and reports what happens to it.
 type share struct {
-	server *fakeServer
-	link   *Link
-	secret Secret
-	url    string
-	ended  chan Result
-	opened chan struct{}
-	over   chan error
-	cancel context.CancelFunc
+	server  *fakeServer
+	link    *Link
+	secret  Secret
+	url     string
+	ended   chan Result
+	started chan struct{}
+	over    chan error
+	cancel  context.CancelFunc
 
 	mu       sync.Mutex
 	progress int64
@@ -266,15 +265,15 @@ func startShare(t *testing.T, host transport.Net, path string, change ...func(*L
 		t.Fatal(err)
 	}
 	s := &share{
-		server: newFakeServer(), ended: make(chan Result, 8), opened: make(chan struct{}, 8), over: make(chan error, 1),
+		server: newFakeServer(), ended: make(chan Result, 8), started: make(chan struct{}, 64), over: make(chan error, 1),
 	}
 	ready := make(chan string, 1)
 	s.link = &Link{
 		API: s.server, File: file, Site: "https://site.example",
-		engine: appEngine(host), limits: limits{connect: 3 * time.Second, stall: 5 * time.Second},
+		engine: appEngine(host), limits: limits{answer: 8 * time.Second, connect: 3 * time.Second, stall: 5 * time.Second},
 		Events: Events{
-			Ready:  func(url string, _ time.Time) { ready <- url },
-			Opened: func() { s.opened <- struct{}{} },
+			Ready:   func(url string, _ time.Time) { ready <- url },
+			Started: func() { s.started <- struct{}{} },
 			Progress: func(sent int64) {
 				s.mu.Lock()
 				s.progress = sent

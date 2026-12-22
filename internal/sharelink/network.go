@@ -3,6 +3,7 @@ package sharelink
 import (
 	"net"
 	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/pion/ice/v4"
@@ -41,7 +42,10 @@ func directOnly(e *webrtc.SettingEngine) {
 		addr, ok := netip.AddrFromSlice(ip)
 		return ok && !rooms.IsRoomAddress(addr)
 	}
-	e.SetInterfaceFilter(func(name string) bool { return !rooms.IsVirtualInterface(name) })
+	e.SetInterfaceFilter(func(name string) bool {
+		// Hyper-V moves a PC's own network to a vEthernet interface.
+		return !rooms.IsVirtualInterface(name) || strings.HasPrefix(name, "vEthernet")
+	})
 	e.SetIPFilter(keep)
 	e.SetRemoteIPFilter(keep)
 	e.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4, webrtc.NetworkTypeUDP6})
@@ -66,16 +70,24 @@ func connectionOf(pc *webrtc.PeerConnection) Connection {
 	if err != nil || pair == nil {
 		return ""
 	}
-	remote, err := netip.ParseAddr(pair.Remote.Address)
+	return classify(pair.Local.Address, pair.Remote.Address)
+}
+
+func classify(localAddr, remoteAddr string) Connection {
+	local, _ := netip.ParseAddr(localAddr)
+	local = local.Unmap()
+	if strings.HasSuffix(remoteAddr, ".local") {
+		// Only this network could have resolved it.
+		if local.Is4() {
+			return ConnectionLANIPv4
+		}
+		return ConnectionLANIPv6
+	}
+	remote, err := netip.ParseAddr(remoteAddr)
 	if err != nil {
 		return ""
 	}
-	local, _ := netip.ParseAddr(pair.Local.Address)
-	return classify(local, remote)
-}
-
-func classify(local, remote netip.Addr) Connection {
-	local, remote = local.Unmap(), remote.Unmap()
+	remote = remote.Unmap()
 	if remote.Is4() {
 		if remote.IsPrivate() || remote.IsLoopback() || remote.IsLinkLocalUnicast() {
 			return ConnectionLANIPv4

@@ -1,6 +1,5 @@
 // Package sharelink sends one file from this PC to a browser that opens a link, straight from one
-// to the other over WebRTC. provisiond only carries the two session descriptions; the bytes and the
-// file's name never reach it. A link serves one download at a time, for as long as Run runs.
+// to the other over WebRTC, which provisiond only introduces. A link serves one download at a time, for as long as Run runs.
 package sharelink
 
 import (
@@ -16,11 +15,10 @@ import (
 )
 
 var (
-	ErrExpired = errors.New("o link venceu; gere outro")
-	ErrGone    = errors.New("o servidor não tem mais este link; gere outro")
+	// ErrGone: the link's day is over, or the server restarted and forgot it.
+	ErrGone = errors.New("este link não vale mais; gere outro")
 
-	errWrongSecret = errors.New("the offer was not signed with the link's secret")
-	errBusy        = errors.New("a download is under way")
+	errNoShareLinks = errors.New("o servidor ainda não tem o envio por link")
 )
 
 const (
@@ -66,13 +64,16 @@ type Link struct {
 }
 
 // Run opens the link and serves it until ctx ends, which also stops a download under way, or the
-// link is over: ErrExpired, ErrGone or what the server refused it with.
+// link is over: ErrGone or what the server refused it with.
 func (l *Link) Run(ctx context.Context) error {
 	secret, err := newSecret()
 	if err != nil {
 		return err
 	}
 	created, err := l.API.CreateShareLink(ctx)
+	if apiclient.IsNotFound(err) {
+		return errNoShareLinks
+	}
 	if err != nil {
 		return err
 	}
@@ -89,8 +90,8 @@ func (l *Link) Run(ctx context.Context) error {
 		l.Events.Ready(l.Site+"/share#"+created.ID+"."+secret.String(), expiresAt)
 	}
 
-	d := &desk{link: l, id: created.ID, secret: secret}
-	err = d.serve(ctx, expiresAt)
+	d := &door{link: l, id: created.ID, secret: secret}
+	err = d.serve(ctx)
 	// ctx ends the visits by itself; without it, what is being downloaded finishes even if nobody
 	// else can open the link.
 	d.endUnlessDownloading()
@@ -98,9 +99,9 @@ func (l *Link) Run(ctx context.Context) error {
 	return err
 }
 
-// desk takes the visits of a link in: one at a time, and a new one takes the place of one that
+// door lets the visits of a link in: one at a time, and a new one takes the place of one that
 // hasn't started its download, which may be a page reloaded or left behind.
-type desk struct {
+type door struct {
 	link   *Link
 	id     string
 	secret Secret
@@ -108,29 +109,23 @@ type desk struct {
 	visits sync.WaitGroup
 
 	mu      sync.Mutex
-	current *seat
+	current *guest
 }
 
-type seat struct {
+type guest struct {
 	cancel      context.CancelCauseFunc
 	downloading bool
 	left        chan struct{}
 }
 
-func (d *desk) serve(ctx context.Context, expiresAt time.Time) error {
+func (d *door) serve(ctx context.Context) error {
 	wait := firstRetry
 	for {
-		if !time.Now().Before(expiresAt) {
-			return ErrExpired
-		}
 		offer, ok, err := d.link.API.NextShareVisit(ctx, d.id)
 		switch {
 		case ctx.Err() != nil:
 			return context.Cause(ctx)
 		case apiclient.IsNotFound(err):
-			if !time.Now().Before(expiresAt) {
-				return ErrExpired
-			}
 			return ErrGone
 		case apiclient.IsSignedOut(err):
 			return err
@@ -151,20 +146,20 @@ func (d *desk) serve(ctx context.Context, expiresAt time.Time) error {
 }
 
 // receive starts a visit, or refuses it so the browser knows at once.
-func (d *desk) receive(ctx context.Context, offer apiclient.ShareVisit) {
+func (d *door) receive(ctx context.Context, offer apiclient.ShareVisit) {
 	if !d.secret.signedOffer(offer.SDP, offer.MAC) {
-		d.refuse(ctx, offer, errWrongSecret)
+		d.refuse(ctx, offer, apiclient.ShareRefusedSecret)
 		return
 	}
 	d.mu.Lock()
 	before := d.current
 	if before != nil && before.downloading {
 		d.mu.Unlock()
-		d.refuse(ctx, offer, errBusy)
+		d.refuse(ctx, offer, apiclient.ShareRefusedBusy)
 		return
 	}
 	visitCtx, cancel := context.WithCancelCause(ctx)
-	s := &seat{cancel: cancel, left: make(chan struct{})}
+	s := &guest{cancel: cancel, left: make(chan struct{})}
 	d.current = s
 	d.mu.Unlock()
 	if before != nil {
@@ -173,22 +168,15 @@ func (d *desk) receive(ctx context.Context, offer apiclient.ShareVisit) {
 	d.visits.Go(func() {
 		defer cancel(nil)
 		defer d.leave(s)
-		if before != nil {
-			<-before.left
-		}
-		d.host(visitCtx, s, offer)
+		d.host(visitCtx, s, before, offer)
 	})
 }
 
-func (d *desk) refuse(ctx context.Context, offer apiclient.ShareVisit, why error) {
-	refusal := apiclient.ShareRefusedBusy
-	if errors.Is(why, errWrongSecret) {
-		refusal = apiclient.ShareRefusedSecret
-	}
-	_ = d.link.API.AnswerShareVisit(ctx, d.id, offer.Visit, apiclient.ShareAnswer{Refused: refusal})
+func (d *door) refuse(ctx context.Context, offer apiclient.ShareVisit, why string) {
+	_ = d.link.API.AnswerShareVisit(ctx, d.id, offer.Visit, apiclient.ShareAnswer{Refused: why})
 }
 
-func (d *desk) leave(s *seat) {
+func (d *door) leave(s *guest) {
 	d.mu.Lock()
 	if d.current == s {
 		d.current = nil
@@ -197,7 +185,7 @@ func (d *desk) leave(s *seat) {
 	close(s.left)
 }
 
-func (d *desk) endUnlessDownloading() {
+func (d *door) endUnlessDownloading() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.current != nil && !d.current.downloading {
@@ -205,7 +193,8 @@ func (d *desk) endUnlessDownloading() {
 	}
 }
 
-func (d *desk) host(ctx context.Context, s *seat, offer apiclient.ShareVisit) {
+// host serves a visit once the one before it, if any, is over.
+func (d *door) host(ctx context.Context, s, before *guest, offer apiclient.ShareVisit) {
 	l := d.link
 	engine, stun, waits := settings(), []string{stunServer}, defaultLimits
 	if l.engine != nil {
@@ -214,18 +203,31 @@ func (d *desk) host(ctx context.Context, s *seat, offer apiclient.ShareVisit) {
 	if l.limits != (limits{}) {
 		waits = l.limits
 	}
+	answering, cancel := context.WithTimeout(ctx, waits.answer)
+	defer cancel()
+	if before != nil {
+		select {
+		case <-before.left:
+		case <-answering.Done():
+			return
+		}
+	}
 	v, err := newVisit(l.File, waits, engine, stun)
 	if err != nil {
 		log.Printf("share link: opening a visit: %v", err)
+		d.refuse(answering, offer, apiclient.ShareRefusedFailed)
 		return
 	}
-	sdp, err := v.answer(ctx, offer.SDP)
-	if err == nil {
-		err = l.API.AnswerShareVisit(ctx, d.id, offer.Visit, apiclient.ShareAnswer{SDP: sdp, MAC: d.secret.answerMAC(offer.SDP, sdp)})
-	}
+	sdp, err := v.answer(answering, offer.SDP)
 	if err != nil {
-		// The browser gave up waiting or sent what WebRTC can't read; it hears nothing.
+		log.Printf("share link: answering a visit: %v", err)
 		_ = v.pc.Close()
+		d.refuse(answering, offer, apiclient.ShareRefusedFailed)
+		return
+	}
+	answer := apiclient.ShareAnswer{SDP: sdp, MAC: d.secret.answerMAC(offer.SDP, sdp)}
+	if l.API.AnswerShareVisit(answering, d.id, offer.Visit, answer) != nil {
+		_ = v.pc.Close() // the browser gave up waiting
 		return
 	}
 	if l.Events.Opened != nil {

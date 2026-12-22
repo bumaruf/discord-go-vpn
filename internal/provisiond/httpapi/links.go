@@ -1,10 +1,12 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"log"
 	"net/http"
 	"net/netip"
+	"slices"
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/links"
@@ -15,7 +17,7 @@ const (
 	maxLinkBody = 32 << 10
 	maxLinkMAC  = 64
 
-	linkOffersPerAddress = 30
+	linkOffersPerVisitor = 30
 	linkOfferWindow      = time.Minute
 )
 
@@ -23,6 +25,7 @@ const (
 const (
 	refusedSecret = "wrong_secret"
 	refusedBusy   = "busy"
+	refusedFailed = "failed"
 )
 
 type shareLinkJSON struct {
@@ -107,8 +110,11 @@ func (s *server) handleAnswerVisit(w http.ResponseWriter, r *http.Request) {
 	if !decodeRequestUpTo(maxLinkBody, w, r, &p) {
 		return
 	}
-	signed := p.Refused == "" && p.SDP != "" && p.MAC != "" && len(p.MAC) <= maxLinkMAC
-	if !signed && p.Refused != refusedSecret && p.Refused != refusedBusy {
+	valid := p.SDP != "" && p.MAC != "" && len(p.MAC) <= maxLinkMAC
+	if p.Refused != "" {
+		valid = slices.Contains([]string{refusedSecret, refusedBusy, refusedFailed}, p.Refused)
+	}
+	if !valid {
 		http.Error(w, "pedido malformado", http.StatusBadRequest)
 		return
 	}
@@ -120,11 +126,16 @@ func (s *server) handleAnswerVisit(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleOffer is the only route of a link that anyone reaches, with the id from the link and no
-// account. It answers once the app does.
+// account. It answers once the app does. Only who has a link gets past the first check, so a
+// stranger costs one lookup and can't spend the limits of anyone, not even behind the same address.
 func (s *server) handleOffer(w http.ResponseWriter, r *http.Request) {
 	visitor := visitorNetwork(s.visitorAddr(r))
-	now := s.now()
-	if s.guesses.shareLinks.blocked(visitor, now) || !s.linkOffers.take(visitor, now) {
+	id := r.PathValue("id")
+	if !s.links.Known(id) {
+		s.linkFailed(w, links.ErrNotFound)
+		return
+	}
+	if !s.linkOffers.take(id+" "+visitor, s.now()) {
 		http.Error(w, "tentativas demais; espere um minuto", http.StatusTooManyRequests)
 		return
 	}
@@ -136,10 +147,7 @@ func (s *server) handleOffer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "pedido malformado", http.StatusBadRequest)
 		return
 	}
-	a, err := s.links.Offer(r.Context(), visitor, r.PathValue("id"), links.Offer(p))
-	if errors.Is(err, links.ErrNotFound) {
-		s.guesses.shareLinks.fail(visitor, now)
-	}
+	a, err := s.links.Offer(r.Context(), visitor, id, links.Offer(p))
 	if s.linkFailed(w, err) {
 		return
 	}
@@ -148,6 +156,8 @@ func (s *server) handleOffer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "o link está incompleto ou errado", http.StatusForbidden)
 	case refusedBusy:
 		http.Error(w, "outra pessoa está baixando por este link", http.StatusLocked)
+	case refusedFailed:
+		http.Error(w, "o app de quem enviou não conseguiu abrir a conexão", http.StatusBadGateway)
 	default:
 		respond(w, signedDescription{SDP: a.SDP, MAC: a.MAC})
 	}
@@ -165,6 +175,9 @@ func visitorNetwork(addr string) string {
 func (s *server) linkFailed(w http.ResponseWriter, err error) bool {
 	if err == nil {
 		return false
+	}
+	if errors.Is(err, context.Canceled) {
+		return true // whoever asked is gone
 	}
 	status, message := http.StatusInternalServerError, "não consegui abrir o link agora; tente de novo"
 	switch {

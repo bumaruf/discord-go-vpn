@@ -6,6 +6,8 @@ package sharelink
 //	app -> page: file, then after the page's start the bytes, then end
 //	page -> app: start, ack as it writes, done once the whole file is written
 //	either:      stop, then the connection closes
+//
+// Closing drops what is still on its way, so whoever says the last word lets it leave first.
 const (
 	msgFile  = "file"
 	msgStart = "start"

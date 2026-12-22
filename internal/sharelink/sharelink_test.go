@@ -9,7 +9,6 @@ import (
 	"errors"
 	"math/rand"
 	"net"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -237,6 +236,63 @@ func TestAChangedFileIsNotSent(t *testing.T) {
 	}
 }
 
+func TestAFileWrittenToDuringTheDownloadIsStopped(t *testing.T) {
+	app, browser, _ := lan(t)
+	path, _ := writeFile(t, window+1<<20)
+	s := startShare(t, app, path)
+	p := s.visit(t, browser)
+	p.hear(t, msgFile)
+	p.say(t, message{Type: msgStart})
+	var got int64
+	for got < window {
+		got += int64(len(<-p.chunks))
+	}
+	if err := os.Chtimes(path, time.Now(), time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	p.say(t, message{Type: msgAck, Bytes: got})
+	if stop := p.hear(t, msgStop); stop.Reason != stopFileChanged {
+		t.Errorf("the page was told %+v", stop)
+	}
+}
+
+// The news that the page is gone must not hide what it said as it went.
+func TestTheLastWordIsHeard(t *testing.T) {
+	app, browser, _ := lan(t)
+	path, _ := writeFile(t, 100)
+	s := startShare(t, app, path)
+	for range 10 {
+		p := s.visit(t, browser)
+		p.hear(t, msgFile)
+		p.say(t, message{Type: msgStart})
+		p.hear(t, msgEnd)
+		p.say(t, message{Type: msgDone})
+		// The app may close first, which leaves the amount as it was.
+		for end := time.Now().Add(50 * time.Millisecond); p.dc.BufferedAmount() > 0 && time.Now().Before(end); {
+			time.Sleep(time.Millisecond)
+		}
+		_ = p.pc.Close()
+		if r := s.result(t); r.Outcome != OutcomeDone {
+			t.Fatalf("result = %+v", r)
+		}
+	}
+}
+
+func TestASignedOfferTheAppCantReadIsRefused(t *testing.T) {
+	app, _, _ := lan(t)
+	path, _ := writeFile(t, 10)
+	s := startShare(t, app, path)
+	if a := s.server.offer(t, "garbage", s.secret.offerMAC("garbage")); a.Refused != apiclient.ShareRefusedFailed {
+		t.Errorf("answer = %+v", a)
+	}
+}
+
+func TestBothSidesKnowWithin30Seconds(t *testing.T) {
+	if total := defaultLimits.answer + defaultLimits.connect; total >= 30*time.Second {
+		t.Errorf("without a path the app takes %s", total)
+	}
+}
+
 func TestAPageThatBreaksTheProtocolIsDropped(t *testing.T) {
 	app, browser, _ := lan(t)
 	path, _ := writeFile(t, 100)
@@ -254,41 +310,29 @@ func TestAPageThatBreaksTheProtocolIsDropped(t *testing.T) {
 	}
 }
 
-func TestTheLinkEndsWithTheServersOne(t *testing.T) {
+func TestADownloadFinishesAfterTheServersLinkEnds(t *testing.T) {
 	app, browser, _ := lan(t)
-	path, _ := writeFile(t, 6<<20)
-
-	t.Run("a download under way finishes", func(t *testing.T) {
-		s := startShare(t, app, path)
-		p := s.visit(t, browser)
-		p.hear(t, msgFile)
-		p.say(t, message{Type: msgStart})
-		first := <-p.chunks
-		p.chunks <- first
-		close(s.server.gone)
-		time.Sleep(100 * time.Millisecond)
-		select {
-		case err := <-s.over:
-			t.Fatalf("Run returned %v during a download", err)
-		default:
-		}
-		p.say(t, message{Type: msgStop})
-		s.result(t)
-		if err := <-s.over; !errors.Is(err, ErrGone) {
-			t.Errorf("Run = %v", err)
-		}
-	})
-	t.Run("expired", func(t *testing.T) {
-		s := startShare(t, app, path, func(l *Link) { l.API.(*fakeServer).ttl = time.Second })
-		select {
-		case err := <-s.over:
-			if !errors.Is(err, ErrExpired) {
-				t.Errorf("Run = %v", err)
-			}
-		case <-time.After(10 * time.Second):
-			t.Fatal("the link outlived its time")
-		}
-	})
+	path, sum := writeFile(t, 6<<20)
+	s := startShare(t, app, path)
+	p := s.visit(t, browser)
+	p.hear(t, msgFile)
+	p.say(t, message{Type: msgStart})
+	<-s.started
+	close(s.server.gone)
+	select {
+	case err := <-s.over:
+		t.Fatalf("Run returned %v during a download", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	if got := p.download(t, 6<<20); got != sum {
+		t.Errorf("hash = %s, want %s", got, sum)
+	}
+	if r := s.result(t); r.Outcome != OutcomeDone {
+		t.Errorf("result = %+v", r)
+	}
+	if err := <-s.over; !errors.Is(err, ErrGone) {
+		t.Errorf("Run = %v", err)
+	}
 }
 
 // A room address leads through the relay, so it is no path even when it is the only one, whether
@@ -400,8 +444,11 @@ func TestClassify(t *testing.T) {
 		{"2001:db8:1:2::3", "2001:db8:1:2::9", ConnectionLANIPv6},
 		{"2001:db8:1:2::3", "2001:db8:9:9::9", ConnectionInternetIPv6},
 		{"fd00::3", "fd00:1::9", ConnectionLANIPv6},
+		{"192.168.0.3", "0b7c2c1e-6b1d-4a3e-9a55-1f0f3a3a7c11.local", ConnectionLANIPv4},
+		{"2001:db8:1:2::3", "0b7c2c1e-6b1d-4a3e-9a55-1f0f3a3a7c11.local", ConnectionLANIPv6},
+		{"192.168.0.3", "", ""},
 	} {
-		if got := classify(netip.MustParseAddr(c.local), netip.MustParseAddr(c.remote)); got != c.want {
+		if got := classify(c.local, c.remote); got != c.want {
 			t.Errorf("%s to %s = %s, want %s", c.local, c.remote, got, c.want)
 		}
 	}

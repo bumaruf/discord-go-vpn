@@ -136,7 +136,7 @@ func New(o Options) http.Handler {
 		loginsByAddress: windowLimiter{max: loginsPerAddress, window: loginWindow},
 
 		links:      o.Links,
-		linkOffers: windowLimiter{max: linkOffersPerAddress, window: linkOfferWindow},
+		linkOffers: windowLimiter{max: linkOffersPerVisitor, window: linkOfferWindow},
 	}
 	return s.routes()
 }

@@ -1,6 +1,6 @@
 // Package links is the meeting point of a share link: a browser without an account leaves its
 // WebRTC offer, the app that made the link takes it and answers, and the two connect directly.
-// It lives in memory, for the seconds that takes, and sees neither the file nor the link's secret.
+// It lives in memory, for the seconds that takes.
 package links
 
 import (
@@ -142,6 +142,15 @@ func (s *Service) Delete(accountID, id string) error {
 	}
 	s.remove(l)
 	return nil
+}
+
+// Known reports whether the link exists, before anything of a visit is read.
+func (s *Service) Known(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sweep(s.now())
+	_, ok := s.byID[id]
+	return ok
 }
 
 // Next waits for a visit to the account's link; false when nobody came for a while.

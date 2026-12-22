@@ -581,8 +581,8 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `POST` | `/v2/links` | `Bearer gvs_…` | cria um envio por link (experimental): → `id` e `expires_at`; `429` com 3 links da conta em uso |
 | `DELETE` | `/v2/links/{id}` | `Bearer gvs_…` | encerra o link |
 | `GET` | `/v2/links/{id}/offer` | `Bearer gvs_…` | espera até 10 s alguém abrir o link: `{visit, sdp, mac}`, ou `204` se ninguém abriu |
-| `POST` | `/v2/links/{id}/visits/{visit}/answer` | `Bearer gvs_…` | a resposta do app a quem abriu: `{sdp, mac}`, ou `{refused}` com `wrong_secret` ou `busy`; `410` se a pessoa já saiu |
-| `POST`, `OPTIONS` | `/v2/links/{id}/offer` | nenhuma, de qualquer origem (CORS) | o navegador deixa a oferta `{sdp, mac}` e espera até 10 s a resposta do app: `403` link com o segredo errado, `404` link que não existe, `409` quem enviou está offline, `423` outra pessoa está baixando, `429` tentativas demais, `503` visitas demais esperando |
+| `POST` | `/v2/links/{id}/visits/{visit}/answer` | `Bearer gvs_…` | a resposta do app a quem abriu: `{sdp, mac}`, ou `{refused}` com `wrong_secret`, `busy` ou `failed`; `410` se a pessoa já saiu |
+| `POST`, `OPTIONS` | `/v2/links/{id}/offer` | nenhuma, de qualquer origem (CORS) | o navegador deixa a oferta `{sdp, mac}` e espera até 10 s a resposta do app: `403` link com o segredo errado, `404` link que não existe, `409` quem enviou está offline, `423` outra pessoa está baixando, `429` tentativas demais, `502` o app não conseguiu abrir a conexão, `503` visitas demais esperando |
 | `POST` | `/v2/lease` | `Bearer gvs_…` | o `/lease` de uma conta: `{pubkey, label, os_user}`; até 5 túneis do Discord ao mesmo tempo por conta |
 | `POST` | `/v2/renew`, `/v2/release` | `Bearer gvs_…` | `{id}`; como `/renew` e `/release`, só para os acessos da própria conta |
 
@@ -614,7 +614,7 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 | Códigos errados | 5 por conta por hora; um código aberto é anulado depois de 20 erros de quaisquer contas |
 | Transferência aceita sem ninguém ler | expira em 3 min (os apps leem a cada minuto enquanto ela corre) |
 | Envio por link | até 24 h, com o app aberto; 3 links por conta (no limite, o novo toma o lugar de um cujo app fechou); o app conta como offline depois de 30 s sem consultar |
-| Quem abre um link, sem conta | por rede (o IPv4, ou o `/64` do IPv6): 30 ofertas e 20 links inexistentes por minuto, e 2 visitas esperando no mesmo link; cada oferta tem até 32 KiB, cada link até 8 visitas esperando, e o servidor todo até 256 |
+| Quem abre um link, sem conta | em cada link, por rede (o IPv4, ou o `/64` do IPv6): 30 ofertas por minuto e 2 visitas esperando; cada oferta tem até 32 KiB, cada link até 8 visitas esperando, e o servidor todo até 256. Um link que não existe recebe `404` antes de o pedido ser lido e não gasta o limite de ninguém; o id tem 128 bits aleatórios |
 | Leitura dos endpoints na `wg1` | a cada 2 s |
 | Feed de atividade (`room_events`) | apagado depois de 90 dias |
 | Validade de um pedido de login (link e código) | 10 min, uma vez só |

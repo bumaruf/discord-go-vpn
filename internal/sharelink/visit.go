@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -26,8 +25,10 @@ const (
 	sendBuffer = 1 << 20
 	// flushTimeout is how long a stop message may take to leave before the connection closes.
 	flushTimeout = 3 * time.Second
-	maxMessage   = 4 << 10
-	maxBrowser   = 60
+	// lastWords is how long what the page said as it left may still take to be read.
+	lastWords  = 300 * time.Millisecond
+	maxMessage = 4 << 10
+	maxBrowser = 60
 )
 
 // Outcome is how a visit ended.
@@ -89,16 +90,18 @@ type visit struct {
 	started time.Time
 }
 
-// limits are the waits of a visit; tests shorten them.
+// limits are the waits of a visit; tests shorten them. Without a path, both sides know after answer
+// and connect, which add up to under 30 seconds.
 type limits struct {
-	// connect is how long the answer may take to become a connection; with the gathering before
-	// it, both sides know within 30 seconds.
+	// answer is how long answering the offer may take, within what the server has the browser wait.
+	answer time.Duration
+	// connect is how long the answer may take to become a connection.
 	connect time.Duration
-	// stall ends a download whose page stopped writing.
+	// stall ends a download that neither the network nor the page's disk moves.
 	stall time.Duration
 }
 
-var defaultLimits = limits{connect: 20 * time.Second, stall: time.Minute}
+var defaultLimits = limits{answer: 8 * time.Second, connect: 20 * time.Second, stall: time.Minute}
 
 func newVisit(file File, l limits, engine webrtc.SettingEngine, stun []string) (*visit, error) {
 	config := webrtc.Configuration{}
@@ -120,14 +123,12 @@ func newVisit(file File, l limits, engine webrtc.SettingEngine, stun []string) (
 			v.connectionLost()
 		}
 	})
+	var first sync.Once // the page has one channel; another is ignored
 	pc.OnDataChannel(func(dc *webrtc.DataChannel) {
-		dc.OnMessage(v.receive)
-		dc.OnClose(v.connectionLost)
-		dc.OnOpen(func() {
-			select {
-			case v.opened <- dc:
-			default: // The page has one channel; another is ignored.
-			}
+		first.Do(func() {
+			dc.OnMessage(v.receive)
+			dc.OnClose(v.connectionLost)
+			dc.OnOpen(func() { v.opened <- dc })
 		})
 	})
 	return v, nil
@@ -261,7 +262,7 @@ func (v *visit) serve(ctx context.Context, dc *webrtc.DataChannel) error {
 		return errDropped
 	}
 	v.onOpened()
-	start, err := v.next(ctx, nil)
+	start, err := v.next(ctx)
 	if err != nil {
 		return err
 	}
@@ -279,23 +280,25 @@ func (v *visit) serve(ctx context.Context, dc *webrtc.DataChannel) error {
 	return v.send(ctx, dc, file)
 }
 
-// next waits for a message of the page; a nil timeout waits as long as the page stays.
-func (v *visit) next(ctx context.Context, timeout <-chan time.Time) (message, error) {
+// next waits for a message of the page, as long as the page stays.
+func (v *visit) next(ctx context.Context) (message, error) {
 	select {
 	case m := <-v.inbox:
 		return m, stopError(m)
 	case <-ctx.Done():
 		return message{}, context.Cause(ctx)
-	case <-timeout:
-		return message{}, errDropped
 	case <-v.lost:
-		// What the page said last comes before its leaving.
-		select {
-		case m := <-v.inbox:
-			return m, stopError(m)
-		default:
-			return message{}, errDropped
-		}
+		return v.last()
+	}
+}
+
+// last reads what the page said as it left, which may arrive after the news that it did.
+func (v *visit) last() (message, error) {
+	select {
+	case m := <-v.inbox:
+		return m, stopError(m)
+	case <-time.After(lastWords):
+		return message{}, errDropped
 	}
 }
 
@@ -310,71 +313,25 @@ func stopError(m message) error {
 }
 
 func (v *visit) send(ctx context.Context, dc *webrtc.DataChannel, file *os.File) error {
-	drained := make(chan struct{}, 1)
-	dc.SetBufferedAmountLowThreshold(sendBuffer / 2)
-	dc.OnBufferedAmountLow(func() {
-		select {
-		case drained <- struct{}{}:
-		default:
-		}
-	})
-	stall := time.NewTimer(v.limits.stall)
-	defer stall.Stop()
-
+	d := newDelivery(v, dc)
+	defer d.tick.Stop()
 	hash := sha256.New()
 	chunk := make([]byte, chunkSize)
-	var sent, written int64
-
-	// heard takes a message in; only the page's acks may come before the end.
-	heard := func(m message, err error) error {
-		if err != nil {
-			return err
-		}
-		if m.Type != msgAck || m.Bytes <= written || m.Bytes > sent {
-			return errBadMessage
-		}
-		written = m.Bytes
-		stall.Reset(v.limits.stall)
-		return nil
-	}
-	report := func() {
-		v.result.Bytes = max(sent-int64(dc.BufferedAmount()), written)
-		v.onProgress(v.result.Bytes)
-	}
-
-	for sent < v.file.Size {
-		n, err := io.ReadFull(file, chunk[:min(chunkSize, v.file.Size-sent)])
+	for d.sent < v.file.Size {
+		n, err := io.ReadFull(file, chunk[:min(chunkSize, v.file.Size-d.sent)])
 		if err != nil {
 			return errFileChanged
 		}
-		for sent+int64(n)-written > window {
-			if err := heard(v.next(ctx, stall.C)); err != nil {
+		for d.sent+int64(n)-d.written > window || dc.BufferedAmount() > sendBuffer {
+			if err := d.wait(ctx); err != nil {
 				return err
-			}
-			report()
-		}
-		for dc.BufferedAmount() > sendBuffer {
-			select {
-			case <-drained:
-				stall.Reset(v.limits.stall)
-				report()
-			case m := <-v.inbox:
-				if err := heard(m, stopError(m)); err != nil {
-					return err
-				}
-			case <-stall.C:
-				return errDropped
-			case <-v.lost:
-				return errDropped
-			case <-ctx.Done():
-				return context.Cause(ctx)
 			}
 		}
 		hash.Write(chunk[:n])
 		if err := dc.Send(chunk[:n]); err != nil {
 			return errDropped
 		}
-		sent += int64(n)
+		d.sent += int64(n)
 	}
 	// Written to while it was being read, what went is neither the old file nor the new one.
 	if err := v.file.unchanged(file); err != nil {
@@ -383,18 +340,78 @@ func (v *visit) send(ctx context.Context, dc *webrtc.DataChannel, file *os.File)
 	if err := say(dc, message{Type: msgEnd, SHA256: hex.EncodeToString(hash.Sum(nil))}); err != nil {
 		return errDropped
 	}
-	for {
-		m, err := v.next(ctx, stall.C)
-		if err == nil && m.Type == msgDone {
-			v.result.Bytes = v.file.Size
-			v.onProgress(v.file.Size)
-			return nil
-		}
-		if err := heard(m, err); err != nil {
+	d.ended = true
+	for !d.done {
+		if err := d.wait(ctx); err != nil {
 			return err
 		}
-		report()
 	}
+	return nil
+}
+
+// delivery follows how much of the file left and how much the page wrote.
+type delivery struct {
+	v       *visit
+	dc      *webrtc.DataChannel
+	drained chan struct{}
+	tick    *time.Ticker
+
+	sent, written int64
+	ended, done   bool
+	// moved is when the file last advanced.
+	moved time.Time
+}
+
+func newDelivery(v *visit, dc *webrtc.DataChannel) *delivery {
+	d := &delivery{v: v, dc: dc, drained: make(chan struct{}, 1), tick: time.NewTicker(v.limits.stall / 20), moved: time.Now()}
+	dc.SetBufferedAmountLowThreshold(sendBuffer / 2)
+	dc.OnBufferedAmountLow(func() {
+		select {
+		case d.drained <- struct{}{}:
+		default:
+		}
+	})
+	return d
+}
+
+// wait waits for the page or the network to do something, and fails once the visit is over.
+func (d *delivery) wait(ctx context.Context) error {
+	var err error
+	select {
+	case m := <-d.v.inbox:
+		err = d.heard(m, stopError(m))
+	case <-d.v.lost:
+		err = d.heard(d.v.last())
+	case <-d.drained:
+	case <-d.tick.C:
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	}
+	if err != nil {
+		return err
+	}
+	if delivered := max(d.sent-int64(d.dc.BufferedAmount()), d.written); delivered > d.v.result.Bytes {
+		d.v.result.Bytes, d.moved = delivered, time.Now()
+		d.v.onProgress(delivered)
+	}
+	if time.Since(d.moved) > d.v.limits.stall {
+		return errDropped
+	}
+	return nil
+}
+
+func (d *delivery) heard(m message, err error) error {
+	switch {
+	case err != nil:
+		return err
+	case m.Type == msgDone && d.ended:
+		d.done, d.written = true, d.sent
+		return nil
+	case m.Type == msgAck && m.Bytes > d.written && m.Bytes <= d.sent:
+		d.written, d.moved = m.Bytes, time.Now()
+		return nil
+	}
+	return errBadMessage
 }
 
 // cleanBrowser keeps what the page says short and printable: it goes into the sender's report.
@@ -409,8 +426,4 @@ func cleanBrowser(name string) string {
 		name = string(runes[:maxBrowser])
 	}
 	return strings.TrimSpace(name)
-}
-
-func (r Result) String() string {
-	return fmt.Sprintf("%s after %d bytes in %s over %q", r.Outcome, r.Bytes, r.Duration.Round(time.Millisecond), r.Connection)
 }
