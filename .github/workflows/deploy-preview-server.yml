@@ -53,8 +53,8 @@ jobs:
           SHA: ${{ needs.image.outputs.sha }}
           # The preview/.env settings deploy-preview.sh accepts.
           PANEL_ORIGIN: ${{ vars.PREVIEW_PANEL_ORIGIN }}
-          ADMIN_EMAILS: ${{ vars.PREVIEW_ADMIN_EMAILS }}
-          BETA_EMAILS: ${{ vars.PREVIEW_BETA_EMAILS }}
+          ADMIN_EMAILS: ${{ secrets.PREVIEW_ADMIN_EMAILS }}
+          BETA_EMAILS: ${{ secrets.PREVIEW_BETA_EMAILS }}
           MONGODB_URI: ${{ secrets.PREVIEW_MONGODB_URI }}
           OUT: ${{ runner.temp }}/deploy.log
         run: |

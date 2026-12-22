@@ -45,8 +45,8 @@ jobs:
           HOST: ${{ secrets.DEPLOY_HOST }}
           SHA: ${{ needs.image.outputs.sha }}
           # The .env settings deploy.sh accepts; an unset one empties its line.
-          BETA_EMAILS: ${{ vars.BETA_EMAILS }}
-          ADMIN_EMAILS: ${{ vars.ADMIN_EMAILS }}
+          BETA_EMAILS: ${{ secrets.BETA_EMAILS }}
+          ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
           APP_URL: ${{ vars.APP_URL }}
           MAIL_FROM: ${{ vars.MAIL_FROM }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
