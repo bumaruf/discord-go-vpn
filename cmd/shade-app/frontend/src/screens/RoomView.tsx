@@ -10,7 +10,7 @@ import { RoomManage } from '../components/RoomManage'
 import { RoomSwitch, switchTextColor } from '../components/RoomSwitch'
 import { toast } from '../components/toast'
 import { useCopy } from '../components/useCopy'
-import { invitationText, memberStatuses, myAddress, roomConnection, roomHeading, serviceDown, type MemberStatus } from '../rooms'
+import { invitationText, memberStatuses, myAddress, nameTaken, roomConnection, roomHeading, serviceDown, type MemberStatus } from '../rooms'
 import { othersOnline } from '../summary'
 
 /** A room: this PC's address in it, and who is there and how this PC reaches them. */
@@ -36,7 +36,6 @@ export function RoomView({
   const me = state.account.id
   const owner = room.owner_id === me
   const address = myAddress(room, me)
-  const nameTaken = room.members.some((m) => m.account_id === me && m.name_taken)
   const connection = roomConnection(room, state)
   const statuses = memberStatuses(room, state)
   const close = () => setDialog('')
@@ -83,7 +82,7 @@ export function RoomView({
 
       <ErrorLine>{switchError}</ErrorLine>
 
-      {address && <MyAddress address={address} state={state} connection={connection} nameTaken={nameTaken} onRename={onRename} />}
+      {address && <MyAddress address={address} state={state} connection={connection} taken={nameTaken(room, me)} onRename={onRename} />}
 
       <div className="flex min-h-0 flex-col gap-1">
         <h2 className="mb-0.5 flex-none text-[13px] leading-5 font-medium text-muted-foreground">Quem está aqui</h2>
@@ -126,13 +125,13 @@ function MyAddress({
   address,
   state,
   connection,
-  nameTaken,
+  taken,
   onRename,
 }: {
   address: string
   state: State
   connection: Connection
-  nameTaken: boolean
+  taken: boolean
   onRename: () => void
 }) {
   const { copied, copyAddress } = useCopyAddress()
@@ -156,8 +155,8 @@ function MyAddress({
           {address}
         </span>
         <span className="text-xs text-faint">
-          <AddressHint state={nameTaken ? { ...state, host_name: undefined } : state} connection={connection} />
-          {state.host_name && !nameTaken && (
+          <AddressHint state={state} connection={connection} hostName={taken ? undefined : state.host_name} />
+          {state.host_name && !taken && (
             <button
               type="button"
               aria-label="Mudar meu apelido"
@@ -169,7 +168,7 @@ function MyAddress({
             </button>
           )}
         </span>
-        {nameTaken && (
+        {taken && (
           <span className="text-xs text-warning">
             <span className="font-mono wrap-anywhere">{state.host_name}</span> é de quem chegou antes nesta sala.{' '}
             <button type="button" onClick={onRename} className="rounded-sm underline underline-offset-2 hover:text-foreground">
@@ -190,9 +189,8 @@ function MyAddress({
   )
 }
 
-function AddressHint({ state, connection }: { state: State; connection: Connection }) {
-  const { host_name } = state
-  const name = host_name && <span className="selectable font-mono wrap-anywhere text-muted-foreground">{host_name}</span>
+function AddressHint({ state, connection, hostName }: { state: State; connection: Connection; hostName?: string }) {
+  const name = hostName && <span className="selectable font-mono wrap-anywhere text-muted-foreground">{hostName}</span>
   const networkOff = state.network.state === 'off' && connection.state === 'connecting'
   if (serviceDown(state) || networkOff)
     return <>Sem a rede das salas, ninguém alcança este IP{name && <> nem {name}</>}.</>

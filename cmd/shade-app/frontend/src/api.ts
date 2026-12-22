@@ -59,7 +59,7 @@ export type Member = {
   owner: boolean
   online: boolean
   switched_off: boolean
-  /** The address this nickname gives is another member's in this room. */
+  /** The room name this nickname gives is another member's in this room. */
   name_taken: boolean
 }
 
@@ -118,7 +118,7 @@ export const api = {
   cancelLogin: (): Promise<void> => core('CancelLogin'),
   logout: (): Promise<void> => core('Logout'),
   updateNickname: (nickname: string): Promise<void> => core('UpdateNickname', nickname),
-  /** The address a nickname gives in the rooms, "rafa.shade", or empty when it gives none. */
+  /** The room name a nickname gives, "rafa.shade", or empty when it gives none. */
   roomName: (nickname: string): Promise<string> => core('RoomName', nickname),
   createLoginQR: (): Promise<LoginQR> => core('CreateLoginQR'),
   signupLink: (server: string, code: string): Promise<{ label: string }> => core('SignupLink', server, code),

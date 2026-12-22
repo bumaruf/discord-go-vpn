@@ -172,6 +172,8 @@ type Service struct {
 	mu      sync.Mutex
 	cache   map[string]cachedSession
 	sweptAt time.Time
+	// invalidations counts InvalidateAccount's calls: a lookup one of them overtook isn't cached.
+	invalidations int
 }
 
 type cachedSession struct {
@@ -492,14 +494,14 @@ func (s *Service) Authenticate(ctx context.Context, token string) (id Identity, 
 		return Identity{}, false, nil
 	}
 	hash := Hash(token)
-	c, found := s.cached(hash)
+	c, invalidations, found := s.cached(hash)
 	if !found {
 		id, ok, err := s.lookup(ctx, hash)
 		if err != nil {
 			return Identity{}, false, err
 		}
 		c = cachedSession{identity: id, valid: ok, expiresAt: s.now().Add(sessionCacheTTL)}
-		s.remember(hash, c)
+		s.remember(hash, c, invalidations)
 	}
 	switch {
 	case c.valid:
@@ -555,6 +557,7 @@ func (s *Service) SetNickname(ctx context.Context, a Account, nickname string) (
 func (s *Service) InvalidateAccount(accountID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.invalidations++
 	for hash, c := range s.cache {
 		if c.identity.Account.ID == accountID {
 			delete(s.cache, hash)
@@ -562,19 +565,22 @@ func (s *Service) InvalidateAccount(accountID string) {
 	}
 }
 
-func (s *Service) cached(hash string) (cachedSession, bool) {
+func (s *Service) cached(hash string) (c cachedSession, invalidations int, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	c, ok := s.cache[hash]
+	c, ok = s.cache[hash]
 	if !ok || !s.now().Before(c.expiresAt) {
-		return cachedSession{}, false
+		return cachedSession{}, s.invalidations, false
 	}
-	return c, true
+	return c, s.invalidations, true
 }
 
-func (s *Service) remember(hash string, c cachedSession) {
+func (s *Service) remember(hash string, c cachedSession, invalidations int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.invalidations != invalidations {
+		return
+	}
 	// Swept at most once per TTL, so made-up tokens can't grow the cache past one TTL of requests.
 	now := s.now()
 	if now.Sub(s.sweptAt) >= sessionCacheTTL {

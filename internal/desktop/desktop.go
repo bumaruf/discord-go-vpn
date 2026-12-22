@@ -61,6 +61,9 @@ type App struct {
 	lending sync.Mutex
 	// savingSettings orders the writes of app.json; it is taken before mu.
 	savingSettings sync.Mutex
+	// askingAccount orders the requests about the account, so an older answer never replaces a
+	// newer one. It is taken before mu.
+	askingAccount sync.Mutex
 
 	mu       sync.Mutex
 	session  apiclient.Session

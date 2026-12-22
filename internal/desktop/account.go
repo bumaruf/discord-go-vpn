@@ -143,6 +143,8 @@ func (a *App) signedOut() {
 
 // UpdateNickname changes the account's nickname, here, in its rooms and on its other devices.
 func (a *App) UpdateNickname(nickname string) error {
+	a.askingAccount.Lock()
+	defer a.askingAccount.Unlock()
 	_, err := change(a, func(ctx context.Context, c *apiclient.Client) (apiclient.Account, error) {
 		account, err := c.UpdateAccount(ctx, apiclient.AccountUpdate{Nickname: nickname})
 		if err == nil {
@@ -158,6 +160,8 @@ func (a *App) RoomName(nickname string) string { return roomname.Of(nickname) }
 
 // refreshAccount takes the changes made to the account on another device.
 func (a *App) refreshAccount() {
+	a.askingAccount.Lock()
+	defer a.askingAccount.Unlock()
 	ctx, cancel := a.request()
 	defer cancel()
 	c := a.client()

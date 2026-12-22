@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { actor } from '../../dev/actor'
-import { sampleApi, signedIn, signedOut } from '../../dev/samples'
+import { rooms, sampleApi, signedIn, signedOut } from '../../dev/samples'
 import { api } from '../api'
 import { App } from '../App'
 
@@ -140,4 +140,17 @@ it('follows a nickname changed on another device, but not over what is being typ
   await type('Rafinha')
   await renamed('Rafa')
   expect(nickname().value).toBe('Rafinha')
+})
+
+it('names the rooms where someone who arrived first has the address', async () => {
+  const [valheim, cs] = rooms
+  api.rooms = sampleApi.rooms!
+  await open()
+  await act(async () => {
+    api.rooms = async () => [{ ...valheim, members: valheim.members.map((m) => ({ ...m, name_taken: m.account_id === 'rafa' })) }, cs]
+    actor.emit('rooms', null)
+  })
+  expect(field()).toContain(`Em ${valheim.name}, ele é de quem chegou antes.`)
+  await type('Rafael')
+  expect(field()).not.toContain('chegou antes')
 })

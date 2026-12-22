@@ -64,15 +64,13 @@ func (s *Service) CheckNickname(ctx context.Context, accountID, nickname string)
 	return nil
 }
 
-// Rename carries the account's new nickname to its rooms and tells their members' apps, and the
-// account's own.
+// Rename carries the account's new nickname to its rooms and tells their members' apps.
 func (s *Service) Rename(ctx context.Context, accountID, nickname string) error {
-	if err := s.store.RenameMember(ctx, accountID, nickname); err != nil {
-		return err
-	}
-	s.broker.Notify(SignalAccount, accountID)
 	list, err := s.List(ctx, accountID)
 	if err != nil {
+		return err
+	}
+	if err := s.store.RenameMember(ctx, accountID, nickname); err != nil {
 		return err
 	}
 	for _, room := range list {

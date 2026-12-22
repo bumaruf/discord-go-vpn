@@ -1,6 +1,6 @@
 import { App } from '../../src/App'
 import type { Api, Board, Boards } from '../board'
-import { signedIn } from '../samples'
+import { rooms, signedIn } from '../samples'
 
 const settings = (api: Partial<Api> = {}, play?: Board['play']): Board => ({
   render: () => <App />,
@@ -36,6 +36,9 @@ export default {
       await actor.click('Salvar')
     },
   ),
+  'name-taken': settings({
+    rooms: async () => rooms.slice(0, 1).map((r) => ({ ...r, members: r.members.map((m) => ({ ...m, name_taken: m.account_id === 'rafa' })) })),
+  }),
   'nickname-empty': settings({}, (actor) => actor.fill('Apelido', '!!')),
   'signing-out': { render: () => <App />, api: { state: async () => ({ ...signedIn, signing_out: true }) } },
 } satisfies Boards

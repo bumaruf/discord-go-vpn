@@ -180,8 +180,8 @@ func (m *Mongo) RenameMember(ctx context.Context, accountID, nickname string) er
 	defer cancel()
 	for _, copied := range []struct{ collection, id, nickname string }{
 		{roomMembersCollection, fieldAccountID, fieldNickname},
-		{roomEventsCollection, fieldActorID, fieldActorNick},
-		{roomEventsCollection, fieldTargetID, fieldTargetNick},
+		{roomEventsCollection, fieldActorID, fieldActorNickname},
+		{roomEventsCollection, fieldTargetID, fieldTargetNickname},
 	} {
 		if _, err := m.db.Collection(copied.collection).UpdateMany(ctx, bson.M{copied.id: accountID}, bson.M{"$set": bson.M{copied.nickname: nickname}}); err != nil {
 			return err

@@ -1,6 +1,6 @@
 import { LogOut, Smartphone } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { api, errorReason, type State } from '../api'
+import { api, errorReason, type Room, type State } from '../api'
 import { Avatar } from '../components/Avatar'
 import { Button } from '../components/Button'
 import { cn } from '../components/cn'
@@ -8,7 +8,7 @@ import { LoginQRDialog } from '../components/LoginQRDialog'
 import { NicknameField } from '../components/NicknameField'
 import { Switch } from '../components/Switch'
 
-export function Settings({ state }: { state: State }) {
+export function Settings({ state, rooms }: { state: State; rooms: Room[] | null }) {
   const { nickname, email } = state.account
   const [phoneLogin, setPhoneLogin] = useState(false)
 
@@ -39,7 +39,7 @@ export function Settings({ state }: { state: State }) {
                 Sair da conta
               </Button>
             </div>
-            <NicknameField state={state} />
+            <NicknameField state={state} rooms={rooms} />
           </Group>
 
           <Group title="Celular">

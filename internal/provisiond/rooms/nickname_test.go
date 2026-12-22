@@ -130,7 +130,7 @@ func TestRenameReachesEveryRoomAndItsActivity(t *testing.T) {
 			t.Errorf("activity line = %+v", e)
 		}
 	}
-	if got := own.Take(); got != rooms.SignalAccount|rooms.SignalRooms {
+	if got := own.Take(); got != rooms.SignalRooms {
 		t.Errorf("the account's own signals = %b", got)
 	}
 	if got := mate.Take(); got != rooms.SignalRooms {

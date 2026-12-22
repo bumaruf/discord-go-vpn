@@ -1,7 +1,10 @@
 package httpapi
 
 import (
+	"context"
+	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -20,6 +23,8 @@ func TestChangingTheNickname(t *testing.T) {
 	as.serve(as.authed(t, http.MethodPost, "/v2/rooms/join", lucas, joinRoomRequest{Code: room.Code}))
 	events, unsubscribe := as.roomEvents.Subscribe(room.OwnerID)
 	defer unsubscribe()
+	own, unsubscribeOwn := as.roomEvents.Subscribe(lucasAccount.ID)
+	defer unsubscribeOwn()
 
 	patch := func(token, nickname string) (int, string, accountJSON) {
 		t.Helper()
@@ -52,6 +57,9 @@ func TestChangingTheNickname(t *testing.T) {
 	if got := events.Take(); got != rooms.SignalRooms {
 		t.Errorf("the room-mate's signals = %b, want rooms", got)
 	}
+	if got := own.Take(); got != rooms.SignalAccount|rooms.SignalRooms {
+		t.Errorf("the account's own signals = %b, want account and rooms", got)
+	}
 	if me := decode[accountJSON](t, as.serve(as.authed(t, http.MethodGet, "/v2/me", lucas, nil)).Body.Bytes()); me.Nickname != "Luke" {
 		t.Errorf("/v2/me = %+v", me)
 	}
@@ -78,5 +86,58 @@ func TestChangingTheNicknameWithoutRooms(t *testing.T) {
 	}
 	if rec := as.serve(as.authed(t, http.MethodPatch, "/v2/me", "gvs_no", accountUpdateRequest{Nickname: "x"})); rec.Code != http.StatusUnauthorized {
 		t.Errorf("without a session = %d, want 401", rec.Code)
+	}
+}
+
+func TestANicknameThatFailedHalfwayCanBeSavedAgain(t *testing.T) {
+	as := newAccountServer(t)
+	as.withRooms()
+	as.store.AddAccount(account.Account{Email: "bia@exemplo.com", Nickname: "bia"})
+	token := as.sessionFor(t, "bia@exemplo.com")
+	as.serve(as.authed(t, http.MethodPost, "/v2/rooms", token, createRoomRequest{Name: "Sexta"}))
+	shown := func() (account, member string) {
+		me := decode[accountJSON](t, as.serve(as.authed(t, http.MethodGet, "/v2/me", token, nil)).Body.Bytes())
+		list := decode[roomsResponse](t, as.serve(as.authed(t, http.MethodGet, "/v2/rooms", token, nil)).Body.Bytes())
+		return me.Nickname, list.Rooms[0].Members[0].Nickname
+	}
+	save := func() int {
+		return as.serve(as.authed(t, http.MethodPatch, "/v2/me", token, accountUpdateRequest{Nickname: "Bia Souza"})).Code
+	}
+
+	shown() // caches the session, which the failing store can't look up
+	as.store.Err = errors.New("no database")
+	if status := save(); status != http.StatusServiceUnavailable {
+		t.Errorf("PATCH with the accounts failing = %d, want 503", status)
+	}
+	as.store.Err = nil
+	if account, _ := shown(); account != "bia" {
+		t.Errorf("the account became %q, leaving nothing to save again", account)
+	}
+	if status := save(); status != http.StatusOK {
+		t.Errorf("PATCH again = %d", status)
+	}
+	if account, member := shown(); account != "Bia Souza" || member != "Bia Souza" {
+		t.Errorf("account %q, member %q", account, member)
+	}
+}
+
+// A request authenticated before a nickname change enters the room only after it.
+func TestEnteringARoomUsesTheNicknameOfNow(t *testing.T) {
+	as := newAccountServer(t)
+	as.withRooms()
+	a := as.store.AddAccount(account.Account{Email: "bia@exemplo.com", Nickname: "bia"})
+	token := as.sessionFor(t, "bia@exemplo.com")
+	req := as.authed(t, http.MethodPost, "/v2/rooms", token, createRoomRequest{Name: "Sexta"})
+	id, _, err := as.accounts.Authenticate(req.Context(), token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := as.accounts.SetNickname(req.Context(), a, "Bia Souza"); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	as.handleCreateRoom(rec, req.WithContext(context.WithValue(req.Context(), identityKey{}, id)))
+	if room := decode[roomJSON](t, rec.Body.Bytes()); room.Members[0].Nickname != "Bia Souza" {
+		t.Errorf("entered as %q", room.Members[0].Nickname)
 	}
 }

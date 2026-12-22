@@ -266,24 +266,33 @@ func (s *server) handleMe(w http.ResponseWriter, r *http.Request) {
 	respond(w, toAccountJSON(identityFrom(r.Context()).Account))
 }
 
-// handleUpdateAccount changes the nickname on the account first, so that a failure halfway leaves
-// the same request to try again.
+// handleUpdateAccount changes the nickname on the account last: after a failure halfway the app
+// still shows the old one, and saving again finishes the change.
 func (s *server) handleUpdateAccount(w http.ResponseWriter, r *http.Request) {
 	var p accountUpdateRequest
 	if !decodeRequest(w, r, &p) {
 		return
 	}
-	a := identityFrom(r.Context()).Account
-	if s.rooms != nil && s.nicknameFailed(w, s.rooms.CheckNickname(r.Context(), a.ID, p.Nickname)) {
+	nickname, ok := account.CleanNickname(p.Nickname)
+	if !ok {
+		s.nicknameFailed(w, account.ErrInvalidNickname)
 		return
 	}
-	a, err := s.accounts.SetNickname(r.Context(), a, p.Nickname)
+	a := identityFrom(r.Context()).Account
+	// An app that hangs up doesn't stop it halfway.
+	ctx := context.WithoutCancel(r.Context())
+	s.nicknames.Lock()
+	defer s.nicknames.Unlock()
+	if s.rooms != nil {
+		if s.nicknameFailed(w, s.rooms.CheckNickname(ctx, a.ID, nickname)) || s.nicknameFailed(w, s.rooms.Rename(ctx, a.ID, nickname)) {
+			return
+		}
+	}
+	a, err := s.accounts.SetNickname(ctx, a, nickname)
 	if s.nicknameFailed(w, err) {
 		return
 	}
-	if s.rooms != nil && s.nicknameFailed(w, s.rooms.Rename(r.Context(), a.ID, a.Nickname)) {
-		return
-	}
+	s.roomEvents.Notify(rooms.SignalAccount, a.ID)
 	respond(w, toAccountJSON(a))
 }
 
