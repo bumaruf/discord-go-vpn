@@ -108,12 +108,10 @@ it('copies my address, a member’s and the invitation, and confirms each', asyn
   expect(shownToast()?.text).toMatch(/^Convite copiado/)
 })
 
-it('offers the invitation in the list to someone alone in the room', async () => {
-  await open({ name: 'room', id: valheim.id })
+it('invites only by the button at the top, even with nobody else online', async () => {
+  await open({ name: 'room', id: minecraft.id })
+  expect([...document.querySelectorAll('button')].filter((b) => /convi/i.test(b.textContent!)).map((b) => b.textContent)).toEqual(['Convidar'])
   expect(document.body.textContent).not.toContain('Ninguém mais online agora')
-  await pick(minecraft)
-  await click('Copiar convite')
-  expect(copyText).toHaveBeenLastCalledWith(expect.stringContaining('/s/H9P3ZD'))
 })
 
 it('closes the new room screen back on the room it covered', async () => {

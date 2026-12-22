@@ -138,6 +138,100 @@ it('shows the new code', async () => {
   expect(shownToast()?.text).toBe('Código trocado. O antigo não funciona mais.')
 })
 
+const lateList = () => new Promise<Room[]>(() => {})
+const code = () => drawer()!.querySelector('[aria-live]')!.textContent
+
+it.each<[string, () => Promise<Room[]>]>([
+  ['is late', lateList],
+  ['fails', refuse('o servidor não respondeu')],
+])('shows and invites with each new code while the list %s', async (_, rooms) => {
+  await manage()
+  api.rooms = rooms
+  await click('Trocar o código')
+  expect(code()).toBe('W5J-8QZ')
+  rotateCode.mockImplementation(async () => change({ code: 'H2P9TX' }))
+  await click('Trocar o código')
+  expect(code()).toBe('H2P-9TX')
+
+  rotateCode.mockImplementation(refuse('o servidor não respondeu'))
+  await click('Trocar o código')
+  expect(code()).toBe('H2P-9TX')
+  expect(errors()).toContain('O servidor não respondeu.')
+
+  const copyText = vi.fn(async (_: string) => true)
+  api.copyText = copyText
+  await click('Fechar')
+  await click('Convidar')
+  expect(copyText.mock.lastCall![0]).toContain('H2P9TX')
+})
+
+it('does not go back to the code of a list asked before the change', async () => {
+  await manage()
+  const before = list
+  let answer = () => {}
+  api.rooms = () => new Promise((done) => (answer = () => done(before)))
+  await act(async () => actor.emit('rooms', null))
+  const answerOld = answer
+  await click('Trocar o código')
+  await act(async () => answerOld())
+  expect(code()).toBe('W5J-8QZ')
+})
+
+it('goes through no other limit when one is chosen again', async () => {
+  await manage()
+  const answers: (() => void)[] = []
+  updateRoom.mockImplementation((_, __, max) => new Promise((done) => answers.push(() => done(change({ max_members: max })))))
+  for (const name of ['16', '32', '16']) await click(name)
+  for (const i of [0, 1, 2]) {
+    await act(async () => answers[i]())
+    expect(limit()).toBe('16')
+  }
+})
+
+it('waits for a change still on its way when the drawer opens again', async () => {
+  await manage()
+  let answer = () => {}
+  rotateCode.mockImplementationOnce(() => new Promise((done) => (answer = () => done(change({ code: 'W5J8QZ' })))))
+  await click('Trocar o código')
+  await click('Fechar')
+  await click('Gerenciar a sala')
+  rotateCode.mockImplementation(async () => change({ code: 'H2P9TX' }))
+  await click('Trocar o código')
+  expect(rotateCode).toHaveBeenCalledTimes(1)
+  await act(async () => answer())
+  expect(rotateCode).toHaveBeenCalledTimes(2)
+  expect(code()).toBe('H2P-9TX')
+})
+
+it('does not bring back a room gone while a change was on its way', async () => {
+  await manage()
+  let answer = () => {}
+  rotateCode.mockImplementation(() => new Promise((done) => (answer = () => done({ ...mine, code: 'W5J8QZ' }))))
+  await click('Trocar o código')
+  list = [valheim]
+  await act(async () => actor.emit('rooms', null))
+  api.rooms = lateList
+  await act(async () => answer())
+  expect(document.querySelector(`button[title="${mine.name}"]`)).toBeNull()
+})
+
+it('shows the name, the limit, who left and the new owner while the list is late', async () => {
+  await manage()
+  api.rooms = lateList
+  await act(() => actor.fill('Nome', 'CS de sábado'))
+  await click('Salvar')
+  expect(drawer()!.querySelector('h2')!.textContent).toBe('Gerenciar CS de sábado')
+  await click('16')
+  expect(limit()).toBe('16')
+  await click('Tirar Duda da sala')
+  await click('Tirar')
+  expect(button('Tirar Duda da sala')).toBeUndefined()
+  await click('Passar a sala para Bia')
+  await click('Passar')
+  expect(button('Sair da sala')).toBeDefined()
+  expect(button('Gerenciar a sala')).toBeUndefined()
+})
+
 it('takes someone out only after asking in their row, and stays open', async () => {
   await manage()
   await click('Tirar Duda da sala')
