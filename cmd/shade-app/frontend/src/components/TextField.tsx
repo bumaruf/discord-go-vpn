@@ -4,7 +4,6 @@ import { cn } from './cn'
 const sizes = {
   md: 'h-10 rounded-[10px] px-3 text-sm',
   lg: 'h-11 rounded-[10px] px-3.5 text-[15px]',
-  digits: 'h-18 rounded-xl px-4 text-center font-mono text-4xl font-medium tracking-[0.5em] tabular-nums',
 }
 
 /**

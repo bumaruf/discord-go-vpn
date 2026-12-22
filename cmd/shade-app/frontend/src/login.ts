@@ -48,16 +48,6 @@ export function resendText(waitMs: number): string {
   return waitMs > 0 ? `Reenviar em ${minutesAndSeconds(Math.ceil(waitMs / 1000))}` : 'Reenviar código'
 }
 
-/** A code split into its boxes, one digit each. */
-export function codeBoxes(code: string): string[] {
-  return code.replace(/\s/g, '').split('')
-}
-
-/** What a screen reader says for the boxes: the digits one by one. */
-export function codeLabel(code: string): string {
-  return `Código ${codeBoxes(code).join(' ')}`
-}
-
 /** A server without the https:// every server has. */
 function bareServer(server: string): string {
   return server.replace(/^https:\/\//, '').replace(/\/+$/, '')

@@ -44,7 +44,7 @@ export const say = {
 
 const isSize = (n) => Number.isSafeInteger(n) && n >= 0
 const known = {
-  file: ({ name, size }) => typeof name === 'string' && name !== '' && isSize(size),
+  file: ({ name, size, files = 1 }) => typeof name === 'string' && name !== '' && isSize(size) && isSize(files) && files > 0,
   end: ({ sha256 }) => /^[0-9a-f]{64}$/.test(sha256),
   stop: ({ reason }) => ['cancelled', 'replaced', 'file_changed'].includes(reason),
 }
@@ -224,6 +224,12 @@ export function formatBytes(bytes) {
   return `${n.toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${units[unit]}`
 }
 
+const fileCount = (n) => `${n.toLocaleString('pt-BR')} ${n === 1 ? 'arquivo' : 'arquivos'}`
+
+/** Under the name: "1,40 GB", or what is in the .zip the app makes of a folder or several files. */
+export const contentText = ({ size, files }) =>
+  files ? `Um .zip com ${fileCount(files)}, ${formatBytes(size)}` : formatBytes(size)
+
 export function formatDuration(seconds) {
   if (seconds < 60) return `${Math.max(1, Math.round(seconds))} s`
   if (seconds < 3600) return `${Math.round(seconds / 60)} min`
@@ -238,9 +244,10 @@ const connections = {
 }
 
 /** What a person who tests may send on: no name, address or link in it. */
-export function report({ outcome, size, received, seconds, connection, browser, publicAddress }) {
+export function report({ outcome, size, files, received, seconds, connection, browser, publicAddress }) {
   const lines = [['Resultado', outcome]]
   if (size !== undefined) lines.push(['Tamanho', formatBytes(size)])
+  if (files) lines.push(['Conteúdo', `.zip com ${fileCount(files)}`])
   if (received && received !== size) lines.push(['Chegou', formatBytes(received)])
   if (received && seconds) lines.push(['Velocidade média', `${formatBytes(received / seconds)}/s`])
   lines.push(['Conexão', Object.hasOwn(connections, connection) ? connections[connection] : 'nenhuma'])

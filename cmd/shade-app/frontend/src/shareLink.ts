@@ -1,21 +1,38 @@
 import type { ShareLink, ShareOutcome, ShareResult } from './api'
-import { formatBytes } from './format'
-import { clock } from './transfer'
+import { fileCount, formatBytes } from './format'
 
-/** How the last download went: said on the card, and short in the report. */
-const outcomes: Record<ShareOutcome, { text: string; report: string }> = {
-  done: { text: 'O arquivo chegou inteiro.', report: 'chegou inteiro' },
-  cancelled: { text: 'Você cancelou o envio e encerrou o link.', report: 'cancelado por quem envia' },
-  refused: { text: 'Quem estava baixando cancelou.', report: 'cancelado por quem baixa' },
+/** How the last download went: said on the screen, and short in the report. */
+const outcomes: Record<ShareOutcome, { title: string; text: string; report: string }> = {
+  done: { title: 'Chegou inteiro', text: 'O link continua valendo até você encerrar.', report: 'chegou inteiro' },
+  cancelled: { title: 'Envio cancelado', text: 'O link foi encerrado.', report: 'cancelado por quem envia' },
+  refused: {
+    title: 'Download cancelado',
+    text: 'Quem estava baixando cancelou. O link continua valendo.',
+    report: 'cancelado por quem baixa',
+  },
   no_path: {
-    text: 'Abriram o link, mas não deu para conectar direto: a sua rede ou a da outra pessoa não deixa. Em outra rede pode funcionar.',
+    title: 'Não deu para conectar direto',
+    text: 'Abriram o link, mas a sua rede ou a da outra pessoa não deixa. Em outra rede pode funcionar.',
     report: 'sem caminho direto',
   },
-  dropped: { text: 'A conexão caiu no meio do download. A pessoa pode abrir o link de novo.', report: 'a conexão caiu' },
-  file_changed: { text: 'O arquivo mudou neste PC. Encerre este link e gere outro.', report: 'o arquivo mudou' },
-  disk: { text: 'O navegador da outra pessoa não conseguiu gravar o arquivo.', report: 'não deu para gravar' },
+  dropped: {
+    title: 'A conexão caiu no meio do download',
+    text: 'A pessoa pode abrir o link de novo. O download recomeça do início.',
+    report: 'a conexão caiu',
+  },
+  file_changed: {
+    title: 'O arquivo mudou',
+    text: 'Ele não é mais o mesmo neste PC. Encerre este link e gere outro.',
+    report: 'o arquivo mudou',
+  },
+  disk: {
+    title: 'Não deu para gravar',
+    text: 'O navegador da outra pessoa não conseguiu gravar o arquivo.',
+    report: 'não deu para gravar',
+  },
   too_large: {
-    text: 'O navegador da outra pessoa não guarda um arquivo deste tamanho. Peça para abrir no Chrome ou no Edge de um PC.',
+    title: 'Grande demais para o navegador',
+    text: 'Peça para a pessoa abrir o link no Chrome ou no Edge de um PC.',
     report: 'grande demais para o navegador',
   },
 }
@@ -29,7 +46,16 @@ const connections: Record<NonNullable<ShareResult['connection']>, string> = {
 
 const systems: Record<string, string> = { linux: 'Linux', windows: 'Windows' }
 
-export const resultText = (r: ShareResult) => outcomes[r.outcome].text
+export const resultTitle = (r: ShareResult) => outcomes[r.outcome].title
+
+export const resultText = (r: ShareResult, link: ShareLink) =>
+  link.files && r.changed
+    ? `${r.changed} não é mais o mesmo neste PC. Encerre este link e gere outro.`
+    : outcomes[r.outcome].text
+
+/** Under the name: "1,40 GB", or what is in the .zip too. */
+export const contentText = (link: ShareLink) =>
+  [link.files && `.zip com ${fileCount(link.files)}`, formatBytes(link.size)].filter(Boolean).join(' · ')
 
 /** What a person who tests may send on: no name, address or link in it. */
 export function shareReport(link: ShareLink, r: ShareResult, version: string): string {
@@ -37,6 +63,7 @@ export function shareReport(link: ShareLink, r: ShareResult, version: string): s
     ['Resultado', outcomes[r.outcome].report],
     ['Tamanho', formatBytes(link.size)],
   ]
+  if (link.files) lines.push(['Conteúdo', `.zip com ${fileCount(link.files)}`])
   if (r.bytes > 0 && r.bytes < link.size) lines.push(['Enviado', formatBytes(r.bytes)])
   if (r.bytes > 0 && r.seconds > 0) lines.push(['Velocidade média', `${formatBytes(r.bytes / r.seconds)}/s`])
   lines.push(
@@ -51,5 +78,25 @@ export function shareReport(link: ShareLink, r: ShareResult, version: string): s
 /** "hoje às 18:20" or "amanhã às 18:20": a link lasts a day at most. */
 export function validUntil(iso: string, now = new Date()): string {
   const day = new Date(iso).toDateString() === now.toDateString() ? 'hoje' : 'amanhã'
-  return `${day} às ${clock(iso)}`
+  return `${day} às ${new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+}
+
+/** How many bytes were sent when. */
+export type Sample = { at: number; sent: number }
+
+const speedWindowMs = 3000
+const leastSpeedMs = 1000
+
+/** Adds a sample, dropping those speed no longer looks at: it starts from the last one before its window. */
+export function withSample(samples: Sample[], sample: Sample): Sample[] {
+  const kept = samples.filter((_, i) => i === samples.length - 1 || samples[i + 1].at > sample.at - 2 * speedWindowMs)
+  return [...kept, sample]
+}
+
+/** Bytes per second over the last seconds, so uneven bursts read as one speed; null too early to say. */
+export function speed(samples: Sample[], now: number): number | null {
+  const past = samples.filter((s) => s.at <= now)
+  const start = past.filter((s) => s.at <= now - speedWindowMs).at(-1) ?? past[0]
+  if (!start || now - start.at < leastSpeedMs) return null
+  return ((past[past.length - 1].sent - start.sent) * 1000) / Math.min(now - start.at, speedWindowMs)
 }

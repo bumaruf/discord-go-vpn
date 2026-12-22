@@ -24,7 +24,6 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/rooms"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/settings"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/store"
-	"github.com/bumaruf/discord-go-vpn/internal/provisiond/transfers"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/wireguard"
 )
 
@@ -66,8 +65,7 @@ type server struct {
 	admin    store.AdminData // nil without a database
 	settings *settings.Service
 
-	rooms           *rooms.Service     // nil without rooms
-	transfers       *transfers.Service // nil without rooms
+	rooms           *rooms.Service // nil without rooms
 	roomConns       *rooms.Connections
 	roomEvents      *rooms.Broker
 	roomsEndpoint   string
@@ -101,7 +99,6 @@ type Options struct {
 	Rooms           *rooms.Service
 	RoomConnections *rooms.Connections
 	RoomEvents      *rooms.Broker
-	Transfers       *transfers.Service // nil without rooms
 	Links           *links.Service
 	RoomsEndpoint   string
 	RoomsPublicKey  string
@@ -135,7 +132,6 @@ func New(o Options) http.Handler {
 		rooms:          o.Rooms,
 		roomConns:      o.RoomConnections,
 		roomEvents:     o.RoomEvents,
-		transfers:      o.Transfers,
 		roomsEndpoint:  o.RoomsEndpoint,
 		roomsPublicKey: o.RoomsPublicKey,
 

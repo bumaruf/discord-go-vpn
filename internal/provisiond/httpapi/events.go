@@ -70,7 +70,7 @@ func (s *server) handleActivity(w http.ResponseWriter, r *http.Request) {
 	respond(w, out)
 }
 
-// handleEvents streams what changed for the account over SSE: "rooms", "transfers" and "account"
+// handleEvents streams what changed for the account over SSE: "rooms" and "account"
 // ask the app to fetch those again; "peers" carries its connected room-mates, sent first on every stream.
 func (s *server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	fl, ok := w.(http.Flusher)
@@ -131,9 +131,6 @@ func (s *server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			}
 			sig := sub.Take()
 			if sig&rooms.SignalRooms != 0 && !writeEvent(w, fl, "rooms", []byte("{}")) {
-				return
-			}
-			if sig&rooms.SignalTransfers != 0 && !writeEvent(w, fl, "transfers", []byte("{}")) {
 				return
 			}
 			if sig&rooms.SignalAccount != 0 && !writeEvent(w, fl, "account", []byte("{}")) {

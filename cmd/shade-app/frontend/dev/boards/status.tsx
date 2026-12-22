@@ -76,7 +76,7 @@ export default {
     render: () => (
       <Frame>
         <Row name="toast()">
-          <Button onClick={() => toast('Código copiado. Mande para quem vai receber.')}>Copiar código</Button>
+          <Button onClick={() => toast('Link copiado. Mande para quem vai baixar.')}>Copiar código</Button>
         </Row>
       </Frame>
     ),

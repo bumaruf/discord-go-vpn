@@ -1,27 +1,28 @@
-// Captures boards at the window's size and at the least height it takes on a short screen, and
-// says which ones scroll:
-//   npm run capture -- [<board or prefix>...] [--out <dir>] [--reduced-motion]
+// Captures boards at the app's window sizes, or at the ones given:
+//   npm run capture -- [<board or prefix>...] [--out <dir>] [--size <w>x<h>]... [--reduced-motion]
 // Uses Playwright's headless Chromium, or the one in CHROMIUM.
 import { spawn } from 'node:child_process'
-import { globSync, mkdirSync, writeFileSync } from 'node:fs'
+import { globSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { parseArgs } from 'node:util'
 import { createServer } from 'vite'
 
-const sizes = [
-  [880, 640],
-  [880, 464],
-]
+// The window's (internal/window/size.go), and what it shrinks to on 1366x768 at 150%.
+const sizesOfTheApp = JSON.parse(readFileSync(new URL('sizes.json', import.meta.url), 'utf8'))
 
 const { values, positionals: wanted } = parseArgs({
   allowPositionals: true,
   options: {
     out: { type: 'string', default: 'dev/captures' },
+    size: { type: 'string', multiple: true, default: sizesOfTheApp },
     'reduced-motion': { type: 'boolean', default: false },
   },
 })
+
+const sizes = values.size.map((size) => size.split('x').map(Number))
+if (sizes.some(([width, height]) => !(width > 0 && height > 0))) throw new Error('--size takes <width>x<height>')
 
 // In the page: the board is ready once its play ended and its entrances are over.
 const settle = `(async () => {

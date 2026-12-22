@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import loginLinks from '../../../../testdata/contracts/login-qr-link.json'
 import {
-  codeBoxes,
-  codeLabel,
   emailError,
   keyInText,
   loginIntro,
@@ -17,22 +15,6 @@ import {
   resendText,
   serverLabel,
 } from './login'
-
-describe('codeBoxes', () => {
-  it('puts each digit of the code in its own box', () => {
-    expect(codeBoxes('4821')).toEqual(['4', '8', '2', '1'])
-  })
-
-  it('ignores spaces around and inside the code', () => {
-    expect(codeBoxes(' 48 21 ')).toEqual(['4', '8', '2', '1'])
-  })
-})
-
-describe('codeLabel', () => {
-  it('reads the whole code digit by digit', () => {
-    expect(codeLabel('4821')).toBe('Código 4 8 2 1')
-  })
-})
 
 describe('serverLabel', () => {
   it('shows the server typed or saved', () => {

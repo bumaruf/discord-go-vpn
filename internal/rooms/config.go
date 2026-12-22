@@ -58,26 +58,18 @@ func Addresses(addresses, routes []string) ([]netip.Prefix, error) {
 	return out, nil
 }
 
-// PairRange holds file transfers' pair addresses, which no room uses: a pair is reached
-// only through its direct peer, so nothing of a transfer can go through the relay.
-var PairRange = netip.MustParsePrefix("10.20.0.0/24")
-
-// Routes returns the rooms' networks behind addresses, which the relay carries. A pair
-// address never gets one, even when the server hands one out by mistake: a transfer must
-// fail rather than cross the relay.
+// Routes returns the rooms' networks behind addresses, which the relay carries.
 func Routes(addresses []netip.Prefix) []netip.Prefix {
-	out := make([]netip.Prefix, 0, len(addresses))
-	for _, a := range addresses {
-		if !PairRange.Contains(a.Addr()) {
-			out = append(out, a.Masked())
-		}
+	out := make([]netip.Prefix, len(addresses))
+	for i, a := range addresses {
+		out[i] = a.Masked()
 	}
 	return out
 }
 
 // TakesBroadcasts says whether 255.255.255.255 goes to the rooms instead of the PC's own LAN:
-// only with an address in some room, which a transfer's pair is not.
-func (c Config) TakesBroadcasts() bool { return len(Routes(c.Addresses)) > 0 }
+// only with an address in some room.
+func (c Config) TakesBroadcasts() bool { return len(c.Addresses) > 0 }
 
 // uapiDelta writes the UAPI that takes a device configured with prev to next
 // without touching peers that stay, so their sessions survive a room change.

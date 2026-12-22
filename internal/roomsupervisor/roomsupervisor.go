@@ -10,7 +10,6 @@ import (
 	"errors"
 	"net/netip"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -41,8 +40,6 @@ type Status struct {
 	Addresses []netip.Prefix
 	// Direct lists the accounts whose device is reached without the relay.
 	Direct []string
-	// DirectPairs lists the transfers whose pair is reached directly, the only way it can be.
-	DirectPairs []string
 	// SwitchedOff lists the ids of the rooms turned off on this device; never nil from Updates.
 	SwitchedOff []string
 	Since       time.Time
@@ -108,29 +105,7 @@ const (
 
 // dropConnection clears what only a connected session has.
 func (st *Status) dropConnection() {
-	st.Addresses, st.Direct, st.DirectPairs = nil, nil, nil
-}
-
-// Pair is a file transfer's peer: the other device, reached only by a direct path.
-//
-// Its address goes on the interface as a /32, so pairs never share a subnet; the interface
-// routes PairRange, and a connection to the other device binds this pair address as its source.
-type Pair struct {
-	// ID is the transfer's id.
-	ID        string `json:"id"`
-	PublicKey string `json:"pubkey"`
-	// Endpoints are the candidates, LAN first, then the public one.
-	Endpoints []string `json:"endpoints"`
-	// Address is this device's pair address; PeerAddress the other device's.
-	Address     netip.Addr `json:"address"`
-	PeerAddress netip.Addr `json:"peer_address"`
-}
-
-// Valid says both addresses are pair addresses: one elsewhere would take that address's
-// traffic, a room-mate's for instance, to this peer.
-func (p Pair) Valid() bool {
-	return p.ID != "" && p.PublicKey != "" && p.Address != p.PeerAddress &&
-		rooms.PairRange.Contains(p.Address) && rooms.PairRange.Contains(p.PeerAddress)
+	st.Addresses, st.Direct = nil, nil
 }
 
 type Supervisor struct {
@@ -139,11 +114,8 @@ type Supervisor struct {
 
 	mu     sync.Mutex
 	status Status
-	pairs  map[string]Pair
 	// switchedOff is sorted, never nil and replaced whole, so it is shared without copying.
 	switchedOff []string
-	// pairsChanged wakes the session when a pair comes or goes.
-	pairsChanged chan struct{}
 	// selected wakes Run when the rooms turned off change.
 	selected chan struct{}
 	// refresh asks for a renewal or a reconnection now.
@@ -163,15 +135,13 @@ func New(opts Options) *Supervisor {
 		opts.Open = func() (Interface, error) { return rooms.Open() }
 	}
 	return &Supervisor{
-		opts:         opts,
-		updates:      make(chan Status, 8),
-		refresh:      make(chan struct{}, 1),
-		pairs:        map[string]Pair{},
-		switchedOff:  selection(opts.SwitchedOff),
-		pairsChanged: make(chan struct{}, 1),
-		selected:     make(chan struct{}, 1),
-		now:          time.Now,
-		after:        time.After,
+		opts:        opts,
+		updates:     make(chan Status, 8),
+		refresh:     make(chan struct{}, 1),
+		switchedOff: selection(opts.SwitchedOff),
+		selected:    make(chan struct{}, 1),
+		now:         time.Now,
+		after:       time.After,
 		pathTicker: func() (<-chan time.Time, func()) {
 			t := time.NewTicker(pathEvery)
 			return t.C, t.Stop
@@ -221,44 +191,6 @@ func wake(ch chan struct{}) {
 	}
 }
 
-// SetPair adds a transfer's pair, or replaces the one with its ID, in this connection and
-// in those that follow a reconnection.
-// A pair that isn't Valid, or that reuses another pair's address, is refused.
-func (s *Supervisor) SetPair(p Pair) bool {
-	if !p.Valid() {
-		return false
-	}
-	s.mu.Lock()
-	for id, other := range s.pairs {
-		if id != p.ID && (other.Address == p.Address || other.PeerAddress == p.PeerAddress) {
-			s.mu.Unlock()
-			return false
-		}
-	}
-	s.pairs[p.ID] = p
-	s.mu.Unlock()
-	wake(s.pairsChanged)
-	return true
-}
-
-func (s *Supervisor) RemovePair(id string) {
-	s.mu.Lock()
-	delete(s.pairs, id)
-	s.mu.Unlock()
-	wake(s.pairsChanged)
-}
-
-func (s *Supervisor) currentPairs() []Pair {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := make([]Pair, 0, len(s.pairs))
-	for _, p := range s.pairs {
-		out = append(out, p)
-	}
-	slices.SortFunc(out, func(a, b Pair) int { return strings.Compare(a.ID, b.ID) })
-	return out
-}
-
 func (s *Supervisor) publish(update func(*Status)) {
 	s.mu.Lock()
 	update(&s.status)
@@ -286,7 +218,8 @@ func (s *Supervisor) Run(ctx context.Context) error {
 		switch {
 		case ctx.Err() != nil:
 			s.publish(func(st *Status) {
-				st.State, st.Addresses, st.Direct, st.DirectPairs, st.Since = StateStopped, nil, nil, nil, s.now()
+				st.State, st.Since = StateStopped, s.now()
+				st.dropConnection()
 			})
 			return nil
 		case errors.Is(err, ErrSignedOut):
@@ -367,7 +300,6 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 	var addresses []netip.Prefix
 	var on func(netip.Addr) bool // set by configure
 	var roomMates []apiclient.Peer
-	var pairs []Pair
 	setMembers := func() {
 		var mates []rooms.Member
 		clear(accounts)
@@ -377,36 +309,23 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 				accounts[p.PubKey] = p.AccountID
 			}
 		}
-		pairs = s.currentPairs()
-		paths.SetMembers(withPairs(mates, pairs), s.now())
+		paths.SetMembers(mates, s.now())
 	}
 	apply := func() error {
 		relay.AllowedIPs = rooms.Routes(addresses)
 		peers := append([]rooms.Peer{relay}, paths.Peers()...)
-		all := slices.Clone(addresses)
-		for _, p := range pairs {
-			all = append(all, netip.PrefixFrom(p.Address, p.Address.BitLen()))
-		}
-		if err := iface.Apply(rooms.Config{PrivateKey: priv, Addresses: all, Peers: peers}); err != nil {
+		if err := iface.Apply(rooms.Config{PrivateKey: priv, Addresses: addresses, Peers: peers}); err != nil {
 			return err
 		}
-		reached := paths.Direct()
-		var direct, directPairs []string
-		for _, key := range reached {
-			if id, ok := accounts[key]; ok {
-				direct = append(direct, id)
-			}
-		}
-		for _, p := range pairs {
-			if slices.Contains(reached, p.PublicKey) {
-				directPairs = append(directPairs, p.ID)
-			}
+		var direct []string
+		for _, key := range paths.Direct() {
+			direct = append(direct, accounts[key])
 		}
 		s.publish(func(st *Status) {
 			if st.State != StateConnected {
 				st.Since = s.now()
 			}
-			st.State, st.Addresses, st.Direct, st.DirectPairs, st.LastError = StateConnected, addresses, direct, directPairs, nil
+			st.State, st.Addresses, st.Direct, st.LastError = StateConnected, addresses, direct, nil
 		})
 		return nil
 	}
@@ -478,11 +397,6 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 		case <-iface.Closed():
 			return true, errors.New("a interface das salas caiu")
 		case roomMates = <-peerLists:
-			setMembers()
-			if err := apply(); err != nil {
-				return true, err
-			}
-		case <-s.pairsChanged:
 			setMembers()
 			if err := apply(); err != nil {
 				return true, err
@@ -673,28 +587,6 @@ func member(p apiclient.Peer, on func(netip.Addr) bool) rooms.Member {
 		}
 	}
 	return m
-}
-
-// withPairs adds the pairs to the members: a pair whose device is also a room-mate's
-// shares its peer, since a key has one peer, and adds its address and candidates to it.
-// Both sides of a pair have direct connections on, so its candidates may serve the
-// room-mate's addresses too.
-func withPairs(members []rooms.Member, pairs []Pair) []rooms.Member {
-	for _, p := range pairs {
-		i := slices.IndexFunc(members, func(m rooms.Member) bool { return m.PublicKey == p.PublicKey })
-		if i < 0 {
-			members = append(members, rooms.Member{PublicKey: p.PublicKey})
-			i = len(members) - 1
-		}
-		m := &members[i]
-		m.Addresses = append(m.Addresses, p.PeerAddress)
-		for _, e := range p.Endpoints {
-			if e != "" && !slices.Contains(m.Endpoints, e) {
-				m.Endpoints = append(m.Endpoints, e)
-			}
-		}
-	}
-	return members
 }
 
 // directory lists the members of the rooms this device is connected to.

@@ -102,27 +102,6 @@ export type CodeRefusal = { error: string; over: boolean }
 export type LoginQR = { code: string; expires_at: string }
 export type Link = { code: string; server: string; server_host: string }
 
-export type TransferStage = 'starting' | 'offered' | 'claimed' | 'connecting' | 'moving' | 'done' | 'failed' | 'cancelled'
-
-export type Transfer = {
-  id: string
-  role: 'sender' | 'receiver'
-  stage: TransferStage
-  code?: string
-  expires_at?: string
-  peer?: string
-  /** The only file or folder at the top: absent when there are several, or before a receiver knows it. */
-  name?: string
-  folder?: boolean
-  files: number
-  bytes: number
-  progress?: { done: number; total: number }
-  /** Where a receiver saves, and the names the dragged files and folders got there. */
-  dir?: string
-  saved?: string[]
-  error?: string
-}
-
 export type ShareOutcome = 'done' | 'cancelled' | 'refused' | 'no_path' | 'dropped' | 'file_changed' | 'disk' | 'too_large'
 
 /** How a download through a share link went, for the person's report. */
@@ -135,15 +114,19 @@ export type ShareResult = {
   /** This PC learned its public address, without which only its own network connects. */
   public_address: boolean
   system: string
+  /** The file of a file_changed: for the screen, never for the report. */
+  changed?: string
 }
 
-/** A link that sends one file to a browser. */
+/** A link that sends a file, or several as one .zip, to a browser. */
 export type ShareLink = {
   stage: 'preparing' | 'ready' | 'opened' | 'sending' | 'ended' | 'failed'
   url?: string
   expires_at?: string
   name: string
   size: number
+  /** How many files the .zip holds; absent for a file sent as it is. */
+  files?: number
   sent: number
   last?: ShareResult
   error?: string
@@ -186,22 +169,16 @@ export const api = {
   /** Resolves once the service saved it. */
   setUpdateChannel: (channel: UpdateChannel): Promise<void> => core('SetUpdateChannel', channel),
   restartService: (): Promise<void> => core('RestartService'),
-  transfers: async (): Promise<Transfer[]> => (await core('Transfers')) ?? [],
-  sendFiles: (paths: string[]): Promise<Transfer> => core('SendFiles', paths),
-  /** Sends a stopped send's files again, from the start and with another code. */
-  resendFiles: (id: string): Promise<Transfer> => core('ResendFiles', id),
-  claimTransfer: (code: string): Promise<Transfer> => core('ClaimTransfer', code),
-  acceptTransfer: (id: string): Promise<void> => core('AcceptTransfer', id),
-  declineTransfer: (id: string): Promise<void> => core('DeclineTransfer', id),
-  cancelTransfer: (id: string): Promise<void> => core('CancelTransfer', id),
-  dismissTransfer: (id: string): Promise<void> => core('DismissTransfer', id),
   currentShareLink: (): Promise<ShareLink | null> => core('CurrentShareLink'),
-  startShareLink: (path: string): Promise<void> => core('StartShareLink', path),
+  startShareLink: (paths: string[]): Promise<void> => core('StartShareLink', paths),
   closeShareLink: (): Promise<void> => core('CloseShareLink'),
+  /** Without the system's title bar, the page draws the window's buttons and drags it. */
+  frameless: (): Promise<boolean> => shell('Frameless'),
+  minimiseWindow: (): Promise<void> => shell('MinimiseWindow'),
+  /** Leaves the app in the tray. */
+  closeWindow: (): Promise<void> => shell('CloseWindow'),
   /** Asks for files in the system's dialog; none when the person cancels. */
   pickFiles: async (): Promise<string[]> => (await shell('PickFiles')) ?? [],
-  /** Asks for one file; empty when the person cancels. */
-  pickFile: (): Promise<string> => shell('PickFile'),
   copyText: (text: string): Promise<boolean> => shell('CopyText', text),
   autostart: (): Promise<boolean> => shell('Autostart'),
   setAutostart: (on: boolean): Promise<void> => shell('SetAutostart', on),
@@ -209,7 +186,7 @@ export const api = {
 
 /** Listens to an event from internal/desktop; returns the unsubscribe. */
 export function on<T>(
-  name: 'state' | 'rooms' | 'link' | 'transfers' | 'share_link' | 'files_dropped',
+  name: 'state' | 'rooms' | 'link' | 'share_link' | 'files_dropped',
   fn: (data: T) => void,
 ): () => void {
   return Events.On(name, (ev: { data: unknown }) => fn(ev.data as T))

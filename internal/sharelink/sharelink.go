@@ -1,5 +1,6 @@
-// Package sharelink sends one file from this PC to a browser that opens a link, straight from one
-// to the other over WebRTC, which provisiond only introduces. A link serves one download at a time, for as long as Run runs.
+// Package sharelink sends a file, or several as one .zip, from this PC to a browser that opens a
+// link, straight from one to the other over WebRTC, which provisiond only introduces. A link serves
+// one download at a time, for as long as Run runs.
 package sharelink
 
 import (
@@ -40,7 +41,7 @@ type API interface {
 // Events tell what happens to the link; every function is optional.
 type Events struct {
 	Ready func(url string, expiresAt time.Time)
-	// Opened: a browser is connected and sees the file's name and size.
+	// Opened: a browser is connected and sees the content's name and size.
 	Opened func()
 	// Started: it asked for the file.
 	Started  func()
@@ -49,10 +50,10 @@ type Events struct {
 	Ended func(Result)
 }
 
-// Link is one file offered by one link.
+// Link is one content offered by one link.
 type Link struct {
-	API  API
-	File File
+	API     API
+	Content Content
 	// Site is where the page lives, such as https://shade.bumaruf.dev.
 	Site   string
 	Events Events
@@ -212,7 +213,7 @@ func (d *door) host(ctx context.Context, s, before *guest, offer apiclient.Share
 			return
 		}
 	}
-	v, err := newVisit(l.File, waits, engine, stun)
+	v, err := newVisit(l.Content, waits, engine, stun)
 	if err != nil {
 		log.Printf("share link: opening a visit: %v", err)
 		d.refuse(answering, offer, apiclient.ShareRefusedFailed)

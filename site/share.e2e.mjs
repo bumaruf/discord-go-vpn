@@ -1,15 +1,16 @@
 // The share page in a real Chromium, against the real Go sender and the real routes:
 //   npm run e2e
-//   SHARE_SIZE=1073741824 node --test --test-name-pattern=whole share.e2e.mjs   a large file and the tab's memory
+//   SHARE_SIZE=1073741824 node --test --test-name-pattern=whole share.e2e.mjs   a large file and the memory of both sides
+//   SHARE_SIZE=5368709120 node --test --test-name-pattern=folder share.e2e.mjs   the same in a .zip, past zip64's 4 GB
 // Uses Playwright's Chromium, or the one in CHROMIUM. The page comes from wrangler, so its headers
 // are the published ones; everything it leaves behind goes with a temporary folder.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomFillSync } from 'node:crypto'
-import { createReadStream, globSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { createReadStream, globSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { createInterface } from 'node:readline'
 import { after, before, test } from 'node:test'
 import { chromium } from 'playwright-core'
@@ -38,10 +39,10 @@ async function until(what, find, patience = 30_000) {
 
 const heard = (event) => until(event, () => events.find((e) => e.event === event))
 
-/** Ends the link of the last test and starts one for this. */
-async function newLink() {
+/** Ends the link of the last test and starts one for this, of the file or of these paths. */
+async function newLink(...paths) {
   events.length = 0
-  sender.stdin.write('\n')
+  sender.stdin.write(`${paths.length ? JSON.stringify(paths) : ''}\n`)
   fragment = (await heard('ready')).fragment
   // What the last link said while it ended came first.
   events.splice(0, events.findIndex((e) => e.event === 'ready') + 1)
@@ -116,7 +117,9 @@ async function browse(t, { disk = true, width = 1100, height = 900 } = {}) {
 const title = (page, text, timeout = 35_000) => page.getByRole('heading', { name: text, exact: true }).waitFor({ timeout })
 const name = 'férias na praia.bin'
 
-/** The bytes the tab's process holds, and the browser's. */
+const rssOf = (pid) => Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, 'utf8'))[1]) * 1024
+
+/** The bytes the processes of the tab, the browser and the sender hold. */
 async function memory(context) {
   const cdp = await context.browser()?.newBrowserCDPSession()
   if (!cdp) return null
@@ -127,21 +130,22 @@ async function memory(context) {
       .filter((p) => p.type === type)
       .reduce((sum, { id }) => {
         try {
-          return sum + Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${id}/status`, 'utf8'))[1]) * 1024
+          return sum + rssOf(id)
         } catch {
           return sum
         }
       }, 0)
-  return { tab: rss('renderer'), browser: rss('browser') }
+  return { tab: rss('renderer'), browser: rss('browser'), sender: rssOf(sender.pid) }
 }
 
-test('a file arrives whole, with the tab holding little of it', async (t) => {
-  await newLink()
+/** Downloads the link's content, called called, to a file it returns, checking that no side holds much of it. */
+async function download(t, called) {
   const { page, context, profile, problems } = await browse(t)
   await page.goto(`${site}/share#${fragment}`)
-  await title(page, name)
+  await title(page, called)
   assert.equal((await heard('opened')).event, 'opened')
-  const samples = []
+  const samples = [await memory(context)]
+  const offered = await page.locator('#text').textContent()
   await page.getByRole('button', { name: 'Baixar' }).click()
   const deadline = 15 * 60_000
   const done = title(page, 'Pronto', deadline).then(() => true)
@@ -152,25 +156,94 @@ test('a file arrives whole, with the tab holding little of it', async (t) => {
 
   const ended = await heard('ended')
   assert.equal(ended.outcome, 'done')
-  assert.equal(ended.bytes, size)
   assert.match(ended.browser, /^Chrome \d+, Linux$/)
-  const received = globSync(join(profile, '**/File System/**/*')).find((f) => statSync(f).isFile() && statSync(f).size === size)
+  const received = globSync(join(profile, '**/File System/**/*')).find((f) => statSync(f).isFile() && statSync(f).size === ended.bytes)
   assert.ok(received, 'no received file of the right size')
-  assert.equal(await hashOf(received), await hashOf(file))
-  assert.equal(await page.evaluate(() => window.suggestedName), name)
+  assert.equal(await page.evaluate(() => window.suggestedName), called)
   assert.deepEqual(problems, [])
 
   const known = samples.filter(Boolean)
   if (known.length) {
     const peak = (key) => Math.round(Math.max(...known.map((s) => s[key])) / MB)
+    const mb = ended.bytes / MB
     t.diagnostic(
-      `${size / MB} MB in ${ended.seconds.toFixed(1)} s: ${(size / MB / ended.seconds).toFixed(0)} MB/s over ${ended.connection}; ` +
-        `peak memory: tab ${peak('tab')} MB, browser ${peak('browser')} MB`,
+      `${mb.toFixed(1)} MB in ${ended.seconds.toFixed(1)} s: ${(mb / ended.seconds).toFixed(0)} MB/s over ${ended.connection}; ` +
+        `peak memory: tab ${peak('tab')} MB, browser ${peak('browser')} MB, sender ${peak('sender')} MB`,
     )
-    t.diagnostic(`tab memory over time (MB): ${known.filter((_, i) => i % Math.ceil(known.length / 20) === 0).map((s) => Math.round(s.tab / MB)).join(' ')}`)
-    const growth = peak('tab') - Math.round(known[0].tab / MB)
-    assert.ok(growth < 250, `the tab grew by ${growth} MB`)
+    for (const key of ['tab', 'sender']) {
+      const overTime = known.filter((_, i) => i % Math.ceil(known.length / 20) === 0).map((s) => Math.round(s[key] / MB))
+      t.diagnostic(`${key} memory over time (MB): ${overTime.join(' ')}`)
+      const growth = peak(key) - Math.round(known[0][key] / MB)
+      assert.ok(growth < 250, `the ${key} grew by ${growth} MB`)
+    }
   }
+  return { received, bytes: ended.bytes, offered, page }
+}
+
+test('a file arrives whole, with no side holding much of it', async (t) => {
+  await newLink()
+  const { received, bytes } = await download(t, name)
+  assert.equal(bytes, size)
+  assert.equal(await hashOf(received), await hashOf(file))
+})
+
+/** The hash of each file under root, by its path there. */
+async function hashesOf(root) {
+  const files = readdirSync(root, { recursive: true, withFileTypes: true }).filter((f) => f.isFile())
+  const all = await Promise.all(
+    files.map(async (f) => [relative(root, join(f.parentPath, f.name)), await hashOf(join(f.parentPath, f.name))]),
+  )
+  return Object.fromEntries(all.sort(([a], [b]) => (a < b ? -1 : 1)))
+}
+
+/** Takes a received .zip apart with a program that isn't ours, which checks every CRC. */
+async function unzipped(zip) {
+  const out = mkdtempSync(join(dir, 'unzipped-'))
+  execFileSync('unzip', ['-q', zip, '-d', out], { stdio: ['ignore', 'inherit', 'inherit'] })
+  return hashesOf(out)
+}
+
+test('a folder arrives as a .zip that unzips to the same files', async (t) => {
+  const root = mkdtempSync(join(dir, 'picked-'))
+  const folder = join(root, 'férias 2026')
+  mkdirSync(join(folder, 'praia', 'manhã'), { recursive: true })
+  linkSync(file, join(folder, 'a filme.bin'))
+  writeFileSync(join(folder, 'praia', 'depois do filme.txt'), 'o mar')
+  writeFileSync(join(folder, 'praia', 'manhã', 'vazio'), '')
+  await newLink(folder)
+  const { received, offered, page } = await download(t, 'férias 2026.zip')
+  assert.match(offered, /^Um \.zip com 3 arquivos, /)
+  assert.match(await page.locator('#text').textContent(), /Abra o \.zip/)
+  assert.deepEqual(await unzipped(received), await hashesOf(root))
+})
+
+test('many picks arrive in one .zip', { skip: size > 500 * MB }, async (t) => {
+  const root = mkdtempSync(join(dir, 'picked-'))
+  for (let i = 0; i < 3000; i++) writeFileSync(join(root, `nota ${i}.txt`), `${i}`.repeat(i % 50))
+  await newLink(...readdirSync(root).map((f) => join(root, f)))
+  const { received, offered } = await download(t, 'arquivos.zip')
+  assert.match(offered, /^Um \.zip com 3\.000 arquivos, /)
+  assert.deepEqual(await unzipped(received), await hashesOf(root))
+})
+
+test('a file of the .zip that changes midway stops both sides, and is named only to the sender', async (t) => {
+  const root = mkdtempSync(join(dir, 'picked-'))
+  mkdirSync(join(root, 'fotos'))
+  linkSync(file, join(root, 'fotos', 'a.bin'))
+  writeFileSync(join(root, 'fotos', 'b.txt'), 'b')
+  await newLink(join(root, 'fotos'))
+  const { page } = await browse(t)
+  await page.goto(`${site}/share#${fragment}`)
+  await title(page, 'fotos.zip')
+  // The app starts reading when it hears the click, and by then checked every file once.
+  const started = heard('started').then(() => utimesSync(join(root, 'fotos', 'b.txt'), 1, 1))
+  await page.getByRole('button', { name: 'Baixar' }).click()
+  await started
+  await title(page, 'O arquivo mudou no PC de quem enviou')
+  const ended = await heard('ended')
+  assert.equal(ended.outcome, 'file_changed')
+  assert.equal(ended.changed, 'fotos/b.txt')
+  assert.ok(!(await page.locator('body').innerText()).includes('b.txt'))
 })
 
 test('without access to the disk, the browser downloads it from memory', { skip: size > 500 * MB }, async (t) => {
