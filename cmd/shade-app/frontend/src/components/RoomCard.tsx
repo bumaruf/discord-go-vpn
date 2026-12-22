@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react'
-import type { Room } from '../api'
-import { roomSummary } from '../rooms'
+import type { Room, State } from '../api'
+import { roomSummary, roomSwitch } from '../rooms'
 import { cn } from './cn'
 
 /** A room in the list beside the one on screen: its name and who else is online in it. */
-export function RoomCard({ room, me, current, onPick }: { room: Room; me: string; current: boolean; onPick: () => void }) {
-  const { text, online } = roomSummary(room, me)
+export function RoomCard({ room, state, current, onPick }: { room: Room; state: State; current: boolean; onPick: () => void }) {
+  const { text, online } = roomSummary(room, state.account.id)
+  const off = roomSwitch(room, state) === 'off'
   const button = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (current) button.current?.scrollIntoView({ block: 'nearest' })
@@ -25,8 +26,11 @@ export function RoomCard({ room, me, current, onPick }: { room: Room; me: string
     >
       <span className="w-full truncate leading-[18px] font-medium">{room.name}</span>
       <span className="flex w-full items-center gap-1.5 text-xs leading-4 text-faint">
-        <span aria-hidden className={cn('size-1.5 flex-none rounded-full', online ? 'bg-success' : 'bg-disabled')} />
-        <span className="truncate">{text}</span>
+        <span aria-hidden className={cn('size-1.5 flex-none rounded-full', off ? 'bg-idle' : online ? 'bg-success' : 'bg-disabled')} />
+        <span className="truncate">
+          {off && 'desligada · '}
+          {text}
+        </span>
       </span>
     </button>
   )

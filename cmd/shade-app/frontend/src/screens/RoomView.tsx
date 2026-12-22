@@ -1,13 +1,15 @@
 import { Check, Copy, Link2, LogOut, Settings2 } from 'lucide-react'
 import { useState } from 'react'
-import type { Member, Network, Room, State } from '../api'
+import type { Member, Room, State } from '../api'
 import { Button, IconButton } from '../components/Button'
 import { cn } from '../components/cn'
+import { ErrorLine } from '../components/ErrorLine'
 import { RoomLeave } from '../components/RoomLeave'
 import { RoomManage } from '../components/RoomManage'
+import { RoomSwitch } from '../components/RoomSwitch'
 import { toast } from '../components/toast'
 import { useCopy } from '../components/useCopy'
-import { invitationText, memberStatus, roomHeading, type MemberStatus } from '../rooms'
+import { invitationText, memberStatuses, myAddress, roomConnection, roomHeading, serviceDown, type MemberStatus } from '../rooms'
 import { othersOnline } from '../summary'
 
 /** A room: this PC's address in it, and who is there and how this PC reaches them. */
@@ -24,11 +26,14 @@ export function RoomView({
   onGone: () => void
 }) {
   const [dialog, setDialog] = useState<'' | 'manage' | 'leave'>('')
+  const [switchError, setSwitchError] = useState('')
   const { copied, copy } = useCopy()
 
   const me = state.account.id
   const owner = room.owner_id === me
-  const mine = room.members.find((m) => m.account_id === me)
+  const address = myAddress(room, me)
+  const connection = roomConnection(room, state)
+  const statuses = memberStatuses(room, state)
   const close = () => setDialog('')
 
   async function invite() {
@@ -42,9 +47,18 @@ export function RoomView({
           <h1 id="room-title" title={room.name} className="truncate text-xl leading-[26px] font-semibold tracking-[-0.025em]">
             {room.name}
           </h1>
-          <p className="truncate text-[13px] leading-[18px] text-muted-foreground">{roomHeading(room, me, state.network)}</p>
+          <p className="truncate text-[13px] leading-[18px] text-muted-foreground">{roomHeading(room, state)}</p>
         </div>
         <div className="flex flex-none items-center gap-1.5">
+          <div className="flex items-center">
+            <span
+              aria-live="polite"
+              className={cn('text-[13px] font-medium transition-colors duration-240', connectionLook[connection.state])}
+            >
+              {connection.text}
+            </span>
+            <RoomSwitch room={room} state={state} onError={setSwitchError} />
+          </div>
           <Button onClick={invite} className="px-3.5">
             {copied === 'invitation' ? <Check /> : <Link2 />}
             {copied === 'invitation' ? 'Copiado' : 'Convidar'}
@@ -61,13 +75,15 @@ export function RoomView({
         </div>
       </div>
 
-      {mine && <MyAddress address={mine.address} hostName={state.host_name} network={state.network} />}
+      <ErrorLine>{switchError}</ErrorLine>
+
+      {address && <MyAddress address={address} state={state} connection={connection} />}
 
       <div className="flex min-h-0 flex-col gap-1">
         <h2 className="mb-0.5 flex-none text-[13px] leading-5 font-medium text-muted-foreground">Quem está aqui</h2>
         <ul className="-m-1 flex min-h-0 flex-col overflow-y-auto p-1 stagger">
-          {room.members.map((m) => (
-            <MemberRow key={m.account_id} member={m} self={m.account_id === me} status={memberStatus(m, me, state.network)} />
+          {room.members.map((m, i) => (
+            <MemberRow key={m.account_id} member={m} self={m.account_id === me} status={statuses[i]} />
           ))}
         </ul>
         {!othersOnline(room, me) && (
@@ -98,9 +114,17 @@ function useCopyAddress() {
   return { copied: copied !== '', copyAddress }
 }
 
-function MyAddress({ address, hostName, network }: { address: string; hostName?: string; network: Network }) {
+type Connection = ReturnType<typeof roomConnection>
+
+const connectionLook: Record<Connection['state'], string> = {
+  off: 'text-muted-foreground',
+  connecting: 'text-warning',
+  on: 'text-success',
+}
+
+function MyAddress({ address, state, connection }: { address: string; state: State; connection: Connection }) {
   const { copied, copyAddress } = useCopyAddress()
-  const live = network.state === 'connected'
+  const live = connection.state === 'on'
 
   return (
     <div
@@ -120,7 +144,7 @@ function MyAddress({ address, hostName, network }: { address: string; hostName?:
           {address}
         </span>
         <span className="text-xs text-faint">
-          <AddressHint hostName={hostName} network={network} />
+          <AddressHint state={state} connection={connection} />
         </span>
       </div>
       <Button
@@ -135,12 +159,20 @@ function MyAddress({ address, hostName, network }: { address: string; hostName?:
   )
 }
 
-function AddressHint({ hostName, network }: { hostName?: string; network: Network }) {
-  if (network.state === 'connecting' || network.state === 'retrying') return 'Entrando na rede da sala…'
-  const name = hostName && <span className="selectable font-mono wrap-anywhere text-muted-foreground">{hostName}</span>
-  if (network.state !== 'connected')
+function AddressHint({ state, connection }: { state: State; connection: Connection }) {
+  const { host_name } = state
+  const name = host_name && <span className="selectable font-mono wrap-anywhere text-muted-foreground">{host_name}</span>
+  const networkOff = state.network.state === 'off' && connection.state === 'connecting'
+  if (serviceDown(state) || networkOff)
     return <>Sem a rede das salas, ninguém alcança este IP{name && <> nem {name}</>}.</>
-  return <>Passe este IP{name && <>, ou {name},</>} para entrarem no seu jogo.</>
+  switch (connection.state) {
+    case 'off':
+      return <>Ligue a sala para alcançarem você neste IP{name && <> ou em {name}</>}.</>
+    case 'connecting':
+      return connection.detail
+    case 'on':
+      return <>Passe este IP{name && <>, ou {name},</>} para entrarem no seu jogo.</>
+  }
 }
 
 const statusLook: Record<MemberStatus['kind'], { dot: string; text: string }> = {

@@ -1,4 +1,4 @@
-import type { Member, Network, Room, State } from './api'
+import type { Member, Room, State } from './api'
 import type { SwitchState } from './components/Switch'
 import { showCode } from './format'
 
@@ -18,11 +18,9 @@ export function roomSummary(room: Room, me: string): { text: string; online: boo
   }
 }
 
-type Reach = Pick<Network, 'state' | 'direct'>
-
 /** The line under the room's title: how many are in it now, me included, and its limit. */
-export function roomHeading(room: Room, me: string, network: Reach): string {
-  const all = room.members.map((m) => memberStatus(m, me, network))
+export function roomHeading(room: Room, state: State): string {
+  const all = memberStatuses(room, state)
   const online = all.filter((s) => s.online).length
   return joined(
     online > 0 ? `${online} online` : 'ninguém online',
@@ -37,20 +35,27 @@ export type MemberStatus = {
   online: boolean
 }
 
+/** This PC in a room: its switch, and the accounts it reaches directly in any room. */
+type Reach = { state: ReturnType<typeof roomSwitch>; direct?: string[] }
+
 /**
- * Where a member is and how this PC reaches them: directly or via the server, which only a PC on
- * the rooms network can tell. Of itself the PC knows better than the server, which takes a while
- * to notice a drop.
+ * Where a member is and how this PC reaches them: directly or via the server, which only a PC with
+ * the room on can tell. Of itself the PC knows better than the server, which takes a while to notice.
  */
 export function memberStatus(member: Member, me: string, { state, direct = [] }: Reach): MemberStatus {
-  const connected = state === 'connected'
   const self = member.account_id === me
-  if (member.switched_off) return { kind: 'switched_off', text: 'desligado', online: false }
-  if (self ? !connected : !member.online) return { kind: 'offline', text: 'offline', online: false }
+  if (self ? state === 'off' : member.switched_off) return { kind: 'switched_off', text: 'desligado', online: false }
+  if (self ? state !== 'on' : !member.online) return { kind: 'offline', text: 'offline', online: false }
   if (self) return { kind: 'self', text: 'este PC', online: true }
-  if (!connected) return { kind: 'online', text: 'online', online: true }
+  if (state !== 'on') return { kind: 'online', text: 'online', online: true }
   if (direct.includes(member.account_id)) return { kind: 'direct', text: 'direto', online: true }
   return { kind: 'relay', text: 'via servidor', online: true }
+}
+
+/** Every member's status, in the room's order. */
+export function memberStatuses(room: Room, state: State): MemberStatus[] {
+  const reach = { state: roomSwitch(room, state), direct: state.network.direct }
+  return room.members.map((m) => memberStatus(m, state.account.id, reach))
 }
 
 /** This person's address in the room. */
@@ -85,9 +90,9 @@ export function roomConnection(room: Room, state: State): { state: ReturnType<ty
       return { state: 'connecting', text: 'Conectando…', detail }
     }
     case 'on': {
-      const kinds = others.map((m) => memberStatus(m, me, state.network).kind)
-      const direct = kinds.filter((k) => k === 'direct').length
-      const relay = kinds.filter((k) => k === 'relay').length
+      const statuses = memberStatuses(room, state)
+      const direct = statuses.filter((s) => s.kind === 'direct').length
+      const relay = statuses.filter((s) => s.kind === 'relay').length
       const reach = joined(direct > 0 ? `direto com ${direct}` : '', relay > 0 ? `via servidor com ${relay}` : '')
       return { state: 'on', text: 'Conectada', detail: reach || 'Ninguém mais online agora' }
     }
