@@ -36,8 +36,10 @@ export function useTransfers(loggedIn: boolean): Transfers {
 
   const shown = useRef<Transfer[]>([])
   useEffect(() => {
-    let alive = true
+    // An event is newer than the first answer.
+    let waiting = true
     const update = (next: Transfer[]) => {
+      waiting = false
       const cancelled = (t: Transfer) =>
         t.stage === 'cancelled' && shown.current.some((s) => s.id === t.id && s.stage !== 'cancelled')
       if (next.some(cancelled)) toast('Transferência cancelada')
@@ -45,15 +47,14 @@ export function useTransfers(loggedIn: boolean): Transfers {
       setList(next)
       setSamples((before) => sampled(before, next, Date.now()))
     }
-    api.transfers().then((first) => alive && update(first))
+    api.transfers().then((first) => waiting && update(first))
     const off = on<Transfer[] | null>('transfers', (next) => update(next ?? []))
     return () => {
-      alive = false
+      waiting = false
       off()
     }
   }, [])
 
-  // The next account doesn't start with what this one was doing.
   useEffect(() => {
     if (loggedIn) return
     setSide('send')

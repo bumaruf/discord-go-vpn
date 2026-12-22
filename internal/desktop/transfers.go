@@ -87,6 +87,8 @@ func (t Transfer) awaitingAccept() bool {
 // claimed offer waits for the person.
 type transferRun struct {
 	Transfer
+	// startID was the ID before the offer: a click on Cancel may still carry it.
+	startID      string
 	cancel       context.CancelCauseFunc
 	stopWatch    context.CancelFunc
 	lastProgress time.Time
@@ -130,7 +132,7 @@ func (a *App) updateTransfer(r *transferRun, change func(*transferRun)) {
 // findTransfer returns the transfer by id. Callers hold mu.
 func (a *App) findTransfer(id string) *transferRun {
 	for _, r := range a.transfers {
-		if r.ID == id {
+		if r.ID == id || r.startID == id {
 			return r
 		}
 	}
@@ -151,7 +153,8 @@ func (a *App) takeSide(r *transferRun) (context.Context, error) {
 		}
 	}
 	a.transfers = slices.DeleteFunc(a.transfers, func(other *transferRun) bool { return other.Role == r.Role })
-	r.ID, r.Stage = "starting-"+r.Role, StageStarting
+	r.startID = "starting-" + r.Role
+	r.ID, r.Stage = r.startID, StageStarting
 	a.transfers = append(a.transfers, r)
 	ctx := a.runLocked(r)
 	a.mu.Unlock()
@@ -205,9 +208,7 @@ func (a *App) SendFiles(paths []string) (Transfer, error) {
 	if err != nil {
 		return a.notStarted(ctx, r, err)
 	}
-	reqCtx, cancelReq := context.WithTimeout(ctx, requestTimeout)
-	offer, err := flow.Offer(reqCtx, bundle)
-	cancelReq()
+	offer, err := a.askOffer(ctx, func(ctx context.Context) (apiclient.Transfer, error) { return flow.Offer(ctx, bundle) })
 	if err != nil {
 		return a.notStarted(ctx, r, err)
 	}
@@ -235,29 +236,65 @@ func (a *App) ClaimTransfer(code string) (Transfer, error) {
 	if err != nil {
 		return a.notStarted(ctx, r, err)
 	}
-	// Not ctx: a cancelled request could spend the code and leave the sender waiting for an answer.
-	reqCtx, cancelReq := a.request()
-	offer, err := flow.Claim(reqCtx, strings.TrimSpace(code))
-	cancelReq()
+	offer, err := a.askOffer(ctx, func(ctx context.Context) (apiclient.Transfer, error) {
+		return flow.Claim(ctx, strings.TrimSpace(code))
+	})
 	if err != nil {
 		return a.notStarted(ctx, r, err)
 	}
+	a.mu.Lock()
 	if ctx.Err() != nil {
-		declineCtx, cancel := a.request()
-		defer cancel()
-		_ = flow.Decline(declineCtx, offer.ID)
+		a.mu.Unlock()
+		a.withdraw(offer.ID)
 		return a.notStarted(ctx, r, context.Cause(ctx))
 	}
-	defer a.flows.Done()
 	watchCtx, stopWatch := context.WithCancel(a.ctx)
-	a.updateTransfer(r, func(r *transferRun) {
-		r.ID, r.Stage, r.Peer = offer.ID, StageClaimed, offer.PeerNickname
-		r.Files, r.Bytes = offer.Files, offer.Bytes
-		r.cancel, r.stopWatch = nil, stopWatch
-	})
+	r.ID, r.Stage, r.Peer = offer.ID, StageClaimed, offer.PeerNickname
+	r.Files, r.Bytes = offer.Files, offer.Bytes
+	r.cancel, r.stopWatch = nil, stopWatch
+	a.mu.Unlock()
+	defer a.flows.Done()
+	a.publishTransfers()
 	claimed := a.copyOf(r)
 	go a.watchOffer(watchCtx, r)
 	return claimed, nil
+}
+
+// askOffer makes the request that opens or claims an offer. Once ctx ends it stops waiting, but
+// not the request: the server may already have taken it, so an offer that still comes is
+// withdrawn instead of keeping the other side waiting.
+func (a *App) askOffer(ctx context.Context, request func(context.Context) (apiclient.Transfer, error)) (apiclient.Transfer, error) {
+	type answer struct {
+		offer apiclient.Transfer
+		err   error
+	}
+	answered := make(chan answer)
+	a.flows.Add(1)
+	go func() {
+		defer a.flows.Done()
+		reqCtx, cancel := a.request()
+		defer cancel()
+		offer, err := request(reqCtx)
+		select {
+		case answered <- answer{offer, err}:
+		case <-ctx.Done():
+			if err == nil {
+				a.withdraw(offer.ID)
+			}
+		}
+	}()
+	select {
+	case got := <-answered:
+		return got.offer, got.err
+	case <-ctx.Done():
+		return apiclient.Transfer{}, context.Cause(ctx)
+	}
+}
+
+func (a *App) withdraw(id string) {
+	ctx, cancel := context.WithTimeout(context.Background(), stopTimeout)
+	defer cancel()
+	_ = a.apiFlow().Decline(ctx, id)
 }
 
 // watchOffer fails r's card as soon as the server ends the offer while the person decides.
@@ -366,14 +403,11 @@ func (a *App) CancelTransfer(id string) error {
 	if a.awaitingAccept(id) {
 		return a.DeclineTransfer(id)
 	}
+	// Under mu, so a claim that is becoming an offer sees it.
 	a.mu.Lock()
-	var cancel context.CancelCauseFunc
-	if r := a.findTransfer(id); r != nil {
-		cancel = r.cancel
-	}
-	a.mu.Unlock()
-	if cancel != nil {
-		cancel(nil)
+	defer a.mu.Unlock()
+	if r := a.findTransfer(id); r != nil && r.cancel != nil {
+		r.cancel(nil)
 	}
 	return nil
 }
@@ -391,20 +425,9 @@ func (a *App) DismissTransfer(id string) {
 // Stop ends every transfer as the app closes, so the server tells the other side now rather
 // than when the code expires.
 func (a *App) Stop() {
-	a.mu.Lock()
-	var waiting []string
-	for _, r := range a.transfers {
-		if r.awaitingAccept() {
-			waiting = append(waiting, r.ID)
-		}
-	}
-	a.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), stopTimeout)
 	defer cancel()
-	for _, id := range waiting {
-		_ = a.decline(ctx, id)
-	}
-	a.endTransfers(context.Canceled)
+	a.quitTransfers(ctx)
 	done := make(chan struct{})
 	go func() {
 		a.flows.Wait()
@@ -414,6 +437,35 @@ func (a *App) Stop() {
 	case <-done:
 	case <-ctx.Done():
 	}
+}
+
+// quitTransfers declines the offer waiting for an answer and cancels what is running, which
+// tells the server on its own.
+func (a *App) quitTransfers(ctx context.Context) {
+	a.mu.Lock()
+	var waiting []string
+	for _, r := range a.transfers {
+		if r.awaitingAccept() {
+			waiting = append(waiting, r.ID)
+		}
+	}
+	a.mu.Unlock()
+	for _, id := range waiting {
+		_ = a.decline(ctx, id)
+	}
+	a.endTransfers(context.Canceled)
+}
+
+// forgetTransfers leaves nothing of an account's transfers to the next one.
+func (a *App) forgetTransfers() {
+	a.endTransfers(context.Canceled)
+	a.mu.Lock()
+	for _, r := range a.transfers {
+		r.stopWatching()
+	}
+	a.transfers = nil
+	a.mu.Unlock()
+	a.publishTransfers()
 }
 
 func (a *App) awaitingAccept(id string) bool {

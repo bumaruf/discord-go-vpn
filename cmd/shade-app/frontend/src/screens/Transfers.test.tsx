@@ -21,12 +21,14 @@ let root: Root
 
 beforeEach(async () => {
   sendFiles.mockClear()
+  for (const request of Object.values(requests)) request.mockReset().mockResolvedValue(undefined)
   claimTransfer.mockReset().mockResolvedValue(receiving)
   Object.assign(api, sampleApi, {
     state: async () => ({ ...signedIn, network: { state: 'off' } }),
     reopenedScreen: async () => JSON.stringify({ name: 'transfers' }),
     sendFiles,
     claimTransfer,
+    ...requests,
   })
   root = createRoot(document.body.appendChild(document.createElement('div')))
   await act(async () => root.render(<App />))
@@ -36,6 +38,7 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
+const requests = { cancelTransfer: vi.fn(), acceptTransfer: vi.fn(), declineTransfer: vi.fn(), dismissTransfer: vi.fn() }
 const text = () => document.body.textContent
 const transfers = (...list: Transfer[]) => act(async () => actor.emit('transfers', list))
 const drop = () => act(async () => actor.emit('files_dropped', ['/home/rafa/fotos']))
@@ -97,4 +100,57 @@ it('says that a transfer was cancelled, and frees its side', async () => {
   await transfers({ ...sending, stage: 'cancelled' })
   expect(shownToast()?.text).toBe('Transferência cancelada')
   expect(text()).toContain('Solte arquivos ou pastas aqui')
+})
+
+it('answers, cancels and closes the transfer on screen', async () => {
+  await transfers(sending, receiving)
+  await act(() => actor.click('Cancelar'))
+  expect(requests.cancelTransfer).toHaveBeenCalledWith('t1')
+
+  await act(() => actor.click('Receber'))
+  await act(() => actor.click('Recusar'))
+  expect(requests.declineTransfer).toHaveBeenCalledWith('t2')
+  expect(shownToast()?.text).toBe('Pedido recusado')
+
+  await transfers({ ...receiving, stage: 'done', dir: '/home/rafa/Downloads/Shade', saved: ['a.txt'] })
+  expect(text()).toContain('Salvo em Downloads/Shade/a.txt')
+  await act(() => actor.click('Receber outro'))
+  expect(requests.dismissTransfer).toHaveBeenCalledWith('t2')
+})
+
+it('shows where a failed transfer stopped and why', async () => {
+  const progress = { path: 'a.jpg', file: 1, files: 3, done: 15, total: 30 }
+  await transfers({ ...sending, stage: 'failed', error: 'a conexão caiu', progress })
+  expect(text()).toContain('Parou em 50%')
+  expect(text()).toContain('A conexão caiu.')
+  await act(() => actor.click('Fechar'))
+  expect(requests.dismissTransfer).toHaveBeenCalledWith('t1')
+})
+
+it('shows the speed of what is moving', async () => {
+  vi.useFakeTimers()
+  try {
+    act(() => root.unmount())
+    root = createRoot(document.body.appendChild(document.createElement('div')))
+    await act(async () => root.render(<App />))
+    const MB = 1024 * 1024
+    for (let i = 0; i <= 20; i++) {
+      const progress = { path: 'a.jpg', file: 1, files: 3, done: i * MB, total: 100 * MB }
+      await transfers({ ...sending, stage: 'moving', peer: 'Lia', progress })
+      await act(() => vi.advanceTimersByTimeAsync(200))
+    }
+    expect(text()).toMatch(/20,0 MB de 100 MB · [45],\d\d MB\/s/)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it.each([
+  ['no_service', 'O serviço do Shade não está respondendo neste PC'],
+  ['unavailable', 'Este servidor está sem salas'],
+] as const)('says why it cannot transfer: %s', async (network, says) => {
+  await act(async () => actor.emit('state', { ...signedIn, network: { state: network } }))
+  expect(text()).toContain(says)
+  await drop()
+  expect(sendFiles).not.toHaveBeenCalled()
 })

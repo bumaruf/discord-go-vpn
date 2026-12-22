@@ -28,17 +28,16 @@ export function Transfers({ state, transfers }: { state: State; transfers: Sides
   const noService = state.network.state === 'no_service'
   const networkUp = state.network.state === 'connected'
 
-  // A code is typed before there is anything to show of its transfer.
-  const claiming = receiving?.stage === 'starting'
-  const transfer = side === 'send' ? sending : claiming ? undefined : receiving
-  const viewOf = (t: Transfer) => transferView(t, { networkUp, speed: speed(transfers.samples[t.id] ?? [], now) })
+  const current = side === 'send' ? sending : receiving
+  const view = current && transferView(current, { networkUp, speed: speed(transfers.samples[current.id] ?? [], now) })
+  // Before the offer comes there is nothing to show of it but the code typed.
+  const claiming = side === 'receive' && current?.stage === 'starting'
 
-  const step = transfer?.stage ?? 'idle'
   const panel = useRef<HTMLDivElement>(null)
   // The button just pressed goes away with its step: the keyboard stays where the next one is.
   useEffect(() => {
     if (document.activeElement === document.body) panel.current?.focus()
-  }, [step])
+  }, [current?.stage])
 
   if (state.network.state === 'unavailable') return <NoRoomsOnServer />
 
@@ -54,6 +53,11 @@ export function Transfers({ state, transfers }: { state: State; transfers: Sides
         <Tabs tabs={sides} value={side} onChange={show} label="Enviar ou receber" panelId={panelId} />
       </div>
 
+      {/* Always here, because a screen reader skips a live region that arrives with its text. */}
+      <p aria-live="polite" className="sr-only">
+        {view && [view.title, view.text].filter(Boolean).join('. ')}
+      </p>
+
       {noService && <NetworkNotice state={state} />}
 
       <div
@@ -64,12 +68,12 @@ export function Transfers({ state, transfers }: { state: State; transfers: Sides
         tabIndex={-1}
         className="flex flex-col outline-none"
       >
-        {transfer ? (
-          <TransferCard key={side} transfer={transfer} view={viewOf(transfer)} />
+        {current && view && !claiming ? (
+          <TransferCard key={side} transfer={current} view={view} />
         ) : side === 'send' ? (
           <DropZone transfers={transfers} blocked={noService} />
         ) : (
-          <CodeForm transfers={transfers} blocked={noService} starting={claiming ? receiving : undefined} networkUp={networkUp} />
+          <CodeForm transfers={transfers} blocked={noService} starting={current} wait={view} />
         )}
       </div>
     </div>
@@ -122,16 +126,15 @@ function CodeForm({
   transfers,
   blocked,
   starting,
-  networkUp,
+  wait,
 }: {
   transfers: Sides
   blocked: boolean
   starting?: Transfer
-  networkUp: boolean
+  wait?: TransferView
 }) {
   const { code, setCode, claim } = transfers
   const busy = transfers.busy.receive || !!starting
-  const wait = starting && transferView(starting, { networkUp })
 
   function submit(e: FormEvent) {
     e.preventDefault()
@@ -153,7 +156,7 @@ function CodeForm({
         error={transfers.error.receive}
       />
       <div className="flex items-center justify-between gap-3">
-        <span aria-live="polite" className="text-xs leading-4 text-faint">
+        <span className="text-xs leading-4 text-faint">
           {wait ? [wait.text, wait.hint].filter(Boolean).join(' ') : 'Quem envia vê o código na própria tela.'}
         </span>
         <div className="flex gap-2">
@@ -269,7 +272,7 @@ function Waiting({ view: v }: { view: TransferView }) {
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex items-center justify-between gap-3">
-        <span aria-live="polite" className="flex min-w-0 items-center gap-2.5 text-[13px]">
+        <span className="flex min-w-0 items-center gap-2.5 text-[13px]">
           <span aria-hidden className="relative size-[7px] flex-none rounded-full bg-warning">
             <span className="absolute inset-0 animate-gv-ping rounded-full bg-warning opacity-70 motion-reduce:hidden" />
           </span>
@@ -321,7 +324,7 @@ function Moving({ view: v }: { view: TransferView }) {
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex items-baseline justify-between gap-3">
-        <span aria-live="polite" className="min-w-0 truncate text-[13px] text-muted-foreground">
+        <span className="min-w-0 truncate text-[13px] text-muted-foreground">
           {v.text}
         </span>
         <span className="flex flex-none items-center gap-1.5 text-xs text-success">
@@ -366,11 +369,10 @@ function Outcome({ failed, title, children }: { failed?: boolean; title?: string
 }
 
 function Done({ transfer: t, view: v }: { transfer: Transfer; view: TransferView }) {
-  const { act } = useAct()
   return (
-    <div role="status" className="flex items-center gap-3.5">
+    <div className="flex items-center gap-3.5">
       <Outcome title="Pronto">{v.text}</Outcome>
-      <Button variant="outline" onClick={() => act(() => api.dismissTransfer(t.id))}>
+      <Button variant="outline" onClick={() => api.dismissTransfer(t.id)}>
         {v.again}
       </Button>
     </div>
@@ -378,17 +380,16 @@ function Done({ transfer: t, view: v }: { transfer: Transfer; view: TransferView
 }
 
 function Failed({ transfer: t, view: v }: { transfer: Transfer; view: TransferView }) {
-  const { act } = useAct()
   return (
     <div className="flex flex-col gap-3.5">
-      <div role="alert" className="flex items-center gap-3.5">
+      <div className="flex items-center gap-3.5">
         <Outcome failed title={v.title}>
           {v.text}
         </Outcome>
       </div>
       {v.percent !== undefined && <ProgressBar percent={v.percent} label={v.title ?? ''} stopped />}
       <div className="flex justify-end gap-2">
-        <Button variant="outline" onClick={() => act(() => api.dismissTransfer(t.id))}>
+        <Button variant="outline" onClick={() => api.dismissTransfer(t.id)}>
           Fechar
         </Button>
       </div>

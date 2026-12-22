@@ -171,4 +171,9 @@ describe('speed', () => {
     expect(speed(samples, 6500)! / MB).toBeLessThan(8)
     expect(speed(samples, 9000)).toBe(0)
   })
+
+  it('goes on after a long pause', () => {
+    const resumed = withSample(bursts(26), { at: 25_000, done: 53 * MB })
+    expect(speed(resumed, 25_000)).toBeGreaterThan(0)
+  })
 })

@@ -136,9 +136,10 @@ export type Sample = { at: number; done: number }
 const speedWindowMs = 3000
 const leastSpeedMs = 1000
 
-/** Adds a sample, dropping those speed no longer looks at. */
+/** Adds a sample, dropping those speed no longer looks at: it starts from the last one before its window. */
 export function withSample(samples: Sample[], sample: Sample): Sample[] {
-  return [...samples.filter((s) => s.at > sample.at - 2 * speedWindowMs), sample]
+  const kept = samples.filter((_, i) => i === samples.length - 1 || samples[i + 1].at > sample.at - 2 * speedWindowMs)
+  return [...kept, sample]
 }
 
 /** Bytes per second over the last seconds, so uneven bursts read as one speed; null too early to say. */

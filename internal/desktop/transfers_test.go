@@ -732,3 +732,89 @@ func TestATransferThatCouldNotStartFreesItsSide(t *testing.T) {
 		t.Errorf("transfers = %+v, want none", list)
 	}
 }
+
+// slowAPI holds the requests that make an offer until release.
+type slowAPI struct {
+	transferflow.API
+	asked, release chan struct{}
+}
+
+func (s *slowAPI) hold() { close(s.asked); <-s.release }
+
+func (s *slowAPI) CreateTransfer(ctx context.Context, files int, bytes int64) (apiclient.Transfer, error) {
+	s.hold()
+	return s.API.CreateTransfer(ctx, files, bytes)
+}
+
+func (s *slowAPI) ClaimTransfer(ctx context.Context, code string) (apiclient.Transfer, error) {
+	s.hold()
+	return s.API.ClaimTransfer(ctx, code)
+}
+
+func TestAnOfferThatComesAfterTheCancelIsWithdrawn(t *testing.T) {
+	paths := dragged(t, map[string]string{"a.jpg": "um"})
+	for role, start := range map[string]func(app *App) (Transfer, error){
+		apiclient.TransferSender:   func(app *App) (Transfer, error) { return app.SendFiles(paths) },
+		apiclient.TransferReceiver: func(app *App) (Transfer, error) { return app.ClaimTransfer("1234") },
+	} {
+		t.Run(role, func(t *testing.T) {
+			srv := transferflowtest.NewServer()
+			app, _, _ := transferApp(t, srv, role, transferflowtest.NewLink(), true)
+			if role == apiclient.TransferReceiver {
+				if _, err := srv.API(apiclient.TransferSender).CreateTransfer(context.Background(), 1, 2); err != nil {
+					t.Fatal(err)
+				}
+			}
+			api := &slowAPI{API: srv.API(role), asked: make(chan struct{}), release: make(chan struct{})}
+			app.mu.Lock()
+			app.flow.API = api
+			app.mu.Unlock()
+			cancelled := make(chan Transfer, 1)
+			go func() {
+				tr, _ := start(app)
+				cancelled <- tr
+			}()
+			<-api.asked
+			if err := app.CancelTransfer(app.Transfers()[0].ID); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case tr := <-cancelled:
+				if tr.Stage != StageCancelled {
+					t.Errorf("start = %+v, want it cancelled", tr)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the cancel waits for the server")
+			}
+			close(api.release)
+			eventually(t, func() bool { return srv.State() == apiclient.TransferCancelled })
+		})
+	}
+}
+
+// The window may still know the transfer by the ID it had before the offer.
+func TestCancellingByTheIDFromBeforeTheOfferCancelsIt(t *testing.T) {
+	srv := transferflowtest.NewServer()
+	app, _, _ := transferApp(t, srv, apiclient.TransferSender, transferflowtest.NewLink(), true)
+	offer, err := app.SendFiles(dragged(t, map[string]string{"a.jpg": "um"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.CancelTransfer("starting-" + apiclient.TransferSender); err != nil {
+		t.Fatal(err)
+	}
+	waitStage(t, app, offer.ID, StageCancelled)
+}
+
+func TestSigningOutLeavesNoTransferToTheNextAccount(t *testing.T) {
+	srv := transferflowtest.NewServer()
+	app, _, _ := transferApp(t, srv, apiclient.TransferSender, transferflowtest.NewLink(), true)
+	if _, err := app.SendFiles(dragged(t, map[string]string{"a.jpg": "um"})); err != nil {
+		t.Fatal(err)
+	}
+	app.signedOut()
+	if list := app.Transfers(); len(list) != 0 {
+		t.Errorf("transfers = %+v, want none", list)
+	}
+	eventually(t, func() bool { return srv.State() == apiclient.TransferCancelled })
+}
