@@ -395,8 +395,11 @@ func TestTheLANKeepsItsBroadcastsUnlessARoomIsOn(t *testing.T) {
 
 	close(iface.down)
 	iface = <-h.ifaces
-	waitFor(t, func() bool { return api.connections() == 2 })
-	h.waitAddresses(t)
+	waitFor(t, func() bool {
+		iface.mu.Lock()
+		defer iface.mu.Unlock()
+		return len(iface.configs) > 0
+	})
 	takes(false, "reconnected with every room off")
 
 	h.sup.SelectRooms([]string{"x"})
