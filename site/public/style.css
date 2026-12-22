@@ -595,7 +595,7 @@ h1 {
 }
 .trio li > h3,
 .trio li > p,
-.trio-title {
+.trio-name {
   margin: 0 12px;
 }
 .trio li > p {
@@ -603,7 +603,7 @@ h1 {
   color: var(--muted);
   text-wrap: pretty;
 }
-.trio-title {
+.trio-name {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -770,12 +770,6 @@ h1 {
   background: var(--surface);
   color: var(--muted);
 }
-.demo-item {
-  transition:
-    background-color 320ms var(--ease),
-    border-color 320ms var(--ease),
-    color 320ms var(--ease);
-}
 #demo {
   flex: 1 1 400px;
   min-width: 0;
@@ -853,6 +847,9 @@ figcaption {
   border: 1px solid var(--line-soft);
   border-radius: 14px;
   background: #080808;
+  transition:
+    background-color 320ms var(--ease),
+    border-color 320ms var(--ease);
 }
 .demo-item[data-state='on'] {
   border-color: rgb(69 212 131 / 0.22);
