@@ -194,10 +194,10 @@ func listRooms(app *desktop.App) error {
 }
 
 func send(app *desktop.App, ev *events, paths []string) error {
-	if err := start(app); err != nil {
+	if err := greet(app); err != nil {
 		return err
 	}
-	t, err := app.SendFiles(paths, false)
+	t, err := app.SendFiles(paths)
 	if err != nil {
 		return err
 	}
@@ -217,10 +217,10 @@ func send(app *desktop.App, ev *events, paths []string) error {
 }
 
 func receive(app *desktop.App, ev *events, code string) error {
-	if err := start(app); err != nil {
+	if err := greet(app); err != nil {
 		return err
 	}
-	t, err := app.ClaimTransfer(code, false)
+	t, err := app.ClaimTransfer(code)
 	if err != nil {
 		return err
 	}

@@ -212,8 +212,9 @@ servidor, entre quaisquer duas contas (não precisam ter sala em comum), e
 chegam em `Downloads/Shade`. Na aba **Arquivos** do app, arraste
 arquivos e pastas para a área de envio e passe o código que aparece; quem
 recebe digita o código, vê quem manda, quantos arquivos e o tamanho, e clica em
-**Receber**. Os dois lados acompanham o progresso e podem cancelar. Com a rede
-das salas desligada, o app pergunta antes de ligá-la.
+**Receber**. Os dois lados acompanham o progresso e podem cancelar. Funciona
+com qualquer combinação de salas ligadas e desligadas, sem mudar nenhuma: a
+conexão com o outro PC abre só para a transferência e fecha no fim.
 
 O código vale 10 minutos e uma vez só. Quando quem recebe aceita, o servidor
 dá a cada lado um endereço de par em `10.20.0.0/24` (fora de todas as salas) e
@@ -456,7 +457,8 @@ ela, a outra segue de pé e o outro o vê como "desligado". Continua assim depoi
 que o app fecha e abre e que o serviço reinicia, e tudo volta quando ele a
 religa. A
 transferência de arquivos roda entre os apps deles:
-uma pasta chega igual sem que a `wg1` carregue os bytes; sem caminho direto,
+uma pasta chega igual sem que a `wg1` carregue os bytes, também com todas as
+salas de quem envia desligadas, e elas continuam assim; sem caminho direto,
 falha em 30 segundos; com o caminho cortado no meio, cancela depois de 60
 segundos sem deixar arquivo pela metade.
 

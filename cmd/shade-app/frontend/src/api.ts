@@ -145,8 +145,8 @@ export const api = {
   discordDisconnect: (): Promise<void> => core('DiscordDisconnect'),
   restartService: (): Promise<void> => core('RestartService'),
   transfers: async (): Promise<Transfer[]> => (await core('Transfers')) ?? [],
-  sendFiles: (paths: string[], turnOnRooms: boolean): Promise<Transfer> => core('SendFiles', paths, turnOnRooms),
-  claimTransfer: (code: string, turnOnRooms: boolean): Promise<Transfer> => core('ClaimTransfer', code, turnOnRooms),
+  sendFiles: (paths: string[]): Promise<Transfer> => core('SendFiles', paths),
+  claimTransfer: (code: string): Promise<Transfer> => core('ClaimTransfer', code),
   acceptTransfer: (id: string): Promise<void> => core('AcceptTransfer', id),
   declineTransfer: (id: string): Promise<void> => core('DeclineTransfer', id),
   cancelTransfer: (id: string): Promise<void> => core('CancelTransfer', id),
@@ -161,10 +161,7 @@ export function on<T>(
   name: 'state' | 'login' | 'rooms' | 'link' | 'transfers' | 'files_dropped',
   fn: (data: T) => void,
 ): () => void {
-  return Events.On(name, (ev: { data: unknown }) => {
-    const data = Array.isArray(ev.data) && ev.data.length === 1 ? ev.data[0] : ev.data
-    fn(data as T)
-  })
+  return Events.On(name, (ev: { data: unknown }) => fn(ev.data as T))
 }
 
 /** The text of a failed call: the Go side already translated it. */
