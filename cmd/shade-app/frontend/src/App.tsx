@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, on, type Link, type Room } from './api'
 import { Centered } from './components/Centered'
+import { useWindowFocus } from './components/focus'
 import { Shell } from './components/Shell'
 import { Spinner } from './components/Spinner'
 import { useSettled } from './components/useSettled'
@@ -22,6 +23,7 @@ export type Screen =
   | { name: 'settings' }
 
 export function App() {
+  useWindowFocus()
   const state = useAppState()
   const loggedIn = state?.logged_in ?? false
   const roomList = useRooms(loggedIn)
