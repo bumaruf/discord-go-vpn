@@ -224,14 +224,19 @@ func (c *Client) leaseID(id string) map[string]string {
 	return body
 }
 
-// httpClient trusts only the certificate with the pinned fingerprint: the
-// server has no domain, so it has no publicly trusted certificate. An account
-// session goes to the server's domain, which has one.
+// httpClient pins the certificate, except for an account session, which goes to
+// the server's domain.
 func (c *Client) httpClient() (*http.Client, error) {
 	if c.Session != "" {
 		return &http.Client{Timeout: httpTimeout}, nil
 	}
-	expected, err := base64.StdEncoding.DecodeString(c.Fingerprint)
+	return PinnedClient(c.Fingerprint)
+}
+
+// PinnedClient trusts only the certificate with this fingerprint: the address in a
+// connection token has no domain, so it has no publicly trusted certificate.
+func PinnedClient(fingerprint string) (*http.Client, error) {
+	expected, err := base64.StdEncoding.DecodeString(fingerprint)
 	if err != nil || len(expected) != sha256.Size {
 		return nil, fmt.Errorf("a impressão digital do token de conexão é inválida")
 	}

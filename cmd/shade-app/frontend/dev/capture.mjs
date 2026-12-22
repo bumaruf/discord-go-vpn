@@ -34,6 +34,9 @@ const settle = `(async () => {
   await Promise.allSettled(entrances.map((a) => a.finished))
 })()`
 
+const scrolls = `[...document.querySelectorAll('*')].some((el) =>
+  el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY))`
+
 /** Starts the browser and speaks its DevTools protocol. */
 async function launch() {
   const chromium =
@@ -91,12 +94,13 @@ try {
       await page('Page.navigate', { url: `http://127.0.0.1:${server.httpServer.address().port}/dev/?board=${id}` })
       const { exceptionDetails } = await page('Runtime.evaluate', { expression: settle, awaitPromise: true })
       if (exceptionDetails) throw new Error(`${id}: ${exceptionDetails.exception?.description ?? exceptionDetails.text}`)
+      const { result: scrolling } = await page('Runtime.evaluate', { expression: scrolls })
       const { data } = await page('Page.captureScreenshot')
       await browser.send('Target.closeTarget', { targetId })
 
       const file = join(out, `${id.replace('/', '-')}-${width}x${height}.png`)
       writeFileSync(file, Buffer.from(data, 'base64'))
-      console.log(file)
+      console.log(file, scrolling.value ? '(scrolls)' : '')
     }
   }
 } finally {

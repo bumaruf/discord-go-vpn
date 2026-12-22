@@ -14,7 +14,7 @@ g.IS_REACT_ACT_ENVIRONMENT = true
 // jsdom has no layout to scroll.
 Element.prototype.scrollIntoView = () => {}
 
-const link: Link = { kind: 'room', code: 'Q7L5NX', server: signedIn.server, server_host: signedIn.server_host }
+const link: Link = { code: 'Q7L5NX', server: signedIn.server, server_host: 'shade.exemplo.com' }
 const updateNickname = vi.fn<(nickname: string) => Promise<void>>()
 let root: Root
 
@@ -101,7 +101,7 @@ it('keeps a room link waiting for the nickname', async () => {
   await type('Rafa')
   await submit()
   expect(title()).toBe('Entrar com código')
-  expect(dialog()!.querySelector('input')!.value).toBe('Q7L-5NX')
+  expect(dialog()!.querySelector('input')!.value).toBe('Q7L5NX')
 })
 
 it('calls the account by its email where its nickname would be', async () => {

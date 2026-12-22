@@ -8,10 +8,9 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 )
 
-// Schemes are the app's link schemes: shade://invite/<code> signs up and
-// shade://room/<code> joins a room, both with ?server= when the server isn't
-// the default. The panel's invite and room pages still open govpn://
-// (panel/lib/app-links.ts), the only one apps from before the rename know
+// Schemes are the app's link schemes: shade://room/<code> joins a room, with
+// ?server= when the server isn't the default. The panel's room page still opens
+// govpn:// (panel/lib/room-app-link.ts), the only one apps from before the rename know
 // (docs/legacy.md).
 var Schemes = []string{"shade", "govpn"}
 
@@ -25,23 +24,16 @@ func IsAppLink(raw string) bool {
 	return false
 }
 
-// Link kinds.
-const (
-	LinkSignup = "signup"
-	LinkRoom   = "room"
-)
-
+// Link is a room's.
 type Link struct {
-	Kind string `json:"kind"`
 	Code string `json:"code"`
-	// Server is set for every room link, the default one included, so the window compares it
-	// with State.Server as strings.
-	Server     string `json:"server,omitempty"`
-	ServerHost string `json:"server_host,omitempty"`
+	// Server is the default one too, so the window compares it with State.Server as strings.
+	Server     string `json:"server"`
+	ServerHost string `json:"server_host"`
 }
 
-// ParseLink reads a link in one of Schemes, or the page it came from (/i/<code> for an
-// invite, /s/<code> for a room), so a pasted page link works too.
+// ParseLink reads a link in one of Schemes, or the page it came from (/s/<code>), so a pasted
+// page link works too.
 func ParseLink(raw string) (Link, bool) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
@@ -56,26 +48,14 @@ func ParseLink(raw string) (Link, bool) {
 	default:
 		return Link{}, false
 	}
-	if len(parts) != 2 || parts[1] == "" {
+	if len(parts) != 2 || (parts[0] != "room" && parts[0] != "s") || parts[1] == "" {
 		return Link{}, false
 	}
-	link := Link{Code: parts[1]}
-	server := u.Query().Get("server")
-	switch parts[0] {
-	case "invite", "i":
-		link.Kind = LinkSignup
-	case "room", "s":
-		link.Kind = LinkRoom
-	default:
+	server, err := apiclient.BaseURL(u.Query().Get("server"))
+	if err != nil {
 		return Link{}, false
 	}
-	if server != "" || link.Kind == LinkRoom {
-		if link.Server, err = apiclient.BaseURL(server); err != nil {
-			return Link{}, false
-		}
-		link.ServerHost = apiclient.Host(link.Server)
-	}
-	return link, true
+	return Link{Code: parts[1], Server: server, ServerHost: apiclient.Host(server)}, true
 }
 
 // FindLink reads a link pasted alone or inside text, such as the invitation the app copies

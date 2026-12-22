@@ -3,7 +3,6 @@ package apiclient
 import (
 	"context"
 	"errors"
-	"time"
 )
 
 type Account struct {
@@ -18,28 +17,40 @@ type AccountUpdate struct {
 	Nickname string `json:"nickname"`
 }
 
-// LoginRequest carries InviteCode and Nickname only on signup.
+// LoginRequest carries AccessKey only on signup.
 type LoginRequest struct {
 	Email      string `json:"email"`
 	DeviceName string `json:"device_name"`
-	InviteCode string `json:"invite_code,omitempty"`
-	Nickname   string `json:"nickname,omitempty"`
+	AccessKey  string `json:"access_key,omitempty"`
+	// TypedCode asks for an email with a code to type, not v1's button.
+	TypedCode bool `json:"typed_code,omitempty"`
 }
 
+// LoginResponse has only AccessKeyRequired for an email without account.
 type LoginResponse struct {
-	RequestID  string `json:"request_id"`
-	PollSecret string `json:"poll_secret"`
-	// Code is the 4 digits the email shows too, so the person knows it's this login.
-	Code      string `json:"code"`
-	ExpiresAt string `json:"expires_at"`
+	RequestID         string `json:"request_id,omitempty"`
+	PollSecret        string `json:"poll_secret,omitempty"`
+	ExpiresAt         string `json:"expires_at,omitempty"`
+	AccessKeyRequired bool   `json:"access_key_required,omitempty"`
 }
 
-type pollRequest struct {
+type codeRequest struct {
 	RequestID  string `json:"request_id"`
 	PollSecret string `json:"poll_secret"`
+	Code       string `json:"code"`
 }
 
-type PollResponse struct {
+type invitePassRequest struct {
+	Token string `json:"token"`
+	Email string `json:"email"`
+}
+
+type invitePass struct {
+	AccessKey string `json:"access_key"`
+}
+
+// SessionResponse answers a right code and a redeemed login QR.
+type SessionResponse struct {
 	Status       string   `json:"status"`
 	SessionToken string   `json:"session_token,omitempty"`
 	Account      *Account `json:"account,omitempty"`
@@ -47,16 +58,12 @@ type PollResponse struct {
 
 const statusApproved = "approved"
 
-// session is the session an approved answer carries.
-func (r PollResponse) session() (string, Account, bool) {
+func (r SessionResponse) session() (string, Account, error) {
 	if r.Status != statusApproved || r.SessionToken == "" || r.Account == nil {
-		return "", Account{}, false
+		return "", Account{}, errors.New("o servidor não devolveu a sessão")
 	}
-	return r.SessionToken, *r.Account, true
+	return r.SessionToken, *r.Account, nil
 }
-
-// PollInterval is how often WaitApproval asks; the server expects about this pace.
-const PollInterval = 2 * time.Second
 
 func (c *Client) Login(ctx context.Context, req LoginRequest) (LoginResponse, error) {
 	var out LoginResponse
@@ -64,32 +71,22 @@ func (c *Client) Login(ctx context.Context, req LoginRequest) (LoginResponse, er
 	return out, err
 }
 
-func (c *Client) Poll(ctx context.Context, login LoginResponse) (PollResponse, error) {
-	var out PollResponse
-	err := c.do(ctx, "POST", "/v2/auth/poll", pollRequest{RequestID: login.RequestID, PollSecret: login.PollSecret}, &out)
-	return out, err
+// EnterCode returns the session of a login. A wrong code is a 422, and a 410 when it was the
+// last one the login takes, or the login is over.
+func (c *Client) EnterCode(ctx context.Context, login LoginResponse, code string) (string, Account, error) {
+	var out SessionResponse
+	if err := c.do(ctx, "POST", "/v2/auth/code", codeRequest{RequestID: login.RequestID, PollSecret: login.PollSecret, Code: code}, &out); err != nil {
+		return "", Account{}, err
+	}
+	return out.session()
 }
 
-// WaitApproval polls until the email's button is pressed, returning the session
-// and its account, or until the request expires (a 410) or ctx ends.
-func (c *Client) WaitApproval(ctx context.Context, login LoginResponse) (string, Account, error) {
-	tick := time.NewTicker(PollInterval)
-	defer tick.Stop()
-	for {
-		res, err := c.Poll(ctx, login)
-		if IsGone(err) {
-			return "", Account{}, errors.New("o pedido de entrada expirou; peça um novo")
-		}
-		// Anything else, such as a dropped connection, is retried at the next tick.
-		if token, account, ok := res.session(); err == nil && ok {
-			return token, account, nil
-		}
-		select {
-		case <-ctx.Done():
-			return "", Account{}, ctx.Err()
-		case <-tick.C:
-		}
-	}
+// InvitePass trades a v1 invite for an access key only email signs up with. c must be the server
+// of the token the invite came in.
+func (c *Client) InvitePass(ctx context.Context, invite, email string) (string, error) {
+	var out invitePass
+	err := c.do(ctx, "POST", "/v2/auth/pass", invitePassRequest{Token: invite, Email: email}, &out)
+	return out.AccessKey, err
 }
 
 func (c *Client) Me(ctx context.Context) (Account, error) {

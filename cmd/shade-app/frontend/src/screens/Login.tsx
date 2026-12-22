@@ -1,201 +1,202 @@
-import { ArrowLeft, Mail, RotateCw } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { api, errorText, on, type Link, type LoginForm, type LoginResult, type State } from '../api'
+import { ArrowLeft, ArrowRight, RotateCw } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { api, errorText, type Link, type LoginForm, type State } from '../api'
 import { Button } from '../components/Button'
 import { Centered } from '../components/Centered'
-import { CodeBoxes } from '../components/CodeBoxes'
+import { CodeInput } from '../components/CodeInput'
 import { EclipseSign } from '../components/Eclipse'
-import { Notice } from '../components/Notice'
 import { Spinner } from '../components/Spinner'
 import { TextField } from '../components/TextField'
 import { toast } from '../components/toast'
 import { useNow } from '../components/useNow'
 import { cn } from '../components/cn'
-import { sentence } from '../format'
-import { countdownText, emailError, loginIntro, loginRequestExpiry, requestExpired, serverLabel, v1Notice } from '../login'
+import { isWhole } from '../codeInput'
+import { sentence, showCode } from '../format'
+import {
+  loginCodeLength,
+  digit,
+  emailError,
+  expiredText,
+  keyInText,
+  loginIntro,
+  loginRequestExpiry,
+  pastedLoginCode,
+  requestExpired,
+  resendText,
+  resendWaitMs,
+  serverLabel,
+} from '../login'
 
-/** A login waiting for the email to be confirmed, and the form it asks again on a resend. */
-type LoginRequest = { form: LoginForm; email: string; code: string; expiry: number }
+/** A code on its way to the email, and the form that asks for another. */
+type Sent = { form: LoginForm; email: string; expiry: number; at: number }
 
-/** Email login, or signup when an invite link opened the app. */
-export function Login({
-  state,
-  invite,
-  roomServer,
-  onDropInvite,
-}: {
-  state: State
-  invite: Link | null
-  roomServer: string
-  onDropInvite: () => void
-}) {
+/** The email, the access key when it has no account yet, then the code that arrives in it. */
+export function Login({ state, roomLink }: { state: State; roomLink?: Link }) {
   const [email, setEmail] = useState('')
+  const [key, setKey] = useState('')
+  // The email the key was asked for: another one may have an account.
+  const [keyFor, setKeyFor] = useState('')
   const [server, setServer] = useState(state.server)
   const [editServer, setEditServer] = useState(false)
-  // Null until the server accepted the signup link.
-  const [signupLabel, setSignupLabel] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [wrongEmail, setWrongEmail] = useState('')
-  // What the server refused, which no field of the form answers for.
+  // What the server said, or what is wrong with the key: it goes under the last field.
   const [error, setError] = useState('')
-  const [request, setRequest] = useState<LoginRequest | null>(null)
+  const [sent, setSent] = useState<Sent | null>(null)
+  const roomServer = roomLink?.server
+  const keyAsked = keyFor !== '' && email.trim() === keyFor
+  // Counts the asks, so an answer that comes after the person went back is dropped.
+  const asks = useRef(0)
 
+  // The account of a waiting room is on that room's server.
   useEffect(() => {
     if (roomServer) setServer(roomServer)
   }, [roomServer])
 
-  useEffect(() => {
-    setSignupLabel(null)
-    setWrongEmail('')
-    setError('')
-    if (!invite) return
-    // A signup link opened while waiting starts over with it.
-    api.cancelLogin()
-    setRequest(null)
-    // An invite link names its server unless it is the default one.
-    setServer(invite.server ?? '')
-    let current = true
-    api
-      .signupLink(invite.server ?? '', invite.code)
-      .then((link) => current && setSignupLabel(link.label))
-      .catch((err: unknown) => current && setError(errorText(err)))
-    return () => {
-      current = false
-    }
-  }, [invite])
-
-  useEffect(
-    () =>
-      on<LoginResult>('login', (res) => {
-        if (res.error) {
-          setRequest(null)
-          setError(sentence(res.error))
-        }
-      }),
-    [],
-  )
-
   async function send(form: LoginForm): Promise<boolean> {
     const askedAt = Date.now()
+    const ask = ++asks.current
     setBusy(true)
     setError('')
     try {
-      const { email, code, expires_at } = await api.startLogin(form)
-      setRequest({ form, email, code, expiry: loginRequestExpiry(expires_at, askedAt) })
-      // The request this one replaced may have expired meanwhile.
-      setError('')
+      const started = await api.startLogin(form)
+      if (ask !== asks.current) return false
+      if (started.key_required) {
+        setKeyFor(started.email)
+        setSent(null)
+        setError(started.key_problem ? sentence(started.key_problem) : '')
+        return false
+      }
+      setSent({ form, email: started.email, expiry: loginRequestExpiry(started.expires_at, askedAt), at: askedAt })
       return true
     } catch (err) {
-      setError(errorText(err))
+      if (ask === asks.current) setError(errorText(err))
       return false
     } finally {
-      setBusy(false)
+      if (ask === asks.current) setBusy(false)
     }
   }
 
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (busy) return
     const wrong = emailError(email)
+    // With a v1 token on this PC, asking again without a key tries it again.
+    const noKey = keyAsked && !key.trim() && !state.saved_connection_token
     setWrongEmail(wrong)
-    if (!wrong) {
-      send({ server, email, invite_code: invite?.code ?? '' })
+    setError(!wrong && noKey ? 'Cole a chave de acesso que te mandaram.' : '')
+    if (!wrong && !noKey) {
+      void send({ server, email, access_key: keyAsked ? key : '' })
       return
     }
-    setError('')
-    const field = e.currentTarget.elements.namedItem('email')
+    const field = e.currentTarget.elements.namedItem(wrong ? 'email' : 'key')
     if (field instanceof HTMLElement) field.focus()
   }
 
-  if (request) {
+  if (sent) {
     return (
-      <Waiting
-        request={request}
-        busy={busy}
-        error={error}
+      <Code
+        // Each email has a code of its own, typed from nothing.
+        key={sent.at}
+        sent={sent}
+        sending={busy}
+        sendError={error}
+        onType={() => setError('')}
         onResend={async () => {
-          if (await send(request.form)) toast('Enviamos outro e-mail')
+          if (await send(sent.form)) toast('Enviamos outro código')
         }}
         onBack={() => {
-          api.cancelLogin()
-          setRequest(null)
+          asks.current++
+          setBusy(false)
+          void api.cancelLogin()
+          setSent(null)
           setError('')
         }}
       />
     )
   }
 
-  const notice = v1Notice(state, invite !== null)
-  const serverName = serverLabel(server, state.default_server)
-
   return (
-    <Centered className="max-w-[340px] gap-5">
+    <Centered steady className="max-w-[340px] gap-5">
       <EclipseSign />
       <div className="flex flex-col items-center gap-1.5 text-center">
-        <h1 className="text-[26px] leading-8 font-semibold tracking-[-0.03em]">
-          {invite ? 'Criar sua conta' : 'Entrar no Shade'}
-        </h1>
-        <p className="text-pretty text-muted-foreground">{loginIntro(signupLabel)}</p>
+        <h1 className="text-[26px] leading-8 font-semibold tracking-[-0.03em]">{keyAsked ? 'Criar sua conta' : 'Entrar no Shade'}</h1>
+        <p className="min-h-10 text-balance text-muted-foreground" aria-live="polite">
+          {loginIntro({ keyAsked, v1: state.saved_connection_token, room: roomLink && showCode(roomLink.code) })}
+        </p>
       </div>
-      {notice && (
-        <Notice tone="warning" title={notice.title}>
-          {notice.text}
-        </Notice>
-      )}
-      <form onSubmit={submit} noValidate className="flex w-full flex-col gap-2">
+      <form onSubmit={submit} noValidate className="flex w-full flex-col gap-1.5">
         <TextField
           label="E-mail"
           name="email"
           type="email"
           autoFocus
           autoComplete="email"
-          placeholder="voce@exemplo.com"
           value={email}
           onChange={(e) => {
             setEmail(e.target.value)
             setWrongEmail('')
+            setError('')
           }}
-          // The server's refusal takes the place of the line kept for this one.
-          error={error ? undefined : wrongEmail}
+          error={wrongEmail || (keyAsked ? '' : error)}
         />
-        {editServer && (
-          <div className="animate-enter pb-2">
+        {keyAsked && (
+          // Room for the longest refusal, so the button stays.
+          <div className="animate-enter [&_[role=alert]]:min-h-9">
             <TextField
-              label="Servidor"
-              hint="Vem do convite; troque só se hospeda o seu."
+              label="Chave de acesso"
+              name="key"
               autoFocus
+              autoComplete="off"
               spellCheck={false}
-              placeholder={serverLabel('', state.default_server)}
-              value={server}
+              value={key}
               onChange={(e) => {
-                setServer(e.target.value)
-                setSignupLabel(null)
+                setKey(e.target.value)
+                setError('')
               }}
+              onPaste={(e) => {
+                const found = keyInText(e.clipboardData.getData('text'))
+                if (!found) return
+                e.preventDefault()
+                setKey(found)
+                setError('')
+              }}
+              error={error}
               className="font-mono"
             />
           </div>
         )}
-        <Refusal>{error}</Refusal>
+        {editServer && (
+          <div className="animate-enter pb-3">
+            <TextField
+              label="Servidor"
+              hint="Troque só se hospeda o seu."
+              autoFocus
+              spellCheck={false}
+              placeholder={serverLabel('', state.default_server)}
+              value={server}
+              onChange={(e) => setServer(e.target.value)}
+              className="font-mono"
+            />
+          </div>
+        )}
         <Button type="submit" size="lg" busy={busy}>
-          {busy ? <Spinner /> : <Mail />}
-          Enviar link de entrada
+          {busy ? <Spinner /> : <ArrowRight />}
+          Continuar
         </Button>
       </form>
-      <div className="flex flex-col items-center gap-1.5">
-        {invite ? (
-          <button type="button" onClick={onDropInvite} className={cn(quiet, 'h-8 px-2.5 text-[13px]')}>
-            Já tem conta? Só o e-mail basta, em qualquer PC.
-          </button>
-        ) : (
-          <span className="text-[13px] leading-[18px] text-faint">Conta nova só por link de convite.</span>
-        )}
+      <div className="flex flex-col items-center gap-1.5 text-center">
+        <span className="text-[13px] leading-[18px] text-faint">
+          {keyAsked ? 'Não tem uma chave? Peça a quem te chamou.' : 'É novo aqui? A chave de acesso vem em seguida.'}
+        </span>
         {!editServer && (
           <button
             type="button"
             title="Trocar o servidor"
             onClick={() => setEditServer(true)}
-            className={cn(quiet, 'h-7 max-w-full truncate px-2 font-mono text-xs')}
+            className="h-7 max-w-full press truncate rounded-lg px-2 font-mono text-xs text-faint hover:bg-surface-hover hover:text-foreground"
           >
-            servidor: {serverName}
+            servidor: {serverLabel(server, state.default_server)}
           </button>
         )}
       </div>
@@ -203,76 +204,113 @@ export function Login({
   )
 }
 
-const quiet = 'press rounded-lg text-faint hover:bg-surface-hover hover:text-foreground'
-
-/** What the server answered, which no field stands for. */
-function Refusal({ children }: { children: string }) {
-  if (!children) return null
-  return (
-    <p role="alert" className="text-[13px] leading-[18px] text-pretty text-danger">
-      {children}
-    </p>
-  )
-}
-
-function Waiting({
-  request,
-  busy,
-  error,
+function Code({
+  sent,
+  sending,
+  sendError,
+  onType,
   onResend,
   onBack,
 }: {
-  request: LoginRequest
-  busy: boolean
-  error: string
+  sent: Sent
+  sending: boolean
+  /** Why another code couldn't be sent. */
+  sendError: string
+  onType: () => void
   onResend: () => void
   onBack: () => void
 }) {
   const now = useNow()
-  const expired = requestExpired(request.expiry, now)
-  const countdown = countdownText(request.expiry, now)
-  const title = useRef<HTMLHeadingElement>(null)
-  // The form that had the focus is gone: a screen reader goes on from here.
-  useEffect(() => title.current?.focus(), [])
+  const [code, setCode] = useState('')
+  const [checking, setChecking] = useState(false)
+  const [refusal, setRefusal] = useState({ error: '', over: false })
+  const statusId = useId()
+  const field = useRef<HTMLInputElement>(null)
+  // The person may go back while a code is checked.
+  const open = useRef(true)
+  useEffect(() => {
+    open.current = true
+    return () => {
+      open.current = false
+    }
+  }, [])
+
+  const expired = requestExpired(sent.expiry, now)
+  const over = refusal.over || expired
+  const wait = sent.at + resendWaitMs - now
+  const error = sendError || refusal.error
+
+  async function change(next: string) {
+    setCode(next)
+    onType()
+    setRefusal({ error: '', over: false })
+    if (!isWhole(next, loginCodeLength)) return
+    setChecking(true)
+    const answer = await api.enterCode(next).catch((err: unknown) => ({ error: errorText(err), over: false }))
+    // With the right code, the app takes this screen's place.
+    if (!open.current || !answer.error) return
+    setChecking(false)
+    setCode('')
+    setRefusal({ error: sentence(answer.error), over: answer.over })
+  }
 
   return (
-    <Centered className="max-w-[420px] gap-[22px] text-center">
-      <span className="flex h-[30px] max-w-full items-center gap-2 rounded-full border border-line bg-surface-inset px-3 text-xs text-muted-foreground [&>svg]:size-3.5 [&>svg]:shrink-0">
-        <Mail />
-        <span className="truncate">Enviado para {request.email}</span>
-      </span>
-      <div className="flex flex-col items-center gap-2">
-        <h1
-          ref={title}
-          tabIndex={-1}
-          className="text-2xl leading-[30px] font-semibold tracking-[-0.025em] outline-none"
-        >
-          Abra o e-mail e toque em Autorizar
-        </h1>
-        <p className="max-w-[360px] text-pretty text-muted-foreground">
-          Confira se o código é o mesmo. Pode autorizar pelo celular: o app entra sozinho.
+    <Centered steady className="max-w-[420px] gap-5 text-center">
+      <EclipseSign />
+      <div className="flex flex-col items-center gap-1.5">
+        <h1 className="text-[26px] leading-8 font-semibold tracking-[-0.03em]">Digite o código</h1>
+        <p className="min-h-10 max-w-[340px] text-pretty wrap-anywhere text-muted-foreground">
+          Mandamos 6 dígitos para <span className="text-foreground">{sent.email}</span>.
         </p>
       </div>
-      <CodeBoxes code={request.code} />
-      <div className="text-[13px] leading-[18px] text-muted-foreground tabular-nums">
-        {!expired && (
-          <p className="flex items-center gap-2">
-            <Spinner />
-            {countdown}
-          </p>
+      <CodeInput
+        ref={field}
+        label="Código de 6 dígitos do e-mail"
+        length={loginCodeLength}
+        value={code}
+        accept={digit}
+        onChange={change}
+        onText={(text) => {
+          const pasted = pastedLoginCode(text)
+          if (pasted) void change(pasted)
+          else setRefusal({ error: 'Não achei um código de 6 dígitos no que você colou.', over: false })
+        }}
+        readOnly={checking || over}
+        invalid={refusal.error !== '' || expired}
+        describedBy={statusId}
+        numeric
+      />
+      <p
+        id={statusId}
+        aria-live="polite"
+        className={cn(
+          'flex min-h-9 items-start justify-center gap-2 text-[13px] leading-[18px] text-pretty tabular-nums',
+          !checking && (error || expired) ? 'text-danger' : 'text-muted-foreground',
         )}
-        {/* There from the start, so a screen reader follows it. */}
-        <p role="alert" className="text-danger">
-          {expired && countdown}
-        </p>
-      </div>
-      <Refusal>{error}</Refusal>
+      >
+        {checking ? (
+          <>
+            <Spinner />
+            Conferindo…
+          </>
+        ) : (
+          error || (expired ? expiredText : 'Não chegou? Olhe também o spam.')
+        )}
+      </p>
       <div className="flex gap-2">
-        <Button variant="outline" onClick={onResend} busy={busy}>
-          {busy ? <Spinner /> : <RotateCw />}
-          Reenviar
+        <Button
+          variant="outline"
+          onClick={() => {
+            field.current?.focus()
+            onResend()
+          }}
+          busy={sending || checking || wait > 0}
+          className="min-w-[168px] tabular-nums"
+        >
+          {sending ? <Spinner /> : <RotateCw />}
+          {resendText(wait)}
         </Button>
-        <Button variant="ghost" onClick={onBack} busy={busy}>
+        <Button variant="ghost" onClick={onBack}>
           <ArrowLeft />
           Trocar e-mail
         </Button>

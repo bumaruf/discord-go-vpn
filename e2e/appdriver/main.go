@@ -1,7 +1,7 @@
 // Command appdriver drives internal/desktop, everything the window does apart from drawing,
 // for the end-to-end tests: each command is what a person clicks in the window.
 //
-//	appdriver login -server URL [-invite CODE] EMAIL
+//	appdriver login -server URL [-key KEY] [-service] EMAIL
 //	appdriver logout
 //	appdriver rename NICKNAME
 //	appdriver create-room NAME
@@ -13,14 +13,17 @@
 //	appdriver discord
 //	appdriver saved-token
 //
-// open stays open until killed, as the window does. rooms prints one line per member of each room:
-// room id, nickname, status.
+// login types KEY only if the app asks for one, then each line of its input as the email's code,
+// until one signs in or the login is over; -service waits for the service first, which may hold a
+// v1 token. open stays open until killed, as the window does. rooms prints one line per member of
+// each room: room id, nickname, status.
 //
 // It reads and saves the account where the app does, under XDG_CONFIG_HOME, and reaches the
 // service on its socket. It prints what happens and exits nonzero when the click fails.
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -38,34 +41,27 @@ import (
 // waitTimeout bounds each wait on the service: its hello, its room interface, Discord's tunnel.
 const waitTimeout = 30 * time.Second
 
-// events keeps what the app emits for the commands that wait on it.
-type events struct {
-	login chan desktop.LoginResult
-}
+// noWindow drops what the app tells its window: the commands read the app's state instead.
+type noWindow struct{}
 
-func (e *events) Emit(name string, data any) {
-	if name == desktop.EventLogin {
-		e.login <- data.(desktop.LoginResult)
-	}
-}
+func (noWindow) Emit(string, any) {}
 
 func main() {
 	if len(os.Args) < 2 {
 		fmt.Fprintln(os.Stderr, "usage: appdriver login|logout|rename|create-room|join-room|room-on|room-off|rooms|open|discord|saved-token ...")
 		os.Exit(2)
 	}
-	ev := &events{login: make(chan desktop.LoginResult, 1)}
-	app := desktop.New(ev, nil)
-	if err := run(app, ev, os.Args[1], os.Args[2:]); err != nil {
+	app := desktop.New(noWindow{}, nil)
+	if err := run(app, os.Args[1], os.Args[2:]); err != nil {
 		fmt.Println("failed:", err)
 		os.Exit(1)
 	}
 }
 
-func run(app *desktop.App, ev *events, cmd string, args []string) error {
+func run(app *desktop.App, cmd string, args []string) error {
 	switch cmd {
 	case "login":
-		return login(app, ev, args)
+		return login(app, args)
 	case "logout":
 		if err := app.Logout(); err != nil {
 			return err
@@ -116,21 +112,43 @@ func run(app *desktop.App, ev *events, cmd string, args []string) error {
 	return fmt.Errorf("unknown command %q", cmd)
 }
 
-func login(app *desktop.App, ev *events, args []string) error {
+func login(app *desktop.App, args []string) error {
 	fs := flag.NewFlagSet("login", flag.ExitOnError)
 	server := fs.String("server", "", "")
-	invite := fs.String("invite", "", "")
+	key := fs.String("key", "", "")
+	service := fs.Bool("service", false, "")
 	_ = fs.Parse(args)
-	started, err := app.StartLogin(desktop.LoginForm{Server: *server, Email: fs.Arg(0), InviteCode: *invite})
+	if *service {
+		if err := greet(app); err != nil {
+			return err
+		}
+	}
+	form := desktop.LoginForm{Server: *server, Email: fs.Arg(0)}
+	started, err := app.StartLogin(form)
+	if err == nil && started.KeyRequired {
+		fmt.Println("access key asked for;", started.KeyProblem)
+		if *key == "" {
+			return errors.New("no key to give")
+		}
+		form.AccessKey = *key
+		started, err = app.StartLogin(form)
+	}
 	if err != nil {
 		return err
 	}
 	fmt.Println("email sent to", started.Email)
-	if res := <-ev.login; res.Error != "" {
-		return errors.New(res.Error)
+	for codes := bufio.NewScanner(os.Stdin); codes.Scan(); {
+		refusal := app.EnterCode(codes.Text())
+		if refusal.Error == "" {
+			fmt.Printf("signed in as %s, nickname %q\n", app.State().Account.Email, app.State().Account.Nickname)
+			return nil
+		}
+		fmt.Println("code refused:", refusal.Error)
+		if refusal.Over {
+			return errors.New("the login is over")
+		}
 	}
-	fmt.Printf("signed in as %s, nickname %q\n", app.State().Account.Email, app.State().Account.Nickname)
-	return nil
+	return errors.New("no more codes")
 }
 
 // switchRoom turns the room on or off, and waits until its address is on the interface or gone.

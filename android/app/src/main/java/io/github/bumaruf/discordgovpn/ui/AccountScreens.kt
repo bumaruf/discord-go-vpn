@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -22,21 +23,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.bumaruf.discordgovpn.Account
 import io.github.bumaruf.discordgovpn.R
+import io.github.bumaruf.discordgovpn.mobile.CodeRefusal
 import io.github.bumaruf.discordgovpn.mobile.Login
 import io.github.bumaruf.discordgovpn.mobile.LoginLink
 import io.github.bumaruf.discordgovpn.mobile.Mobile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -44,21 +48,22 @@ import kotlinx.coroutines.withContext
 private suspend fun <T> io(block: () -> T): Result<T> = withContext(Dispatchers.IO) { runCatching(block) }
 
 /**
- * Email login, signup with an invite code, or a login QR the PC shows; the session then
- * leases Discord's tunnel. confirmed is an opened link the person agreed to, which takes
- * over from the reader or the email wait.
+ * The email, the access key when it has no account yet and the code that arrives in it, or a
+ * login QR the PC shows; the session then leases Discord's tunnel. confirmed is an opened link
+ * the person agreed to, which takes over from the reader or the code.
  */
 @Composable
 fun LoginScreen(actions: ScreenActions, confirmed: LoginLink?, onConfirmedTaken: () -> Unit, onBack: () -> Unit) {
     var email by rememberSaveable { mutableStateOf("") }
-    var invite by rememberSaveable { mutableStateOf("") }
-    var nickname by rememberSaveable { mutableStateOf("") }
-    var signup by rememberSaveable { mutableStateOf(false) }
+    var key by rememberSaveable { mutableStateOf("") }
+    // The email the key was asked for: another one may have an account.
+    var keyFor by rememberSaveable { mutableStateOf("") }
+    val keyAsked = keyFor.isNotEmpty() && email == keyFor
     var scanning by rememberSaveable { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val redeeming by Account.redeeming.collectAsStateWithLifecycle()
-    var waiting by remember { mutableStateOf<Login?>(null) }
+    val sent by Account.login.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
@@ -70,8 +75,7 @@ fun LoginScreen(actions: ScreenActions, confirmed: LoginLink?, onConfirmedTaken:
         val link = confirmed ?: return@LaunchedEffect
         onConfirmedTaken()
         scanning = false
-        waiting?.cancel()
-        waiting = null
+        Account.login.value = null
         redeem(link)
     }
 
@@ -99,56 +103,49 @@ fun LoginScreen(actions: ScreenActions, confirmed: LoginLink?, onConfirmedTaken:
         return
     }
 
-    val login = waiting
-    if (login != null) {
-        LaunchedEffect(login) {
-            io { login.await() }
-                .onSuccess { Account.reload() }
-                // Not when the wait was cancelled: its error would land on the next screen.
-                .onFailure { if (waiting === login) error = it.message }
-            waiting = null
-        }
-        WaitingScreen(login, onCancel = {
-            login.cancel()
-            waiting = null
-        })
-        return
-    }
-
     val idle = !busy && !redeeming
-    val ready = email.isNotBlank() && (!signup || (invite.isNotBlank() && nickname.isNotBlank()))
-    val submit: () -> Unit = submit@{
-        if (!idle || !ready) return@submit
+    val send: () -> Unit = {
         busy = true
         error = null
         scope.launch {
-            io {
-                Mobile.startLogin(
-                    Mobile.defaultServer(),
-                    email,
-                    if (signup) invite else "",
-                    if (signup) nickname else "",
-                    actions.deviceLabel(),
-                )
-            }
-                .onSuccess { waiting = it }
+            io { Mobile.startLogin(Mobile.defaultServer(), email, if (keyAsked) key else "", actions.deviceLabel()) }
+                .onSuccess { login ->
+                    if (login.keyRequired) {
+                        keyFor = login.email
+                        Account.login.value = null
+                        error = login.keyProblem.ifEmpty { null }
+                    } else {
+                        Account.login.value = login
+                    }
+                }
                 .onFailure { error = it.message }
             busy = false
         }
     }
 
+    sent?.let { login ->
+        CodeScreen(
+            login,
+            sending = busy,
+            sendError = error,
+            onType = { error = null },
+            onResend = send,
+            onBack = {
+                Account.login.value = null
+                error = null
+            },
+        )
+        return
+    }
+
+    // With a token saved here, asking again without a key tries it again.
+    val ready = email.isNotBlank() && (!keyAsked || key.isNotBlank() || Mobile.savedToken().isNotEmpty())
+    val submit: () -> Unit = { if (idle && ready) send() }
+
     Screen(
         buttons = {
-            PrimaryButton(
-                stringResource(if (signup) R.string.signup_submit else R.string.login_submit),
-                onClick = submit,
-                enabled = idle && ready,
-            )
-            if (!signup) OutlineButton(stringResource(R.string.qr_read), onClick = scan, enabled = idle)
-            OutlineButton(
-                stringResource(if (signup) R.string.login_have_account else R.string.login_have_invite),
-                onClick = { signup = !signup; error = null },
-            )
+            PrimaryButton(stringResource(R.string.login_submit), onClick = submit, enabled = idle && ready)
+            OutlineButton(stringResource(R.string.qr_read), onClick = scan, enabled = idle)
         },
     ) {
         Text(
@@ -158,8 +155,8 @@ fun LoginScreen(actions: ScreenActions, confirmed: LoginLink?, onConfirmedTaken:
             modifier = Modifier.clickable(role = Role.Button, onClick = onBack),
         )
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(if (signup) R.string.signup_title else R.string.login_title), style = Type.heading, color = Tokens.foreground)
-            Text(stringResource(if (signup) R.string.signup_intro else R.string.login_intro), style = Type.body, color = Tokens.mutedForeground)
+            Text(stringResource(if (keyAsked) R.string.signup_title else R.string.login_title), style = Type.heading, color = Tokens.foreground)
+            Text(stringResource(if (keyAsked) R.string.signup_intro else R.string.login_intro), style = Type.body, color = Tokens.mutedForeground)
         }
         Field(stringResource(R.string.field_email)) { label ->
             TextInput(
@@ -167,17 +164,15 @@ fun LoginScreen(actions: ScreenActions, confirmed: LoginLink?, onConfirmedTaken:
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = "voce@exemplo.com",
                 keyboardType = KeyboardType.Email,
-                imeAction = if (signup) ImeAction.Next else ImeAction.Go,
+                imeAction = if (keyAsked) ImeAction.Next else ImeAction.Go,
                 onDone = submit,
             )
         }
-        if (signup) {
-            Field(stringResource(R.string.field_invite)) { label ->
-                TextInput(invite, { invite = it.trim() }, label, modifier = Modifier.fillMaxWidth(), mono = true, imeAction = ImeAction.Next)
+        if (keyAsked) {
+            Field(stringResource(R.string.field_key)) { label ->
+                TextInput(key, { key = it }, label, modifier = Modifier.fillMaxWidth(), mono = true, onDone = submit)
             }
-            Field(stringResource(R.string.field_nickname)) { label ->
-                TextInput(nickname, { nickname = it.take(32) }, label, modifier = Modifier.fillMaxWidth(), onDone = submit)
-            }
+            Text(stringResource(R.string.key_hint), style = Type.small, color = Tokens.mutedForeground)
         }
         if (redeeming) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -189,27 +184,71 @@ fun LoginScreen(actions: ScreenActions, confirmed: LoginLink?, onConfirmedTaken:
     }
 }
 
+private const val CODE_LENGTH = 6
+private const val RESEND_WAIT_SECONDS = 30
+
 @Composable
-private fun WaitingScreen(login: Login, onCancel: () -> Unit) {
-    Screen(buttons = { OutlineButton(stringResource(R.string.cancel), onClick = onCancel) }) {
-        BrandHeader()
-        PanelCard {
-            Column(
-                Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Spinner()
-                Text(stringResource(R.string.waiting_title), style = Type.cardTitle, color = Tokens.foreground)
-                Text(
-                    stringResource(R.string.waiting_intro, login.email),
-                    style = Type.body,
-                    color = Tokens.mutedForeground,
-                    textAlign = TextAlign.Center,
-                )
-                Text(login.code, style = Type.mono.copy(fontSize = 36.sp, letterSpacing = 8.sp), color = Tokens.foreground)
-                Text(stringResource(R.string.waiting_match), style = Type.small, color = Tokens.mutedForeground, textAlign = TextAlign.Center)
+private fun CodeScreen(login: Login, sending: Boolean, sendError: String?, onType: () -> Unit, onResend: () -> Unit, onBack: () -> Unit) {
+    // Each email has a code of its own, typed from nothing.
+    var code by remember(login) { mutableStateOf("") }
+    var checking by remember(login) { mutableStateOf(false) }
+    var refusal by remember(login) { mutableStateOf<CodeRefusal?>(null) }
+    var wait by remember(login) { mutableIntStateOf(RESEND_WAIT_SECONDS) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(login) {
+        while (wait > 0) {
+            delay(1000)
+            wait--
+        }
+    }
+
+    val type: (String) -> Unit = { text ->
+        code = text.filter { it in '0'..'9' }.take(CODE_LENGTH)
+        refusal = null
+        onType()
+        if (code.length == CODE_LENGTH) {
+            checking = true
+            scope.launch {
+                // With the right code, the account takes this screen's place.
+                refusal = Account.enterCode(login, code)
+                code = ""
+                checking = false
             }
+        }
+    }
+
+    Screen(
+        buttons = {
+            OutlineButton(
+                if (wait > 0) stringResource(R.string.code_resend_in, wait) else stringResource(R.string.code_resend),
+                onClick = onResend,
+                enabled = wait == 0 && !sending && !checking,
+            )
+            OutlineButton(stringResource(R.string.code_other_email), onClick = onBack, enabled = !checking && !sending)
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.code_title), style = Type.heading, color = Tokens.foreground)
+            Text(stringResource(R.string.code_intro, login.email), style = Type.body, color = Tokens.mutedForeground)
+        }
+        val error = sendError ?: refusal?.reason
+        CodeInput(
+            code, type, stringResource(R.string.code_label), CODE_LENGTH,
+            enabled = !checking && refusal?.over != true,
+            invalid = error != null,
+        )
+        if (checking) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Spinner()
+                Text(stringResource(R.string.code_checking), style = Type.small, color = Tokens.mutedForeground)
+            }
+        } else {
+            Text(
+                error ?: stringResource(R.string.code_spam),
+                style = Type.small,
+                color = if (error == null) Tokens.mutedForeground else Tokens.destructive,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
     }
 }

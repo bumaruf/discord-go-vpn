@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-// Provisiond answers /lease, /renew and /release over pinned TLS and records
+// Provisiond answers /lease, /renew, /release and /v2/auth/pass over pinned TLS and records
 // every request body by path. Set the exported knobs before the first request.
 type Provisiond struct {
 	URL string
@@ -28,6 +28,7 @@ type Provisiond struct {
 	LeaseBody   []byte // served verbatim by /lease with LeaseStatus when set
 	RenewStatus int
 	TTLSeconds  int
+	PassStatus  int
 
 	Renewed  chan struct{}
 	Released chan struct{}
@@ -39,6 +40,7 @@ func NewProvisiond(t testing.TB) *Provisiond {
 		requests:    map[string][]map[string]string{},
 		LeaseStatus: http.StatusOK,
 		RenewStatus: http.StatusOK,
+		PassStatus:  http.StatusOK,
 		TTLSeconds:  180,
 		Renewed:     make(chan struct{}, 16),
 		Released:    make(chan struct{}, 16),
@@ -110,7 +112,16 @@ func (p *Provisiond) handle(w http.ResponseWriter, r *http.Request) {
 		p.Renewed <- struct{}{}
 	case "/release":
 		p.Released <- struct{}{}
+	case "/v2/auth/pass":
+		if p.PassStatus != http.StatusOK {
+			http.Error(w, "o convite da versão antiga foi revogado", p.PassStatus)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"access_key": PassKey(body["email"])})
 	default:
 		http.NotFound(w, r)
 	}
 }
+
+// PassKey is the key /v2/auth/pass gives email.
+func PassKey(email string) string { return "pass." + email }

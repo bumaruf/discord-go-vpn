@@ -27,6 +27,7 @@ import (
 	"testing"
 	"time"
 
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
@@ -384,14 +385,29 @@ func removeLeftovers() {
 }
 
 func dropDatabase() {
+	_ = onDatabase(func(ctx context.Context, db *mongo.Database) error { return db.Drop(ctx) })
+}
+
+func onDatabase(f func(context.Context, *mongo.Database) error) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	client, err := mongo.Connect(options.Client().ApplyURI(env.mongoURI))
 	if err != nil {
-		return
+		return err
 	}
 	defer func() { _ = client.Disconnect(ctx) }()
-	_ = client.Database(env.database).Drop(ctx)
+	return f(ctx, client.Database(env.database))
+}
+
+// expireLogins ends the ten minutes of the email's logins now.
+func expireLogins(t *testing.T, email string) {
+	t.Helper()
+	if err := onDatabase(func(ctx context.Context, db *mongo.Database) error {
+		_, err := db.Collection("login_requests").UpdateMany(ctx, bson.M{"email": email}, bson.M{"$set": bson.M{"expiresAt": time.Now().Add(-time.Second)}})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // admin calls provisiond's panel routes the way the panel does.

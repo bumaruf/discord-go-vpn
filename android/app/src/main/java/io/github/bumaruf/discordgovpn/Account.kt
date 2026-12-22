@@ -1,5 +1,7 @@
 package io.github.bumaruf.discordgovpn
 
+import io.github.bumaruf.discordgovpn.mobile.CodeRefusal
+import io.github.bumaruf.discordgovpn.mobile.Login
 import io.github.bumaruf.discordgovpn.mobile.LoginLink
 import io.github.bumaruf.discordgovpn.mobile.Mobile
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +41,19 @@ object Account {
         if (raw.isEmpty()) return null
         val o = JSONObject(raw)
         return AccountInfo(o.optString("email"), o.optString("nickname"))
+    }
+
+    /** The email login whose code the person is typing; it outlives a rotated screen. */
+    val login = MutableStateFlow<Login?>(null)
+
+    /** Signs in with the emailed code; null when it was right. */
+    suspend fun enterCode(login: Login, code: String): CodeRefusal? = withContext(Dispatchers.IO) {
+        val refusal = login.enterCode(code)
+        if (refusal == null) {
+            Account.login.value = null
+            reload()
+        }
+        refusal
     }
 
     private val _loginLink = MutableStateFlow<String?>(null)

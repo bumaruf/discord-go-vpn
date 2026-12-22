@@ -6,9 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"sync/atomic"
 	"testing"
-	"time"
 )
 
 func TestBaseURL(t *testing.T) {
@@ -43,36 +41,6 @@ func TestErrorsCarryTheServersText(t *testing.T) {
 	_, err := (&Client{Server: srv.URL, Session: "gvs_x"}).Rooms(context.Background())
 	if !IsSignedOut(err) || err.Error() != "sessão expirada; entre de novo" {
 		t.Fatalf("err = %v", err)
-	}
-}
-
-func TestWaitApprovalPollsUntilApproved(t *testing.T) {
-	var polls atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if polls.Add(1) < 2 {
-			fmt.Fprint(w, `{"status":"pending"}`)
-			return
-		}
-		fmt.Fprint(w, `{"status":"approved","session_token":"gvs_ok","account":{"id":"a1","email":"a@b.c","nickname":"bia","role":"user"}}`)
-	}))
-	defer srv.Close()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	token, acc, err := (&Client{Server: srv.URL}).WaitApproval(ctx, LoginResponse{RequestID: "r", PollSecret: "s"})
-	if err != nil || token != "gvs_ok" || acc.Nickname != "bia" {
-		t.Fatalf("WaitApproval = %q, %+v, %v", token, acc, err)
-	}
-}
-
-func TestWaitApprovalStopsWhenTheRequestExpires(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "expirou", http.StatusGone)
-	}))
-	defer srv.Close()
-
-	if _, _, err := (&Client{Server: srv.URL}).WaitApproval(context.Background(), LoginResponse{}); err == nil {
-		t.Fatal("WaitApproval kept polling an expired request")
 	}
 }
 

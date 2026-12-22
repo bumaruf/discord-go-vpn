@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,7 +18,16 @@ type client struct {
 	cmd    *exec.Cmd
 	home   string
 	out    *syncBuffer
+	stdin  io.WriteCloser
 	exited chan struct{}
+}
+
+// typeLine answers what the app asks for.
+func (c *client) typeLine(t *testing.T, line string) {
+	t.Helper()
+	if _, err := io.WriteString(c.stdin, line+"\n"); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // next runs another click as the same person, with the same config folder.
@@ -51,6 +61,11 @@ func startAppVia(t *testing.T, home string, via []string, args ...string) *clien
 		"SSL_CERT_FILE="+env.publicCA,
 	)
 	c.cmd.Stdout, c.cmd.Stderr = c.out, c.out
+	stdin, err := c.cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.stdin = stdin
 	if err := c.cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
