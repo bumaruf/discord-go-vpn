@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bumaruf/discord-go-vpn/internal/accesskey"
 	"github.com/bumaruf/discord-go-vpn/internal/contracttest"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account/accounttest"
@@ -15,19 +16,19 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/store"
 )
 
-// fakeAdmin keeps signup links as invites of the accounts' fake store, so a link created
+// fakeAdmin keeps access keys as invites of the accounts' fake store, so a key created
 // here can be signed up with.
 type fakeAdmin struct {
 	accounts *accounttest.Store
-	links    []store.NewSignupLink
+	keys     []store.NewAccessKey
 	saved    *settings.Settings
 }
 
-func (f *fakeAdmin) InsertSignupLink(_ context.Context, l store.NewSignupLink) error {
-	f.links = append(f.links, l)
-	inv := accounttest.Invite{Code: l.Code, Label: l.Label}
-	if l.MaxSignups != nil {
-		inv.MaxSignups = *l.MaxSignups
+func (f *fakeAdmin) InsertAccessKey(_ context.Context, k store.NewAccessKey) error {
+	f.keys = append(f.keys, k)
+	inv := accounttest.Invite{Key: k.Key, Label: k.Label}
+	if k.MaxSignups != nil {
+		inv.MaxSignups = *k.MaxSignups
 	}
 	f.accounts.AddInvite(inv)
 	return nil
@@ -77,35 +78,32 @@ func newAdminServer(t *testing.T) (*accountServer, *fakeAdmin) {
 	return as, admin
 }
 
-func TestSignupLinks(t *testing.T) {
+func TestAccessKeys(t *testing.T) {
 	as, admin := newAdminServer(t)
 	expires := as.clock.now().Add(48 * time.Hour).Format(time.RFC3339)
 
-	rec := as.serve(panelRequest(t, http.MethodPost, "/admin/signup-links", createSignupLinkRequest{Label: "Galera do Valheim", Kind: store.InviteGlobal, ExpiresAt: &expires, CreatedBy: "admin"}))
+	rec := as.serve(panelRequest(t, http.MethodPost, "/admin/access-keys", createAccessKeyRequest{Label: "Galera do Valheim", Kind: store.InviteGlobal, ExpiresAt: &expires, CreatedBy: "admin"}))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("create = %d %q", rec.Code, rec.Body.String())
 	}
-	link := decodeBody[signupLinkResponse](t, rec)
-	if len(link.Code) != signupCodeLength || admin.links[0].ExpiresAt == nil || admin.links[0].MaxSignups != nil {
-		t.Errorf("link = %+v, stored %+v", link, admin.links[0])
+	key := decodeBody[accessKeyResponse](t, rec)
+	if key.Key != admin.keys[0].Key || !strings.HasPrefix(key.Key, accesskey.Prefix) || admin.keys[0].ExpiresAt == nil || admin.keys[0].MaxSignups != nil {
+		t.Errorf("key = %+v, stored %+v", key, admin.keys[0])
 	}
 
-	rec = as.serve(panelRequest(t, http.MethodPost, "/admin/signup-links", createSignupLinkRequest{Label: "Bia", Kind: store.InviteIndividual, CreatedBy: "admin"}))
-	if rec.Code != http.StatusOK || *admin.links[1].MaxSignups != 1 {
-		t.Errorf("an individual link = %d, max %v", rec.Code, admin.links[1].MaxSignups)
+	rec = as.serve(panelRequest(t, http.MethodPost, "/admin/access-keys", createAccessKeyRequest{Label: "Bia", Kind: store.InviteIndividual, CreatedBy: "admin"}))
+	if rec.Code != http.StatusOK || *admin.keys[1].MaxSignups != 1 {
+		t.Errorf("an individual key = %d, max %v", rec.Code, admin.keys[1].MaxSignups)
 	}
 
 	past := as.clock.now().Add(-time.Hour).Format(time.RFC3339)
-	if rec := as.serve(panelRequest(t, http.MethodPost, "/admin/signup-links", createSignupLinkRequest{Label: "x", Kind: store.InviteGlobal, ExpiresAt: &past, CreatedBy: "admin"})); rec.Code != http.StatusBadRequest {
-		t.Errorf("an expired link = %d, want 400", rec.Code)
+	if rec := as.serve(panelRequest(t, http.MethodPost, "/admin/access-keys", createAccessKeyRequest{Label: "x", Kind: store.InviteGlobal, ExpiresAt: &past, CreatedBy: "admin"})); rec.Code != http.StatusBadRequest {
+		t.Errorf("an expired key = %d, want 400", rec.Code)
 	}
 
-	rec = as.serve(withMethod(postRequest(t, "/v2/signup-links/"+link.Code, nil), http.MethodGet))
-	if info := decodeBody[signupLinkInfo](t, rec); rec.Code != http.StatusOK || info.Label != "Galera do Valheim" {
-		t.Errorf("public info = %d %+v", rec.Code, info)
-	}
-	if rec := as.serve(withMethod(postRequest(t, "/v2/signup-links/nope", nil), http.MethodGet)); rec.Code != http.StatusNotFound {
-		t.Errorf("unknown code = %d, want 404", rec.Code)
+	rec = as.post(t, "/v2/auth/login", loginRequest{Email: "bia@exemplo.com", AccessKey: strings.ToLower(key.Key), TypedCode: true})
+	if rec.Code != http.StatusOK || decodeBody[loginResponse](t, rec).RequestID == "" {
+		t.Errorf("signing up with the key = %d %q", rec.Code, rec.Body.String())
 	}
 }
 
@@ -215,21 +213,15 @@ func TestAdminV2RoutesNeedTheSecret(t *testing.T) {
 }
 
 func TestAdminV2ContractFixtures(t *testing.T) {
-	t.Run("signup link request", func(t *testing.T) {
-		contracttest.AssertRoundTrip[createSignupLinkRequest](t, "admin-signup-link-request.json")
+	t.Run("access key request", func(t *testing.T) {
+		contracttest.AssertRoundTrip[createAccessKeyRequest](t, "admin-access-key-request.json")
 	})
-	t.Run("signup link response", func(t *testing.T) {
-		contracttest.AssertRoundTrip[signupLinkResponse](t, "admin-signup-link-response.json")
+	t.Run("access key response", func(t *testing.T) {
+		contracttest.AssertRoundTrip[accessKeyResponse](t, "admin-access-key-response.json")
 	})
 	t.Run("accounts", func(t *testing.T) { contracttest.AssertRoundTrip[adminAccountsResponse](t, "admin-accounts.json") })
 	t.Run("settings", func(t *testing.T) { contracttest.AssertRoundTrip[settings.Settings](t, "admin-settings.json") })
 	t.Run("overview", func(t *testing.T) { contracttest.AssertRoundTrip[overviewResponse](t, "admin-overview.json") })
-	t.Run("signup link info", func(t *testing.T) { contracttest.AssertRoundTrip[signupLinkInfo](t, "signup-link-info.json") })
-}
-
-func withMethod(r *http.Request, method string) *http.Request {
-	r.Method = method
-	return r
 }
 
 // ADMIN_EMAILS keeps its accounts admins whatever role is stored, so demoting one would only

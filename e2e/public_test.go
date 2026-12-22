@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -23,6 +24,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -41,8 +43,19 @@ func startPublicFront() (func(), error) {
 	}
 
 	upstream, _ := url.Parse("https://" + provisiondAPI)
-	proxy := httputil.NewSingleHostReverseProxy(upstream)
-	proxy.Transport = &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
+	var logins atomic.Uint32
+	proxy := &httputil.ReverseProxy{
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}},
+		Rewrite: func(r *httputil.ProxyRequest) {
+			r.SetURL(upstream)
+			r.SetXForwarded()
+			if r.In.URL.Path == "/v2/auth/login" {
+				// Every person here has the same address, whose login limit the suite passes.
+				n := logins.Add(1)
+				r.Out.Header.Set("X-Forwarded-For", fmt.Sprintf("198.18.%d.%d", n>>8, n&0xff))
+			}
+		},
+	}
 	mux := http.NewServeMux()
 	mux.Handle("/v2/", proxy)
 
@@ -182,20 +195,34 @@ func confirmLogin(t *testing.T, email resendEmail) {
 	}
 	token := strings.Fields(email.Text[i+len(prefix):])[0]
 
+	if status, body := postPublic(t, "/v2/auth/confirm", map[string]any{"token": token}, nil); status != http.StatusOK {
+		t.Fatalf("confirming the login: HTTP %d: %s", status, body)
+	}
+}
+
+// postPublic calls a /v2 route as an app does, decoding a 200 into out.
+func postPublic(t *testing.T, path string, body, out any) (status int, text string) {
+	t.Helper()
 	pool := x509.NewCertPool()
 	caPEM, err := os.ReadFile(env.publicCA)
 	if err != nil || !pool.AppendCertsFromPEM(caPEM) {
 		t.Fatalf("reading the public CA: %v", err)
 	}
+	payload, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
 	client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
-	resp, err := client.Post("https://"+publicAPI+"/v2/auth/confirm", "application/json",
-		strings.NewReader(fmt.Sprintf(`{"token":%q}`, token)))
+	resp, err := client.Post("https://"+publicAPI+path, "application/json", bytes.NewReader(payload))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		t.Fatalf("confirming the login: HTTP %d: %s", resp.StatusCode, body)
+	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode == http.StatusOK && out != nil {
+		if err := json.Unmarshal(raw, out); err != nil {
+			t.Fatalf("%s: %v: %s", path, err, raw)
+		}
 	}
+	return resp.StatusCode, string(raw)
 }

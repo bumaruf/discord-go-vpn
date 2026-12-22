@@ -1,17 +1,19 @@
 'use client'
 
 import { CircleAlert, Mail } from 'lucide-react'
-import { useActionState, useEffect, useState } from 'react'
+import { useActionState, useState, useTransition } from 'react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SESSION_MAX_AGE_HOURS } from '@/lib/session-max-age'
-import { finishEmailLogin, startEmailLogin, type EmailLoginStart } from './actions'
-
-/** As the app does: the email's link is approved on another page, and this one checks. */
-const POLL_MS = 2000
+import {
+  finishEmailLogin,
+  startEmailLogin,
+  type CodeRefusal,
+  type EmailLoginStart,
+} from './actions'
 
 export function EmailLogin() {
   const [started, formAction, pending] = useActionState(startEmailLogin, null)
@@ -19,7 +21,7 @@ export function EmailLogin() {
   const current = started === restarted ? null : started
 
   if (current?.ok) {
-    return <WaitForEmail login={current} onRestart={() => setRestarted(started)} />
+    return <EnterCode login={current} onRestart={() => setRestarted(started)} />
   }
 
   return (
@@ -33,6 +35,7 @@ export function EmailLogin() {
               name="email"
               type="email"
               autoComplete="email"
+              defaultValue={started?.ok ? started.email : ''}
               autoFocus
               required
               disabled={pending}
@@ -48,43 +51,40 @@ export function EmailLogin() {
           ) : null}
 
           <Button type="submit" size="lg" disabled={pending}>
-            {pending ? 'Enviando…' : 'Receber link de acesso'}
+            {pending ? 'Enviando…' : 'Receber código'}
           </Button>
         </form>
       </CardContent>
       <CardFooter className="justify-center text-xs text-muted-foreground">
-        Sem senha: o link chega no seu e-mail. A sessão expira em {SESSION_MAX_AGE_HOURS}h.
+        Sem senha: o código chega no seu e-mail. A sessão expira em {SESSION_MAX_AGE_HOURS}h.
       </CardFooter>
     </Card>
   )
 }
 
-function WaitForEmail({
+const CODE_DIGITS = 6
+
+function EnterCode({
   login,
   onRestart,
 }: {
   login: Extract<EmailLoginStart, { ok: true }>
   onRestart: () => void
 }) {
-  const [error, setError] = useState<string | null>(null)
+  const [code, setCode] = useState('')
+  const [refusal, setRefusal] = useState<CodeRefusal | null>(null)
+  const [pending, startTransition] = useTransition()
 
-  useEffect(() => {
-    if (error) return
-    // Each check waits for the previous one, so a slow server never stacks them up.
-    let timer: ReturnType<typeof setTimeout>
-    let stopped = false
-    async function check() {
-      const result = await finishEmailLogin(login.requestId, login.pollSecret)
-      if (stopped) return
-      if (result.state === 'failed') setError(result.error)
-      else timer = setTimeout(check, POLL_MS)
-    }
-    timer = setTimeout(check, POLL_MS)
-    return () => {
-      stopped = true
-      clearTimeout(timer)
-    }
-  }, [login, error])
+  function type(text: string) {
+    const digits = text.replace(/\D/g, '').slice(0, CODE_DIGITS)
+    setCode(digits)
+    if (digits.length < CODE_DIGITS || pending) return
+    setRefusal(null)
+    startTransition(async () => {
+      setRefusal(await finishEmailLogin(login.requestId, login.pollSecret, digits))
+      setCode('')
+    })
+  }
 
   return (
     <Card>
@@ -95,29 +95,37 @@ function WaitForEmail({
         <div className="flex flex-col gap-1">
           <p className="font-medium">Confira o seu e-mail</p>
           <p className="text-sm text-muted-foreground">
-            Mandamos um link para <span className="text-foreground">{login.email}</span>. Clique em
-            Autorizar se o código for este:
+            Mandamos um código de 6 dígitos para{' '}
+            <span className="text-foreground">{login.email}</span>.
           </p>
         </div>
-        <p
-          className="font-mono text-4xl font-semibold tracking-[0.3em] tabular-nums"
-          aria-label={`Código ${login.code.split('').join(' ')}`}
-        >
-          {login.code}
-        </p>
+        <Input
+          aria-label="Código de 6 dígitos"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          autoFocus
+          value={code}
+          onChange={(e) => type(e.target.value)}
+          readOnly={pending}
+          disabled={refusal?.over}
+          aria-invalid={refusal !== null}
+          className="h-14 max-w-56 text-center font-mono text-3xl tracking-[0.2em] tabular-nums md:text-3xl"
+        />
 
-        {error ? (
+        {refusal ? (
           <Alert variant="destructive" className="text-left">
             <CircleAlert />
-            <AlertDescription>{error}</AlertDescription>
+            <AlertDescription>{refusal.error}</AlertDescription>
           </Alert>
         ) : (
-          <p className="animate-pulse text-xs text-muted-foreground">Esperando a autorização…</p>
+          <p className="text-xs text-muted-foreground" aria-live="polite">
+            {pending ? 'Conferindo…' : 'Vale por 10 minutos.'}
+          </p>
         )}
       </CardContent>
       <CardFooter className="justify-center">
-        <Button variant="ghost" size="sm" onClick={onRestart}>
-          Usar outro e-mail
+        <Button variant="ghost" size="sm" onClick={onRestart} disabled={pending}>
+          {refusal?.over ? 'Pedir outro código' : 'Não chegou? Pedir outro'}
         </Button>
       </CardFooter>
     </Card>

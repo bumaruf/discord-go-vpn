@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -31,9 +30,6 @@ func TestWrongRoomCodesLeaveTheTunnelAlone(t *testing.T) {
 	assertStatus(t, as.post(t, "/lease", acquireRequest{Token: testToken, PubKey: testPublicKey(1)}), http.StatusOK)
 	if rec := as.post(t, "/v2/auth/link", linkRequest{Token: "unknown"}); rec.Code == http.StatusTooManyRequests {
 		t.Error("wrong room codes blocked the login links")
-	}
-	if rec := as.serve(httptest.NewRequest(http.MethodGet, "/v2/signup-links/WRONG", nil)); rec.Code == http.StatusTooManyRequests {
-		t.Error("wrong room codes blocked the invite page")
 	}
 }
 
@@ -90,8 +86,8 @@ func TestTheLimitsCountThePanelsVisitor(t *testing.T) {
 		{"login QRs", maxFailures, func(as *accountServer) *http.Request {
 			return postRequest(t, "/v2/auth/login-qr/redeem", loginQRRedeemRequest{Code: "unknown"})
 		}},
-		{"signup codes", maxFailures, func(as *accountServer) *http.Request {
-			return httptest.NewRequest(http.MethodGet, "/v2/signup-links/WRONG", nil)
+		{"invite tokens", maxFailures, func(as *accountServer) *http.Request {
+			return postRequest(t, "/v2/auth/pass", invitePassRequest{Token: "vpn_unknown", Email: "bia@exemplo.com"})
 		}},
 		{"logins", loginsPerAddress, func(as *accountServer) *http.Request {
 			return postRequest(t, "/v2/auth/login", loginRequest{Email: fmt.Sprintf("p%d@exemplo.com", time.Now().UnixNano())})

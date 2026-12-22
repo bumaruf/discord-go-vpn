@@ -45,7 +45,6 @@ jobs:
           HOST: ${{ secrets.DEPLOY_HOST }}
           SHA: ${{ needs.image.outputs.sha }}
           # The .env settings deploy.sh accepts; an unset one empties its line.
-          BETA_EMAILS: ${{ secrets.BETA_EMAILS }}
           ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
           APP_URL: ${{ vars.APP_URL }}
           MAIL_FROM: ${{ vars.MAIL_FROM }}
@@ -60,7 +59,7 @@ jobs:
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          for key in BETA_EMAILS ADMIN_EMAILS APP_URL MAIL_FROM RESEND_API_KEY ROOMS ROOMS_ENDPOINT LEGACY_CUTOFF \
+          for key in ADMIN_EMAILS APP_URL MAIL_FROM RESEND_API_KEY ROOMS ROOMS_ENDPOINT LEGACY_CUTOFF \
             PREVIEW_DOMAIN PREVIEW_DEPLOY_KEY; do
             printf '%s=%s\n' "$key" "$(printenv "$key")"
           done > settings

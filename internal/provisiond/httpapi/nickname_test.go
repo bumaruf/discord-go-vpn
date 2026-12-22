@@ -191,8 +191,8 @@ func TestAnAccountWithoutANickname(t *testing.T) {
 
 func TestSigningUpWithoutANickname(t *testing.T) {
 	as := newAccountServer(t)
-	as.store.AddInvite(accounttest.Invite{Code: "abc123"})
-	started := decode[loginResponse](t, as.post(t, "/v2/auth/login", loginRequest{Email: "bia@exemplo.com", InviteCode: "abc123"}).Body.Bytes())
+	as.store.AddInvite(accounttest.Invite{Key: testKey})
+	started := decode[loginResponse](t, as.post(t, "/v2/auth/login", loginRequest{Email: "bia@exemplo.com", AccessKey: testKey}).Body.Bytes())
 	as.post(t, "/v2/auth/confirm", linkRequest{Token: as.lastLink(t)})
 	got := decode[pollResponse](t, as.post(t, "/v2/auth/poll", pollRequest{RequestID: started.RequestID, PollSecret: started.PollSecret}).Body.Bytes())
 	if got.Status != pollApproved || got.Account == nil || got.Account.Nickname != "" {

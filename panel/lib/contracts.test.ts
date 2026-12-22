@@ -12,30 +12,32 @@ import ticket from '../../testdata/contracts/ticket.json'
 import adminAccounts from '../../testdata/contracts/admin-accounts.json'
 import adminOverview from '../../testdata/contracts/admin-overview.json'
 import adminSettings from '../../testdata/contracts/admin-settings.json'
-import adminSignupLinkRequest from '../../testdata/contracts/admin-signup-link-request.json'
-import adminSignupLinkResponse from '../../testdata/contracts/admin-signup-link-response.json'
+import adminAccessKeyRequest from '../../testdata/contracts/admin-access-key-request.json'
+import adminAccessKeyResponse from '../../testdata/contracts/admin-access-key-response.json'
+import authCodeRequest from '../../testdata/contracts/auth-code-request.json'
 import authLinkResponse from '../../testdata/contracts/auth-link-response.json'
-import authLoginRequest from '../../testdata/contracts/auth-login-request.json'
-import authLoginResponse from '../../testdata/contracts/auth-login-response.json'
+import authLoginRequest from '../../testdata/contracts/auth-login-request-typed.json'
+import authLoginResponse from '../../testdata/contracts/auth-login-response-typed.json'
+import authKeyRequired from '../../testdata/contracts/auth-login-response-key-required.json'
 import authLoginQrRedeemRequest from '../../testdata/contracts/auth-login-qr-redeem-request.json'
 import authLoginQrResponse from '../../testdata/contracts/auth-login-qr-response.json'
 import authPollResponse from '../../testdata/contracts/auth-poll-response.json'
 import rooms from '../../testdata/contracts/rooms.json'
-import signupLinkInfo from '../../testdata/contracts/signup-link-info.json'
 import type { AccountsResponse } from './accounts'
 import type {
+  AccessKeyRequired,
+  CodeRequest,
   LinkResponse,
   LoginQrRedeemRequest,
   LoginQrResponse,
   LoginRequest,
-  LoginResponse,
   PollResponse,
-  SignupLinkInfo,
+  StartedLogin,
 } from './account-api'
 import type { OverviewResponse } from './overview'
 import type { RoomsResponse } from './rooms'
 import type { ServerSettings } from './settings-limits'
-import type { CreateSignupLinkRequest } from './signup-links'
+import type { CreateAccessKeyRequest } from './access-keys'
 import type { AuditRequest } from './audit'
 import { buildConnectionToken, type ConnectionTokenPayload } from './connection-token'
 import type { DevicesResponse } from './devices'
@@ -110,22 +112,22 @@ describe('contract fixtures', () => {
       expectTypeOf<MissingKeys<(typeof rooms.rooms)[number], Room>>().toBeNever()
     })
 
-    it('signup links have exactly the panel types keys', () => {
-      expectTypeOf(adminSignupLinkRequest).toExtend<CreateSignupLinkRequest>()
+    it('access keys have exactly the panel types keys', () => {
+      expectTypeOf(adminAccessKeyRequest).toExtend<CreateAccessKeyRequest>()
+      expectTypeOf<MissingKeys<CreateAccessKeyRequest, typeof adminAccessKeyRequest>>().toBeNever()
       expectTypeOf<
-        MissingKeys<CreateSignupLinkRequest, typeof adminSignupLinkRequest>
+        MissingKeys<typeof adminAccessKeyResponse, ActionResponse & { key: string }>
       >().toBeNever()
-      expectTypeOf<
-        MissingKeys<typeof adminSignupLinkResponse, ActionResponse & { code: string }>
-      >().toBeNever()
-      expectTypeOf(signupLinkInfo).toExtend<SignupLinkInfo>()
     })
 
     it('account routes have exactly the panel types keys', () => {
-      expectTypeOf(authLoginRequest).toExtend<LoginRequest>()
+      // typed_code is a literal the JSON import widens; the app alone sends a key.
       expectTypeOf<MissingKeys<LoginRequest, typeof authLoginRequest>>().toBeNever()
-      expectTypeOf(authLoginResponse).toExtend<LoginResponse>()
-      expectTypeOf<MissingKeys<typeof authLoginResponse, LoginResponse>>().toBeNever()
+      expectTypeOf(authLoginResponse).toExtend<StartedLogin>()
+      expectTypeOf<MissingKeys<typeof authLoginResponse, StartedLogin>>().toBeNever()
+      expectTypeOf(authKeyRequired).toExtend<AccessKeyRequired>()
+      expectTypeOf(authCodeRequest).toExtend<CodeRequest>()
+      expectTypeOf<MissingKeys<typeof authCodeRequest, CodeRequest>>().toBeNever()
       expectTypeOf<MissingKeys<PollResponse, typeof authPollResponse>>().toBeNever()
       expectTypeOf(authLinkResponse).toExtend<LinkResponse>()
       expectTypeOf<MissingKeys<typeof authLinkResponse, LinkResponse>>().toBeNever()

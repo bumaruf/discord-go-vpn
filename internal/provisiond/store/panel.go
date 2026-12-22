@@ -37,7 +37,8 @@ type InviteSummary struct {
 	CreatedAt   time.Time
 	MaxLeases   *int
 	DeviceCount int
-	// Code is set on signup links; legacy invites have a token hash instead.
+	// Code is the access key, kept readable so the panel can copy it again; v1 invites have a
+	// token hash instead.
 	Code        string
 	MaxSignups  *int
 	SignupCount int

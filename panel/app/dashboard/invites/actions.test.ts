@@ -119,11 +119,11 @@ describe('createInvite', () => {
   )
 
   it("shows the server's refusal and records nothing", async () => {
-    insertInvite.mockResolvedValue({ ok: false, error: 'mande um link de cadastro' })
+    insertInvite.mockResolvedValue({ ok: false, error: 'crie uma chave de acesso' })
 
     expect(await createInvite(inviteForm())).toEqual({
       ok: false,
-      error: 'mande um link de cadastro',
+      error: 'crie uma chave de acesso',
     })
     expect(recordAudit).not.toHaveBeenCalled()
   })

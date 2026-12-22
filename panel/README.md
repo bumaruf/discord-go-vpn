@@ -19,11 +19,12 @@ MongoDB no Atlas.**
 
 ## O modelo
 
-**Na v2, quem usa o Shade tem uma conta.** O admin cria um **link de convite**
-(`/i/<código>`, individual ou de grupo, com limite de cadastros e validade); quem
-abre baixa o app e se cadastra com o próprio e-mail. Depois, entra por e-mail em
-qualquer PC: o servidor manda um link com um código de 4 dígitos, e o botão
-Autorizar abre `/auth/<token>` aqui no painel. O admin é uma conta como as
+**Na v2, quem usa o Shade tem uma conta.** O admin cria uma **chave de
+acesso** (`SHADE-XXXX-XXXX-XXXX`, individual ou de grupo, com número de pessoas e
+validade) e manda com a mensagem pronta; quem recebe instala o app, digita o
+e-mail e a chave. Depois, entra só com o e-mail em qualquer PC: o servidor manda um
+código de 6 dígitos, que se digita no app. Os apps da v1 ainda recebem um botão,
+que abre `/auth/<token>` aqui no painel. O admin é uma conta como as
 outras, com papel `admin`, e entra no painel do mesmo jeito. Salas, contas e
 configurações têm telas próprias; os links de sala (`/s/<código>`) também abrem
 aqui.
@@ -194,7 +195,7 @@ O [`.env.example`](.env.example) tem os comentários completos.
 | `AUTH_TRUST_HOST` | sim | `true` |
 | `NEXTAUTH_URL` | sim | URL pública do painel |
 | `MONGODB_URI`, `MONGODB_DB` | só nos scripts | o banco de `npm run setup` e `merge-devices` (padrão do nome: `vpn`); o Worker não usa |
-| `PROVISIOND_URL` | sim | `https://` + o `PANEL_DOMAIN` do servidor; o host vai nos links `govpn://` das páginas de convite e de sala |
+| `PROVISIOND_URL` | sim | `https://` + o `PANEL_DOMAIN` do servidor; o host vai no link `govpn://` da página de sala |
 | `VPN_PANEL_SECRET` | sim | autoriza as ações — **mesmo valor** do servidor |
 | `VPN_LIVE_SECRET` | sim | assina os tíquetes do stream — **mesmo valor** do servidor |
 | `PROVISIOND_LEASE_URL` | sim | endereço que os clientes usam para pedir acesso, `https://<ip-da-vps>:51821` (não é o `PROVISIOND_URL`); vai dentro do token de conexão |
@@ -282,13 +283,13 @@ Nomes de arquivo em inglês e em kebab-case (`device-list.tsx`, `use-live.ts`).
 ```
 app/
   login/                  login do administrador: e-mail com código (e a senha de reserva da v1)
-  auth/[token]/           o botão Autorizar do e-mail de login
-  i/[code]/, s/[code]/    páginas públicas do link de convite e do link de sala
+  auth/[token]/           o botão Autorizar do e-mail de um app da v1
+  s/[code]/               a página pública do link de sala
   dashboard/              visão geral (KPIs, throughput, consumo do período)
     header.tsx            cabeçalho único: servidor, status ao vivo, conta e as abas
     routes.ts             as páginas do painel, lidas pela navegação e pelos títulos
     peers/                quem está usando: os dispositivos das contas, conectados ou não, e o detalhe de cada um; a lista serve também à v1 (`device-scope.ts` separa as duas)
-    invites/              links de convite (criar, copiar, revogar)
+    invites/              chaves de acesso (criar, copiar, revogar)
     accounts/             contas: suspender, reativar, tornar admin
     rooms/                todas as salas, com membros, e apagar
     v1/                   Versão 1: prazo dos tokens e as abas Tokens (criar, revogar, limite) e Dispositivos
@@ -316,9 +317,9 @@ lib/
   password.ts             argon2id em JS puro (o Worker não carrega módulo nativo)
   accounts.ts, rooms.ts,  repositórios das telas novas, pelas rotas /admin do provisiond
   settings.ts, overview.ts,
-  signup-links.ts
-  account-api.ts          as rotas públicas /v2/auth/* e /v2/signup-links, que o login e as páginas públicas usam
-  app-links.ts            os links govpn:// que o app abre
+  access-keys.ts
+  account-api.ts          as rotas públicas /v2/auth/*, que o login e as páginas públicas usam
+  room-app-link.ts        o link govpn:// que abre a sala no app
   downloads.ts            o que "Baixar o app" oferece a cada sistema, pelos nomes fixos dos arquivos da release
   invites.ts, devices.ts  repositórios: páginas, rotas e ações leem e gravam os dados só
                           por eles, que chamam as rotas de dados do provisiond
@@ -350,6 +351,12 @@ open-next.config.ts       cache do OpenNext (páginas estáticas dos assets, sem
 que vai dentro dele — quem ler o banco não entra no túnel. Perder o token custa
 gerar outro convite.
 
+**A chave de acesso fica legível no banco.** Diferente do token, ela não abre o
+túnel: só deixa alguém criar uma conta, com um e-mail que a pessoa prova que é
+dela, e o admin a revoga. Uma de grupo é mandada aos poucos, então o painel
+precisa copiá-la a qualquer hora; e um hash de uma chave curta o bastante para
+colar se quebra em horas, então ele protegeria pouco.
+
 **Nem a secret de escrita nem a senha do admin chegam ao navegador.**
 `lib/provisiond.ts` e `lib/admin.ts` começam com
 `import 'server-only'`: se um componente de cliente os importar por engano, o
@@ -367,4 +374,4 @@ trafegando. Excluir segue a mesma regra: revoga no servidor e só então apaga o
 convite.
 
 **Toda ação fica registrada** na coleção `audit_log`: criar, revogar, reativar e
-excluir convite, e bloquear e desbloquear dispositivo.
+excluir convite e chave de acesso, e bloquear e desbloquear dispositivo.
