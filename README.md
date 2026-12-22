@@ -194,10 +194,12 @@ que o servidor vê. Os dois lados tentam ao mesmo tempo, o que abre o NAT. Depoi
 do handshake, o cliente manda uma sonda por esse peer (29 bytes, por dentro do
 WireGuard), e a resposta do outro cliente prova que o caminho vai e volta: só
 então o tráfego passa por ele. As sondas seguem, uma por segundo com tráfego e
-uma a cada 5 s sem, e só para quem tem uma sessão direta. Com 2 s sem resposta,
+uma a cada 5 s sem, e só para quem tem ou já teve um caminho direto. Com 2 s sem resposta,
 repetindo a sonda a cada meio segundo, o tráfego vai pelo servidor: um jogo fica
 no máximo uns 3,5 s parado. Quem nunca responde mas continua mandando tráfego
-não é dado como perdido.
+não é dado como perdido. Um PC com a v1, que não conhece as sondas, é reconhecido
+por isso e segue como antes: direto depois do handshake, com até 3 minutos para
+notar uma queda.
 
 Para voltar ao direto, o caminho tem de responder por 5 s seguidos; a espera
 dobra a cada queda, até 5 minutos, e recomeça depois que o direto dura 5

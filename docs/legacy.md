@@ -4,6 +4,12 @@ Cada renomeação mantém o nome antigo funcionando até o dono do projeto decid
 que todo mundo migrou; aí os antigos saem de uma vez. Esta lista diz o que sai
 nesse dia.
 
+## Salas: PC com a v1 na mesma sala
+
+| Antigo | Novo | Onde o antigo continua valendo |
+|---|---|---|
+| o cliente da v1 passa o endereço do membro para o peer direto já no handshake, e só aceita dele por ali | sondas, e outros endereços dentro do peer direto (`internal/rooms/direct_packets.go`) | Um membro que manda pacotes pelo peer direto e nenhuma sonda em 3 s é da v1 (`path.tellV1`): o peer dele leva os endereços da sala, como antes, e o caminho só cai com o handshake velho de 3 minutos. |
+
 ## Programa: `govpn` → `shade` (Shade)
 
 A troca vem da spec #47. O nome "Go VPN" saiu de todo texto que a pessoa lê;

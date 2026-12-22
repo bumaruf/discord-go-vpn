@@ -45,6 +45,9 @@ const (
 	probeAsk     = 1
 	probeAnswer  = 2
 	probeLen     = 1 + 8
+	// maxAnswers is how many of a member's probes are answered between two looks at what it
+	// said, which come twice a second: it asks once or twice.
+	maxAnswers = 8
 )
 
 func buildProbe(kind byte, src, dst netip.Addr, id uint64) []byte {
@@ -72,7 +75,12 @@ type Heard struct {
 	Sent uint64
 }
 
-type tally struct{ answered, asked, received, sent atomic.Uint64 }
+type tally struct {
+	// key is whose they are: an address may pass to another device, which starts its own.
+	key                             string
+	answered, asked, received, sent atomic.Uint64
+	answers                         atomic.Int64 // since the last look
+}
 
 // directTable is who the hooks know of, replaced whole as they run on wireguard-go's goroutines.
 type directTable struct {
@@ -90,18 +98,20 @@ func (l *directLinks) current() *directTable {
 	return &directTable{}
 }
 
-// set takes the addresses of every member with a direct peer, and those to send to directly. Its
-// caller has no other set running.
-func (l *directLinks) set(members, send []netip.Addr) {
+// set takes the members' peers. Its caller has no other set running.
+func (l *directLinks) set(peers []Peer) {
 	old := l.current()
 	next := &directTable{tallies: map[netip.Addr]*tally{}, send: map[netip.Addr]bool{}}
-	for _, a := range members {
-		if next.tallies[a] = old.tallies[a]; next.tallies[a] == nil {
-			next.tallies[a] = &tally{}
+	for _, p := range peers {
+		for _, a := range p.Members {
+			t := old.tallies[a]
+			if t == nil || t.key != p.PublicKey {
+				t = &tally{key: p.PublicKey}
+			}
+			next.tallies[a] = t
+			// A transfer's pair has no relay to go to: what is lost meanwhile, TCP sends again.
+			next.send[a] = !p.Plain && (p.Direct || PairRange.Contains(a))
 		}
-	}
-	for _, a := range send {
-		next.send[a] = true
 	}
 	l.table.Store(next)
 }
@@ -109,6 +119,7 @@ func (l *directLinks) set(members, send []netip.Addr) {
 func (l *directLinks) heard() map[netip.Addr]Heard {
 	out := map[netip.Addr]Heard{}
 	for a, t := range l.current().tallies {
+		t.answers.Store(0)
 		out[a] = Heard{Answered: t.answered.Load(), Asked: t.asked.Load(), Received: t.received.Load(), Sent: t.sent.Load()}
 	}
 	return out
@@ -136,10 +147,10 @@ func (l *directLinks) outgoing(pkt []byte) {
 // says whether the system gets it, and returns what answers a member's probe.
 func (l *directLinks) incoming(pkt []byte) (keep bool, answer []byte) {
 	p, ok := parseIPv4(pkt)
-	if !ok || p[12] != 10 || p[13] != directSrcOctet {
+	if !ok || p[12] != 10 || p[13] != directSrcOctet && p[13] != directDestOctet {
 		return true, nil
 	}
-	if p[16] != 10 || p[17] != directDestOctet {
+	if p[13] != directSrcOctet || p[16] != 10 || p[17] != directDestOctet {
 		return false, nil
 	}
 	p[13], p[17] = roomOctet, roomOctet
@@ -158,6 +169,9 @@ func (l *directLinks) incoming(pkt []byte) (keep bool, answer []byte) {
 	switch body[0] {
 	case probeAsk:
 		t.asked.Add(1)
+		if t.answers.Add(1) > maxAnswers {
+			return false, nil
+		}
 		return false, buildProbe(probeAnswer, directSource(p.dst()), directDestination(p.src()), id)
 	case probeAnswer:
 		if id > t.answered.Load() {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"net/netip"
+	"slices"
 	"testing"
 )
 
@@ -12,9 +13,16 @@ var (
 	biaAddr  = netip.MustParseAddr("10.20.7.3")
 )
 
+func peersOf(direct ...netip.Addr) []Peer {
+	return []Peer{
+		{PublicKey: key(1), Members: []netip.Addr{rafaAddr}, Direct: slices.Contains(direct, rafaAddr)},
+		{PublicKey: key(2), Members: []netip.Addr{biaAddr}, Direct: slices.Contains(direct, biaAddr)},
+	}
+}
+
 func linked(send ...netip.Addr) *directLinks {
 	l := &directLinks{}
-	l.set([]netip.Addr{rafaAddr, biaAddr}, send)
+	l.set(peersOf(send...))
 	return l
 }
 
@@ -98,6 +106,7 @@ func TestStrangeProbesGetNoAnswer(t *testing.T) {
 	binary.BigEndian.PutUint16(short[2:4], uint16(len(short)))
 	for name, pkt := range map[string][]byte{
 		"from nobody in the rooms": buildProbe(probeAsk, directSource(stranger), directDestination(biaAddr), 1),
+		"as a destination":         buildProbe(probeAsk, directDestination(rafaAddr), directDestination(biaAddr), 1),
 		"to an address of its own": buildProbe(probeAsk, directSource(rafaAddr), biaAddr, 1),
 		"cut short":                short,
 		"of another kind":          buildProbe(9, directSource(rafaAddr), directDestination(biaAddr), 1),
@@ -105,5 +114,49 @@ func TestStrangeProbesGetNoAnswer(t *testing.T) {
 		if keep, answer := linked().incoming(pkt); keep || answer != nil {
 			t.Errorf("%s: kept %v, answered %x", name, keep, answer)
 		}
+	}
+}
+
+func TestAnAddressThatPassesToAnotherDeviceStartsItsOwnCount(t *testing.T) {
+	l := linked()
+	l.incoming(buildProbe(probeAnswer, directSource(biaAddr), directDestination(rafaAddr), 3600))
+	l.set(peersOf(biaAddr))
+	if got := l.heard()[biaAddr].Answered; got != 3600 {
+		t.Errorf("the same device's answers = %d", got)
+	}
+	peers := peersOf()
+	peers[1].PublicKey = key(3)
+	l.set(peers)
+	if got := l.heard()[biaAddr]; got != (Heard{}) {
+		t.Errorf("the new device starts at %+v", got)
+	}
+}
+
+func TestAFloodOfProbesGetsFewAnswers(t *testing.T) {
+	l := linked()
+	flood := func() (answers int) {
+		for id := range uint64(1000) {
+			if _, answer := l.incoming(buildProbe(probeAsk, directSource(rafaAddr), directDestination(biaAddr), id)); answer != nil {
+				answers++
+			}
+		}
+		return answers
+	}
+	for range 2 {
+		if got := flood(); got != maxAnswers {
+			t.Errorf("%d answers, want %d", got, maxAnswers)
+		}
+		l.heard()
+	}
+}
+
+// A pair has no relay to fall back to, so holding its packets would only drop them.
+func TestAPairIsAlwaysSentDirectly(t *testing.T) {
+	pair := netip.MustParseAddr("10.20.0.3")
+	l := &directLinks{}
+	l.set([]Peer{{PublicKey: key(2), Members: []netip.Addr{pair}}})
+	pkt := tcpSegment(netip.MustParseAddr("10.20.0.2"), pair)
+	if l.outgoing(pkt); ipv4(pkt).dst() != directDestination(pair) {
+		t.Errorf("goes to %s", ipv4(pkt).dst())
 	}
 }

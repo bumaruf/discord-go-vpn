@@ -5,8 +5,10 @@ package rooms
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"net/netip"
+	"os"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -252,6 +254,54 @@ func TestPacketsArriveWholeWhicheverWayEachSideSends(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// b is configured as v1's client does after a handshake: a's address moves to its direct peer.
+func TestAV1ClientIsStillReached(t *testing.T) {
+	r := newRoom(t)
+	old := r.b.paths.Peers()[0]
+	old.AllowedIPs, old.Members = []netip.Prefix{netip.PrefixFrom(r.a.self, 32)}, nil
+	if err := r.b.dev.Apply(Config{PrivateKey: r.b.priv, Peers: []Peer{r.b.relay, old}}); err != nil {
+		t.Fatal(err)
+	}
+	r.a.supervise(t)
+	n := uint32(0)
+	eventually(t, "v1's path", 20*time.Second, func() bool { n++; r.b.send(r.a, n); time.Sleep(50 * time.Millisecond); return r.a.direct() })
+	eventually(t, "a packet from v1", 2*time.Second, func() bool { n++; r.b.send(r.a, n); time.Sleep(50 * time.Millisecond); return r.a.got(n) != nil })
+	eventually(t, "a packet to v1", 2*time.Second, func() bool { n++; r.a.send(r.b, n); time.Sleep(50 * time.Millisecond); return r.b.got(n) != nil })
+}
+
+func TestABroadcastStormLeavesRoomForProbes(t *testing.T) {
+	h := &hookedTUN{direct: linked(), wake: make(chan struct{}, 1)}
+	for range 2 * maxPending {
+		h.queue(make([]byte, 20))
+	}
+	probe := buildProbe(probeAsk, rafaAddr, biaAddr, 1)
+	h.queueProbe(probe)
+	buf, sizes := [][]byte{make([]byte, 100)}, []int{0}
+	if h.takePending(buf, sizes, 0); !bytes.Equal(buf[0][:sizes[0]], probe) {
+		t.Error("the probe didn't go first")
+	}
+}
+
+func TestClosingLetsGoOfARead(t *testing.T) {
+	h := newHookedTUN(tuntest.NewChannelTUN().TUN())
+	read := make(chan error)
+	go func() {
+		_, err := h.Read([][]byte{make([]byte, 2000)}, []int{0}, 0)
+		read <- err
+	}()
+	if err := h.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-read:
+		if !errors.Is(err, os.ErrClosed) {
+			t.Errorf("Read = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Read outlived Close")
 	}
 }
 

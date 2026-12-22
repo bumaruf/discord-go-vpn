@@ -28,6 +28,8 @@ type Peer struct {
 	// to it instead of the relay.
 	Members []netip.Addr
 	Direct  bool
+	// Plain has the direct peer carry the room addresses themselves, for a v1 client.
+	Plain bool
 }
 
 type Config struct {

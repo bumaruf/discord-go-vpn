@@ -41,6 +41,8 @@ func (k PathKind) Direct() bool { return k == PathLAN || k == PathInternet }
 type Handshake struct {
 	At       time.Time
 	Endpoint string
+	// Received counts the bytes that came from it, WireGuard's own included.
+	Received uint64
 }
 
 const (
@@ -72,6 +74,9 @@ const (
 	// judgeEvery is how often the network of an unchanged address is looked at again: asking the
 	// system for this PC's networks costs more than all the rest of an Update.
 	judgeEvery = 30 * time.Second
+	// speakAfter is how long a member that does send has to send a probe, before it is taken for
+	// a v1 client, which has none.
+	speakAfter = 3 * time.Second
 	// stalledAfter without an Update means this PC slept: what went unanswered says nothing.
 	stalledAfter = 3 * time.Second
 )
@@ -100,11 +105,22 @@ type path struct {
 	endpoint string
 	// session says WireGuard has one, without which a probe would only wait.
 	session bool
+	// worked says the path was direct once: it is worth asking even without a session.
+	worked bool
+	// v1 says the member's client moves its room addresses to the direct peer at the handshake,
+	// and takes them from there alone (docs/legacy.md); probing, that it asked or answered once,
+	// so it isn't one. spoke is when it first sent more than a handshake in this session, zero
+	// before; rx, what it had sent.
+	v1, probing bool
+	spoke       time.Time
+	rx          uint64
 
 	heard Heard
 	// received is when anything last came directly; asked, the member's last probe; active, the
 	// last traffic either way.
 	received, asked, active time.Time
+	// answered is when an answer last came.
+	answered time.Time
 
 	lastProbe uint64
 	probedAt  time.Time
@@ -171,22 +187,32 @@ func (p *Paths) Update(handshakes map[string]Handshake, heard map[netip.Addr]Hea
 	changed := false
 	for key, m := range p.members {
 		last, ok := handshakes[key]
-		session := ok && now.Sub(last.At) < directFor
+		m.listen(heard, now)
+		// An answer is as good as a handshake, whose time a clock put right makes old.
+		session := ok && (now.Sub(last.At) < directFor || now.Sub(m.answered) < 2*probeIdleEvery)
 		if session && !m.session {
 			// The candidate that just shook hands gets its time to answer a probe.
 			m.tried = now
 		}
 		m.session = session
-		m.listen(heard, now)
+		if !session {
+			m.unanswered, m.answering = nil, time.Time{}
+		}
+		if wasV1 := m.v1; m.tellV1(last, now) != wasV1 {
+			changed = true
+		}
 		if slept {
 			m.unanswered, m.probedAt = nil, time.Time{}
 		}
 		switch {
-		case m.direct && (!m.session || m.lost(now)):
+		case m.direct && !m.session:
+			// It expired, as while a PC sleeps, which says nothing against the path.
+			m.direct, m.since, changed = false, now, true
+		case m.direct && !m.v1 && m.lost(now):
 			m.fail(now)
 			changed = true
-		case !m.direct && m.proven(now):
-			m.direct, m.since, changed = true, now, true
+		case !m.direct && (m.v1 || m.proven(now)):
+			m.direct, m.worked, m.since, changed = true, true, now, true
 		}
 		if kind := p.judge(m, last.Endpoint, now); kind != m.kind {
 			m.kind, changed = kind, true
@@ -222,7 +248,7 @@ func (m *path) listen(heard map[netip.Addr]Heard, now time.Time) {
 		m.active = now
 	}
 	if h.Answered > m.heard.Answered {
-		m.received = now
+		m.received, m.answered = now, now
 		if m.answering.IsZero() {
 			m.answering = now
 		}
@@ -231,6 +257,31 @@ func (m *path) listen(heard map[netip.Addr]Heard, now time.Time) {
 	m.heard = h
 	if m.silent(now) {
 		m.answering = time.Time{}
+	}
+}
+
+// tellV1 decides whether the member runs a v1 client: its packets come, and no probe with them.
+func (m *path) tellV1(last Handshake, now time.Time) bool {
+	m.probing = m.probing || m.heard.Asked > 0 || m.heard.Answered > 0
+	if m.probing || !m.session {
+		m.v1, m.spoke = false, time.Time{}
+	} else if m.spoke.IsZero() && last.Received > m.rx && !onlyHandshakes(last.Received-m.rx) {
+		m.spoke = now
+	}
+	m.rx = last.Received
+	m.v1 = m.v1 || !m.spoke.IsZero() && now.Sub(m.spoke) >= speakAfter
+	return m.v1
+}
+
+// onlyHandshakes says whether some handshakes, of 148 bytes and answers of 92, add up to n.
+func onlyHandshakes(n uint64) bool {
+	for ; ; n -= 148 {
+		if n%92 == 0 {
+			return true
+		}
+		if n < 148 {
+			return false
+		}
 	}
 }
 
@@ -258,16 +309,19 @@ func (m *path) fail(now time.Time) {
 	m.unanswered, m.answering = nil, time.Time{}
 }
 
-// Probes are the ones to send now. They go only where WireGuard has a session with the member.
+// Probes are the ones to send now. They go only where WireGuard has a session with the member, or
+// had a path that worked, for the probe to bring it back.
 func (p *Paths) Probes(now time.Time) []Probe {
 	var out []Probe
 	for _, key := range p.keys() {
 		m := p.members[key]
 		every := probeEvery
 		switch {
-		case !m.session:
+		case !m.session && !m.worked:
 			continue
-		case len(m.unanswered) > 0:
+		case !m.session:
+			every = probeIdleEvery
+		case len(m.unanswered) > 0 && (m.direct || !m.answering.IsZero()):
 			every = 0
 		case m.direct && now.Sub(m.active) >= idleAfter:
 			every = probeIdleEvery
@@ -329,10 +383,16 @@ func (p *Paths) Peers() []Peer {
 	out := make([]Peer, 0, len(p.members))
 	for _, key := range p.keys() {
 		m := p.members[key]
-		out = append(out, Peer{
+		peer := Peer{
 			PublicKey: key, Endpoint: m.Endpoints[m.candidate], AllowedIPs: directIPs(m.Addresses),
-			Members: m.Addresses, Direct: m.direct,
-		})
+			Members: m.Addresses, Direct: m.direct, Plain: m.direct && m.v1,
+		}
+		if peer.Plain {
+			for _, a := range m.Addresses {
+				peer.AllowedIPs = append(peer.AllowedIPs, netip.PrefixFrom(a, a.BitLen()))
+			}
+		}
+		out = append(out, peer)
 	}
 	return out
 }

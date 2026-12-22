@@ -78,7 +78,7 @@ func (h *harness) shakeHands(iface *fakeIface, keys ...string) {
 	h.tick(2)
 }
 
-// tick goes around twice for a member's answer to be read: the first asks.
+// tick has the paths looked at that many times. Reading a member's answer takes two: the first asks.
 func (h *harness) tick(times int) {
 	for range times {
 		h.ticks <- time.Time{}

@@ -503,12 +503,19 @@ func TestTheStatusSaysHowEachMemberIsReached(t *testing.T) {
 	is(rooms.PathLAN)
 	answers(time.Now(), "198.51.100.7:40000")
 	is(rooms.PathInternet)
+	sleep := func(d time.Duration) {
+		h.mu.Lock()
+		h.asleep += d
+		h.mu.Unlock()
+	}
+	iface.mu.Lock()
+	iface.mute = true
+	iface.mu.Unlock()
+	sleep(time.Minute)
 	answers(time.Now().Add(-time.Hour), "198.51.100.7:40000")
 	is(rooms.PathTrying)
-	h.mu.Lock()
-	h.asleep = time.Minute
-	h.mu.Unlock()
-	h.ticks <- time.Time{}
+	sleep(time.Minute)
+	h.tick(1)
 	is(rooms.PathServer)
 
 	iface.Close()
@@ -554,6 +561,25 @@ func TestAMemberThatStopsAnsweringGoesToTheRelay(t *testing.T) {
 	iface.mu.Unlock()
 	pass(10 * time.Second)
 	h.waitStatus(t, func(st Status) bool { return st.Paths["bia"].Direct() })
+}
+
+// The server tells of a mate in the room just joined before the renewal brings our address there.
+func TestAMateInARoomNotYetOursIsNotAskedFromNowhere(t *testing.T) {
+	api := newFakeAPI()
+	h := start(t, api)
+	h.waitState(t, StateConnected)
+	iface := <-h.ifaces
+	api.events <- event{name: apiclient.EventPeers, data: `{"peers":[{"account_id":"bia","pubkey":"` + biaKey + `","addresses":["10.20.5.9","fd00::1","10.20.7.3"],"endpoint":"198.51.100.7:40000"}]}`}
+	waitFor(t, func() bool { _, ok := peerOf(iface.last(), biaKey); return ok })
+	h.shakeHands(iface, biaKey)
+	h.waitStatus(t, func(st Status) bool { return st.Paths["bia"].Direct() })
+	iface.mu.Lock()
+	defer iface.mu.Unlock()
+	for i, from := range iface.probedFrom {
+		if from.String() != "10.20.7.1" || iface.probes[i].To.String() != "10.20.7.3" {
+			t.Errorf("asked %s from %s", iface.probes[i].To, from)
+		}
+	}
 }
 
 func waitFor(t *testing.T, cond func() bool) {

@@ -2,6 +2,7 @@ package rooms
 
 import (
 	"net/netip"
+	"slices"
 	"testing"
 	"time"
 )
@@ -36,6 +37,7 @@ type friend struct {
 	sends     bool // its traffic arrives
 	receives  bool // we have traffic for it
 	oneProbeN int  // it answers one probe in so many, when set
+	bytes     uint64
 }
 
 const tick = 500 * time.Millisecond
@@ -66,7 +68,7 @@ func (f *friend) tick() {
 	}
 	var handshakes map[string]Handshake
 	if f.endpoint != "" {
-		handshakes = map[string]Handshake{key(2): {At: f.shookAt, Endpoint: f.endpoint}}
+		handshakes = map[string]Handshake{key(2): {At: f.shookAt, Endpoint: f.endpoint, Received: f.bytes}}
 	}
 	f.p.Update(handshakes, map[netip.Addr]Heard{bia().Addresses[0]: f.heard}, f.now)
 	f.inFlight = f.p.Probes(f.now)
@@ -270,6 +272,104 @@ func TestWakingUpDoesNotCountAsAFailure(t *testing.T) {
 	}
 }
 
+// Linux's clock stops while the PC sleeps, but not the time of WireGuard's handshake.
+func TestALongSleepIsNoFailureOfThePath(t *testing.T) {
+	f := meetDirect(t)
+	f.shookAt = f.shookAt.Add(-time.Hour)
+	f.run(2*probeIdleEvery + tick)
+	if !f.direct() {
+		t.Fatal("a path that answers was dropped for an old handshake")
+	}
+	f.mute = true
+	f.run(20 * time.Second)
+	if f.direct() {
+		t.Fatal("no session, no answers, yet direct")
+	}
+	f = meetDirect(t)
+	f.now = f.now.Add(time.Hour)
+	f.mute = true
+	f.tick()
+	if f.direct() {
+		t.Fatal("direct with no session")
+	}
+	f.probes = 0
+	f.run(probeIdleEvery + tick)
+	if f.probes == 0 {
+		t.Fatal("no probe to bring the session back")
+	}
+	f.mute = false
+	f.shake(f.endpoint)
+	if took := f.until(true, 10*time.Second); took > 2*time.Second {
+		t.Errorf("back after %s, want no wait", took)
+	}
+}
+
+func TestProofIsLostWithTheSession(t *testing.T) {
+	f := meetDirect(t)
+	f.mute = true
+	f.until(false, 10*time.Second)
+	f.mute = false
+	f.run(2 * time.Second)
+	f.mute = true
+	f.now = f.now.Add(time.Hour)
+	first := f.p.Peers()[0].Endpoint
+	f.tick()
+	if f.p.Peers()[0].Endpoint == first {
+		t.Error("stuck on the candidate it was proving")
+	}
+	f.shake(f.endpoint)
+	f.run(4 * tick)
+	if f.direct() {
+		t.Error("direct with no answer in the new session")
+	}
+}
+
+func TestAMemberOnV1IsReachedAsItExpects(t *testing.T) {
+	f := meet(t)
+	f.mute = true
+	f.shake("198.51.100.7:40000")
+	f.bytes = 148 + 92
+	f.run(4 * time.Second)
+	if f.direct() {
+		t.Fatal("a handshake alone made it a v1 client")
+	}
+	f.bytes += 32 // a keepalive
+	f.until(true, speakAfter+2*tick)
+	peer := f.p.Peers()[0]
+	if !peer.Plain || !slices.Contains(peer.AllowedIPs, netip.MustParsePrefix("10.20.7.3/32")) {
+		t.Errorf("peer = %+v, want its room addresses on it", peer)
+	}
+	f.run(time.Minute)
+	if !f.direct() {
+		t.Error("left v1's path for its silence")
+	}
+	f.now = f.now.Add(directFor)
+	f.tick()
+	if peer := f.p.Peers()[0]; peer.Direct || peer.Plain {
+		t.Errorf("with the handshake too old, peer = %+v", peer)
+	}
+
+	// The same bytes from a client that probes.
+	f = meet(t)
+	f.mute, f.asks = true, true
+	f.shake("198.51.100.7:40000")
+	for range 60 {
+		f.bytes += 32
+		f.tick()
+	}
+	if f.direct() {
+		t.Error("took a v2 client that can't hear us for v1")
+	}
+}
+
+func TestOnlyHandshakes(t *testing.T) {
+	for n, want := range map[uint64]bool{92: true, 148: true, 240: true, 332: true, 32: false, 124: false, 180: false, 1452: false} {
+		if got := onlyHandshakes(n); got != want {
+			t.Errorf("onlyHandshakes(%d) = %v", n, got)
+		}
+	}
+}
+
 func TestProbesAreFewAndRarerWhenIdle(t *testing.T) {
 	f := meetDirect(t)
 	f.receives = true
@@ -285,6 +385,14 @@ func TestProbesAreFewAndRarerWhenIdle(t *testing.T) {
 	f.run(time.Minute)
 	if f.probes < 11 || f.probes > 13 {
 		t.Errorf("%d probes in an idle minute, want one every 5 s", f.probes)
+	}
+	f.mute = true
+	f.until(false, 10*time.Second)
+	f.shake(f.endpoint)
+	f.probes = 0
+	f.run(time.Minute)
+	if f.probes > 62 {
+		t.Errorf("%d probes in a minute on a dead path, want one a second", f.probes)
 	}
 }
 

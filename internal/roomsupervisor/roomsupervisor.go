@@ -377,7 +377,12 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 		var mates []rooms.Member
 		clear(accounts)
 		for _, p := range roomMates {
-			if m := member(p, on); len(m.Addresses) > 0 {
+			// A room without an address of ours has nowhere to answer from, nor a route.
+			here := func(a netip.Addr) bool {
+				_, ok := ownAddressFor(a, addresses, nil)
+				return ok && on(a)
+			}
+			if m := member(p, here); len(m.Addresses) > 0 {
 				mates = append(mates, m)
 				accounts[p.PubKey] = p.AccountID
 			}
@@ -500,7 +505,9 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 				}
 			}
 			for _, p := range paths.Probes(s.now()) {
-				iface.Probe(besideOf(p.To, addresses, pairs), p)
+				if from, ok := ownAddressFor(p.To, addresses, pairs); ok {
+					iface.Probe(from, p)
+				}
 			}
 		case <-s.selected:
 			if err := configure(); err != nil {
@@ -677,7 +684,7 @@ func member(p apiclient.Peer, on func(netip.Addr) bool) rooms.Member {
 		m.Endpoints = nil
 	}
 	for _, a := range p.Addresses {
-		if addr, err := netip.ParseAddr(a); err == nil && on(addr) {
+		if addr, err := netip.ParseAddr(a); err == nil && addr.Is4() && on(addr) {
 			m.Addresses = append(m.Addresses, addr)
 		}
 	}
@@ -706,19 +713,20 @@ func withPairs(members []rooms.Member, pairs []Pair) []rooms.Member {
 	return members
 }
 
-// besideOf is this device's address in the room, or the pair, of a member's address.
-func besideOf(member netip.Addr, addresses []netip.Prefix, pairs []Pair) netip.Addr {
+// ownAddressFor is this device's address in the room, or the pair, of a member's address. It has
+// none in a room just joined, until the server's renewal.
+func ownAddressFor(member netip.Addr, addresses []netip.Prefix, pairs []Pair) (netip.Addr, bool) {
 	for _, a := range addresses {
 		if a.Contains(member) {
-			return a.Addr()
+			return a.Addr(), true
 		}
 	}
 	for _, p := range pairs {
 		if p.PeerAddress == member {
-			return p.Address
+			return p.Address, true
 		}
 	}
-	return netip.Addr{}
+	return netip.Addr{}, false
 }
 
 // directory lists the members of the rooms this device is connected to.

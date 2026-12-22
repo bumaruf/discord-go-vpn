@@ -104,14 +104,7 @@ func (d *Device) Apply(cfg Config) error {
 			return err
 		}
 	}
-	var members, direct []netip.Addr
-	for _, p := range cfg.Peers {
-		members = append(members, p.Members...)
-		if p.Direct {
-			direct = append(direct, p.Members...)
-		}
-	}
-	d.hooks.direct.set(members, direct)
+	d.hooks.direct.set(cfg.Peers)
 	d.applied = cfg
 	return nil
 }
@@ -119,7 +112,7 @@ func (d *Device) Apply(cfg Config) error {
 // Probe asks the member at p.To, inside its direct peer, to answer from there to from, this
 // device's address in a room of theirs.
 func (d *Device) Probe(from netip.Addr, p Probe) {
-	d.hooks.queue(buildProbe(probeAsk, directSource(from), directDestination(p.To), p.ID))
+	d.hooks.queueProbe(buildProbe(probeAsk, directSource(from), directDestination(p.To), p.ID))
 }
 
 // Heard counts what passed with each member, by address.
@@ -195,7 +188,8 @@ func resolveEndpoint(endpoint string) (string, error) {
 // parseHandshakes reads IpcGet's peers, where public_key opens each one.
 func parseHandshakes(uapi string) map[string]Handshake {
 	out := map[string]Handshake{}
-	var current, endpoint string
+	var current string
+	var h Handshake
 	for line := range strings.SplitSeq(uapi, "\n") {
 		k, v, ok := strings.Cut(line, "=")
 		if !ok {
@@ -203,12 +197,18 @@ func parseHandshakes(uapi string) map[string]Handshake {
 		}
 		switch k {
 		case "public_key":
-			current, endpoint = base64FromHex(v), ""
+			current, h = base64FromHex(v), Handshake{}
 		case "endpoint":
-			endpoint = v
+			h.Endpoint = v
 		case "last_handshake_time_sec":
 			if sec, err := strconv.ParseInt(v, 10, 64); err == nil && sec > 0 && current != "" {
-				out[current] = Handshake{At: time.Unix(sec, 0), Endpoint: endpoint}
+				h.At = time.Unix(sec, 0)
+				out[current] = h
+			}
+		case "rx_bytes":
+			if n, err := strconv.ParseUint(v, 10, 64); err == nil && !h.At.IsZero() {
+				h.Received = n
+				out[current] = h
 			}
 		}
 	}

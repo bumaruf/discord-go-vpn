@@ -13,6 +13,7 @@ const (
 	// maxPending bounds the packets of its own waiting for wireguard-go, so a broadcast
 	// storm drops copies instead of growing memory.
 	maxPending = 512
+	maxProbes  = 64
 	maxPacket  = 1<<16 - 1
 )
 
@@ -26,6 +27,8 @@ type hookedTUN struct {
 
 	mu      sync.Mutex
 	pending [][]byte
+	// probes go first, and a broadcast storm doesn't take their place.
+	probes [][]byte
 	// wake tells Read that something is pending while the system sends nothing.
 	wake chan struct{}
 
@@ -126,14 +129,16 @@ func (h *hookedTUN) takePending(bufs [][]byte, sizes []int, offset int) int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	n := 0
-	for n < len(bufs) && len(h.pending) > 0 {
-		pkt := h.pending[0]
-		h.pending = h.pending[1:]
-		if len(bufs[n])-offset < len(pkt) {
-			continue
+	for _, queue := range []*[][]byte{&h.probes, &h.pending} {
+		for n < len(bufs) && len(*queue) > 0 {
+			pkt := (*queue)[0]
+			*queue = (*queue)[1:]
+			if len(bufs[n])-offset < len(pkt) {
+				continue
+			}
+			sizes[n] = copy(bufs[n][offset:], pkt)
+			n++
 		}
-		sizes[n] = copy(bufs[n][offset:], pkt)
-		n++
 	}
 	return n
 }
@@ -144,6 +149,19 @@ func (h *hookedTUN) queue(pkts ...[]byte) {
 	room := max(maxPending-len(h.pending), 0)
 	h.pending = append(h.pending, pkts[:min(len(pkts), room)]...)
 	h.mu.Unlock()
+	h.wakeRead()
+}
+
+func (h *hookedTUN) queueProbe(pkt []byte) {
+	h.mu.Lock()
+	if len(h.probes) < maxProbes {
+		h.probes = append(h.probes, pkt)
+	}
+	h.mu.Unlock()
+	h.wakeRead()
+}
+
+func (h *hookedTUN) wakeRead() {
 	select {
 	case h.wake <- struct{}{}:
 	default:
@@ -156,7 +174,7 @@ func (h *hookedTUN) Write(bufs [][]byte, offset int) (int, error) {
 	for _, buf := range bufs {
 		keep, answer := h.direct.incoming(buf[offset:])
 		if answer != nil {
-			h.queue(answer)
+			h.queueProbe(answer)
 		}
 		if keep {
 			kept = append(kept, buf)
