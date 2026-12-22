@@ -8,6 +8,8 @@ import { usagePeriodPhrase } from '@/lib/usage-period'
 import { cn } from '@/lib/utils'
 import { DeviceActions } from './device-actions'
 import { deviceName } from './device-name'
+import { scopeOf } from './device-scope'
+import { SCOPE_TEXTS } from './device-scope-texts'
 import { DeviceUsageHistory } from './device-usage-history'
 import { deviceTone, type ListedDevice } from './listed-devices'
 import { OriginIp } from './origin-ip'
@@ -45,7 +47,7 @@ export function DeviceDetail({ device, ownerLabel }: { device: ListedDevice; own
           </CardHeader>
           <CardContent>
             <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
-              <DetailItem label={device.accountId ? 'Conta' : 'Token v1'} value={ownerLabel} />
+              <DetailItem label={SCOPE_TEXTS[scopeOf(device)].owner} value={ownerLabel} />
               <DetailItem
                 label="Origem"
                 value={<OriginIp ip={device.originIp} masked={device.origin} />}

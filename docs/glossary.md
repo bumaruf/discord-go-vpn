@@ -6,7 +6,8 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 
 | pt-BR | English | O que é neste projeto |
 |---|---|---|
-| token v1, convite | invite | O acesso da v1: um código gerado no painel que viaja dentro do token de conexão. O servidor guarda só o hash SHA-256; o admin pode revogar e reativar. Tem um tipo (`kind`): individual ou de grupo. Desde a v2, uma conta também dá acesso. O painel diz "token v1"; o código e o banco seguem com `invite`. |
+| token v1, convite | invite | O acesso da v1: um código gerado no painel que viaja dentro do token de conexão. O servidor guarda só o hash SHA-256; o admin pode revogar e reativar. Tem um tipo (`kind`): individual ou de grupo. Desde a v2, uma conta também dá acesso. O painel diz "token"; o código e o banco seguem com `invite`. |
+| Versão 1 | v1 area | A área do painel com tudo da v1, em `/dashboard/v1`: o prazo dos tokens, os tokens e os dispositivos que entram por eles, sem conta. As outras telas só mostram a v2. |
 | individual | individual invite | Token v1 ou link de convite de uma pessoa. Tipo `individual`, o padrão de um convite sem tipo gravado. |
 | grupo | global invite | Token v1 ou link de convite compartilhado por várias pessoas. Tipo `global`; o painel diz "Grupo". A diferença para o individual é só de organização. |
 | link de convite | signup link | O link `/i/<código>` que o admin cria no painel para alguém criar uma conta. Individual ou de grupo, revogável; excluir o link não afeta as contas já criadas por ele. |
@@ -36,7 +37,7 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | identidade | identity | Chave de agregação do consumo: o id do dispositivo, `peer:<chave>` quando não há banco para registrá-lo, ou o servidor. |
 | sem nome | unnamed | Dispositivo cujo cliente não enviou rótulo. |
 | adotar | adopt | Trazer para a chave atual um dispositivo da mesma máquina gravado sob uma chave antiga (sem usuário do sistema, ou sob outro convite, inclusive o nulo que o token global deixou), preenchendo o que falta nela. O consumo continua no mesmo id. |
-| inativo | inactive | Dispositivo sem lease que não conecta há mais de 15 dias. A página "Quem está usando" o lista só no status "Inativos". Nada é apagado. |
+| inativo | inactive | Dispositivo sem lease que não conecta há mais de 15 dias. As listas de dispositivos o mostram só no status "Inativos". Nada é apagado. |
 | bloquear, desbloquear | block, unblock | Derrubar os leases e a conexão de sala de um dispositivo e recusar os próximos (`423`) até o admin desfazer. Campo `blockedAt` no dispositivo. O convite e os outros dispositivos dele não mudam. |
 | período | period | O intervalo de consumo escolhido no painel: hoje, 7 dias, 30 dias ou desde o início. Vai na URL como `?period=`. |
 | túnel | tunnel | O túnel WireGuard por onde passa o Discord, levantado pelo transporte do cliente. |

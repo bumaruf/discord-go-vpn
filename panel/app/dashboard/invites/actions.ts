@@ -65,7 +65,7 @@ export async function createInvite(formData: FormData): Promise<ActionResult<{ t
 
     // The list is refreshed only when the dialog closes: refreshing here moves the button that
     // opens it out of the empty state, which unmounts the dialog and takes the token with it.
-    return { ok: true, message: 'Token v1 criado', token }
+    return { ok: true, message: 'Token criado', token }
   } catch (error) {
     console.error('failed to create invite', error)
     return { ok: false, error: 'Não consegui criar o token.' }
@@ -91,8 +91,7 @@ export async function revokeInvite(inviteId: string): Promise<ActionResult> {
 
   if (!result.ok) return { ok: false, error: result.error }
 
-  revalidatePath('/dashboard/invites')
-  revalidatePath('/dashboard/peers')
+  revalidatePath('/dashboard', 'layout')
 
   return { ok: true, message: `Revogado — ${droppedAccesses(result.affected)}` }
 }
@@ -112,7 +111,7 @@ export async function reactivateInvite(inviteId: string): Promise<ActionResult> 
 
   if (!result.ok) return { ok: false, error: result.error }
 
-  revalidatePath('/dashboard/invites')
+  revalidatePath('/dashboard', 'layout')
   return { ok: true, message: 'Reativado' }
 }
 
@@ -155,8 +154,7 @@ export async function deleteInvite(inviteId: string): Promise<ActionResult> {
     detail: deleted ? resultMessage(revoked) : 'invite not found',
   })
 
-  revalidatePath('/dashboard/invites')
-  revalidatePath('/dashboard/peers')
+  revalidatePath('/dashboard', 'layout')
 
   if (!deleted) return { ok: false, error: 'Já tinha sido excluído.' }
   return { ok: true, message: `Excluído — ${droppedAccesses(revoked.affected)}` }
@@ -191,7 +189,7 @@ export async function setInviteMaxLeases(inviteId: string, raw: string): Promise
 
   if (!updated) return { ok: false, error: 'Esse token não existe mais.' }
 
-  revalidatePath('/dashboard/invites')
+  revalidatePath('/dashboard', 'layout')
   return {
     ok: true,
     message: 'Limite alterado. Vale para as próximas conexões em até 1 minuto.',

@@ -22,7 +22,7 @@ import { MAX_LEASES_LIMIT } from '@/lib/max-leases'
 import { INVITE_KIND } from '@/lib/mongo-names'
 import { toastResult } from '@/lib/toast-result'
 import { cn } from '@/lib/utils'
-import { createInvite } from './actions'
+import { createInvite } from '../invites/actions'
 
 const KIND_OPTIONS: { kind: InviteKind; title: string; description: string; icon: typeof User }[] =
   [
@@ -102,7 +102,7 @@ function CreateStep({
       }
     >
       <DialogHeader>
-        <DialogTitle>Novo token v1</DialogTitle>
+        <DialogTitle>Novo token</DialogTitle>
         <DialogDescription>
           Um token de conexão para o app antigo. Quem tiver o token entra no túnel enquanto ele
           estiver ativo.

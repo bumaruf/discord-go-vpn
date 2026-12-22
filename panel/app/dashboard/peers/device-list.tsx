@@ -1,8 +1,8 @@
 'use client'
 
 import { ArrowDown, ArrowUp, ChevronsUpDown, CircleAlert, MonitorOff, SearchX } from 'lucide-react'
-import { useSearchParams } from 'next/navigation'
-import { Fragment, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { Fragment, useEffect, useState } from 'react'
 import { useLiveState } from '@/components/live-provider'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -40,9 +40,11 @@ import {
   type SortKey,
 } from './device-filters'
 import { DeviceRow } from './device-row'
+import { devicesInScope, linkedScope, type DeviceScope } from './device-scope'
+import { SCOPE_TEXTS } from './device-scope-texts'
 import { DeviceToolbar } from './device-toolbar'
 import { groupByOwner, ownerLabel, type OwnerLabels } from './owner-groups'
-import { listedDevices, type ListedDevice } from './listed-devices'
+import { countOnline, listedDevices, type ListedDevice } from './listed-devices'
 
 const DEVICE_TABLE_HEADERS: { label: string; sort?: SortKey }[] = [
   { label: 'Dispositivo', sort: 'name' },
@@ -55,11 +57,22 @@ const DEVICE_TABLE_HEADERS: { label: string; sort?: SortKey }[] = [
 const devicesCount = (count: number) => `${count} ${count === 1 ? 'dispositivo' : 'dispositivos'}`
 
 /** `devices` is `null` when the database didn't answer: only who is on the stream is left. */
-export function DeviceList({ devices, labels }: { devices: Device[] | null; labels: OwnerLabels }) {
+export function DeviceList({
+  scope,
+  devices,
+  labels,
+}: {
+  scope: DeviceScope
+  devices: Device[] | null
+  labels: OwnerLabels | null
+}) {
   const { snapshot } = useLiveState()
   const params = useSearchParams()
 
-  const listed = listedDevices(devices ?? [], snapshot.peers)
+  const texts = SCOPE_TEXTS[scope]
+  const everyDevice = listedDevices(devices ?? [], snapshot.peers)
+  const listed = devicesInScope(everyDevice, scope)
+  const online = countOnline(listed)
   const selectedId = params.get('device')
   const selected = selectedId ? listed.find((device) => device.id === selectedId) : undefined
   // The panel keeps the last device while it slides out.
@@ -71,7 +84,15 @@ export function DeviceList({ devices, labels }: { devices: Device[] | null; labe
   listParams.delete('device')
   listParams.delete('peer')
   const withQuery = (query: URLSearchParams) =>
-    query.size > 0 ? `${ROUTES.peers.href}?${query}` : ROUTES.peers.href
+    query.size > 0 ? `${texts.href}?${query}` : texts.href
+
+  const router = useRouter()
+  const actualScope = linkedScope(params, everyDevice)
+  const redirectTo =
+    actualScope && actualScope !== scope ? `${SCOPE_TEXTS[actualScope].href}?${params}` : null
+  useEffect(() => {
+    if (redirectTo) router.replace(redirectTo)
+  }, [router, redirectTo])
 
   const filters = parseFilters(params)
   // Only the query string changes, so the server isn't asked for the page again on each keystroke.
@@ -125,10 +146,12 @@ export function DeviceList({ devices, labels }: { devices: Device[] | null; labe
 
   return (
     <>
-      <PageHeader
-        title={ROUTES.peers.title}
-        description={`${snapshot.online} ${snapshot.online === 1 ? 'conectado' : 'conectados'} agora, de ${devicesCount(listed.length)}.`}
-      />
+      {scope === 'accounts' ? (
+        <PageHeader
+          title={ROUTES.peers.title}
+          description={`${online} ${online === 1 ? 'conectado' : 'conectados'} agora, de ${devicesCount(listed.length)}.`}
+        />
+      ) : null}
 
       {devices === null ? (
         <Alert variant="destructive">
@@ -143,6 +166,7 @@ export function DeviceList({ devices, labels }: { devices: Device[] | null; labe
 
       {listed.length > 0 ? (
         <DeviceToolbar
+          scope={scope}
           filters={filters}
           invites={groupByOwner(listed, labels).map((group) => ({
             id: group.id,
@@ -164,10 +188,7 @@ export function DeviceList({ devices, labels }: { devices: Device[] | null; labe
                 <MonitorOff />
               </EmptyMedia>
               <EmptyTitle>Nenhum dispositivo por aqui</EmptyTitle>
-              <EmptyDescription>
-                Cada dispositivo aparece nesta lista a partir da primeira vez que se conecta, pela
-                conta ou por um token v1, e continua nela depois de desconectar.
-              </EmptyDescription>
+              <EmptyDescription>{texts.empty}</EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : shown.length === 0 && listed.length === inactive && filters.status === 'all' ? (

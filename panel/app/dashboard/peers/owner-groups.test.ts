@@ -42,8 +42,19 @@ describe('groupByOwner', () => {
   it('labels an invite missing from the database as removed', () => {
     const groups = groupByOwner([device('a', 'deleted')], invites({}))
 
-    expect(summarize(groups)).toEqual([
-      { id: 'deleted', label: 'Token v1 removido', devices: ['a'] },
+    expect(summarize(groups)).toEqual([{ id: 'deleted', label: 'Token removido', devices: ['a'] }])
+  })
+
+  it("doesn't call an owner removed when the database did not answer", () => {
+    const groups = groupByOwner(
+      [device('a', 'inv'), device('b', undefined, 'acc'), device('c')],
+      null,
+    )
+
+    expect(groups.map((group) => group.label)).toEqual([
+      'Token desconhecido',
+      'Conta desconhecida',
+      'Sem conta',
     ])
   })
 
@@ -64,9 +75,9 @@ describe('groupByOwner', () => {
 })
 
 describe('ownerChip', () => {
-  it('names an account as an account and a v1 invite as a v1 token', () => {
+  it('names an account as an account and a v1 invite as a token', () => {
     expect(ownerChip('account:acc1', 'Ana')).toBe('Conta: Ana')
-    expect(ownerChip('inv1', 'Família')).toBe('Token v1: Família')
+    expect(ownerChip('inv1', 'Família')).toBe('Token: Família')
     expect(ownerChip('', 'Sem conta')).toBe('Sem conta')
   })
 })

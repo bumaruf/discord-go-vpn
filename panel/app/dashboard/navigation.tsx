@@ -1,45 +1,77 @@
 'use client'
 
-import Link from 'next/link'
-import { usePathname, useSearchParams } from 'next/navigation'
+import { usePathname } from 'next/navigation'
+import { Suspense, useEffect, useRef } from 'react'
+import { useLiveState } from '@/components/live-provider'
 import { Badge } from '@/components/ui/badge'
-import { USAGE_PERIOD_PARAM } from '@/lib/usage-period'
-import { cn } from '@/lib/utils'
+import { NavTab } from './nav-tab'
+import { devicesInScope } from './peers/device-scope'
+import { countOnline, listedDevices } from './peers/listed-devices'
+import { useRegistry } from './registry-provider'
 import { isRouteActive, PANEL_ROUTES, ROUTES } from './routes'
+import { v1Usage, type Registry } from './v1/v1-usage'
 
-export function Navigation({ peersOnline }: { peersOnline: number }) {
+/** Stands in until the registry arrives: only who is on the stream shows. */
+const NOTHING_READ: Registry = { devices: [], invites: 0 }
+
+export function Navigation() {
+  return (
+    <Suspense fallback={<NavigationTabs registry={NOTHING_READ} />}>
+      <RegistryNavigation />
+    </Suspense>
+  )
+}
+
+function RegistryNavigation() {
+  return <NavigationTabs registry={useRegistry()} />
+}
+
+function NavigationTabs({ registry }: { registry: Registry }) {
+  const { snapshot } = useLiveState()
   const pathname = usePathname()
-  // The picked period follows the admin from page to page.
-  const period = useSearchParams().get(USAGE_PERIOD_PARAM)
-  const query = period ? `?${new URLSearchParams({ [USAGE_PERIOD_PARAM]: period })}` : ''
+
+  const v1 = v1Usage(registry, snapshot)
+  const v1Active = isRouteActive(ROUTES.v1.href, pathname)
+  const accountsOnline = countOnline(
+    devicesInScope(listedDevices(registry.devices ?? [], snapshot.peers), 'accounts'),
+  )
+
+  // On a phone the row scrolls sideways, and what arrives with the stream can push the tab of the
+  // open page out of view.
+  const nav = useRef<HTMLElement>(null)
+  const shownTabs = [accountsOnline > 0, v1.exists, v1.online > 0].join()
+  useEffect(() => {
+    nav.current
+      ?.querySelector('[aria-current=page]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [pathname, shownTabs])
 
   return (
-    <nav className="-mb-px flex overflow-x-auto" aria-label="Seções do painel">
-      {PANEL_ROUTES.map((route) => {
-        const active = isRouteActive(route.href, pathname)
+    <nav ref={nav} className="-mb-px flex overflow-x-auto" aria-label="Seções do painel">
+      {PANEL_ROUTES.map((route) => (
+        <NavTab key={route.href} href={route.href} active={isRouteActive(route.href, pathname)}>
+          {route.title}
+          {route === ROUTES.peers && accountsOnline > 0 ? (
+            <Badge variant="secondary" className="tabular-nums">
+              {accountsOnline}
+            </Badge>
+          ) : null}
+        </NavTab>
+      ))}
 
-        return (
-          <Link
-            key={route.href}
-            href={`${route.href}${query}`}
-            aria-current={active ? 'page' : undefined}
-            className={cn(
-              'group relative flex h-11 shrink-0 items-center px-1 text-sm text-muted-foreground transition-colors hover:text-foreground',
-              'after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-foreground after:opacity-0',
-              active && 'text-foreground after:opacity-100',
-            )}
-          >
-            <span className="flex items-center gap-2 rounded-md px-2 py-1.5 group-hover:bg-accent">
-              {route.title}
-              {route === ROUTES.peers && peersOnline > 0 ? (
-                <Badge variant="secondary" className="tabular-nums">
-                  {peersOnline}
-                </Badge>
-              ) : null}
-            </span>
-          </Link>
-        )
-      })}
+      {v1.exists || v1Active ? (
+        <div className="ml-auto flex shrink-0 items-center pl-3">
+          <span className="mr-3 h-4 w-px bg-border" aria-hidden />
+          <NavTab href={ROUTES.v1.href} active={v1Active} className="text-xs">
+            {ROUTES.v1.title}
+            {v1.online > 0 ? (
+              <Badge variant="outline" className="h-4.5 px-1.5 text-inherit tabular-nums">
+                {v1.online}
+              </Badge>
+            ) : null}
+          </NavTab>
+        </div>
+      ) : null}
     </nav>
   )
 }

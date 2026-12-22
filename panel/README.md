@@ -26,26 +26,34 @@ qualquer PC: o servidor manda um link com um código de 4 dígitos, e o botão
 Autorizar abre `/auth/<token>` aqui no painel. O admin é uma conta como as
 outras, com papel `admin`, e entra no painel do mesmo jeito. Salas, contas e
 configurações têm telas próprias; os links de sala (`/s/<código>`) também abrem
-aqui. O que segue descreve os tokens `dgv1_` da v1, que continuam valendo até a
-data de corte do servidor (`LEGACY_CUTOFF`). A seção deles some quando não
-há nenhum, e depois do corte o painel para de criar tokens novos.
+aqui.
 
-**Quem usa a VPN recebe um token de conexão.** O executável é o mesmo para
+**A v1 fica numa área própria, "Versão 1"**, separada no fim do menu: o prazo
+dos tokens, quantos dispositivos ainda usam, e as abas Tokens e Dispositivos. As
+outras telas só falam da v2. Um dispositivo com conta é da v2, mesmo que guarde
+o convite por onde entrou antes; sem conta e com convite, é da v1; uma máquina
+no túnel sem nenhum dos dois aparece em "Quem está usando", para nenhuma ficar
+de fora. A área some quando não há token nem dispositivo da v1, e fica se o
+banco não responder. Depois do corte, o painel para de criar tokens novos.
+
+O que segue descreve os tokens `dgv1_` da v1, que valem até a data de corte do
+servidor (`LEGACY_CUTOFF`).
+
+**Na v1, quem usa a VPN recebe um token de conexão.** O executável é o mesmo para
 qualquer servidor; o token traz o endereço do servidor e o acesso, e a pessoa
-cola uma vez. Não há cadastro, senha nem conta para quem usa a VPN. **Só o administrador tem
-login**, e é para isso que este painel existe.
+cola uma vez. Não há cadastro, senha nem conta para quem entra assim.
 
 **Cada máquina é o nome do computador mais o usuário do sistema** que roda o
 Discord, e a lista mostra os dois (`notebook · ana`). O IP aparece na tela, mas
 fica fora da identidade: o endereço do túnel muda a cada acesso e o IP público
 muda quando a pessoa troca de rede.
 
-**Todo acesso é um convite.** O admin gera o convite escolhendo o tipo —
+**Todo acesso da v1 é um convite.** O admin gera o convite escolhendo o tipo —
 **individual**, para uma pessoa, ou **global**, para ser usado por várias; a
 diferença é só de organização — e o painel mostra, uma única vez, o **token de
 conexão** `dgv1_…`. O token já leva o endereço do servidor, o fingerprint do
 certificado e o acesso, então a pessoa só cola no programa quando ele pedir. A
-lista de quem está usando se agrupa por convite.
+lista de dispositivos da v1 se agrupa por token.
 
 **Bloquear ≠ revogar:**
 
@@ -55,7 +63,7 @@ lista de quem está usando se agrupa por convite.
 | **Desbloquear** | um dispositivo | volta a aceitar o dispositivo, que reconecta sozinho |
 | **Revogar** | o convite inteiro | derruba todas as máquinas do convite e impede novas entradas |
 | **Reativar** | o convite inteiro | libera o convite de novo (não reconecta ninguém sozinho) |
-| **Excluir** | o convite inteiro | revoga e apaga o convite; o histórico das máquinas continua, como "Convite removido". Não tem volta |
+| **Excluir** | o convite inteiro | revoga e apaga o convite; o histórico das máquinas continua, como "Token removido". Não tem volta |
 
 ## Como as peças se falam
 
@@ -79,8 +87,9 @@ pelas rotas `/admin/*` do `provisiond`
 o único pool de conexões, perto do banco. Um Worker não guarda conexões entre
 requests: abrir uma a cada página custaria o handshake TLS + autenticação do
 Atlas toda vez, e um Durable Object não roda na América do Sul, longe do
-cluster em São Paulo. Cada página faz uma chamada só, e o consumo diário tem
-cache de 30 s no `provisiond`.
+cluster em São Paulo. Cada página faz poucas chamadas, em paralelo, e o
+layout busca dispositivos e convites para o menu sem segurar a tela; o consumo
+diário tem cache de 30 s no `provisiond`.
 
 **O banco não fica no caminho do tempo real.** O `provisiond` transmite direto
 para o navegador; o Atlas guarda o que precisa sobreviver a um restart.
@@ -278,10 +287,11 @@ app/
   dashboard/              visão geral (KPIs, throughput, consumo do período)
     header.tsx            cabeçalho único: servidor, status ao vivo, conta e as abas
     routes.ts             as páginas do painel, lidas pela navegação e pelos títulos
-    peers/                quem está usando: toda máquina cadastrada, conectada ou não, agrupada por conta (ou pelo convite da v1), e o detalhe dela
-    invites/              links de convite (criar, copiar, revogar) e os tokens da v1
+    peers/                quem está usando: os dispositivos das contas, conectados ou não, e o detalhe de cada um; a lista serve também à v1 (`device-scope.ts` separa as duas)
+    invites/              links de convite (criar, copiar, revogar)
     accounts/             contas: suspender, reativar, tornar admin
     rooms/                todas as salas, com membros, e apagar
+    v1/                   Versão 1: prazo dos tokens e as abas Tokens (criar, revogar, limite) e Dispositivos
     settings/             limites do servidor (quem cria salas, salas por conta, pessoas por sala, PCs por conta)
   api/auth/               rotas do Auth.js
   api/ticket/             emite o tíquete curto do stream
