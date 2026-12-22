@@ -1,5 +1,3 @@
-import type { State } from './api'
-
 /** What is wrong with an email, which the field says before the server is asked; empty when nothing is. */
 export function emailError(typed: string): string {
   const email = typed.trim()
@@ -18,21 +16,36 @@ export function nicknameError(typed: string): string {
   return length === 1 ? 'O apelido precisa ter pelo menos 2 caracteres.' : ''
 }
 
-/** The line under the title. signupLabel names the signup link the server accepted; null without one. */
-export function loginIntro(signupLabel: string | null): string {
-  const intro = 'Sem senha: mandamos um link de entrada para o seu e-mail.'
-  if (signupLabel === null) return intro
-  return `Convite aceito${signupLabel && ` (${signupLabel})`}. ${intro}`
+/** The line under the title of the sign-in screen. room is the code of a room link waiting for the account. */
+export function loginIntro({ keyAsked, v1, room }: { keyAsked: boolean; v1: boolean; room?: string }): string {
+  if (keyAsked) return 'Este e-mail ainda não tem conta. Cole a chave de acesso que te mandaram.'
+  if (v1) return 'Você já usava o Shade neste PC: digite o seu e-mail, e o seu acesso antigo vale como chave.'
+  if (room) return `Digite o seu e-mail, e depois você entra na sala ${room}.`
+  return 'Sem senha: mandamos um código para o seu e-mail.'
 }
 
-/** The login code split into its boxes, one digit each. */
-export function codeBoxes(code: string): string[] {
-  return code.replace(/\s/g, '').split('')
+/** The access key, or the v1 token, in what was pasted; the Go side checks it. */
+export function keyInText(text: string): string {
+  return text.match(/\bSHADE(-[A-Z0-9]{4}){3}\b|dgv1_[\w-]+/i)?.[0] ?? ''
 }
 
-/** What a screen reader says for the boxes: the digits one by one. */
-export function codeLabel(code: string): string {
-  return `Código ${codeBoxes(code).join(' ')}`
+export const loginCodeLength = 6
+
+/** The digit a typed character is, or empty. */
+export const digit = (typed: string): string => (/^[0-9]$/.test(typed) ? typed : '')
+
+/** The login code in what was pasted, "482 913" included; empty when there is none. */
+export function pastedLoginCode(text: string): string {
+  const alone = text.match(/(?<!\d)\d{6}(?!\d)/)?.[0]
+  const digits = text.replace(/\D/g, '')
+  return alone ?? (digits.length === loginCodeLength ? digits : '')
+}
+
+/** How long before another code can be asked for: the first one is usually on its way. */
+export const resendWaitMs = 30_000
+
+export function resendText(waitMs: number): string {
+  return waitMs > 0 ? `Reenviar em ${minutesAndSeconds(Math.ceil(waitMs / 1000))}` : 'Reenviar código'
 }
 
 /** A server without the https:// every server has. */
@@ -71,11 +84,7 @@ export function requestExpired(expiry: number, now: number): boolean {
   return secondsLeft(expiry, now) === 0
 }
 
-/** The line under the code: the time left, or that the request expired. */
-export function countdownText(expiry: number, now: number): string {
-  if (requestExpired(expiry, now)) return 'O pedido expirou: peça um novo.'
-  return `Esperando a confirmação · expira em ${minutesAndSeconds(secondsLeft(expiry, now))}`
-}
+export const expiredText = 'O código venceu. Peça outro.'
 
 /** What a login QR carries, read by the Android app's reader and by the phone's camera alike. */
 export function loginLink(server: string, code: string): string {
@@ -103,19 +112,4 @@ const loginQRRetryMs = 10_000
 /** Whether to ask for another login QR: the one shown, asked at askedAt, expired. */
 export function needsNewLoginQR(expiry: number, askedAt: number, now: number): boolean {
   return secondsLeft(expiry, now) === 0 && now - askedAt >= loginQRRetryMs
-}
-
-/**
- * What the sign-in screen tells someone a v1 install left a connection token for, which no
- * longer gets them in; nothing once they are signed in or already holding a signup link.
- */
-export function v1Notice(
-  state: Pick<State, 'logged_in' | 'saved_connection_token'>,
-  invite: boolean,
-): { title: string; text: string } | null {
-  if (state.logged_in || invite || !state.saved_connection_token) return null
-  return {
-    title: 'O Shade mudou.',
-    text: 'Agora cada pessoa tem a sua conta. Peça a quem te convidou um link para criar a sua; se já tem conta, é só entrar.',
-  }
 }

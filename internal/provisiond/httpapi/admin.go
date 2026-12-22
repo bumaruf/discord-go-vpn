@@ -33,13 +33,13 @@ func (s *server) handleDisconnect(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleRevoke(w http.ResponseWriter, r *http.Request) {
-	s.setInviteStatus(w, r, store.InviteRevoked, "Convite revogado", func(ctx context.Context, inviteID string) error {
+	s.setInviteStatus(w, r, store.InviteRevoked, "Acesso revogado", func(ctx context.Context, inviteID string) error {
 		return s.store.RevokeInvite(ctx, inviteID, s.now())
 	})
 }
 
 func (s *server) handleReactivate(w http.ResponseWriter, r *http.Request) {
-	s.setInviteStatus(w, r, store.InviteActive, "Convite reativado", func(ctx context.Context, inviteID string) error {
+	s.setInviteStatus(w, r, store.InviteActive, "Acesso reativado", func(ctx context.Context, inviteID string) error {
 		return s.store.ReactivateInvite(ctx, inviteID)
 	})
 }

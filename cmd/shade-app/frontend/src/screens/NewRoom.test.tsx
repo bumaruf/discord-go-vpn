@@ -17,8 +17,8 @@ Element.prototype.scrollIntoView = () => {}
 
 const lethal = sampleRoom('Quinta do Lethal', 'Q7L5NX', '10.20.1.0/24', rooms[0].members)
 const preview: RoomPreview = { name: lethal.name, code: lethal.code, owner_nickname: 'Bia', members: 2, max_members: 8 }
-const link: Link = { kind: 'room', code: 'Q7L5NX', server: signedIn.server, server_host: signedIn.server_host }
-const foreign: Link = { kind: 'room', code: 'Q2W7RT', server: 'https://outro.exemplo.net', server_host: 'outro.exemplo.net' }
+const link: Link = { code: 'Q7L5NX', server: signedIn.server, server_host: 'shade.exemplo.com' }
+const foreign: Link = { code: 'Q2W7RT', server: 'https://outro.exemplo.net', server_host: 'outro.exemplo.net' }
 
 let root: Root
 
@@ -85,7 +85,7 @@ it('shows the room before joining it, and opens it after', async () => {
   await open(joining)
   expect(submit().disabled).toBe(true)
   await type('q7l5nx')
-  expect(code().value).toBe('Q7L-5NX')
+  expect(code().value).toBe('Q7L5NX')
   expect(dialog()!.textContent).toContain('de Bia · 2 de 8 · 6 vagas')
   await click('Entrar na sala')
   expect(dialog()).toBeNull()
@@ -96,7 +96,7 @@ it('shows the room before joining it, and opens it after', async () => {
 it('doesn’t let into a full room', async () => {
   await open({ ...joining, previewRoom: async () => ({ ...preview, members: 8 }) })
   await type('q7l5nx')
-  expect(dialog()!.textContent).toContain('lotada')
+  expect(dialog()!.textContent).toContain('Lotada')
   expect(submit().disabled).toBe(true)
 })
 
@@ -106,7 +106,7 @@ it('opens a room the person is already in, even a full one, instead of joining i
   const mine: Link = { ...link, code: rooms[1].code }
   await open({ takeLink: async () => mine, previewRoom, joinRoom })
   expect(dialog()!.textContent).toContain('você já está nesta sala')
-  expect(dialog()!.textContent).not.toContain('lotada')
+  expect(dialog()!.textContent).not.toContain('Lotada')
   await click('Abrir a sala')
   expect(dialog()).toBeNull()
   expect(document.querySelector('h1')!.textContent).toBe(rooms[1].name)
@@ -150,7 +150,7 @@ it('keeps the room in sight when joining it fails', async () => {
 it('opens filled in by a link', async () => {
   await open({ takeLink: async () => link })
   expect(title()).toBe('Entrar com código')
-  expect(code().value).toBe('Q7L-5NX')
+  expect(code().value).toBe('Q7L5NX')
   expect(dialog()!.textContent).toContain(lethal.name)
 })
 
@@ -166,11 +166,11 @@ it('takes a pasted link, and the same one again', async () => {
   })
   const field = code()
   await type('https://shade.exemplo.com/s/Q7L5NX')
-  expect(code().value).toBe('Q7L-5NX')
+  expect(code().value).toBe('Q7L5NX')
   await type('q7')
   await type('Entra na minha sala "Quinta do Lethal" no Shade: https://shade.exemplo.com/s/Q7L5NX')
   expect(code()).toBe(field)
-  expect(code().value).toBe('Q7L-5NX')
+  expect(code().value).toBe('Q7L5NX')
   await type('https://exemplo.com')
   expect(dialog()!.textContent).toContain('Esse link não é de uma sala')
 })
@@ -180,7 +180,7 @@ it('takes what is pasted over a code already there', async () => {
   await open({ ...joining, openLink })
   await type('k7q4mx')
   await paste('Entra na minha sala "Quinta do Lethal" no Shade com o código Q7L-5NX')
-  expect(code().value).toBe('Q7L-5NX')
+  expect(code().value).toBe('Q7L5NX')
   await paste('https://shade.exemplo.com/s/K7Q4MX')
   expect(openLink).toHaveBeenCalledWith('https://shade.exemplo.com/s/K7Q4MX')
 })
@@ -192,7 +192,7 @@ it('leaves the window on a link that arrived while joining another room', async 
   expect(code().readOnly).toBe(true)
   await send('link', { ...link, code: 'K7Q4MX' })
   await act(async () => joined(lethal))
-  expect(code().value).toBe('K7Q-4MX')
+  expect(code().value).toBe('K7Q4MX')
   expect(submit().disabled).toBe(false)
 })
 
@@ -202,7 +202,7 @@ it('keeps a link opened before signing in for after', async () => {
   expect(dialog()).toBeNull()
   state = signedIn
   await send('state', state)
-  expect(code().value).toBe('Q7L-5NX')
+  expect(code().value).toBe('Q7L5NX')
 })
 
 it('explains a link from another server and offers to sign out, onto that server’s sign-in', async () => {
@@ -219,7 +219,7 @@ it('explains a link from another server and offers to sign out, onto that server
   expect(document.body.textContent).toContain('servidor: outro.exemplo.net')
   await send('state', { ...signedIn, server: foreign.server, server_host: foreign.server_host })
   expect(title()).toBe('Entrar com código')
-  expect(code().value).toBe('Q2W-7RT')
+  expect(code().value).toBe('Q2W7RT')
 })
 
 it('forgets the other server once its window is closed', async () => {

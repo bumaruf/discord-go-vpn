@@ -118,7 +118,6 @@ func main() {
 		Random:      rand.Reader,
 		AppURL:      cfg.AppURL,
 		AdminEmails: cfg.AdminEmails,
-		BetaEmails:  cfg.BetaEmails,
 	})
 
 	limits := settings.New(adminData(db), time.Now)

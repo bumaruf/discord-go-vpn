@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"crypto/rand"
 	"errors"
 	"log"
 	"net/http"
@@ -9,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/bumaruf/discord-go-vpn/internal/accesskey"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/rooms"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/settings"
@@ -17,12 +17,9 @@ import (
 
 const (
 	accountsLimit = 1000
-	// signupCodeAlphabet leaves out letters and digits that read alike, as room codes do.
-	signupCodeAlphabet = "abcdefghjkmnpqrstuvwxyz23456789"
-	signupCodeLength   = 10
 )
 
-type createSignupLinkRequest struct {
+type createAccessKeyRequest struct {
 	Label      string  `json:"label"`
 	Kind       string  `json:"kind"`
 	MaxSignups *int    `json:"max_signups"`
@@ -30,9 +27,9 @@ type createSignupLinkRequest struct {
 	CreatedBy  string  `json:"created_by"`
 }
 
-type signupLinkResponse struct {
+type accessKeyResponse struct {
 	actionResponse
-	Code string `json:"code"`
+	Key string `json:"key"`
 }
 
 type adminAccountJSON struct {
@@ -64,14 +61,10 @@ type overviewResponse struct {
 	LegacyCutoff *time.Time `json:"legacy_cutoff"`
 }
 
-type signupLinkInfo struct {
-	Label string `json:"label"`
-}
-
 func (s *server) adminV2Routes(secret func(http.Handler) http.Handler) map[string]http.Handler {
 	h := func(f http.HandlerFunc) http.Handler { return secret(f) }
 	return map[string]http.Handler{
-		"POST /admin/signup-links":           h(s.handleCreateSignupLink),
+		"POST /admin/access-keys":            h(s.handleCreateAccessKey),
 		"GET /admin/accounts":                h(s.handleListAccounts),
 		"POST /admin/accounts/{id}/suspend":  h(s.handleSuspendAccount),
 		"POST /admin/accounts/{id}/activate": h(s.handleActivateAccount),
@@ -92,8 +85,8 @@ func (s *server) adminStore(w http.ResponseWriter) (store.AdminData, bool) {
 	return s.admin, true
 }
 
-func (s *server) handleCreateSignupLink(w http.ResponseWriter, r *http.Request) {
-	var p createSignupLinkRequest
+func (s *server) handleCreateAccessKey(w http.ResponseWriter, r *http.Request) {
+	var p createAccessKeyRequest
 	if !decodeRequest(w, r, &p) {
 		return
 	}
@@ -109,7 +102,7 @@ func (s *server) handleCreateSignupLink(w http.ResponseWriter, r *http.Request) 
 	if p.Label == "" || utf8.RuneCountInString(p.Label) > inviteLabelMax || p.CreatedBy == "" ||
 		!slices.Contains([]string{store.InviteIndividual, store.InviteGlobal}, p.Kind) ||
 		(p.MaxSignups != nil && *p.MaxSignups < 1) {
-		http.Error(w, "convite inválido", http.StatusBadRequest)
+		http.Error(w, "chave de acesso inválida", http.StatusBadRequest)
 		return
 	}
 	if p.Kind == store.InviteIndividual {
@@ -122,28 +115,28 @@ func (s *server) handleCreateSignupLink(w http.ResponseWriter, r *http.Request) 
 	}
 
 	for range 5 {
-		code, err := randomCode(signupCodeAlphabet, signupCodeLength)
+		key, err := accesskey.New(s.random)
 		if err != nil {
-			http.Error(w, "não consegui gerar o código", http.StatusInternalServerError)
+			http.Error(w, "não consegui gerar a chave", http.StatusInternalServerError)
 			return
 		}
-		err = data.InsertSignupLink(r.Context(), store.NewSignupLink{
-			Label: p.Label, Kind: p.Kind, Code: code, MaxSignups: p.MaxSignups, ExpiresAt: expiresAt,
+		err = data.InsertAccessKey(r.Context(), store.NewAccessKey{
+			Label: p.Label, Kind: p.Kind, Key: key, MaxSignups: p.MaxSignups, ExpiresAt: expiresAt,
 			CreatedBy: p.CreatedBy, CreatedAt: s.now(),
 		})
 		if errors.Is(err, store.ErrDuplicate) {
 			continue
 		}
 		if err != nil {
-			databaseFailed(w, "creating a signup link", err)
+			databaseFailed(w, "creating an access key", err)
 			return
 		}
-		resp := signupLinkResponse{actionResponse: actionResponse{OK: true, Message: "Convite criado", Affected: 1}, Code: code}
+		resp := accessKeyResponse{actionResponse: actionResponse{OK: true, Message: "Chave de acesso criada", Affected: 1}, Key: key}
 		resp.ExecutedAt = formatTime(s.now())
 		respond(w, resp)
 		return
 	}
-	http.Error(w, "não consegui gerar um código livre", http.StatusInternalServerError)
+	http.Error(w, "não consegui gerar uma chave livre", http.StatusInternalServerError)
 }
 
 func (s *server) handleListAccounts(w http.ResponseWriter, r *http.Request) {
@@ -317,35 +310,4 @@ func (s *server) handleOverview(w http.ResponseWriter, r *http.Request) {
 		resp.LegacyCutoff = &s.legacyCutoff
 	}
 	respond(w, resp)
-}
-
-// handleSignupLink tells the invite page whether a code still takes signups, without saying
-// why one doesn't.
-func (s *server) handleSignupLink(w http.ResponseWriter, r *http.Request) {
-	if !s.allowCodeAttempt(w, r, &s.guesses.signupCodes) {
-		return
-	}
-	inv, err := s.accounts.SignupLink(r.Context(), r.PathValue("code"))
-	if err != nil {
-		log.Printf("signup link: %v", err)
-		http.Error(w, "não consegui falar com o banco agora; tente de novo em instantes", http.StatusServiceUnavailable)
-		return
-	}
-	if inv == nil {
-		s.guesses.signupCodes.fail(s.visitorAddr(r), s.now())
-		http.Error(w, "esse convite não vale mais: peça um novo para quem te convidou", http.StatusNotFound)
-		return
-	}
-	respond(w, signupLinkInfo{Label: inv.Label})
-}
-
-func randomCode(alphabet string, n int) (string, error) {
-	b := make([]byte, n)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	for i := range b {
-		b[i] = alphabet[int(b[i])%len(alphabet)]
-	}
-	return string(b), nil
 }

@@ -73,6 +73,9 @@ type server struct {
 	loginsByEmail   windowLimiter
 	loginsByAddress windowLimiter
 
+	wrongCodesByAddress windowLimiter
+	wrongCodesByEmail   windowLimiter
+
 	links      *links.Service
 	linkOffers windowLimiter
 }
@@ -134,6 +137,9 @@ func New(o Options) http.Handler {
 
 		loginsByEmail:   windowLimiter{max: loginsPerEmail, window: loginWindow},
 		loginsByAddress: windowLimiter{max: loginsPerAddress, window: loginWindow},
+
+		wrongCodesByAddress: windowLimiter{max: wrongCodesPerAddress, window: loginWindow},
+		wrongCodesByEmail:   windowLimiter{max: wrongCodesPerEmail, window: wrongCodesWindow},
 
 		links:      o.Links,
 		linkOffers: windowLimiter{max: linkOffersPerVisitor, window: linkOfferWindow},
@@ -334,7 +340,7 @@ func (s *server) legacyPassed() bool {
 // identifyInvite resolves token to its invite. When it can't, it answers 401 with refusal,
 // 503 when the database couldn't answer, or 429 to an address refused too often.
 func (s *server) identifyInvite(w http.ResponseWriter, r *http.Request, token, refusal string) (invite auth.Invite, ok bool) {
-	addr := hostOf(r.RemoteAddr)
+	addr := s.visitorAddr(r)
 	if s.guesses.connectionTokens.blocked(addr, s.now()) {
 		http.Error(w, "tentativas demais com um token inválido; tente de novo em um minuto", http.StatusTooManyRequests)
 		return auth.Invite{}, false
@@ -342,7 +348,7 @@ func (s *server) identifyInvite(w http.ResponseWriter, r *http.Request, token, r
 
 	if s.legacyPassed() {
 		// A 401 makes the client drop the token, which is what the cutoff wants.
-		http.Error(w, "os tokens de convite não valem mais; crie sua conta pelo link de convite e entre com seu e-mail", http.StatusUnauthorized)
+		http.Error(w, "o acesso da versão antiga acabou; atualize o Shade e peça uma chave de acesso a quem te convidou", http.StatusUnauthorized)
 		return auth.Invite{}, false
 	}
 

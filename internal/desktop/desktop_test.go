@@ -14,8 +14,10 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
+	"github.com/bumaruf/discord-go-vpn/internal/profile/profiletest"
 	"github.com/bumaruf/discord-go-vpn/internal/rooms"
 	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
+	"github.com/bumaruf/discord-go-vpn/internal/signin/signintest"
 	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/wg"
 )
@@ -189,29 +191,21 @@ func TestWithoutTheServiceActionsSaySo(t *testing.T) {
 }
 
 func TestLoginSavesTheSessionAndBringsRoomsUp(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/v2/auth/login":
-			fmt.Fprint(w, `{"request_id":"r","poll_secret":"s","code":"4821","expires_at":"2026-12-11T12:00:00Z"}`)
-		case "/v2/auth/poll":
-			fmt.Fprint(w, `{"status":"approved","session_token":"gvs_ok","account":{"id":"a1","email":"bia@x.dev","nickname":"bia","role":"user"}}`)
-		default:
-			w.WriteHeader(http.StatusOK)
-		}
-	}))
-	defer srv.Close()
-
-	app, rec, svc := newApp(t, Settings{})
+	srv := signintest.New(t)
+	srv.Accounts = []string{"bia@x.dev"}
+	app, _, svc := newApp(t, Settings{})
 	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
 	eventually(t, func() bool { return app.State().Network.State == NetworkOff })
 
 	started, err := app.StartLogin(LoginForm{Server: srv.URL, Email: " bia@x.dev "})
-	if err != nil || started.Code != "4821" {
+	if err != nil || started.KeyRequired || started.Email != "bia@x.dev" {
 		t.Fatalf("StartLogin = %+v, %v", started, err)
 	}
-	eventually(t, func() bool { _, ok := rec.last(EventLogin); return ok })
-	if res, _ := rec.last(EventLogin); res.(LoginResult).Error != "" {
-		t.Fatalf("login = %+v", res)
+	if refusal := app.EnterCode("000000"); refusal.Error == "" || refusal.Over || app.State().LoggedIn {
+		t.Fatalf("a wrong code = %+v", refusal)
+	}
+	if refusal := app.EnterCode(signintest.Code); refusal != (CodeRefusal{}) {
+		t.Fatalf("the right code = %+v", refusal)
 	}
 	if sess, ok := apiclient.LoadSession(); !ok || sess.Token != "gvs_ok" || sess.Server != srv.URL {
 		t.Fatalf("saved session = %+v, %v", sess, ok)
@@ -222,6 +216,117 @@ func TestLoginSavesTheSessionAndBringsRoomsUp(t *testing.T) {
 	}
 	if st := app.State(); !st.LoggedIn || !st.AccountChecked || st.Account.Nickname != "bia" {
 		t.Fatalf("state = %+v", st)
+	}
+}
+
+func TestGoingBackForgetsTheLogin(t *testing.T) {
+	srv := signintest.New(t)
+	srv.Accounts = []string{"bia@x.dev"}
+	app, _, _ := newApp(t, Settings{})
+	if _, err := app.StartLogin(LoginForm{Server: srv.URL, Email: "bia@x.dev"}); err != nil {
+		t.Fatal(err)
+	}
+	app.CancelLogin()
+	if refusal := app.EnterCode(signintest.Code); !refusal.Over || app.State().LoggedIn {
+		t.Errorf("the code of a login left behind = %+v", refusal)
+	}
+}
+
+// The person went back while the server was still answering.
+func TestALoginAnsweredAfterGoingBackIsDropped(t *testing.T) {
+	asked, answer := make(chan struct{}), make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(asked)
+		<-answer
+		fmt.Fprint(w, `{"request_id":"r","poll_secret":"s","expires_at":"2026-12-11T12:00:00Z"}`)
+	}))
+	defer srv.Close()
+	app, _, _ := newApp(t, Settings{})
+	done := make(chan struct{})
+	go func() {
+		_, _ = app.StartLogin(LoginForm{Server: srv.URL, Email: "bia@x.dev"})
+		close(done)
+	}()
+	<-asked
+	app.CancelLogin()
+	close(answer)
+	<-done
+	if refusal := app.EnterCode("482913"); refusal.Error != errNoLogin.Error() {
+		t.Errorf("EnterCode = %+v, want no login", refusal)
+	}
+}
+
+func TestAServiceThatGoesAwayDoesNotHoldTheLogin(t *testing.T) {
+	srv := signintest.New(t)
+	app, _, svc := newApp(t, Settings{})
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle, SavedConnectionToken: true}})
+	eventually(t, func() bool { return app.State().SavedConnectionToken })
+	done := make(chan LoginStarted, 1)
+	go func() {
+		started, _ := app.StartLogin(LoginForm{Server: srv.URL, Email: "bia@x.dev"})
+		done <- started
+	}()
+	svc.next(t)
+	_ = svc.conn.Close()
+	select {
+	case started := <-done:
+		if !started.KeyRequired || started.KeyProblem == "" {
+			t.Errorf("StartLogin = %+v, want the key asked for and why", started)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the login waited for a service that was gone")
+	}
+}
+
+// The service holds the token of a v1 install, and gives the window only a pass.
+func TestTheServicesV1TokenSignsUpByItself(t *testing.T) {
+	srv := signintest.New(t)
+	srv.Keys = []string{"pass.bia"}
+	app, _, svc := newApp(t, Settings{})
+	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle, SavedConnectionToken: true}})
+	eventually(t, func() bool { return app.State().SavedConnectionToken })
+
+	for _, c := range []struct {
+		answer      control.InvitePass
+		keyRequired bool
+	}{
+		{control.InvitePass{Email: "bia@x.dev", Error: "o convite foi revogado"}, true},
+		{control.InvitePass{Email: "bia@x.dev", Key: "pass.bia"}, false},
+	} {
+		type result struct {
+			started LoginStarted
+			err     error
+		}
+		done := make(chan result, 1)
+		go func() {
+			started, err := app.StartLogin(LoginForm{Server: srv.URL, Email: "bia@x.dev"})
+			done <- result{started, err}
+		}()
+		if req := svc.next(t); req.Op != control.OpInvitePass || req.Email != "bia@x.dev" {
+			t.Fatalf("request = %+v", req)
+		}
+		svc.send(t, control.Event{InvitePass: &c.answer})
+		got := <-done
+		if got.err != nil || got.started.KeyRequired != c.keyRequired || got.started.KeyProblem != c.answer.Error {
+			t.Errorf("with %+v: StartLogin = %+v, %v", c.answer, got.started, got.err)
+		}
+	}
+}
+
+func TestAV1TokenSavedHereSignsUpByItself(t *testing.T) {
+	own := profiletest.NewProvisiond(t)
+	srv := signintest.New(t)
+	srv.Keys = []string{profiletest.PassKey("bia@x.dev")}
+	app, _, _ := newApp(t, Settings{})
+	connectiontoken.Save(connectiontoken.Token{Server: own.URL, Fingerprint: own.Fingerprint(), Invite: "vpn_test"})
+	app.mu.Lock()
+	app.tokenInUserConfig = true
+	app.mu.Unlock()
+	if started, err := app.StartLogin(LoginForm{Server: srv.URL, Email: "bia@x.dev"}); err != nil || started.KeyRequired {
+		t.Fatalf("StartLogin = %+v, %v", started, err)
+	}
+	if connectiontoken.Saved() == "" {
+		t.Error("the token went before the account carried Discord")
 	}
 }
 
@@ -246,20 +351,17 @@ func TestParseLink(t *testing.T) {
 	def, _ := apiclient.BaseURL("")
 	defHost := apiclient.Host(def)
 	cases := map[string]Link{
-		"shade://room/K7Q2ZP":                         {Kind: LinkRoom, Code: "K7Q2ZP", Server: def, ServerHost: defHost},
-		"shade://invite/abc":                          {Kind: LinkSignup, Code: "abc"},
-		"govpn://room/K7Q2ZP":                         {Kind: LinkRoom, Code: "K7Q2ZP", Server: def, ServerHost: defHost},
-		"govpn://invite/abc?server=vpn.example.com":   {Kind: LinkSignup, Code: "abc", Server: "https://vpn.example.com", ServerHost: "vpn.example.com"},
-		"https://vpn.bumaruf.dev/s/K7Q2ZP":            {Kind: LinkRoom, Code: "K7Q2ZP", Server: def, ServerHost: defHost},
-		"https://vpn.bumaruf.dev/i/abc?server=a.b:44": {Kind: LinkSignup, Code: "abc", Server: "https://a.b:44", ServerHost: "a.b:44"},
-		"shade://room/K7Q2ZP?server=VPN.Example.com":  {Kind: LinkRoom, Code: "K7Q2ZP", Server: "https://vpn.example.com", ServerHost: "vpn.example.com"},
+		"shade://room/K7Q2ZP":                        {Code: "K7Q2ZP", Server: def, ServerHost: defHost},
+		"govpn://room/K7Q2ZP":                        {Code: "K7Q2ZP", Server: def, ServerHost: defHost},
+		"https://vpn.bumaruf.dev/s/K7Q2ZP":           {Code: "K7Q2ZP", Server: def, ServerHost: defHost},
+		"shade://room/K7Q2ZP?server=VPN.Example.com": {Code: "K7Q2ZP", Server: "https://vpn.example.com", ServerHost: "vpn.example.com"},
 	}
 	for raw, want := range cases {
 		if got, ok := ParseLink(raw); !ok || got != want {
 			t.Errorf("ParseLink(%q) = %+v, %v, want %+v", raw, got, ok, want)
 		}
 	}
-	for _, raw := range []string{"shade://room/abc?server=ftp://x", "shade://x/abc", "shade://room/", "govpn://x/abc", "govpn://room/", "ftp://i/abc", "https://a.b/i/abc/extra"} {
+	for _, raw := range []string{"shade://room/abc?server=ftp://x", "shade://x/abc", "shade://room/", "govpn://x/abc", "govpn://room/", "ftp://s/abc", "https://a.b/s/abc/extra", "shade://invite/abc", "https://vpn.bumaruf.dev/i/abc"} {
 		if _, ok := ParseLink(raw); ok {
 			t.Errorf("ParseLink(%q) accepted", raw)
 		}
@@ -332,7 +434,7 @@ func TestOpeningTheAppConnectsDiscordOnce(t *testing.T) {
 func TestIsAppLink(t *testing.T) {
 	for raw, want := range map[string]bool{
 		"shade://room/K7Q2ZP":              true,
-		"govpn://invite/abc":               true,
+		"govpn://room/K7Q2ZP":              true,
 		"https://vpn.bumaruf.dev/s/K7Q2ZP": false,
 		"--hidden":                         false,
 	} {
@@ -645,8 +747,8 @@ func TestLogoutLeavesAnIdleServiceAlone(t *testing.T) {
 	}
 }
 
-// The sign-in screen tells someone coming from v1 to ask for a signup link: the service
-// says whether it holds their connection token.
+// The sign-in screen tells someone coming from v1 that the email is enough: the service says
+// whether it holds their connection token.
 func TestStateSaysTheServiceHoldsAConnectionToken(t *testing.T) {
 	app, _, svc := newApp(t, Settings{})
 	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})

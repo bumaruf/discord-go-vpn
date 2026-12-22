@@ -10,7 +10,7 @@ import { TextField } from '../components/TextField'
 export function FirstNickname({ state, onSkip }: { state: State; onSkip: () => void }) {
   const { saving, save, field } = useNickname(state)
   return (
-    <Centered className="max-w-[340px] gap-5">
+    <Centered steady className="max-w-[340px] gap-5">
       <EclipseSign />
       <div className="flex flex-col items-center gap-1.5 text-center">
         <h1 className="text-[26px] leading-8 font-semibold tracking-[-0.03em]">Como quer ser chamado?</h1>

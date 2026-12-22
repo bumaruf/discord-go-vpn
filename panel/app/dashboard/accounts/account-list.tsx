@@ -74,7 +74,7 @@ export function AccountList({ accounts, selfId }: { accounts: AccountRow[]; self
               </EmptyMedia>
               <EmptyTitle>Nenhuma conta ainda</EmptyTitle>
               <EmptyDescription>
-                As contas nascem quando alguém se cadastra por um link de convite.
+                As contas nascem quando alguém usa uma chave de acesso no app.
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -87,7 +87,7 @@ export function AccountList({ accounts, selfId }: { accounts: AccountRow[]; self
                 <TableHead className="h-10 text-muted-foreground">Conta</TableHead>
                 <TableHead className="h-10 w-40 text-muted-foreground">Agora</TableHead>
                 <TableHead className="hidden h-10 w-44 text-muted-foreground md:table-cell">
-                  Link de convite
+                  Chave de acesso
                 </TableHead>
                 <TableHead className="hidden h-10 w-28 text-muted-foreground sm:table-cell">
                   Desde

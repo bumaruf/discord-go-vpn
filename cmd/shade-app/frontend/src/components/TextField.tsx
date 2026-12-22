@@ -5,7 +5,6 @@ const sizes = {
   md: 'h-10 rounded-[10px] px-3 text-sm',
   name: 'h-10 rounded-[10px] px-3 text-lg font-medium tracking-[-0.01em]',
   lg: 'h-11 rounded-[10px] px-3.5 text-[15px]',
-  code: 'h-13 rounded-xl px-3.5 text-center font-mono text-[22px] font-medium tracking-[0.18em]',
 }
 
 /**

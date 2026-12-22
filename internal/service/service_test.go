@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -238,8 +239,8 @@ func TestAnAccountWhoseServerDoesNotAnswerKeepsTheSavedToken(t *testing.T) {
 	}
 }
 
-// The window tells someone coming from v1 to ask for a signup link, and only the service can
-// read the token a v1 install saved for it.
+// The window signs up someone coming from v1 with the token a v1 install saved for the service,
+// which only the service can read.
 func TestServiceGreetsWithWhetherAConnectionTokenIsSaved(t *testing.T) {
 	for _, saved := range []bool{false, true} {
 		t.Run(fmt.Sprint(saved), func(t *testing.T) {
@@ -256,6 +257,29 @@ func TestServiceGreetsWithWhetherAConnectionTokenIsSaved(t *testing.T) {
 				t.Error("the service dropped the saved token")
 			}
 		})
+	}
+}
+
+func TestServiceTradesItsV1TokenForAPass(t *testing.T) {
+	socket := serve(t, Options{})
+	conn := dialWhenUp(t, socket)
+	ask := func() control.InvitePass {
+		t.Helper()
+		if err := conn.Send(control.Request{Op: control.OpInvitePass, Email: "bia@x.dev"}); err != nil {
+			t.Fatal(err)
+		}
+		return *nextEvent(t, conn, "the pass", func(e control.Event) bool { return e.InvitePass != nil }).InvitePass
+	}
+	if got := ask(); got.Error == "" || got.Key != "" {
+		t.Errorf("without a token = %+v, want why not", got)
+	}
+	prov := saveToken(t)
+	if got := ask(); got != (control.InvitePass{Email: "bia@x.dev", Key: profiletest.PassKey("bia@x.dev")}) {
+		t.Errorf("with a token = %+v", got)
+	}
+	prov.PassStatus = http.StatusUnauthorized
+	if got := ask(); !strings.Contains(got.Error, "revogado") || connectiontoken.Saved() == "" {
+		t.Errorf("a revoked token = %+v", got)
 	}
 }
 

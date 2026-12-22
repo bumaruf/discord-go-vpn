@@ -24,7 +24,7 @@ func sendLogin(t *testing.T, appURL string, in account.LoginInput, admins ...str
 	t.Helper()
 	store := accounttest.New()
 	store.AddAccount(account.Account{Email: "rafa@exemplo.com", Nickname: "rafa"})
-	store.AddInvite(accounttest.Invite{Code: "convite"})
+	store.AddInvite(accounttest.Invite{Key: keyA})
 	outbox := &mailtest.Outbox{}
 	svc := account.New(account.Options{
 		Store:       store,
@@ -115,13 +115,13 @@ func TestLoginEmailWithoutDeviceName(t *testing.T) {
 }
 
 func TestSignupEmail(t *testing.T) {
-	m, code := sendLogin(t, "https://vpn.example.com", account.LoginInput{Email: "bia@exemplo.com", DeviceName: "bia-desktop", InviteCode: "convite", Nickname: "bia"})
+	m, code := sendLogin(t, "https://vpn.example.com", account.LoginInput{Email: "bia@exemplo.com", DeviceName: "bia-desktop", AccessKey: keyA, Nickname: "bia"})
 	if want := "Código " + code + ": criar sua conta no Shade"; m.Subject != want {
 		t.Errorf("subject = %q, want %q", m.Subject, want)
 	}
 	for _, s := range []string{
 		"Criar sua conta no Shade",
-		"Alguém abriu um convite e pediu uma conta com este e-mail.",
+		"Alguém pediu uma conta com este e-mail.",
 		"nenhuma conta é criada.",
 	} {
 		if !strings.Contains(m.HTML, s) || !strings.Contains(m.Text, s) {
@@ -168,8 +168,10 @@ func TestLoginEmailIconIsInThePanel(t *testing.T) {
 // go test ./internal/provisiond/account -run Golden -update rewrites testdata.
 func TestLoginEmailGolden(t *testing.T) {
 	cases := map[string]account.LoginInput{
-		"login":  {Email: "rafa@exemplo.com", DeviceName: "PC de Rafa"},
-		"signup": {Email: "bia@exemplo.com", DeviceName: "bia-desktop", InviteCode: "convite", Nickname: "bia"},
+		"login":       {Email: "rafa@exemplo.com", DeviceName: "PC de Rafa"},
+		"signup":      {Email: "bia@exemplo.com", DeviceName: "bia-desktop", AccessKey: keyA, Nickname: "bia"},
+		"login-code":  {Email: "rafa@exemplo.com", DeviceName: "PC de Rafa", TypedCode: true},
+		"signup-code": {Email: "bia@exemplo.com", DeviceName: "bia-desktop", AccessKey: keyA, TypedCode: true},
 	}
 	for name, in := range cases {
 		m, _ := sendLogin(t, "https://vpn.bumaruf.dev", in)

@@ -17,13 +17,13 @@ var (
 	_ settings.Store = (*Mongo)(nil)
 )
 
-// ErrDuplicate means a unique field, such as an invite code, is taken.
+// ErrDuplicate means a unique field, such as an access key, is taken.
 var ErrDuplicate = errors.New("duplicate")
 
-// AdminData is what the panel's v2 pages read and write: signup links, accounts, settings.
+// AdminData is what the panel's v2 pages read and write: access keys, accounts, settings.
 type AdminData interface {
-	// InsertSignupLink returns ErrDuplicate when the code is taken.
-	InsertSignupLink(ctx context.Context, link NewSignupLink) error
+	// InsertAccessKey returns ErrDuplicate when the key is taken.
+	InsertAccessKey(ctx context.Context, key NewAccessKey) error
 	// ListAccounts returns the newest accounts first.
 	ListAccounts(ctx context.Context, limit int) ([]account.Account, error)
 	CountAccounts(ctx context.Context) (int, error)
@@ -33,34 +33,34 @@ type AdminData interface {
 	settings.Store
 }
 
-// NewSignupLink is an invite people sign up with, by its code.
-type NewSignupLink struct {
+// NewAccessKey is an invite people sign up with, by its key.
+type NewAccessKey struct {
 	Label      string
 	Kind       string
-	Code       string
+	Key        string
 	MaxSignups *int
 	ExpiresAt  *time.Time
 	CreatedBy  string
 	CreatedAt  time.Time
 }
 
-func (m *Mongo) InsertSignupLink(ctx context.Context, link NewSignupLink) error {
+func (m *Mongo) InsertAccessKey(ctx context.Context, key NewAccessKey) error {
 	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
 	defer cancel()
 	doc := bson.M{
-		fieldLabel:       link.Label,
-		fieldKind:        link.Kind,
-		fieldCode:        link.Code,
+		fieldLabel:       key.Label,
+		fieldKind:        key.Kind,
+		fieldCode:        key.Key,
 		fieldStatus:      InviteActive,
 		fieldSignupCount: 0,
-		fieldCreatedBy:   link.CreatedBy,
-		fieldCreatedAt:   link.CreatedAt,
+		fieldCreatedBy:   key.CreatedBy,
+		fieldCreatedAt:   key.CreatedAt,
 	}
-	if link.MaxSignups != nil {
-		doc[fieldMaxSignups] = *link.MaxSignups
+	if key.MaxSignups != nil {
+		doc[fieldMaxSignups] = *key.MaxSignups
 	}
-	if link.ExpiresAt != nil {
-		doc[fieldExpiresAt] = *link.ExpiresAt
+	if key.ExpiresAt != nil {
+		doc[fieldExpiresAt] = *key.ExpiresAt
 	}
 	_, err := m.db.Collection(invitesCollection).InsertOne(ctx, doc)
 	if mongo.IsDuplicateKeyError(err) {

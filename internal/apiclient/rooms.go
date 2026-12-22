@@ -112,14 +112,3 @@ func (c *Client) RotateCode(ctx context.Context, id string) (Room, error) {
 	err := c.do(ctx, "POST", roomPath(id)+"/code", struct{}{}, &out)
 	return out, err
 }
-
-// SignupLink is what an invite link shows before signing up.
-type SignupLink struct {
-	Label string `json:"label"`
-}
-
-func (c *Client) SignupLink(ctx context.Context, code string) (SignupLink, error) {
-	var out SignupLink
-	err := c.do(ctx, "GET", "/v2/signup-links/"+url.PathEscape(code), nil, &out)
-	return out, err
-}

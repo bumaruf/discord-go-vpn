@@ -16,7 +16,7 @@ const lookUp = (actor: Actor) => actor.fill('Código da sala', found.code)
 const joining = (previewRoom: Api['previewRoom']) => board('join', { previewRoom }, lookUp)
 
 const linked = (link: Link): Board => board('join', { reopenedScreen: async () => '', takeLink: async () => link })
-const foreign = (server_host: string) => linked({ kind: 'room', code: 'Q2W7RT', server: `https://${server_host}`, server_host })
+const foreign = (server_host: string) => linked({ code: 'Q2W7RT', server: `https://${server_host}`, server_host })
 
 export default {
   create: board('create'),
@@ -29,6 +29,7 @@ export default {
     },
   ),
   join: board('join'),
+  'half-typed': board('join', {}, (actor) => actor.press(...'Q7L5')),
   looking: joining(() => new Promise(() => {})),
   found: joining(async () => found),
   full: joining(async () => ({ ...found, name: 'Noite do Among', owner_nickname: 'Téo', members: 8 })),
@@ -50,8 +51,9 @@ export default {
   'not-a-room-link': board('join', { openLink: async () => false }, (actor) =>
     actor.fill('Código da sala', 'https://exemplo.com'),
   ),
-  link: linked({ kind: 'room', code: found.code, server: signedIn.server, server_host: signedIn.server_host }),
-  mine: linked({ kind: 'room', code: rooms[0].code, server: signedIn.server, server_host: signedIn.server_host }),
+  'not-a-code': board('join', {}, (actor) => actor.fill('Código da sala', 'entra aí na sala')),
+  link: linked({ code: found.code, server: signedIn.server, server_host: 'shade.exemplo.com' }),
+  mine: linked({ code: rooms[0].code, server: signedIn.server, server_host: 'shade.exemplo.com' }),
   foreign: foreign('outro.exemplo.net'),
   'foreign-long': foreign('servidor-das-salas-do-campeonato-de-sexta.jogos.exemplo.net:8443'),
 } satisfies Boards

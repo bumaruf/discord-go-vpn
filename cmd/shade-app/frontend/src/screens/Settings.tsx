@@ -58,7 +58,7 @@ export function Settings({ state, rooms }: { state: State; rooms: Room[] | null 
 
         <Group title="Este PC">
           <AutostartRow />
-          <Row label="Servidor" hint="Vem do convite">
+          <Row label="Servidor" hint="O da sua conta">
             <Value>{state.server_host}</Value>
           </Row>
           <Row label="Versão" hint={isDev(state) ? 'Feita à mão: não se atualiza sozinha' : 'Atualiza sozinho, com assinatura conferida'}>

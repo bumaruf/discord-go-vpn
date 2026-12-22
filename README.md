@@ -42,10 +42,10 @@ O projeto tem três partes, e o cliente tem uma versão para Android:
 | **Cliente** (`cmd/shade`, `cmd/shade-app`) | no computador de quem usa | um programa de janela com um serviço em segundo plano: sobe o túnel, põe o Discord dentro dele, liga a rede das salas e envia arquivos por link |
 | **App Android** (`android/`, `mobile/`) | no celular de quem usa | só o túnel do Discord, com a VPN do Android restrita ao app dele; sem salas nem arquivos |
 | **Servidor** (`server/`, `cmd/provisiond`) | numa VPS | o WireGuard e o `provisiond`, que entrega acessos temporários a quem roda o cliente |
-| **Painel** (`panel/`) | Cloudflare Workers + MongoDB Atlas | onde o administrador vê quem está conectado e derruba acessos, e gera os convites que viram tokens de conexão |
+| **Painel** (`panel/`) | Cloudflare Workers + MongoDB Atlas | onde o administrador vê quem está conectado e derruba acessos, e cria as chaves de acesso |
 
-O cliente de PC entra com uma conta no servidor; o painel cria os links de
-convite que viram contas. O app Android também aceita um arquivo `.conf` de
+O cliente de PC entra com uma conta no servidor; o painel cria as
+chaves de acesso que viram contas. O app Android também aceita um arquivo `.conf` de
 qualquer provedor WireGuard.
 
 ## Arquitetura
@@ -151,21 +151,23 @@ Quem mexe na rede é um serviço em segundo plano, com privilégio, que o mesmo
 arquivo roda; a janela só conversa com ele. Não há tela de terminal nem
 comandos para o dia a dia: tudo fica no [app](#o-app).
 
-Para entrar, é preciso uma conta. Quem administra o servidor cria um **link de
-convite** no painel e te manda; ele abre o app (ou a página dele mostra o
-código) para você criar a conta com o seu e-mail. No primeiro
+Para entrar, é preciso uma conta. Digite o seu e-mail: se ele ainda não tem uma, o
+app pede a **chave de acesso** (`SHADE-XXXX-XXXX-XXXX`) que quem administra o
+servidor cria no painel e te manda; dá para colar a mensagem inteira. Depois,
+digite o código de 6 dígitos que chega no e-mail. No primeiro
 login o app pergunta como você quer ser chamado; dá para deixar para depois, mas
-só cria ou entra em sala quem tem apelido. O login é sempre pelo e-mail: confira se o código do e-mail é o que o app mostra e clique em
-Autorizar. A sessão fica em `session.json`, na sua pasta de configuração
+só cria ou entra em sala quem tem apelido. Em outro PC, bastam o
+e-mail e o código. A sessão fica em `session.json`, na sua pasta de configuração
 (`%AppData%\shade` no Windows, `~/.config/shade` no Linux; uma pasta com nome
 antigo é movida na primeira vez), e o serviço só a pega emprestada para subir
 o túnel e as salas.
 
 Na v2 de PC, o túnel do Discord e as salas vêm só da conta: o token de conexão
 (`dgv1_`) e um `.conf` na pasta não valem mais. Quem vem da v1 com um token
-salvo vê na tela de entrada que precisa pedir a quem o convidou um link para
-criar a conta; quando a conta liga o túnel do Discord pela primeira vez, o
-token é apagado e o aviso não volta. As chaves
+salvo só digita o e-mail e o código: o app usa o token no lugar da chave, sem
+mandá-lo a nenhum servidor além do que ele nomeia ([regras](server/README.md#quem-pode-criar-conta)).
+Um token de outro PC também pode ser colado no campo da chave. Quando a conta liga
+o túnel do Discord pela primeira vez, o token é apagado. As chaves
 WireGuard são geradas a cada conexão e descartadas ao sair. No painel, a
 máquina aparece pelo nome do computador e pelo usuário do sistema que abriu o
 Discord.
@@ -304,9 +306,8 @@ pessoa ligar ou entrar de novo.
 - **Windows:** o app é o próprio `shade.exe`, que também é o serviço e se
   instala sozinho na primeira abertura. Precisa do WebView2, que já vem no
   Windows 10 e 11.
-- **Links:** os links de convite e de sala do painel abrem o app
-  (`govpn://invite/<código>` e `govpn://room/<código>`; o app também abre
-  `shade://`); colar o link da página
+- **Links:** os links de sala do painel abrem o app (`govpn://room/<código>`; o
+  app também abre `shade://`); colar o link da página em *Entrar com código*
   também funciona.
 - **Atualização:** a janela é o próprio executável, que o serviço atualiza
   (veja [Atualização automática](#atualização-automática)).
@@ -493,14 +494,13 @@ roda o serviço do `shade` (`shade service`) e fala com ele pelo socket de
 controle, como o app fala. O que a pessoa clica na janela passa pelo
 `e2e/appdriver`, que roda o mesmo código do app (`internal/desktop`) sem a
 janela. O cadastro por e-mail passa por um Resend falso (`RESEND_API_URL`) e
-por um proxy TLS no lugar do Caddy: o app pede o link, o teste "clica" nele, e
-a conta aparece no painel. Com a conta emprestada pelo app, um `Discord` falso,
+por um proxy TLS no lugar do Caddy: o app pede a chave de acesso e o código
+do e-mail, o teste digita os dois, e a conta aparece no painel. Com a conta emprestada pelo app, um `Discord` falso,
 aberto pelo serviço, confere que só alcança o servidor pelo túnel; ao desligar,
 o lease é liberado, o namespace some e o Discord reabre fora do túnel. Também
 confere a conta suspensa e a máquina que vem da v1: o token salvo para o
-serviço não liga nada, o app avisa que é preciso pedir um link, e a conta criada
-por ele liga o túnel e apaga o token, de modo que o aviso não volta ao sair da
-conta. As salas também sobem
+serviço vale no lugar da chave, e a conta criada com ele liga o túnel e apaga o
+token. As salas também sobem
 (uma segunda interface no lugar da `wg1`, com o `rooms-firewall.sh`): dois
 "computadores", cada um num namespace de rede com o próprio serviço, entram na
 mesma sala, se alcançam direto, sem o relay, e trocam uma conexão TCP; com o
@@ -817,6 +817,8 @@ cmd/shade-app/         o app de janela (Wails, só com -tags app) e a sua interf
 cmd/provisiond/        o servidor de acessos: flags e a ligação dos pacotes de internal/provisiond/
 cmd/updatesign/        cria a chave de atualização e assina o update.json de uma release
 internal/apiclient/    fala com as rotas /v2 do servidor (login, salas, conexão de sala) e guarda a sessão
+internal/signin/       a entrada na conta (e-mail, chave de acesso, código), igual no PC e no Android
+internal/accesskey/    a chave de acesso: sorteia no servidor, confere e acha no texto colado
 internal/contracttest/ confere os formatos de rede de testdata/contracts/ contra os tipos Go
 internal/control/      o socket (Linux) ou pipe (Windows) local entre o serviço e o app
 internal/desktop/      o que o app mostra e faz, fora da janela: conta, salas e o serviço

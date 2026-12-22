@@ -100,6 +100,9 @@ func (e *Error) Error() string {
 // IsSignedOut reports whether the session is no longer valid, so the person must log in again.
 func IsSignedOut(err error) bool { return statusOf(err) == http.StatusUnauthorized }
 
+// IsForbidden reports a 403: on the login routes, the account is suspended.
+func IsForbidden(err error) bool { return statusOf(err) == http.StatusForbidden }
+
 // IsNotFound reports a 404: on the room routes, the server has the rooms off.
 func IsNotFound(err error) bool { return statusOf(err) == http.StatusNotFound }
 

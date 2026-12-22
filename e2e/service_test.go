@@ -186,9 +186,9 @@ func connected(e control.Event) bool {
 	return e.Status != nil && e.Status.State == supervisor.StateHealthy && e.Status.DiscordTunneled
 }
 
-// A machine coming from v1: the app tells the person to ask for a signup link, and the account
-// that link makes carries Discord, where the saved token no longer does.
-func TestAV1MachineCarriesDiscordWithTheAccountMadeByLink(t *testing.T) {
+// A machine coming from v1: the person types only the email and the code, because the app uses the
+// token the service holds for the key, and the new account carries Discord.
+func TestAV1MachineSignsUpWithTheTokenItHas(t *testing.T) {
 	inv := createInvite(t)
 	s := startService(t)
 	saved := s.saveToken(t, inv.Token)
@@ -196,7 +196,10 @@ func TestAV1MachineCarriesDiscordWithTheAccountMadeByLink(t *testing.T) {
 	notice := startApp(t, t.TempDir(), "saved-token")
 	notice.waitOutput(t, "saved connection token: true")
 
-	login := signUp(t, "veio-da-v1@e2e.test")
+	login := logIn(t, publicAPI, "veio-da-v1@e2e.test", "", "-service")
+	if strings.Contains(login.out.String(), "access key asked for") {
+		t.Errorf("the app asked for a key with a v1 token at hand:\n%s", login.out.String())
+	}
 	// A v1 run without the service left its token in the person's own folder too.
 	savedHere := saveTokenIn(t, login.home, inv.Token)
 	on := login.next(t, "discord")

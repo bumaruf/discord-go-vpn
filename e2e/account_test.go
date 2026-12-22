@@ -13,8 +13,8 @@ import (
 	"testing"
 )
 
-// signUp creates an account with a signup link the way a person does, in the app and with the
-// emailed link, and returns the finished login.
+// signUp creates an account with an access key the way a person does, in the app and with the
+// emailed code, and returns the finished login.
 func signUp(t *testing.T, email string) *client {
 	t.Helper()
 	return signUpOn(t, publicAPI, email)
@@ -36,7 +36,7 @@ func signUpOn(t *testing.T, api, email string) *client {
 // newAccount signs up and leaves the account without a nickname.
 func newAccount(t *testing.T, api, email string) *client {
 	t.Helper()
-	return logIn(t, api, email, "", "-invite", createSignupLink(t))
+	return logIn(t, api, email, "", "-key", createAccessKey(t))
 }
 
 // logIn signs in on a PC of its own, and checks the nickname the account comes with.
@@ -50,7 +50,7 @@ func logIn(t *testing.T, api, email, nickname string, args ...string) *client {
 	if !strings.Contains(sent.From, "login@e2e.test") {
 		t.Errorf("email from %q, want MAIL_FROM", sent.From)
 	}
-	confirmLogin(t, sent)
+	login.typeLine(t, codeIn(t, sent))
 
 	if code := login.exitCode(t); code != 0 {
 		t.Fatalf("the login exited %d:\n%s", code, login.out.String())
@@ -75,7 +75,7 @@ func (c *client) sessionToken(t *testing.T) string {
 	return s.Token
 }
 
-func TestSignupByEmailLink(t *testing.T) {
+func TestSignupWithAKey(t *testing.T) {
 	const email = "pessoa@e2e.test"
 	login := signUp(t, email)
 
@@ -100,4 +100,45 @@ func TestSignupByEmailLink(t *testing.T) {
 
 func (c *client) sessionFile() string {
 	return filepath.Join(configHome(c.home), "shade", "session.json")
+}
+
+// A wrong code leaves the person on the same login, until the last one.
+func TestTheAppTakesAnotherCodeAfterAWrongOne(t *testing.T) {
+	const email = "erra@e2e.test"
+	login := startApp(t, t.TempDir(), "login", "-server", "https://"+publicAPI, "-key", createAccessKey(t), email)
+	login.waitOutput(t, "access key asked for")
+	login.waitOutput(t, "email sent to "+email)
+	code := codeIn(t, env.resend.waitEmail(t, email))
+	login.typeLine(t, wrongCode(code))
+	login.waitOutput(t, "code refused: código errado")
+	login.typeLine(t, code)
+	if exit := login.exitCode(t); exit != 0 {
+		t.Fatalf("the login exited %d:\n%s", exit, login.out.String())
+	}
+
+	// The second PC needs only the email and the code.
+	again := startApp(t, t.TempDir(), "login", "-server", "https://"+publicAPI, email)
+	again.waitOutput(t, "email sent to "+email)
+	if strings.Contains(again.out.String(), "access key asked for") {
+		t.Error("an existing account was asked for a key")
+	}
+	code = codeIn(t, env.resend.waitEmail(t, email))
+	for range 5 {
+		again.typeLine(t, wrongCode(code))
+	}
+	if exit := again.exitCode(t); exit == 0 || !strings.Contains(again.out.String(), "the login is over") {
+		t.Errorf("after five wrong codes the login exited %d:\n%s", exit, again.out.String())
+	}
+}
+
+func TestAnExpiredCodeIsRefused(t *testing.T) {
+	const email = "tarde@e2e.test"
+	login := startApp(t, t.TempDir(), "login", "-server", "https://"+publicAPI, "-key", createAccessKey(t), email)
+	login.waitOutput(t, "email sent to "+email)
+	code := codeIn(t, env.resend.waitEmail(t, email))
+	expireLogins(t, email)
+	login.typeLine(t, code)
+	if exit := login.exitCode(t); exit == 0 || !strings.Contains(login.out.String(), "code refused: este pedido de entrada expirou") {
+		t.Errorf("with an expired code the login exited %d:\n%s", exit, login.out.String())
+	}
 }

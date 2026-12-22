@@ -92,11 +92,19 @@ export type RoomPreview = {
   max_members: number
 }
 
-export type LoginForm = { server: string; email: string; invite_code: string }
-export type LoginStarted = { email: string; code: string; expires_at: string }
-export type LoginResult = { error?: string }
+export type LoginForm = { server: string; email: string; access_key: string }
+export type LoginStarted = {
+  email: string
+  expires_at: string
+  /** The email has no account and no code was sent. */
+  key_required: boolean
+  /** Why the v1 token left on this PC didn't stand for the key. */
+  key_problem?: string
+}
+/** An empty error is a right code: the "state" event follows. */
+export type CodeRefusal = { error: string; over: boolean }
 export type LoginQR = { code: string; expires_at: string }
-export type Link = { kind: 'signup' | 'room'; code: string; server?: string; server_host?: string }
+export type Link = { code: string; server: string; server_host: string }
 
 export type ShareOutcome = 'done' | 'cancelled' | 'refused' | 'no_path' | 'dropped' | 'file_changed' | 'disk' | 'too_large'
 
@@ -134,13 +142,13 @@ const shell = (method: string, ...args: unknown[]) => Call.ByName(`main.shell.${
 export const api = {
   state: (): Promise<State> => core('State'),
   startLogin: (form: LoginForm): Promise<LoginStarted> => core('StartLogin', form),
+  enterCode: (code: string): Promise<CodeRefusal> => core('EnterCode', code),
   cancelLogin: (): Promise<void> => core('CancelLogin'),
   logout: (): Promise<void> => core('Logout'),
   updateNickname: (nickname: string): Promise<void> => core('UpdateNickname', nickname),
   /** The room name a nickname gives, "rafa.shade", or empty when it gives none. */
   roomName: (nickname: string): Promise<string> => core('RoomName', nickname),
   createLoginQR: (): Promise<LoginQR> => core('CreateLoginQR'),
-  signupLink: (server: string, code: string): Promise<{ label: string }> => core('SignupLink', server, code),
   rooms: async (): Promise<Room[]> => (await core('Rooms')) ?? [],
   createRoom: (name: string, max: number): Promise<Room> => core('CreateRoom', name, max),
   previewRoom: (code: string): Promise<RoomPreview> => core('PreviewRoom', code),
@@ -182,7 +190,7 @@ export const api = {
 
 /** Listens to an event from internal/desktop; returns the unsubscribe. */
 export function on<T>(
-  name: 'state' | 'login' | 'rooms' | 'link' | 'share_link' | 'files_dropped',
+  name: 'state' | 'rooms' | 'link' | 'share_link' | 'files_dropped',
   fn: (data: T) => void,
 ): () => void {
   return Events.On(name, (ev: { data: unknown }) => fn(ev.data as T))

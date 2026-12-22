@@ -49,8 +49,9 @@ Por baixo roda o mesmo código Go do cliente desktop, empacotado com o
   enquanto continua tentando.
 - **`.conf`:** como no desktop, um arquivo `.conf` de qualquer servidor
   WireGuard substitui o token.
-- **Conta:** em vez do token, dá para entrar com o e-mail da conta (ou criar
-  uma com o código de um convite) ou com o QR de entrada do PC. O túnel então
+- **Conta:** em vez do token, dá para entrar com o e-mail da conta e o código
+  que chega nele, ou com o QR de entrada do PC. Um e-mail sem conta cria uma com a
+  chave de acesso; o token salvo no celular vale no lugar dela. O túnel então
   pede o acesso com a conta. Um `.conf` ainda tem a vez, e um token colado na
   hora também.
 

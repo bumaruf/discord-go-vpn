@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import loginLinks from '../../../../testdata/contracts/login-qr-link.json'
 import {
-  codeBoxes,
-  codeLabel,
-  countdownText,
   emailError,
+  keyInText,
   loginIntro,
   loginLink,
   loginQRCountdown,
@@ -12,26 +10,11 @@ import {
   loginRequestExpiry,
   needsNewLoginQR,
   nicknameError,
+  pastedLoginCode,
   requestExpired,
+  resendText,
   serverLabel,
-  v1Notice,
 } from './login'
-
-describe('codeBoxes', () => {
-  it('puts each digit of the code in its own box', () => {
-    expect(codeBoxes('4821')).toEqual(['4', '8', '2', '1'])
-  })
-
-  it('ignores spaces around and inside the code', () => {
-    expect(codeBoxes(' 48 21 ')).toEqual(['4', '8', '2', '1'])
-  })
-})
-
-describe('codeLabel', () => {
-  it('reads the whole code digit by digit', () => {
-    expect(codeLabel('4821')).toBe('Código 4 8 2 1')
-  })
-})
 
 describe('serverLabel', () => {
   it('shows the server typed or saved', () => {
@@ -50,25 +33,6 @@ describe('serverLabel', () => {
 
   it('keeps a scheme other than https, which is worth noticing', () => {
     expect(serverLabel('http://10.0.0.1:8080', 'x')).toBe('http://10.0.0.1:8080')
-  })
-})
-
-describe('countdownText', () => {
-  const expires = Date.parse('2026-12-18T12:10:00Z')
-  const at = (iso: string) => Date.parse(iso)
-
-  it('counts down in minutes and seconds', () => {
-    expect(countdownText(expires, at('2026-12-18T12:00:19Z'))).toBe('Esperando a confirmação · expira em 9:41')
-    expect(countdownText(expires, at('2026-12-18T12:09:55Z'))).toBe('Esperando a confirmação · expira em 0:05')
-  })
-
-  it('rounds partial seconds down', () => {
-    expect(countdownText(expires, at('2026-12-18T12:09:58.500Z'))).toBe('Esperando a confirmação · expira em 0:01')
-  })
-
-  it('says the request expired once the time is up', () => {
-    expect(countdownText(expires, at('2026-12-18T12:10:00Z'))).toBe('O pedido expirou: peça um novo.')
-    expect(countdownText(expires, at('2026-12-18T12:30:00Z'))).toBe('O pedido expirou: peça um novo.')
   })
 })
 
@@ -129,36 +93,55 @@ describe('nicknameError', () => {
 })
 
 describe('loginIntro', () => {
+  const usual = { keyAsked: false, v1: false }
+
   it('says there is no password', () => {
-    expect(loginIntro(null)).toBe('Sem senha: mandamos um link de entrada para o seu e-mail.')
+    expect(loginIntro(usual)).toBe('Sem senha: mandamos um código para o seu e-mail.')
   })
 
-  it('names the signup link the server accepted, when it has a name', () => {
-    expect(loginIntro('Turma do Valheim')).toBe(
-      'Convite aceito (Turma do Valheim). Sem senha: mandamos um link de entrada para o seu e-mail.',
-    )
-    expect(loginIntro('')).toBe('Convite aceito. Sem senha: mandamos um link de entrada para o seu e-mail.')
+  it('tells someone from v1 that the email is enough', () => {
+    expect(loginIntro({ ...usual, v1: true })).toContain('o seu acesso antigo vale como chave')
+  })
+
+  it('names the room that waits', () => {
+    expect(loginIntro({ ...usual, room: 'K7Q-4MX' })).toContain('depois você entra na sala K7Q-4MX')
+  })
+
+  it('asks for the key, whatever else', () => {
+    expect(loginIntro({ keyAsked: true, v1: true, room: 'K7Q-4MX' })).toContain('Cole a chave de acesso')
   })
 })
 
-describe('v1Notice', () => {
-  it('tells someone with a v1 token about the account and how to ask for the link', () => {
-    expect(v1Notice({ logged_in: false, saved_connection_token: true }, false)).toEqual({
-      title: 'O Shade mudou.',
-      text: 'Agora cada pessoa tem a sua conta. Peça a quem te convidou um link para criar a sua; se já tem conta, é só entrar.',
-    })
+describe('keyInText', () => {
+  it.each([
+    ['SHADE-RE5T-SMNJ-H8QB', 'SHADE-RE5T-SMNJ-H8QB'],
+    ['Abra o Shade.\n3. Cole esta chave de acesso:\n\nSHADE-RE5T-SMNJ-H8QB\nvaleu', 'SHADE-RE5T-SMNJ-H8QB'],
+    ['seu token: dgv1_eyJzZXJ2ZXIiOi-_', 'dgv1_eyJzZXJ2ZXIiOi-_'],
+    ['RE5T-SMNJ-H8QB', ''],
+  ])('finds it in %j', (text, key) => {
+    expect(keyInText(text)).toBe(key)
   })
+})
 
-  it('leaves the usual sign-in screen without a v1 token', () => {
-    expect(v1Notice({ logged_in: false, saved_connection_token: false }, false)).toBeNull()
+describe('pastedLoginCode', () => {
+  it.each([
+    ['482913', '482913'],
+    [' 482 913 ', '482913'],
+    ['Código 482913: confirmar entrada no PC de Rafa', '482913'],
+    ['Código: 482913. Vale por 10 minutos', '482913'],
+    ['4829', ''],
+    ['4829130', ''],
+    ['nada', ''],
+  ])('reads %j', (text, code) => {
+    expect(pastedLoginCode(text)).toBe(code)
   })
+})
 
-  it('says nothing once signed in', () => {
-    expect(v1Notice({ logged_in: true, saved_connection_token: true }, false)).toBeNull()
-  })
-
-  it('says nothing to someone already creating the account with a link', () => {
-    expect(v1Notice({ logged_in: false, saved_connection_token: true }, true)).toBeNull()
+describe('resendText', () => {
+  it('counts down, then offers', () => {
+    expect(resendText(24_000)).toBe('Reenviar em 0:24')
+    expect(resendText(300)).toBe('Reenviar em 0:01')
+    expect(resendText(0)).toBe('Reenviar código')
   })
 })
 

@@ -28,7 +28,7 @@ export async function ensureIndexes(db: Db): Promise<string[]> {
     COLLECTION
   const done: string[] = []
 
-  // provisiond looks legacy invites up by hash on every lease request; signup links have none.
+  // provisiond looks legacy invites up by hash on every lease request; access keys have none.
   await ensureTokenHashIndex(db)
   await db.collection(invites).createIndex({ [FIELD.status]: 1, [FIELD.createdAt]: -1 })
   done.push(
@@ -72,7 +72,7 @@ export async function ensureIndexes(db: Db): Promise<string[]> {
   await db.collection(loginQrs).createIndex({ [FIELD.expiresAt]: 1 }, { expireAfterSeconds: 0 })
   done.push(`${loginQrs}.${FIELD.expiresAt} (TTL)`)
 
-  // Only invites made as signup links have a code.
+  // Only invites made as access keys have a code.
   await db
     .collection(invites)
     .createIndex(
@@ -133,7 +133,7 @@ async function ensureDeviceKeyIndex(db: Db): Promise<void> {
 }
 
 /**
- * Signup links have no tokenHash, and a plain unique index would let only one of them exist. Two
+ * Access keys have no tokenHash, and a plain unique index would let only one of them exist. Two
  * indexes on the same key can't differ only in their filter, so the old one goes first.
  */
 async function ensureTokenHashIndex(db: Db): Promise<void> {

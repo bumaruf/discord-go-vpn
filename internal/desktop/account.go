@@ -3,91 +3,154 @@ package desktop
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
+	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/roomname"
+	"github.com/bumaruf/discord-go-vpn/internal/signin"
 )
 
-// LoginForm is the login screen, or the signup one when InviteCode is set.
+// LoginForm is the sign-in screen. AccessKey stays empty until the server asks for one.
 type LoginForm struct {
-	Server     string `json:"server"`
-	Email      string `json:"email"`
-	InviteCode string `json:"invite_code"`
-}
-
-// LoginStarted is what the waiting screen shows.
-type LoginStarted struct {
+	Server    string `json:"server"`
 	Email     string `json:"email"`
-	Code      string `json:"code"`
-	ExpiresAt string `json:"expires_at"`
+	AccessKey string `json:"access_key"`
 }
 
-// LoginResult ends a login, successful when Error is empty.
-type LoginResult struct {
-	Error string `json:"error,omitempty"`
+// LoginStarted is a login whose code is on the way, or the access key it needs first.
+type LoginStarted struct {
+	Email       string `json:"email"`
+	ExpiresAt   string `json:"expires_at"`
+	KeyRequired bool   `json:"key_required"`
+	// KeyProblem is why the v1 token left on this PC didn't stand for the key, if there is one.
+	KeyProblem string `json:"key_problem,omitempty"`
 }
 
-// StartLogin sends the email and waits for its button in the background,
-// reporting with EventLogin. A new start cancels the previous one.
+// CodeRefusal is why a code didn't sign in, or empty. Over says the login takes no other code.
+type CodeRefusal struct {
+	Error string `json:"error"`
+	Over  bool   `json:"over"`
+}
+
+var errNoLogin = errors.New("este pedido de entrada acabou; peça outro código")
+
+// StartLogin sends the code to the email, or asks for the access key of one without account,
+// which a v1 token left on this PC stands for. A new start replaces the previous one.
 func (a *App) StartLogin(form LoginForm) (LoginStarted, error) {
-	server, err := apiclient.BaseURL(form.Server)
-	if err != nil {
-		return LoginStarted{}, err
-	}
-	client := &apiclient.Client{Server: server}
+	a.mu.Lock()
+	a.loginAsks++
+	ask := a.loginAsks
+	a.mu.Unlock()
 	ctx, cancel := a.request()
-	login, err := client.Login(ctx, apiclient.LoginRequest{
-		Email: strings.TrimSpace(form.Email), DeviceName: apiclient.DeviceName(),
-		InviteCode: strings.TrimSpace(form.InviteCode),
-	})
-	cancel()
+	defer cancel()
+	login, err := signin.Start(ctx, signin.Form{
+		Server: form.Server, Email: form.Email, Key: form.AccessKey, Device: apiclient.DeviceName(),
+	}, a.savedPass())
 	if err != nil {
 		return LoginStarted{}, errors.New(errtext.Translate(err))
 	}
-
-	waitCtx, stop := context.WithCancel(a.ctx)
 	a.mu.Lock()
-	if a.cancelLogin != nil {
-		a.cancelLogin()
+	if ask == a.loginAsks {
+		a.login = login
 	}
-	a.cancelLogin = stop
 	a.mu.Unlock()
+	return LoginStarted{
+		Email: login.Email, ExpiresAt: login.ExpiresAt, KeyRequired: login.KeyRequired,
+		KeyProblem: errtext.Translate(login.KeyProblem),
+	}, nil
+}
 
-	go func() {
-		defer stop()
-		token, account, err := client.WaitApproval(waitCtx, login)
-		if waitCtx.Err() != nil {
-			return
+// savedPass is the Pass of the v1 token in the person's folder and, without one or when that is
+// refused, of the service's; nil without either.
+func (a *App) savedPass() signin.Pass {
+	a.mu.Lock()
+	here, service := a.tokenInUserConfig, a.tokenInService
+	a.mu.Unlock()
+	var pass signin.Pass
+	if here {
+		pass = signin.SavedPass()
+	}
+	switch {
+	case !service:
+		return pass
+	case pass == nil:
+		return a.servicePass
+	}
+	return func(ctx context.Context, email string) (string, error) {
+		if key, err := pass(ctx, email); err == nil {
+			return key, nil
 		}
-		if err != nil {
-			a.emit.Emit(EventLogin, LoginResult{Error: errtext.Translate(err)})
-			return
+		return a.servicePass(ctx, email)
+	}
+}
+
+func (a *App) servicePass(ctx context.Context, email string) (string, error) {
+	a.mu.Lock()
+	a.invitePass = nil
+	a.mu.Unlock()
+	if err := a.send(control.Request{Op: control.OpInvitePass, Email: email}); err != nil {
+		return "", err
+	}
+	var answer *control.InvitePass
+	a.await(ctx, func() bool {
+		if a.invitePass != nil && a.invitePass.Email == email {
+			answer = a.invitePass
 		}
-		sess := apiclient.Session{Server: server, Token: token, Account: account}
-		if err := apiclient.SaveSession(sess); err != nil {
-			a.emit.Emit(EventLogin, LoginResult{Error: "não consegui salvar a sessão: " + errtext.Translate(err)})
-			return
-		}
-		a.signIn(sess)
-		a.emit.Emit(EventLogin, LoginResult{})
-		a.publish()
-		a.startFeed()
-		_ = a.NetworkUp()
-		a.replaceTunnel()
-	}()
-	return LoginStarted{Email: form.Email, Code: login.Code, ExpiresAt: login.ExpiresAt}, nil
+		return answer != nil || a.service == nil
+	})
+	if answer == nil {
+		return "", errNoService
+	}
+	if answer.Error != "" {
+		return "", errors.New(answer.Error)
+	}
+	return answer.Key, nil
+}
+
+// EnterCode signs in with the code from the email.
+func (a *App) EnterCode(code string) CodeRefusal {
+	a.mu.Lock()
+	login := a.login
+	a.mu.Unlock()
+	if login == nil {
+		return CodeRefusal{Error: errNoLogin.Error(), Over: true}
+	}
+	ctx, cancel := a.request()
+	defer cancel()
+	sess, over, err := login.EnterCode(ctx, code)
+	if err != nil {
+		return CodeRefusal{Error: errtext.Translate(err), Over: over}
+	}
+	a.mu.Lock()
+	current := a.login == login
+	if current {
+		a.login = nil
+	}
+	a.mu.Unlock()
+	if !current {
+		// Went back or asked for another meanwhile: this session is nobody's.
+		_ = sess.Client().Logout(ctx)
+		return CodeRefusal{Error: errNoLogin.Error(), Over: true}
+	}
+	if err := apiclient.SaveSession(sess); err != nil {
+		_ = sess.Client().Logout(ctx)
+		return CodeRefusal{Error: "não consegui salvar a sessão: " + errtext.Translate(err), Over: true}
+	}
+	a.signIn(sess)
+	a.publish()
+	a.startFeed()
+	_ = a.NetworkUp()
+	a.replaceTunnel()
+	return CodeRefusal{}
 }
 
 func (a *App) CancelLogin() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.cancelLogin != nil {
-		a.cancelLogin()
-		a.cancelLogin = nil
-	}
+	a.loginAsks++
+	a.login = nil
 }
 
 // Logout ends the share link, takes down the rooms and the Discord tunnel, which lease with the
@@ -206,19 +269,4 @@ func (a *App) keepAccount(token string, account apiclient.Account) {
 // CreateLoginQR asks for a login QR, which the phone reads to sign into this account.
 func (a *App) CreateLoginQR() (apiclient.LoginQR, error) {
 	return call(a, func(ctx context.Context, c *apiclient.Client) (apiclient.LoginQR, error) { return c.CreateLoginQR(ctx) })
-}
-
-// SignupLink shows who invited, before signing up.
-func (a *App) SignupLink(server, code string) (apiclient.SignupLink, error) {
-	base, err := apiclient.BaseURL(server)
-	if err != nil {
-		return apiclient.SignupLink{}, err
-	}
-	ctx, cancel := a.request()
-	defer cancel()
-	link, err := (&apiclient.Client{Server: base}).SignupLink(ctx, code)
-	if err != nil {
-		return link, errors.New(errtext.Translate(err))
-	}
-	return link, nil
 }

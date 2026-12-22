@@ -5,7 +5,8 @@ import {
   Check,
   Copy,
   Ellipsis,
-  Link2,
+  KeyRound,
+  MessageSquareText,
   Plus,
   RotateCcw,
   Trash2,
@@ -68,33 +69,33 @@ import { toastResult } from '@/lib/toast-result'
 import { cn } from '@/lib/utils'
 import { ROUTES } from '../routes'
 import { deleteInvite, reactivateInvite, revokeInvite } from './actions'
-import { createSignupLink } from './signup-actions'
-import { signupLinkDeletionText } from './signup-link-deletion-text'
+import { createAccessKey } from './access-key-actions'
+import { accessKeyDeletionText, accessKeyMessage } from './access-key-texts'
 
-export type SignupLinkState = 'active' | 'revoked' | 'expired' | 'full'
+export type AccessKeyState = 'active' | 'revoked' | 'expired' | 'full'
 
-export interface SignupLinkRow {
+export interface AccessKeyRow {
   id: string
   label: string
-  url: string
+  value: string
   group: boolean
   signups: number
   maxSignups: number | null
   expires: string | null
-  state: SignupLinkState
+  state: AccessKeyState
 }
 
-const STATE_LABEL: Record<SignupLinkState, string> = {
-  active: 'Ativo',
-  revoked: 'Revogado',
-  expired: 'Expirado',
+const STATE_LABEL: Record<AccessKeyState, string> = {
+  active: 'Ativa',
+  revoked: 'Revogada',
+  expired: 'Vencida',
   full: 'Sem vagas',
 }
 
-export function SignupLinkList({ links }: { links: SignupLinkRow[] }) {
+export function AccessKeyList({ keys }: { keys: AccessKeyRow[] }) {
   const [pending, startTransition] = useTransition()
-  const [deleting, setDeleting] = useState<SignupLinkRow | null>(null)
-  const deletion = deleting ? signupLinkDeletionText(deleting) : null
+  const [deleting, setDeleting] = useState<AccessKeyRow | null>(null)
+  const deletion = deleting ? accessKeyDeletionText(deleting) : null
 
   function run(action: () => Promise<ActionResult>) {
     startTransition(async () => toastResult(await action()))
@@ -104,25 +105,25 @@ export function SignupLinkList({ links }: { links: SignupLinkRow[] }) {
     <>
       <PageHeader
         title={ROUTES.invites.title}
-        description="Links de convite: quem abre cria a conta com o próprio e-mail. Depois, entra por e-mail em qualquer dispositivo."
-        actions={links.length > 0 ? <NewSignupLinkDialog /> : null}
+        description="Chaves de acesso: quem recebe uma cria a conta no app, com o próprio e-mail. Depois, só o e-mail basta em qualquer dispositivo."
+        actions={keys.length > 0 ? <NewAccessKeyDialog /> : null}
       />
 
-      {links.length === 0 ? (
+      {keys.length === 0 ? (
         <Card>
           <Empty className="py-16">
             <EmptyHeader>
               <EmptyMedia variant="icon">
-                <Link2 />
+                <KeyRound />
               </EmptyMedia>
-              <EmptyTitle>Nenhum link de convite ainda</EmptyTitle>
+              <EmptyTitle>Nenhuma chave de acesso ainda</EmptyTitle>
               <EmptyDescription>
-                Crie um link e mande para quem vai usar: individual para uma pessoa, de grupo para
+                Crie uma chave e mande para quem vai usar: individual para uma pessoa, de grupo para
                 várias.
               </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
-              <NewSignupLinkDialog />
+              <NewAccessKeyDialog />
             </EmptyContent>
           </Empty>
         </Card>
@@ -131,11 +132,11 @@ export function SignupLinkList({ links }: { links: SignupLinkRow[] }) {
           <Table className="table-fixed">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="h-10 text-muted-foreground">Link</TableHead>
+                <TableHead className="h-10 text-muted-foreground">Chave</TableHead>
                 <TableHead className="hidden h-10 w-28 text-muted-foreground sm:table-cell">
                   Tipo
                 </TableHead>
-                <TableHead className="h-10 w-24 text-muted-foreground">Cadastros</TableHead>
+                <TableHead className="h-10 w-24 text-muted-foreground">Pessoas</TableHead>
                 <TableHead className="hidden h-10 w-28 text-muted-foreground md:table-cell">
                   Validade
                 </TableHead>
@@ -146,73 +147,74 @@ export function SignupLinkList({ links }: { links: SignupLinkRow[] }) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {links.map((link) => (
+              {keys.map((key) => (
                 <TableRow
-                  key={link.id}
-                  className={cn(link.state !== 'active' && 'text-muted-foreground')}
+                  key={key.id}
+                  className={cn(key.state !== 'active' && 'text-muted-foreground')}
                 >
                   <TableCell>
                     <div className="flex min-w-0 flex-col">
-                      <span className="truncate font-medium">{link.label}</span>
+                      <span className="truncate font-medium">{key.label}</span>
                       <span className="truncate font-mono text-xs text-muted-foreground">
-                        {link.url}
+                        {key.value}
                       </span>
                     </div>
                   </TableCell>
                   <TableCell className="hidden sm:table-cell">
                     <span className="flex items-center gap-2 text-sm">
-                      {link.group ? (
+                      {key.group ? (
                         <Users className="size-4" aria-hidden />
                       ) : (
                         <User className="size-4" aria-hidden />
                       )}
-                      {link.group ? 'Grupo' : 'Individual'}
+                      {key.group ? 'Grupo' : 'Individual'}
                     </span>
                   </TableCell>
                   <TableCell className="tabular-nums">
-                    {link.signups}
-                    {link.maxSignups !== null ? `/${link.maxSignups}` : ''}
+                    {key.signups}
+                    {key.maxSignups !== null ? `/${key.maxSignups}` : ''}
                   </TableCell>
                   <TableCell className="hidden text-sm md:table-cell">
-                    {link.expires ?? 'Sem validade'}
+                    {key.expires ?? 'Sem validade'}
                   </TableCell>
                   <TableCell>
-                    <Badge variant={link.state === 'active' ? 'secondary' : 'outline'}>
-                      {STATE_LABEL[link.state]}
+                    <Badge variant={key.state === 'active' ? 'secondary' : 'outline'}>
+                      {STATE_LABEL[key.state]}
                     </Badge>
                   </TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-1">
-                      <CopyButton text={link.url} label={`Copiar o link de ${link.label}`} />
+                      <CopyButton text={key.value} label={`Copiar a chave ${key.label}`} />
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button
                             variant="ghost"
                             size="icon"
                             disabled={pending}
-                            aria-label={`Ações de ${link.label}`}
+                            aria-label={`Ações de ${key.label}`}
                           >
                             <Ellipsis />
                           </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          {link.state === 'revoked' ? (
-                            <DropdownMenuItem onSelect={() => run(() => reactivateInvite(link.id))}>
+                        <DropdownMenuContent align="end" className="w-auto">
+                          <DropdownMenuItem onSelect={() => copyMessage(key.value)}>
+                            <MessageSquareText />
+                            Copiar mensagem
+                          </DropdownMenuItem>
+                          {key.state === 'revoked' ? (
+                            <DropdownMenuItem onSelect={() => run(() => reactivateInvite(key.id))}>
                               <RotateCcw />
                               Reativar
                             </DropdownMenuItem>
                           ) : (
-                            <DropdownMenuItem onSelect={() => run(() => revokeInvite(link.id))}>
+                            <DropdownMenuItem onSelect={() => run(() => revokeInvite(key.id))}>
                               <Ban />
                               Revogar
                             </DropdownMenuItem>
                           )}
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onSelect={() => setDeleting(link)}
-                          >
+                          <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(key)}>
                             <Trash2 />
-                            Excluir link
+                            Excluir chave
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -243,27 +245,36 @@ export function SignupLinkList({ links }: { links: SignupLinkRow[] }) {
                 if (deleting) run(() => deleteInvite(deleting.id))
               }}
             >
-              Excluir link
+              Excluir chave
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
       <p className="text-sm text-muted-foreground">
-        Revogar um link impede novos cadastros; quem já criou a conta continua entrando. Para tirar
-        o acesso de alguém, suspenda a conta em {ROUTES.accounts.title}.
+        Revogar uma chave impede contas novas; quem já criou a sua continua entrando. Para tirar o
+        acesso de alguém, suspenda a conta em {ROUTES.accounts.title}.
       </p>
     </>
   )
 }
 
+async function copyMessage(key: string) {
+  try {
+    await navigator.clipboard.writeText(accessKeyMessage(key))
+    toast.success('Mensagem copiada')
+  } catch {
+    toast.error('Não copiei. Copie a chave e escreva à mão.')
+  }
+}
+
 function CopyButton({
   text,
   label,
-  wide = false,
+  variant = 'icon',
 }: {
   text: string
   label: string
-  wide?: boolean
+  variant?: 'icon' | 'default' | 'outline'
 }) {
   const [copied, setCopied] = useState(false)
   async function copy() {
@@ -272,12 +283,12 @@ function CopyButton({
       setCopied(true)
       setTimeout(() => setCopied(false), 1600)
     } catch {
-      toast.error('Não copiei. Selecione o link e copie à mão.')
+      toast.error('Não copiei. Selecione o texto e copie à mão.')
     }
   }
-  if (wide) {
+  if (variant !== 'icon') {
     return (
-      <Button onClick={copy}>
+      <Button variant={variant} onClick={copy}>
         {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
         {copied ? 'Copiado' : label}
       </Button>
@@ -290,7 +301,7 @@ function CopyButton({
   )
 }
 
-function NewSignupLinkDialog() {
+function NewAccessKeyDialog() {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [created, setCreated] = useState<string | null>(null)
@@ -310,27 +321,35 @@ function NewSignupLinkDialog() {
       <DialogTrigger asChild>
         <Button size="lg">
           <Plus aria-hidden />
-          Novo link de convite
+          Nova chave de acesso
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         {created ? (
           <div className="flex flex-col gap-5">
             <DialogHeader>
-              <DialogTitle>Link pronto</DialogTitle>
+              <DialogTitle>Chave pronta</DialogTitle>
               <DialogDescription>
-                Mande para quem vai usar. O link fica guardado aqui: dá para copiar de novo quando
+                Mande para quem vai usar. A chave fica na lista: dá para copiar de novo quando
                 quiser.
               </DialogDescription>
             </DialogHeader>
-            <code className="block rounded-md border bg-muted/40 px-3 py-2.5 font-mono text-sm break-all select-all">
+            <code className="block rounded-md border bg-muted/40 px-3 py-4 text-center font-mono text-lg tracking-wide select-all">
               {created}
             </code>
+            <div className="flex flex-col gap-2">
+              <p className="text-sm font-medium">Mensagem para mandar</p>
+              <p className="rounded-md border px-3 py-2.5 text-sm wrap-anywhere whitespace-pre-line text-muted-foreground select-all">
+                {accessKeyMessage(created)}
+              </p>
+            </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => onOpenChange(false)}>
-                Concluir
-              </Button>
-              <CopyButton text={created} label="Copiar link" wide />
+              <CopyButton text={created} label="Copiar só a chave" variant="outline" />
+              <CopyButton
+                text={accessKeyMessage(created)}
+                label="Copiar mensagem"
+                variant="default"
+              />
             </DialogFooter>
           </div>
         ) : (
@@ -338,23 +357,23 @@ function NewSignupLinkDialog() {
             className="flex flex-col gap-5"
             action={(formData) =>
               startTransition(async () => {
-                const result = await createSignupLink(formData)
-                if (result.ok) setCreated(result.url)
+                const result = await createAccessKey(formData)
+                if (result.ok) setCreated(result.key)
                 else toastResult(result)
               })
             }
           >
             <DialogHeader>
-              <DialogTitle>Novo link de convite</DialogTitle>
+              <DialogTitle>Nova chave de acesso</DialogTitle>
               <DialogDescription>
-                Um link de convite. Quem abrir baixa o app e cria a conta com o próprio e-mail.
+                Quem recebe a chave cria a conta no app, com o próprio e-mail.
               </DialogDescription>
             </DialogHeader>
 
             <div className="flex flex-col gap-2">
-              <Label htmlFor="link-label">Para quem é</Label>
+              <Label htmlFor="key-label">Para quem é</Label>
               <Input
-                id="link-label"
+                id="key-label"
                 name="label"
                 placeholder="Ex.: Ana, galera do Valheim"
                 maxLength={60}
@@ -365,12 +384,12 @@ function NewSignupLinkDialog() {
             </div>
 
             <div className="flex flex-col gap-2">
-              <Label id="link-kind-label">Tipo</Label>
+              <Label id="key-kind-label">Tipo</Label>
               <RadioGroup
                 name="kind"
                 value={group ? 'global' : 'individual'}
                 onValueChange={(value) => setGroup(value === 'global')}
-                aria-labelledby="link-kind-label"
+                aria-labelledby="key-kind-label"
                 className="grid-cols-1 sm:grid-cols-2"
                 disabled={pending}
               >
@@ -378,19 +397,19 @@ function NewSignupLinkDialog() {
                   {
                     value: 'individual',
                     title: 'Individual',
-                    text: 'Vale um cadastro.',
+                    text: 'Vale para uma pessoa.',
                     icon: User,
                   },
                   {
                     value: 'global',
                     title: 'Grupo',
-                    text: 'Vários cadastros com o mesmo link.',
+                    text: 'Várias pessoas com a mesma chave.',
                     icon: Users,
                   },
                 ].map((option) => (
                   <Label
                     key={option.value}
-                    htmlFor={`link-kind-${option.value}`}
+                    htmlFor={`key-kind-${option.value}`}
                     className={cn(
                       'flex cursor-pointer flex-col items-start gap-2 rounded-lg border p-3 font-normal transition-colors hover:bg-muted/50',
                       (group ? 'global' : 'individual') === option.value &&
@@ -402,7 +421,7 @@ function NewSignupLinkDialog() {
                         <option.icon className="size-4 text-muted-foreground" aria-hidden />
                         {option.title}
                       </span>
-                      <RadioGroupItem id={`link-kind-${option.value}`} value={option.value} />
+                      <RadioGroupItem id={`key-kind-${option.value}`} value={option.value} />
                     </span>
                     <span className="text-sm text-muted-foreground">{option.text}</span>
                   </Label>
@@ -412,9 +431,9 @@ function NewSignupLinkDialog() {
 
             {group ? (
               <div className="flex flex-col gap-2">
-                <Label htmlFor="link-max">Cadastros</Label>
+                <Label htmlFor="key-max">Número de pessoas</Label>
                 <Input
-                  id="link-max"
+                  id="key-max"
                   name="maxSignups"
                   type="number"
                   inputMode="numeric"
@@ -428,9 +447,9 @@ function NewSignupLinkDialog() {
             ) : null}
 
             <div className="flex flex-col gap-2">
-              <Label htmlFor="link-validity">Validade</Label>
+              <Label htmlFor="key-validity">Validade</Label>
               <select
-                id="link-validity"
+                id="key-validity"
                 name="validity"
                 defaultValue="7"
                 disabled={pending}
@@ -445,7 +464,7 @@ function NewSignupLinkDialog() {
 
             <DialogFooter>
               <Button type="submit" disabled={pending}>
-                {pending ? 'Criando…' : 'Criar link'}
+                {pending ? 'Criando…' : 'Criar chave'}
               </Button>
             </DialogFooter>
           </form>

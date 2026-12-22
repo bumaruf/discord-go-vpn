@@ -41,7 +41,7 @@ type inviteJSON struct {
 	CreatedAt   string `json:"created_at"`
 	MaxLeases   *int   `json:"max_leases"`
 	DeviceCount int    `json:"device_count"`
-	// Code is set on signup links; legacy invites only have their token's prefix.
+	// Code is an access key; v1 invites only have their token's prefix.
 	Code        string  `json:"code,omitempty"`
 	MaxSignups  *int    `json:"max_signups"`
 	SignupCount int     `json:"signup_count"`
@@ -267,7 +267,7 @@ func (s *server) handleCreateInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.legacyPassed() {
-		http.Error(w, "os tokens v1 não valem mais neste servidor; mande um link de cadastro", http.StatusConflict)
+		http.Error(w, "os tokens v1 não valem mais neste servidor; crie uma chave de acesso", http.StatusConflict)
 		return
 	}
 	data, ok := s.panelData(w)
@@ -309,7 +309,7 @@ func (s *server) handleDeleteInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.auth.Invalidate(inviteID)
-	s.respondAction(w, actionResponse{OK: true, Message: "Convite excluído", Affected: 1})
+	s.respondAction(w, actionResponse{OK: true, Message: "Acesso excluído", Affected: 1})
 }
 
 // handleSetInviteMaxLeases stores the cap and drops the invite from the auth cache, so the next

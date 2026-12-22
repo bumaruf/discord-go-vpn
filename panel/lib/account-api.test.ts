@@ -5,15 +5,15 @@ vi.mock('./visitor', () => ({
 }))
 vi.mock('./provisiond-url', () => ({ provisiondUrl: (path: string) => `https://vpn.test${path}` }))
 
-import { readLoginLink, readSignupLink } from './account-api'
+import { enterLoginCode, readLoginLink } from './account-api'
 
 afterEach(() => vi.unstubAllGlobals())
 
 describe('account API calls', () => {
   it.each([
     ['a login link', () => readLoginLink('token')],
-    ['a signup link', () => readSignupLink('code')],
-  ])('name the visitor when reading %s', async (_, read) => {
+    ['a typed code', () => enterLoginCode({ request_id: 'r', poll_secret: 's', code: '482913' })],
+  ])('name the visitor when sending %s', async (_, read) => {
     const fetchMock = vi.fn<typeof fetch>(async () => Response.json({}))
     vi.stubGlobal('fetch', fetchMock)
     await read()

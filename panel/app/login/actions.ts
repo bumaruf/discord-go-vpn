@@ -3,11 +3,12 @@
 import { AuthError } from 'next-auth'
 import {
   LoginExpired,
-  LoginPending,
   NotAnAdmin,
   ServerUnavailable,
   signIn,
   TooManyLoginAttempts,
+  TooManyLoginCodes,
+  WrongLoginCode,
 } from '@/auth'
 import { startLogin } from '@/lib/account-api'
 import { LOCKOUT_MINUTES } from '@/lib/login-attempts'
@@ -15,8 +16,7 @@ import { LOCKOUT_MINUTES } from '@/lib/login-attempts'
 export type LoginState = { error?: string }
 
 export type EmailLoginStart =
-  | { ok: true; requestId: string; pollSecret: string; code: string; email: string }
-  | { ok: false; error: string }
+  { ok: true; requestId: string; pollSecret: string; email: string } | { ok: false; error: string }
 
 /** The device name the email and the account's sessions show for the panel. */
 const PANEL_DEVICE = 'Painel de administração'
@@ -28,41 +28,50 @@ export async function startEmailLogin(
   const email = String(formData.get('email') ?? '').trim()
   if (!email) return { ok: false, error: 'Digite o seu e-mail.' }
 
-  const result = await startLogin({ email, device_name: PANEL_DEVICE })
+  const result = await startLogin({ email, device_name: PANEL_DEVICE, typed_code: true })
   if (!result.ok) return { ok: false, error: result.error }
+  if (!('request_id' in result.data)) {
+    return { ok: false, error: 'Não há conta com este e-mail.' }
+  }
   return {
     ok: true,
     requestId: result.data.request_id,
     pollSecret: result.data.poll_secret,
-    code: result.data.code,
     email,
   }
 }
 
-export type EmailLoginCheck = { state: 'pending' } | { state: 'failed'; error: string }
+/** Why a code didn't sign in. over says the request takes no other. */
+export type CodeRefusal = { error: string; over: boolean }
 
-/** Called every few seconds by the code screen; redirects into the panel once approved. */
+/** Redirects into the panel with the right code. */
 export async function finishEmailLogin(
   requestId: string,
   pollSecret: string,
-): Promise<EmailLoginCheck> {
+  code: string,
+): Promise<CodeRefusal> {
   try {
-    await signIn('email', { requestId, pollSecret, redirectTo: '/dashboard' })
+    await signIn('email', { requestId, pollSecret, code, redirectTo: '/dashboard' })
   } catch (error) {
-    if (error instanceof LoginPending) return { state: 'pending' }
+    if (error instanceof WrongLoginCode) {
+      return { over: false, error: 'Código errado. Confira o e-mail mais novo.' }
+    }
+    if (error instanceof TooManyLoginCodes) {
+      return { over: false, error: 'Códigos errados demais. Espere alguns minutos.' }
+    }
     if (error instanceof NotAnAdmin) {
-      return { state: 'failed', error: 'Essa conta não é de administrador.' }
+      return { over: true, error: 'Essa conta não é de administrador.' }
     }
     if (error instanceof ServerUnavailable) {
-      return { state: 'failed', error: 'O servidor não respondeu. Tente de novo em instantes.' }
+      return { over: false, error: 'O servidor não respondeu. Tente de novo em instantes.' }
     }
     if (error instanceof LoginExpired || error instanceof AuthError) {
-      return { state: 'failed', error: 'O pedido expirou. Peça outro e-mail.' }
+      return { over: true, error: 'Esse código não vale mais. Peça outro.' }
     }
     // A successful sign-in redirects by throwing, so it must propagate.
     throw error
   }
-  return { state: 'pending' }
+  return { over: true, error: 'O login não terminou. Peça outro código.' }
 }
 
 export async function authenticate(_previous: LoginState, formData: FormData): Promise<LoginState> {

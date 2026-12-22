@@ -13,6 +13,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/profile"
+	"github.com/bumaruf/discord-go-vpn/internal/signin"
 	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
 )
 
@@ -84,59 +85,47 @@ func RefreshAccount() {
 	}
 }
 
-// Login is a login waiting for the email's button.
+// Login is a login waiting for the code from the email, or for the access key when KeyRequired.
 type Login struct {
-	Email     string
-	Code      string
-	ExpiresAt string
+	Email       string
+	KeyRequired bool
+	// KeyProblem is why the connection token saved here didn't stand for the key, if there is one.
+	KeyProblem string
 
-	client *apiclient.Client
-	resp   apiclient.LoginResponse
-
-	mu     sync.Mutex
-	cancel context.CancelFunc
+	login *signin.Login
 }
 
-// StartLogin sends the login email; inviteCode and nickname sign up.
-func StartLogin(server, email, inviteCode, nickname, device string) (*Login, error) {
-	base, err := apiclient.BaseURL(server)
-	if err != nil {
-		return nil, err
-	}
-	client := &apiclient.Client{Server: base}
+// CodeRefusal is why a code didn't sign in. Over says the login takes no other.
+type CodeRefusal struct {
+	Reason string
+	Over   bool
+}
+
+// StartLogin sends the code to the email. One without account needs a key: an access key or a
+// connection token, which the one saved here stands for.
+func StartLogin(server, email, key, device string) (*Login, error) {
 	ctx, cancel := request()
 	defer cancel()
-	resp, err := client.Login(ctx, apiclient.LoginRequest{
-		Email: strings.TrimSpace(email), DeviceName: device,
-		InviteCode: strings.TrimSpace(inviteCode), Nickname: strings.TrimSpace(nickname),
-	})
+	l, err := signin.Start(ctx, signin.Form{Server: server, Email: email, Key: key, Device: device}, signin.SavedPass())
 	if err != nil {
 		return nil, translated(err)
 	}
-	return &Login{Email: strings.TrimSpace(email), Code: resp.Code, ExpiresAt: resp.ExpiresAt, client: client, resp: resp}, nil
+	return &Login{Email: l.Email, KeyRequired: l.KeyRequired, KeyProblem: errtext.Translate(l.KeyProblem), login: l}, nil
 }
 
-// Await blocks until the email's button is pressed and saves the session; the
-// app calls it off the main thread. Not Wait: Java's Object.wait is final.
-func (l *Login) Await() error {
-	ctx, cancel := context.WithCancel(context.Background())
-	l.mu.Lock()
-	l.cancel = cancel
-	l.mu.Unlock()
+// EnterCode saves the session of a right code and returns nil.
+func (l *Login) EnterCode(code string) *CodeRefusal {
+	ctx, cancel := request()
 	defer cancel()
-	token, account, err := l.client.WaitApproval(ctx, l.resp)
+	sess, over, err := l.login.EnterCode(ctx, code)
 	if err != nil {
-		return translated(err)
+		return &CodeRefusal{Reason: errtext.Translate(err), Over: over}
 	}
-	return translated(saveSession(apiclient.Session{Server: l.client.Server, Token: token, Account: account}))
-}
-
-func (l *Login) Cancel() {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.cancel != nil {
-		l.cancel()
+	if err := saveSession(sess); err != nil {
+		_ = sess.Client().Logout(ctx)
+		return &CodeRefusal{Reason: "não consegui salvar a sessão: " + errtext.Translate(err), Over: true}
 	}
+	return nil
 }
 
 // LoginLink is what a login QR the PC shows carries; Host is the server as a person reads it.

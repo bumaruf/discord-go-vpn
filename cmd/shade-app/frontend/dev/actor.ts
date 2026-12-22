@@ -42,6 +42,15 @@ export const actor = {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
     input.dispatchEvent(new Event('input', { bubbles: true }))
   },
+  /** Presses keys one by one in what has the focus: 'K', 'Backspace', 'ArrowLeft'. */
+  async press(...keys: string[]) {
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 0))
+    await until('field with the focus', () => (document.activeElement?.tagName === 'INPUT' ? document.activeElement : undefined))
+    for (const key of keys) {
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+      await pause()
+    }
+  },
   /** Sends an event as the Go side does: actor.emit('state', {...}). */
   emit,
 }

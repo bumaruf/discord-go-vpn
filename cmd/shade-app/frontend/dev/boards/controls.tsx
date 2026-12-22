@@ -1,7 +1,6 @@
 import { Copy, Plus, Settings2 } from 'lucide-react'
 import { useState } from 'react'
 import { Button, IconButton } from '../../src/components/Button'
-import { CodeBoxes } from '../../src/components/CodeBoxes'
 import { Segmented } from '../../src/components/Segmented'
 import { Switch, type SwitchState } from '../../src/components/Switch'
 import { TextField } from '../../src/components/TextField'
@@ -85,9 +84,6 @@ export default {
             <Settings2 />
           </IconButton>
         </Row>
-        <Row name="CodeBoxes">
-          <CodeBoxes code="4821" />
-        </Row>
       </Frame>
     ),
   },
@@ -98,7 +94,6 @@ export default {
           <TextField label="E-mail" placeholder="voce@exemplo.com" error="" />
           <TextField label="E-mail" defaultValue="rafa.exemplo.com" error="Confira o e-mail: falta o @." />
           <TextField label="Nome" size="md" defaultValue="Sexta do Valheim" action={<Button variant="outline">Salvar</Button>} />
-          <TextField label="Código da sala" size="code" placeholder="K7Q-4MX" hint="Colar o link da sala também vale." />
         </div>
       </Frame>
     ),

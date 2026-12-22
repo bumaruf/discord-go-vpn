@@ -49,8 +49,8 @@ export default {
         >
           Ele para ao terminar uma atualização. Reinicie para ligar o Discord e as salas.
         </Notice>
-        <Notice tone="warning" title="O Shade mudou.">
-          Agora cada pessoa tem a sua conta. Peça a quem te convidou um link para criar a sua.
+        <Notice tone="warning" title="As salas estão desligadas neste servidor.">
+          O Discord continua funcionando.
         </Notice>
       </Frame>
     ),

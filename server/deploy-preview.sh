@@ -15,7 +15,7 @@ IMAGE=ghcr.io/bumaruf/discord-go-vpn/provisiond
 HEALTH_URL=https://localhost:51831/health
 HEALTH_TRIES=30
 # The preview/.env keys CI owns.
-SETTINGS="PANEL_ORIGIN ADMIN_EMAILS BETA_EMAILS MONGODB_URI"
+SETTINGS="PANEL_ORIGIN ADMIN_EMAILS MONGODB_URI"
 # Generated once into preview/.env, so they survive deploys.
 SECRETS="VPN_PANEL_SECRET VPN_LIVE_SECRET AUTH_SECRET"
 

@@ -18,7 +18,7 @@ export interface InvitesResponse {
     created_at: string
     max_leases: number | null
     device_count: number
-    /** Set on signup links; legacy invites have only their token's prefix. */
+    /** The access key; v1 invites have only their token's prefix. */
     code?: string
     max_signups: number | null
     signup_count: number
@@ -98,7 +98,7 @@ export async function readInvites(): Promise<Invite[] | null> {
   }
 }
 
-/** The v1 invites; the others are signup links. */
+/** The v1 invites; the others are access keys. */
 export function v1Invites(invites: Invite[]): Invite[] {
   return invites.filter((invite) => invite.code === null)
 }
