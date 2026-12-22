@@ -1,11 +1,24 @@
 package desktop
 
 import (
+	"cmp"
+	"errors"
 	"slices"
+	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 )
+
+const (
+	// maxRestores bounds the tunnels restoreDiscord turns on in a row: each one reopens Discord,
+	// and may be what brings the service down.
+	maxRestores = 3
+	// restoreHeld is how long after a restore the service has to fall for it not to be in a row.
+	restoreHeld = 5 * time.Minute
+)
+
+var errServiceKeepsFalling = errors.New("o serviço do Shade caiu várias vezes seguidas; ligue o túnel para tentar de novo")
 
 // DiscordConnect turns Discord's tunnel on and remembers it as the account's choice.
 func (a *App) DiscordConnect() error {
@@ -13,6 +26,7 @@ func (a *App) DiscordConnect() error {
 	defer a.lending.Unlock()
 	a.mu.Lock()
 	err := a.mayTurnOn()
+	a.restores = 0
 	a.mu.Unlock()
 	if err != nil {
 		return err
@@ -23,14 +37,12 @@ func (a *App) DiscordConnect() error {
 	return a.rememberDiscord(true)
 }
 
-// DiscordDisconnect turns Discord's tunnel off and remembers it as the account's choice.
+// DiscordDisconnect turns Discord's tunnel off and remembers it as the account's choice, also
+// when the service is going down and can't hear it: it would turn the tunnel on when it returns.
 func (a *App) DiscordDisconnect() error {
 	a.lending.Lock()
 	defer a.lending.Unlock()
-	if err := a.disconnectDiscord(); err != nil {
-		return err
-	}
-	return a.rememberDiscord(false)
+	return cmp.Or(a.disconnectDiscord(), a.rememberDiscord(false))
 }
 
 func (a *App) rememberDiscord(on bool) error {
@@ -58,7 +70,7 @@ func (a *App) adoptTunnelChoice() {
 func (a *App) signIn(sess apiclient.Session) {
 	_ = a.changeSettings(func(s *Settings) {
 		a.session, a.loggedIn = sess, true
-		a.discordRestored = false
+		a.discordRestored, a.restores = false, 0
 		a.roomChoices++
 		if a.discord.idle() {
 			// It is about whoever was signed in before.
@@ -68,8 +80,9 @@ func (a *App) signIn(sess apiclient.Session) {
 	})
 }
 
-// restoreDiscord turns the tunnel on if the account left it on, once per opening and sign-in: a
-// later connection to the service keeps what the person chose since.
+// restoreDiscord turns the tunnel on if the account left it on, once per sign-in and connection
+// to the service: a later Hello keeps what happened since, such as a refused start. A service
+// that keeps falling is left with the tunnel off, until the person turns it on.
 func (a *App) restoreDiscord() {
 	a.lending.Lock()
 	defer a.lending.Unlock()
@@ -79,8 +92,23 @@ func (a *App) restoreDiscord() {
 		a.discordRestored = true
 	}
 	want := due && a.settings.AutoDiscord && a.discord.idle()
-	a.mu.Unlock()
+	gaveUp := false
 	if want {
+		if a.restores <= maxRestores && time.Since(a.restoredAt) > restoreHeld {
+			a.restores = 0
+		}
+		a.restores++
+		a.restoredAt = time.Now()
+		gaveUp = a.restores > maxRestores
+	}
+	if gaveUp {
+		a.discord.Error = errServiceKeepsFalling.Error()
+	}
+	a.mu.Unlock()
+	switch {
+	case gaveUp:
+		a.publish()
+	case want:
 		_ = a.connectDiscord()
 	}
 }

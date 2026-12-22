@@ -242,7 +242,11 @@ ele e empresta a sessão da conta para o túnel e a rede das salas subirem. O ap
 lembra, por conta, como a pessoa deixou o túnel do Discord e cada sala, e os
 restaura ao abrir e ao entrar na conta. Na primeira entrada de uma conta, as
 salas sobem ligadas e o túnel fica desligado, sem mexer no Discord aberto. Uma
-queda, um erro e a saída da conta não mudam o que ficou lembrado.
+queda, um erro e a saída da conta não mudam o que ficou lembrado. Se o serviço
+cair e voltar com o app aberto, as salas e o túnel que estavam ligados voltam
+sozinhos. Como cada volta do túnel reabre o Discord, um serviço que cai de novo
+em menos de 5 minutos, várias vezes seguidas, só o traz de volta três vezes:
+depois disso o túnel fica desligado, com o aviso no Início, até a pessoa ligar.
 
 - **Linux (amd64):** um arquivo só, o `shade`, que leva a janela dentro.
   Aberto sem argumentos (ou com `--hidden` ou um link), ele a carrega da memória
