@@ -10,8 +10,7 @@ import (
 const (
 	exitStopped = 0
 	exitFailed  = 1
-	// exitUpdated leaves the new binary for the SCM to start.
-	exitUpdated = 3
+	exitUpdated = 3 // the new binary is in place
 )
 
 func serviceExit(updated bool, err error) int {
@@ -24,8 +23,8 @@ func serviceExit(updated bool, err error) int {
 	return exitStopped
 }
 
-// restartDelays are the waits before each restart, counted since the last failure-free
-// restartReset; the SCM repeats the last one, so a service that keeps failing settles there.
+// restartDelays are the waits before the first restart, the second and so on; the SCM repeats
+// the last one, and starts over after restartReset without a failure.
 var restartDelays = []time.Duration{2 * time.Second, 10 * time.Second, 30 * time.Second}
 
 const restartReset = 24 * time.Hour

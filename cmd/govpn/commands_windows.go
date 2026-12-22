@@ -61,7 +61,9 @@ func (handler) Execute(_ []string, requests <-chan svc.ChangeRequest, status cha
 	status <- svc.Status{State: svc.StartPending}
 	// v1.1.3 registered the service without the restart after an update; serving is what
 	// checks for one.
-	repairRecovery()
+	if err := repairRecovery(); err != nil {
+		fmt.Fprintln(os.Stderr, "service: the restart after updates may stay off:", err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan int, 1)
 	go func() { done <- serve(ctx) }()
@@ -71,6 +73,12 @@ func (handler) Execute(_ []string, requests <-chan svc.ChangeRequest, status cha
 		select {
 		case code := <-done:
 			cancel()
+			if code == exitUpdated {
+				// Ending without reporting the stop is a crash to the SCM, which it restarts
+				// even while the exit codes don't count: Windows documents that setting as
+				// taking effect at the next boot.
+				os.Exit(code)
+			}
 			return code != exitStopped, uint32(code)
 		case req := <-requests:
 			switch req.Cmd {
@@ -86,30 +94,18 @@ func (handler) Execute(_ []string, requests <-chan svc.ChangeRequest, status cha
 	}
 }
 
-func repairRecovery() {
+func repairRecovery() error {
 	m, err := mgr.Connect()
 	if err != nil {
-		logRecovery(err)
-		return
+		return err
 	}
 	defer func() { _ = m.Disconnect() }()
 	s, err := m.OpenService(serviceName)
 	if err != nil {
-		logRecovery(err)
-		return
+		return err
 	}
 	defer s.Close()
-	setRecovery(s)
-}
-
-func setRecovery(s *mgr.Service) {
-	if err := restartOnFailure(scmRecovery{s}); err != nil {
-		logRecovery(err)
-	}
-}
-
-func logRecovery(err error) {
-	fmt.Fprintln(os.Stderr, "service: it may stay stopped after an update:", err)
+	return restartOnFailure(scmRecovery{s})
 }
 
 type scmRecovery struct{ s *mgr.Service }
@@ -152,7 +148,9 @@ func installService() int {
 		return failWith(err)
 	}
 	defer s.Close()
-	setRecovery(s)
+	if err := restartOnFailure(scmRecovery{s}); err != nil {
+		fmt.Fprintln(os.Stderr, "O serviço pode ficar parado depois de uma atualização:", errtext.Translate(err))
+	}
 	if err := s.Start(); err != nil {
 		return failWith(err)
 	}

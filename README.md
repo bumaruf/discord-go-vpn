@@ -490,9 +490,9 @@ clientes: para isso precisaria da chave privada, que existe só como secret do C
 - **Windows:** um `.exe` em execução não pode ser sobrescrito, mas pode ser
   renomeado: o antigo vira `govpn.exe.old`, que a próxima abertura
   apaga. A versão nova roda como processo filho na mesma janela. Já o serviço
-  sai com erro e o Windows o reinicia no arquivo novo: em 2 s, depois em 10 s e
-  então a cada 30 s, se ele continuar falhando. A `v1.1.3` registrava o serviço
-  sem esse reinício; a `v1.1.4` o liga ao subir, também no serviço já instalado.
+  sai com erro e o Windows o reinicia no arquivo novo em segundos, esperando mais
+  a cada falha. Isso vale da `v1.1.4` em diante: ao se atualizar para ela, o
+  serviço da `v1.1.3` ainda fica parado até o próximo boot.
 - **Android:** fica de fora por enquanto; o APK sai em cada release, mas se
   instala à mão.
 

@@ -24,7 +24,6 @@ func (f *fakeRecovery) countExitCodes() error {
 }
 
 func TestTheServiceRestartsAfterAnUpdate(t *testing.T) {
-	// v1.1.3 registered the service without the exit codes, and stayed stopped after updating.
 	f := &fakeRecovery{}
 	if err := restartOnFailure(f); err != nil || !f.exitCodes || len(f.delays) == 0 {
 		t.Fatalf("restartOnFailure = %v with %+v, want restarts that count exit codes", err, f)
@@ -47,7 +46,6 @@ func TestOneRecoverySettingFailingKeepsTheOther(t *testing.T) {
 	}
 }
 
-// The SCM repeats the last delay for as long as the service fails.
 func TestAFailingServiceBacksOff(t *testing.T) {
 	f := &fakeRecovery{}
 	_ = restartOnFailure(f)
