@@ -18,7 +18,7 @@ export function V1Area({ cutoff, children }: { cutoff: CutoffView; children: Rea
   const registry = useRegistry()
   const { snapshot } = useLiveState()
   const pathname = usePathname()
-  const usage = v1Usage(registry, snapshot.peers)
+  const usage = v1Usage(registry, snapshot)
 
   if (!usage.exists) {
     return (

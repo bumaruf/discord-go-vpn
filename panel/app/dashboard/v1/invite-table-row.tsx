@@ -41,7 +41,7 @@ const INVITE_KIND_LABELS: Record<InviteKind, string> = {
   global: 'Grupo',
 }
 
-export interface TokenRow {
+export interface InviteRow {
   id: string
   label: string
   kind: InviteKind
@@ -53,59 +53,62 @@ export interface TokenRow {
 
 type Confirmation = 'revoke' | 'delete'
 
-export function TokenTableRow({
-  token,
-  online,
+export function InviteTableRow({
+  invite,
+  devices,
+  dropped,
   pending,
   onRevoke,
   onReactivate,
   onDelete,
   onSetMaxLeases,
 }: {
-  token: TokenRow
-  online: number
+  invite: InviteRow
+  devices: { total: number; online: number }
+  /** Leases that revoking the invite drops now. */
+  dropped: number
   pending: boolean
   onRevoke: () => void
-  /** Left out once the server refuses v1 tokens. */
+  /** Left out once the server refuses v1 invites. */
   onReactivate?: () => void
   onDelete: () => void
   onSetMaxLeases: (raw: string) => void
 }) {
   const [confirming, setConfirming] = useState<Confirmation | null>(null)
   const [editingMaxLeases, setEditingMaxLeases] = useState(false)
-  const active = token.status === 'active'
-  const KindIcon = token.kind === 'global' ? Users : User
+  const active = invite.status === 'active'
+  const KindIcon = invite.kind === 'global' ? Users : User
 
   return (
     <TableRow className={cn(!active && 'text-muted-foreground')}>
       <TableCell>
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className={cn('truncate font-medium', active && 'text-foreground')}>
-            {token.label}
+            {invite.label}
           </span>
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <KindIcon className="size-3.5 shrink-0" aria-hidden />
-            {INVITE_KIND_LABELS[token.kind]}
+            {INVITE_KIND_LABELS[invite.kind]}
             <span aria-hidden>·</span>
-            {token.maxLeases === null ? 'sem limite' : `até ${token.maxLeases} por vez`}
+            {invite.maxLeases === null ? 'sem limite' : `até ${invite.maxLeases} por vez`}
           </span>
         </div>
       </TableCell>
 
       <TableCell>
         <div className="flex items-center gap-3 tabular-nums">
-          <span>{token.deviceCount}</span>
-          {online > 0 ? (
+          <span>{devices.total}</span>
+          {devices.online > 0 ? (
             <span className="flex items-center gap-1.5 text-xs text-success">
               <StatusDot tone="online" />
-              {online} {online === 1 ? 'conectado' : 'conectados'}
+              {devices.online} {devices.online === 1 ? 'conectado' : 'conectados'}
             </span>
           ) : null}
         </div>
       </TableCell>
 
       <TableCell className="hidden text-muted-foreground tabular-nums sm:table-cell">
-        {token.createdAt}
+        {invite.createdAt}
       </TableCell>
 
       <TableCell className="text-right">
@@ -115,7 +118,7 @@ export function TokenTableRow({
               variant="ghost"
               size="icon-sm"
               disabled={pending}
-              aria-label={`Ações do token ${token.label}`}
+              aria-label={`Ações do token ${invite.label}`}
             >
               <Ellipsis aria-hidden />
             </Button>
@@ -152,7 +155,7 @@ export function TokenTableRow({
         >
           <AlertDialogContent>
             {confirming ? (
-              <ConfirmationText kind={confirming} label={token.label} online={online} />
+              <ConfirmationText kind={confirming} label={invite.label} dropped={dropped} />
             ) : null}
             <AlertDialogFooter>
               <AlertDialogCancel>Cancelar</AlertDialogCancel>
@@ -176,22 +179,22 @@ export function TokenTableRow({
               }}
             >
               <DialogHeader>
-                <DialogTitle>Limite de {token.label}</DialogTitle>
+                <DialogTitle>Limite de {invite.label}</DialogTitle>
                 <DialogDescription>
                   Quantos dispositivos podem usar o token ao mesmo tempo. Quem já está conectado não
                   cai; o limite vale para as próximas conexões.
                 </DialogDescription>
               </DialogHeader>
               <div className="flex flex-col gap-2">
-                <Label htmlFor={`max-leases-${token.id}`}>Conexões simultâneas</Label>
+                <Label htmlFor={`max-leases-${invite.id}`}>Conexões simultâneas</Label>
                 <Input
-                  id={`max-leases-${token.id}`}
+                  id={`max-leases-${invite.id}`}
                   name="maxLeases"
                   type="number"
                   inputMode="numeric"
                   min={1}
                   max={MAX_LEASES_LIMIT}
-                  defaultValue={token.maxLeases ?? ''}
+                  defaultValue={invite.maxLeases ?? ''}
                   placeholder="Sem limite"
                   autoFocus
                   className="sm:w-40"
@@ -214,16 +217,16 @@ export function TokenTableRow({
 function ConfirmationText({
   kind,
   label,
-  online,
+  dropped,
 }: {
   kind: Confirmation
   label: string
-  online: number
+  dropped: number
 }) {
-  const dropped =
-    online === 0
+  const effect =
+    dropped === 0
       ? 'Nenhum dispositivo está conectado por ele agora.'
-      : `${online === 1 ? 'O dispositivo conectado' : `Os ${online} dispositivos conectados`} por ele ${online === 1 ? 'cai' : 'caem'} na hora.`
+      : `${dropped === 1 ? 'O dispositivo conectado' : `Os ${dropped} dispositivos conectados`} por ele ${dropped === 1 ? 'cai' : 'caem'} na hora.`
 
   return (
     <AlertDialogHeader>
@@ -231,7 +234,7 @@ function ConfirmationText({
         {kind === 'delete' ? `Excluir o token ${label}?` : `Revogar o acesso de ${label}?`}
       </AlertDialogTitle>
       <AlertDialogDescription>
-        {dropped}{' '}
+        {effect}{' '}
         {kind === 'delete'
           ? 'O token deixa de funcionar e some desta lista; o histórico de uso dos dispositivos continua no painel. Não dá para desfazer.'
           : 'O token para de funcionar até você reativá-lo.'}

@@ -12,7 +12,7 @@ import { isRouteActive, PANEL_ROUTES, ROUTES } from './routes'
 import { v1Usage, type Registry } from './v1/v1-usage'
 
 /** Stands in until the registry arrives: only who is on the stream shows. */
-const NOTHING_READ: Registry = { devices: [], tokens: 0 }
+const NOTHING_READ: Registry = { devices: [], invites: 0 }
 
 export function Navigation() {
   return (
@@ -30,7 +30,7 @@ function NavigationTabs({ registry }: { registry: Registry }) {
   const { snapshot } = useLiveState()
   const pathname = usePathname()
 
-  const v1 = v1Usage(registry, snapshot.peers)
+  const v1 = v1Usage(registry, snapshot)
   const v1Active = isRouteActive(ROUTES.v1.href, pathname)
   const accountsOnline = countOnline(
     devicesInScope(listedDevices(registry.devices ?? [], snapshot.peers), 'accounts'),
@@ -39,12 +39,12 @@ function NavigationTabs({ registry }: { registry: Registry }) {
   // On a phone the row scrolls sideways, and what arrives with the stream can push the tab of the
   // open page out of view.
   const nav = useRef<HTMLElement>(null)
-  const layout = [accountsOnline > 0, v1.exists, v1.online > 0].join()
+  const shownTabs = [accountsOnline > 0, v1.exists, v1.online > 0].join()
   useEffect(() => {
     nav.current
       ?.querySelector('[aria-current=page]')
       ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [pathname, layout])
+  }, [pathname, shownTabs])
 
   return (
     <nav ref={nav} className="-mb-px flex overflow-x-auto" aria-label="Seções do painel">

@@ -19,7 +19,7 @@ describe('scopeOf', () => {
   })
 
   it('puts a device with an invite and no account with the tokens', () => {
-    expect(scopeOf(token)).toBe('tokens')
+    expect(scopeOf(token)).toBe('invites')
   })
 
   it('puts a device with neither with the accounts', () => {
@@ -30,10 +30,10 @@ describe('scopeOf', () => {
 describe('devicesInScope', () => {
   it('lists every device in exactly one of the scopes', () => {
     const accounts = devicesInScope(all, 'accounts')
-    const tokens = devicesInScope(all, 'tokens')
+    const invites = devicesInScope(all, 'invites')
 
     expect(accounts).toEqual([account, adopted, orphan])
-    expect(tokens).toEqual([token])
+    expect(invites).toEqual([token])
   })
 })
 
@@ -41,12 +41,12 @@ describe('linkedScope', () => {
   const link = (query: string) => linkedScope(new URLSearchParams(query), all)
 
   it('sends a link to a device to the list it is on', () => {
-    expect(link('device=token')).toBe('tokens')
+    expect(link('device=token')).toBe('invites')
     expect(link('device=adopted&invite=inv')).toBe('accounts')
   })
 
   it('sends a filter that names only one kind of owner to the list that has it', () => {
-    expect(link('invite=inv')).toBe('tokens')
+    expect(link('invite=inv')).toBe('invites')
     expect(link('invite=account:acc,none')).toBe('accounts')
   })
 

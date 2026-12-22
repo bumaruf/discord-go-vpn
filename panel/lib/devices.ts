@@ -72,7 +72,7 @@ export async function listDevices(): Promise<DeviceDirectory> {
   }
 }
 
-/** `null` when the database doesn't answer. One read serves the panel's layout and its page. */
+/** `null` when the database doesn't answer. */
 export const readDevices = cache(async (): Promise<DeviceDirectory | null> => {
   try {
     return await listDevices()

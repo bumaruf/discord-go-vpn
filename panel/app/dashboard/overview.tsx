@@ -138,7 +138,7 @@ export function Overview({
 /** How many of the connected devices are on v1, while there is a v1 area to open. */
 function V1Share() {
   const { snapshot } = useLiveState()
-  const v1 = v1Usage(useRegistry(), snapshot.peers)
+  const v1 = v1Usage(useRegistry(), snapshot)
   if (!v1.exists) return null
 
   return (

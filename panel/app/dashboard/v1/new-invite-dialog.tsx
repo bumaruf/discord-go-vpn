@@ -40,7 +40,7 @@ const KIND_OPTIONS: { kind: InviteKind; title: string; description: string; icon
     },
   ]
 
-export function NewTokenDialog() {
+export function NewInviteDialog() {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [created, setCreated] = useState<{ token: string; label: string } | null>(null)

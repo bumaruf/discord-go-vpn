@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Table, TableBody, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { ActionResult } from '@/lib/action-result'
+import type { Device } from '@/lib/devices'
 import { toastResult } from '@/lib/toast-result'
 import {
   deleteInvite,
@@ -14,24 +15,35 @@ import {
   revokeInvite,
   setInviteMaxLeases,
 } from '../invites/actions'
-import { NewTokenDialog } from './new-token-dialog'
-import { countOnlineByInvite } from './online-by-invite'
-import { TokenTableRow, type TokenRow } from './token-table-row'
+import { listedDevices } from '../peers/listed-devices'
+import { NewInviteDialog } from './new-invite-dialog'
+import { countOnlineByInvite, countV1Devices } from './invite-counts'
+import { InviteTableRow, type InviteRow } from './invite-table-row'
 
-/** `working` is false once the server refuses v1 tokens: nothing to create or reactivate. */
-export function TokenList({ tokens, working }: { tokens: TokenRow[]; working: boolean }) {
+/** Without `devices`, when only they didn't load, a row shows the server's own device count. */
+export function InviteList({
+  invites,
+  devices,
+  working,
+}: {
+  invites: InviteRow[]
+  devices: Device[] | null
+  /** As in `CutoffView`. */
+  working: boolean
+}) {
   const { snapshot } = useLiveState()
   const [pending, startTransition] = useTransition()
 
   const onlineByInvite = countOnlineByInvite(snapshot.peers)
-  const active = tokens.filter((token) => token.status === 'active')
-  const revoked = tokens.filter((token) => token.status === 'revoked')
+  const listed = devices && listedDevices(devices, snapshot.peers)
+  const active = invites.filter((invite) => invite.status === 'active')
+  const revoked = invites.filter((invite) => invite.status === 'revoked')
 
   function run(action: () => Promise<ActionResult>) {
     startTransition(async () => toastResult(await action()))
   }
 
-  function table(rows: TokenRow[]) {
+  function table(rows: InviteRow[]) {
     return (
       <Card className="py-0 [&_td]:px-4 [&_td]:py-3 [&_th]:px-4">
         {/* Fixed widths keep the active and revoked tables aligned with each other. */}
@@ -51,16 +63,21 @@ export function TokenList({ tokens, working }: { tokens: TokenRow[]; working: bo
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((token) => (
-              <TokenTableRow
-                key={token.id}
-                token={token}
-                online={onlineByInvite.get(token.id) ?? 0}
+            {rows.map((invite) => (
+              <InviteTableRow
+                key={invite.id}
+                invite={invite}
+                devices={
+                  listed
+                    ? countV1Devices(listed, invite.id)
+                    : { total: invite.deviceCount, online: 0 }
+                }
+                dropped={onlineByInvite.get(invite.id) ?? 0}
                 pending={pending}
-                onRevoke={() => run(() => revokeInvite(token.id))}
-                onReactivate={working ? () => run(() => reactivateInvite(token.id)) : undefined}
-                onDelete={() => run(() => deleteInvite(token.id))}
-                onSetMaxLeases={(raw) => run(() => setInviteMaxLeases(token.id, raw))}
+                onRevoke={() => run(() => revokeInvite(invite.id))}
+                onReactivate={working ? () => run(() => reactivateInvite(invite.id)) : undefined}
+                onDelete={() => run(() => deleteInvite(invite.id))}
+                onSetMaxLeases={(raw) => run(() => setInviteMaxLeases(invite.id, raw))}
               />
             ))}
           </TableBody>
@@ -71,16 +88,16 @@ export function TokenList({ tokens, working }: { tokens: TokenRow[]; working: bo
 
   return (
     <div className="flex flex-col gap-8">
-      <section className="flex flex-col gap-3" aria-labelledby="active-tokens">
+      <section className="flex flex-col gap-3" aria-labelledby="active-invites">
         <SectionHeading
-          id="active-tokens"
+          id="active-invites"
           title={working ? 'Ativos' : 'Vencidos'}
           note={
             working
               ? 'Cada um leva o endereço do servidor e o acesso. A pessoa cola uma vez no app antigo.'
               : 'Não dão mais acesso. Exclua os que sobraram.'
           }
-          action={working ? <NewTokenDialog /> : null}
+          action={working ? <NewInviteDialog /> : null}
         />
         {active.length > 0 ? (
           table(active)
@@ -100,9 +117,9 @@ export function TokenList({ tokens, working }: { tokens: TokenRow[]; working: bo
       </section>
 
       {revoked.length > 0 ? (
-        <section className="flex flex-col gap-3" aria-labelledby="revoked-tokens">
+        <section className="flex flex-col gap-3" aria-labelledby="revoked-invites">
           <SectionHeading
-            id="revoked-tokens"
+            id="revoked-invites"
             title="Revogados"
             note={
               working

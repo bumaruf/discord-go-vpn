@@ -4,7 +4,7 @@ import { createContext, use } from 'react'
 import type { Registry } from './v1/v1-usage'
 
 const RegistryContext = createContext<Promise<Registry>>(
-  Promise.resolve({ devices: null, tokens: null }),
+  Promise.resolve({ devices: null, invites: null }),
 )
 
 /** Mounted in the panel layout, which doesn't wait for the database to draw the page. */

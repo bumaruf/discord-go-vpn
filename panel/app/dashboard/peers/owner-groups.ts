@@ -11,7 +11,7 @@ export interface DeviceGroup {
 
 const ACCOUNT_KEY = 'account:'
 
-type Owned = Pick<ListedDevice, 'inviteId' | 'accountId'>
+export type Owned = Pick<ListedDevice, 'inviteId' | 'accountId'>
 
 /** A device belongs to its account; a device from before accounts, to its legacy invite. */
 export function ownerKey(device: Owned): string {

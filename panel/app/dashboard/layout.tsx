@@ -3,7 +3,7 @@ import { LiveProvider } from '@/components/live-provider'
 import { Toaster } from '@/components/ui/sonner'
 import { requireAdmin } from '@/lib/require-admin'
 import { readDevices } from '@/lib/devices'
-import { connectionTokens, readInvites } from '@/lib/invites'
+import { v1Invites, readInvites } from '@/lib/invites'
 import { Header } from './header'
 import { RegistryProvider } from './registry-provider'
 import type { Registry } from './v1/v1-usage'
@@ -32,6 +32,6 @@ async function readRegistry(): Promise<Registry> {
   const [directory, invites] = await Promise.all([readDevices(), readInvites()])
   return {
     devices: directory?.devices ?? null,
-    tokens: invites ? connectionTokens(invites).length : null,
+    invites: invites ? v1Invites(invites).length : null,
   }
 }

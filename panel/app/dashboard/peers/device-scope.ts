@@ -1,18 +1,16 @@
 import { parseFilters } from './device-filters'
 import type { ListedDevice } from './listed-devices'
-import { isAccountKey } from './owner-groups'
+import { isAccountKey, type Owned } from './owner-groups'
 
-/** The two device lists: `accounts` is "Quem está usando", `tokens` is the v1 area. */
-export type DeviceScope = 'accounts' | 'tokens'
-
-type Owned = Pick<ListedDevice, 'inviteId' | 'accountId'>
+/** The two device lists: `accounts` is "Quem está usando", `invites` is the v1 area. */
+export type DeviceScope = 'accounts' | 'invites'
 
 /**
  * A v1 device an account adopted keeps its invite, so the account wins. A device with neither goes
  * with the accounts: every machine is on one of the lists.
  */
 export function scopeOf(device: Owned): DeviceScope {
-  return !device.accountId && device.inviteId ? 'tokens' : 'accounts'
+  return !device.accountId && device.inviteId ? 'invites' : 'accounts'
 }
 
 export function devicesInScope(devices: ListedDevice[], scope: DeviceScope): ListedDevice[] {
@@ -28,7 +26,7 @@ export function linkedScope(params: URLSearchParams, devices: ListedDevice[]): D
   if (device) return scopeOf(device)
 
   const owners = new Set(
-    parseFilters(params).invites.map((key) => (key && !isAccountKey(key) ? 'tokens' : 'accounts')),
+    parseFilters(params).invites.map((key) => (key && !isAccountKey(key) ? 'invites' : 'accounts')),
   )
   return owners.size === 1 ? [...owners][0] : null
 }

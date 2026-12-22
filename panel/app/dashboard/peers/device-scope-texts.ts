@@ -21,7 +21,7 @@ export const SCOPE_TEXTS: Record<DeviceScope, ScopeTexts> = {
     empty:
       'Cada dispositivo aparece nesta lista a partir da primeira vez que se conecta com uma conta, e continua nela depois de desconectar.',
   },
-  tokens: {
+  invites: {
     href: V1_ROUTES.devices.href,
     owner: 'Token',
     search: 'Buscar dispositivo, usuário, IP ou token…',

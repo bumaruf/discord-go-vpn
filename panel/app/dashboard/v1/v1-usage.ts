@@ -1,5 +1,5 @@
 import type { Device } from '@/lib/devices'
-import type { LivePeer } from '@/lib/live-snapshot'
+import type { LiveSnapshot } from '@/lib/live-snapshot'
 import { isInactive } from '../peers/device-filters'
 import { devicesInScope } from '../peers/device-scope'
 import { countOnline, listedDevices } from '../peers/listed-devices'
@@ -8,7 +8,7 @@ import { countOnline, listedDevices } from '../peers/listed-devices'
 export interface Registry {
   devices: Device[] | null
   /** v1 tokens, active or revoked. */
-  tokens: number | null
+  invites: number | null
 }
 
 export interface V1Usage {
@@ -19,10 +19,12 @@ export interface V1Usage {
   inUse: number
 }
 
-export function v1Usage(registry: Registry, peers: LivePeer[], now?: number): V1Usage {
-  const devices = devicesInScope(listedDevices(registry.devices ?? [], peers), 'tokens')
+export function v1Usage(registry: Registry, snapshot: LiveSnapshot): V1Usage {
+  // The stream's clock, like the device list's.
+  const now = Date.parse(snapshot.generated_at) || undefined
+  const devices = devicesInScope(listedDevices(registry.devices ?? [], snapshot.peers), 'invites')
   return {
-    exists: registry.tokens !== 0 || registry.devices === null || devices.length > 0,
+    exists: registry.invites !== 0 || registry.devices === null || devices.length > 0,
     online: countOnline(devices),
     inUse: devices.filter((device) => !isInactive(device, now)).length,
   }

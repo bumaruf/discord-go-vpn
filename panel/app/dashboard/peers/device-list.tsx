@@ -88,11 +88,11 @@ export function DeviceList({
 
   const router = useRouter()
   const actualScope = linkedScope(params, everyDevice)
-  const movedTo =
+  const redirectTo =
     actualScope && actualScope !== scope ? `${SCOPE_TEXTS[actualScope].href}?${params}` : null
   useEffect(() => {
-    if (movedTo) router.replace(movedTo)
-  }, [router, movedTo])
+    if (redirectTo) router.replace(redirectTo)
+  }, [router, redirectTo])
 
   const filters = parseFilters(params)
   // Only the query string changes, so the server isn't asked for the page again on each keystroke.

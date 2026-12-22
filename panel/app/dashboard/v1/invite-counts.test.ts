@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LivePeer } from '@/lib/live-snapshot'
-import { countOnlineByInvite } from './online-by-invite'
+import { countOnlineByInvite, countV1Devices } from './invite-counts'
 
 function peer(id: string, inviteId: string | undefined, online: boolean): LivePeer {
   return {
@@ -34,5 +34,24 @@ describe('countOnlineByInvite', () => {
     const peers = [peer('a', 'one', false), peer('b', undefined, true), peer('c', '', true)]
 
     expect(countOnlineByInvite(peers)).toEqual(new Map())
+  })
+})
+
+describe('countV1Devices', () => {
+  it('counts the devices of the invite the v1 list shows, leaving out the ones accounts adopted', () => {
+    const devices = [
+      { id: 'on', name: 'on', inviteId: 'inv', peer: peer('l1', 'inv', true) },
+      { id: 'off', name: 'off', inviteId: 'inv' },
+      { id: 'other', name: 'other', inviteId: 'another' },
+      {
+        id: 'adopted',
+        name: 'adopted',
+        inviteId: 'inv',
+        accountId: 'a',
+        peer: peer('l2', 'inv', true),
+      },
+    ]
+
+    expect(countV1Devices(devices, 'inv')).toEqual({ total: 2, online: 1 })
   })
 })

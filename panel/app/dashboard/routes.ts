@@ -21,7 +21,7 @@ export const PANEL_ROUTES: PanelRoute[] = [
 ]
 
 export const V1_ROUTES = {
-  tokens: { href: ROUTES.v1.href, title: 'Tokens' },
+  invites: { href: ROUTES.v1.href, title: 'Tokens' },
   devices: { href: `${ROUTES.v1.href}/devices`, title: 'Dispositivos' },
 } as const
 
