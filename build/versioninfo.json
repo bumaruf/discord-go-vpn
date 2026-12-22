@@ -10,10 +10,10 @@
   },
   "StringFileInfo": {
     "CompanyName": "Otávio Bumaruf",
-    "FileDescription": "Shade: Discord num túnel WireGuard e salas de jogo",
+    "FileDescription": "Shade: rede privada para a turma jogar, conversar e trocar arquivos",
     "FileVersion": "1.0.0.0",
     "InternalName": "shade",
-    "LegalCopyright": "© 2026 Otávio Bumaruf — licença MIT",
+    "LegalCopyright": "© 2026 Otávio Bumaruf — licença GPL-3.0",
     "OriginalFilename": "shade.exe",
     "ProductName": "Shade",
     "ProductVersion": "1.0.0.0",

@@ -133,7 +133,7 @@ func build(t *testing.T, out string) {
 	embedFrontend(t, root)
 	// Any release version moves; the dead URL keeps the updater off GitHub.
 	ldflags := "-H windowsgui -X " + updatePkg + ".Version=" + version + " -X " + updatePkg + ".releasesURL=http://127.0.0.1:9"
-	cmd := exec.Command("go", "build", "-tags", "app", "-ldflags", ldflags, "-o", out, "./cmd/shade-app")
+	cmd := exec.Command("go", "build", "-tags", "app,production", "-ldflags", ldflags, "-o", out, "./cmd/shade-app")
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if output, err := cmd.CombinedOutput(); err != nil {

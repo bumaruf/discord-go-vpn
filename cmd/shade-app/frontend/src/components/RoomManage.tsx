@@ -215,10 +215,11 @@ export function RoomManage({
         <ErrorLine>{errorOf('code')}</ErrorLine>
       </div>
 
-      <div className="flex flex-col gap-1">
-        <h3 className="text-[13px] leading-[18px] text-muted-foreground">Pessoas</h3>
+      {/* What gives way in a short window: the people scroll before the drawer does. */}
+      <div className="flex min-h-[140px] flex-col gap-1">
+        <h3 className="flex-none text-[13px] leading-[18px] text-muted-foreground">Pessoas</h3>
         {others.length === 0 && <Hint>Só você por enquanto.</Hint>}
-        <ul className="flex flex-col">
+        <ul className="-m-1 flex min-h-0 flex-col overflow-y-auto p-1">
           {others.map((m) => (
             <PersonRow
               key={m.account_id}
@@ -246,6 +247,9 @@ function Hint({ children }: { children: ReactNode }) {
 const unlessDouble = (answer: () => void) => (e: MouseEvent) => {
   if (e.detail < 2) answer()
 }
+
+/** A question is taller than the person it is about. */
+const bringIntoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' })
 
 /** Someone in the room; what is about to be done to them is asked in their own row. */
 function PersonRow({
@@ -276,10 +280,10 @@ function PersonRow({
   const status = memberStatus(member, '', { state: 'off' })
 
   return (
-    <li className="flex min-h-[46px] flex-col justify-center gap-1 border-b border-line-faint py-1">
+    <li className="flex min-h-[46px] flex-none flex-col justify-center gap-1 border-b border-line-faint py-1">
       {asking === kick || asking === transfer ? (
         // Keyed, so the buttons are new ones, which take the focus as they come.
-        <div key="question" className="flex items-center gap-2.5">
+        <div key="question" ref={bringIntoView} className="flex items-center gap-2.5">
           <span role="alert" className="min-w-0 flex-1 animate-enter text-[13px] leading-[18px] wrap-anywhere">
             {asking === kick ? `Tirar ${nickname} da sala?` : `Passar a sala para ${nickname}? Você deixa de ser o dono.`}
           </span>

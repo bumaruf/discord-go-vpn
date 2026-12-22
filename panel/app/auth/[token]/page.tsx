@@ -1,13 +1,13 @@
-import type { Metadata } from 'next'
 import { LoginCode } from '@/components/public/login-code'
 import { PublicShell } from '@/components/public/public-shell'
 import { Card, CardContent } from '@/components/ui/card'
 import { readLoginLink } from '@/lib/account-api'
+import { publicMetadata } from '@/lib/product'
 import { AuthorizeButton } from './authorize-button'
 
 export const dynamic = 'force-dynamic'
 
-export const metadata: Metadata = { title: 'Autorizar acesso ao Shade', robots: { index: false } }
+export const metadata = publicMetadata('Autorizar acesso ao Shade')
 
 export default async function AuthorizePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params
