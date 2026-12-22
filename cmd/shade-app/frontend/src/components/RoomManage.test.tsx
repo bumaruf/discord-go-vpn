@@ -128,7 +128,7 @@ it('goes back to the saved limit when the server refuses another', async () => {
   await click('5')
   expect(limit()).toBe('8')
   expect(button('5')!.closest('.flex-col')!.parentElement!.textContent).toContain('O limite precisa')
-  expect(errors()).toEqual(['o limite precisa ser de 2 a 253 pessoas'])
+  expect(errors()).toEqual(['O limite precisa ser de 2 a 253 pessoas.'])
 })
 
 it('shows the new code', async () => {

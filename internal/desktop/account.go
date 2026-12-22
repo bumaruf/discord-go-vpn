@@ -93,6 +93,17 @@ func (a *App) CancelLogin() {
 // session, then ends the session on the server and here. The server releases a lease only with
 // the session, so it is revoked once the service reports both down, or when that takes too long.
 func (a *App) Logout() error {
+	// lending waits for a click already on its way to the service, which then comes down too.
+	a.lending.Lock()
+	a.mu.Lock()
+	already := a.signingOut
+	a.signingOut = true
+	a.mu.Unlock()
+	a.lending.Unlock()
+	if already {
+		return nil
+	}
+	a.publish()
 	quitCtx, cancelQuit := a.request()
 	a.quitTransfers(quitCtx)
 	cancelQuit()
@@ -121,7 +132,7 @@ func (a *App) Logout() error {
 func (a *App) signedOut() {
 	apiclient.ForgetSession()
 	a.mu.Lock()
-	a.session, a.loggedIn = apiclient.Session{}, false
+	a.session, a.loggedIn, a.signingOut = apiclient.Session{}, false, false
 	a.mu.Unlock()
 	a.stopFeed()
 	a.forgetTransfers()

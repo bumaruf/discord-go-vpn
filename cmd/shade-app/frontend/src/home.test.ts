@@ -132,6 +132,12 @@ describe('what the person asked of the tunnel', () => {
     expect(settleAsk(ask, withDiscord(starting))).toBeNull()
   })
 
+  it('ends with the tunnel up again, even when the window missed it going down', () => {
+    const ask = askTunnel(askTunnel(null, false, on), true, on)
+    expect(settleAsk(ask, on)).toBe(ask)
+    expect(settleAsk(ask, withDiscord({ ...discordOn, since: '2026-12-18T11:59:59Z' }))).toBeNull()
+  })
+
   it('ends when the service is gone', () => {
     expect(settleAsk(askTunnel(null, true, off), withDiscord({}, noService))).toBeNull()
   })

@@ -528,6 +528,18 @@ func TestLogoutReleasesTheTunnelAndTheRoomsBeforeRevokingTheSession(t *testing.T
 		}
 	}
 	notRevoked("the service still held both")
+	if !app.State().SigningOut {
+		t.Error("the window doesn't say the person is signing out")
+	}
+	for name, turnOn := range map[string]func() error{
+		"the rooms": app.NetworkUp, "Discord": app.DiscordConnect,
+		"a room":     func() error { return app.SwitchRoom("x", true) },
+		"a transfer": func() error { _, err := app.ClaimTransfer("1234"); return err },
+	} {
+		if err := turnOn(); err != errSigningOut {
+			t.Errorf("turning on %s while signing out = %v, want %v", name, err, errSigningOut)
+		}
+	}
 
 	svc.send(t, control.Event{Rooms: &control.RoomsStatus{State: roomsupervisor.StateStopped}})
 	eventually(t, func() bool { return app.State().Network.State == NetworkOff })
@@ -542,8 +554,8 @@ func TestLogoutReleasesTheTunnelAndTheRoomsBeforeRevokingTheSession(t *testing.T
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if app.State().LoggedIn {
-		t.Error("still logged in")
+	if st := app.State(); st.LoggedIn || st.SigningOut {
+		t.Errorf("after the logout: logged in %v, signing out %v", st.LoggedIn, st.SigningOut)
 	}
 }
 

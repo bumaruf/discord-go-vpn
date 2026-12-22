@@ -10,7 +10,6 @@ import { Switch } from '../components/Switch'
 export function Settings({ state }: { state: State }) {
   const { nickname, email } = state.account
   const [phoneLogin, setPhoneLogin] = useState(false)
-  const [leaving, setLeaving] = useState(false)
 
   return (
     <div className="flex flex-col gap-[18px] pt-1.5">
@@ -37,15 +36,10 @@ export function Settings({ state }: { state: State }) {
               <Button
                 variant="danger"
                 size="sm"
-                disabled={leaving}
-                // It waits for the tunnel and the rooms to come down; the sign-in screen follows.
-                onClick={() => {
-                  setLeaving(true)
-                  api.logout().catch(() => setLeaving(false))
-                }}
+                onClick={() => api.logout()}
               >
                 <LogOut />
-                {leaving ? 'Saindo…' : 'Sair da conta'}
+                Sair da conta
               </Button>
             </div>
           </Group>

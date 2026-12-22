@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { api, on, type Link, type Room } from './api'
+import { Centered } from './components/Centered'
 import { Shell } from './components/Shell'
+import { Spinner } from './components/Spinner'
 import { useSettled } from './components/useSettled'
 import { Home } from './screens/Home'
 import { Login } from './screens/Login'
@@ -65,6 +67,16 @@ export function App() {
 
   if (!loggedIn)
     return <Login state={state} invite={invite} roomServer={roomServer} onDropInvite={() => setInvite(null)} />
+
+  if (state.signing_out)
+    return (
+      <Centered>
+        <p role="status" className="flex items-center gap-2 text-muted-foreground">
+          <Spinner />
+          Saindo da conta…
+        </p>
+      </Centered>
+    )
 
   const section = sectionOf(screen)
   const sendFiles = () => {

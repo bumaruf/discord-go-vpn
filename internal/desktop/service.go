@@ -91,6 +91,7 @@ type registration interface {
 var (
 	errNoService  = errors.New("o serviço do Shade não está rodando; reinstale o app")
 	errSignedOut  = errors.New("entre na sua conta primeiro")
+	errSigningOut = errors.New("a sua conta está saindo deste PC")
 	errNotStopped = errors.New("o serviço não está parado")
 )
 
@@ -312,12 +313,12 @@ func (a *App) NetworkUp() error {
 	a.lending.Lock()
 	defer a.lending.Unlock()
 	a.mu.Lock()
-	sess, loggedIn, off := a.session, a.loggedIn, a.roomsOff()
+	sess, off, err := a.session, a.roomsOff(), a.mayTurnOn()
 	a.mu.Unlock()
-	if !loggedIn {
-		return errSignedOut
+	if err != nil {
+		return err
 	}
-	err := a.send(control.Request{Op: control.OpRoomsUp, SwitchedOff: off, Rooms: &control.AccountSession{
+	err = a.send(control.Request{Op: control.OpRoomsUp, SwitchedOff: off, Rooms: &control.AccountSession{
 		Server: sess.Server, Session: sess.Token, Label: apiclient.DeviceName(),
 	}})
 	if err == nil {

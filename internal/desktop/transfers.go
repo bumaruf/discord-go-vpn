@@ -145,6 +145,10 @@ func (a *App) findTransfer(id string) *transferRun {
 // there. The start counts in flows; the returned context ends with the transfer's cancel.
 func (a *App) takeSide(r *transferRun) (context.Context, error) {
 	a.mu.Lock()
+	if a.signingOut {
+		a.mu.Unlock()
+		return nil, errSigningOut
+	}
 	for _, other := range a.transfers {
 		if other.Role == r.Role && !other.ended() {
 			a.mu.Unlock()
@@ -346,7 +350,8 @@ func (a *App) watchOffer(ctx context.Context, r *transferRun) {
 	}
 }
 
-// AcceptTransfer receives a claimed offer into Downloads/Shade, reporting with EventTransfers.
+// AcceptTransfer receives a claimed offer into Downloads/Shade, reporting with EventTransfers. An
+// offer whose accept failed here can be accepted again.
 func (a *App) AcceptTransfer(id string) error {
 	if !a.awaitingAccept(id) {
 		return errTransferEnded
@@ -359,7 +364,8 @@ func (a *App) AcceptTransfer(id string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return errors.New(errtext.Translate(err))
 	}
-	flow, err := a.newFlow()
+	// The offer outlives a room network that went down since, and the server's accept doesn't.
+	flow, err := a.startFlow(a.ctx)
 	if err != nil {
 		return err
 	}

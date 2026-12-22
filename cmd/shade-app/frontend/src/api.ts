@@ -33,6 +33,8 @@ export type Discord = {
 
 export type State = {
   logged_in: boolean
+  /** Signing out, which can take a while; nothing turns on meanwhile. */
+  signing_out: boolean
   account: Account
   server: string
   server_host?: string

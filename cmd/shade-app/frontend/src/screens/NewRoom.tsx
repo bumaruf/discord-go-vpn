@@ -273,13 +273,6 @@ function Status({ status, onRetry }: { status: CodeStatus; onRetry: () => void }
 
 /** A link to a room on a server this account isn't on. Signing out keeps it for the account signed into next. */
 function Foreign({ link, state, onClose }: Dialog & { link: Link }) {
-  const [busy, setBusy] = useState(false)
-
-  function signOut() {
-    setBusy(true)
-    api.logout().catch(() => setBusy(false))
-  }
-
   return (
     <Modal
       title="Link de outro servidor"
@@ -290,7 +283,7 @@ function Foreign({ link, state, onClose }: Dialog & { link: Link }) {
           <Button variant="ghost" className="px-3.5" onClick={onClose}>
             Fechar
           </Button>
-          <Button variant="outline" className="px-3.5" disabled={busy} onClick={signOut}>
+          <Button variant="outline" className="px-3.5" onClick={() => api.logout()}>
             Sair da conta
           </Button>
         </>
