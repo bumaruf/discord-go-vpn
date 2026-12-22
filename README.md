@@ -568,8 +568,12 @@ Para compilar para Windows a partir de outro sistema sem o Makefile:
 ```sh
 make app-web   # a interface que o shade.exe embute
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \
-  go build -tags app -trimpath -ldflags "-buildid= -H windowsgui" -o shade.exe ./cmd/shade-app
+  go build -tags app,production -trimpath -ldflags "-buildid= -H windowsgui" -o shade.exe ./cmd/shade-app
 ```
+
+A tag `production` é do Wails: sem ela, a janela abre as ferramentas de
+desenvolvedor e o menu do navegador. Para tê-las ao desenvolver, `make app
+DEVTOOLS=1` (ou `make window DEVTOOLS=1`), e botão direito → *Inspecionar*.
 
 O binário não embute token nem impressão digital: o acesso vem da conta, no
 servidor padrão (`SERVER=host` no `make` compila para outro).

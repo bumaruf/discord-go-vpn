@@ -15,6 +15,7 @@
 #   make release-files the names of the files a release publishes (RELEASE and the APK)
 #   make android   Android APK (needs the Android SDK and NDK)
 #
+# DEVTOOLS=1 on app or window builds one with the web view's developer tools (right click, Inspect).
 # SERVER=host, PAGES=url and SITE=url build clients for another server than the official one;
 # test-build.yml builds the beta clients in CI.
 
@@ -30,6 +31,8 @@ DIST    := dist
 # without a release VERSION never updates itself.
 VERSION ?= dev
 GOFLAGS := -trimpath
+# production is Wails': without it the window has the developer tools and the browser's menu.
+APP_TAGS := app$(if $(DEVTOOLS),,,production)
 LDFLAGS := -buildid= -X github.com/bumaruf/discord-go-vpn/internal/update.Version=$(VERSION)
 ifneq ($(SERVER),)
 LDFLAGS += -X github.com/bumaruf/discord-go-vpn/internal/apiclient.DefaultServer=$(SERVER)
@@ -56,13 +59,13 @@ app-web:
 
 app: app-web
 	@echo "· $(APP) (this system)"
-	@go build -tags app $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(APP) $(APP_PKG)
+	@go build -tags $(APP_TAGS) $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(APP) $(APP_PKG)
 
 # The Linux window links WebKitGTK through CGO; shade carries it and runs it only
 # where the library exists (internal/window), so shade itself stays CGO-free.
 window: app-web
 	@echo "· window linux/amd64"
-	@GOOS=linux GOARCH=amd64 CGO_ENABLED=1 go build -tags app $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(WINDOW) $(APP_PKG)
+	@GOOS=linux GOARCH=amd64 CGO_ENABLED=1 go build -tags $(APP_TAGS) $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(WINDOW) $(APP_PKG)
 
 # Wintun's prebuilt DLLs, signed by WireGuard LLC and free to ship with an app.
 WINTUN_VERSION := 0.14.1
@@ -85,7 +88,7 @@ $(WINTUN_DIR)/%.dll: $(WINTUN_ZIP)
 # machine it runs on (amd64 in release.yml). Windows' shade.exe is the app's
 # package, without CGO. RELEASE is what release.yml publishes through SHA256SUMS:
 # update.ReleaseFiles' names, the Windows installers and the Linux packages.
-WINDOWS_APP := GOOS=windows CGO_ENABLED=0 go build -tags app $(GOFLAGS) -ldflags "$(LDFLAGS) -H windowsgui"
+WINDOWS_APP := GOOS=windows CGO_ENABLED=0 go build -tags $(APP_TAGS) $(GOFLAGS) -ldflags "$(LDFLAGS) -H windowsgui"
 PACKAGES    := $(BIN)-linux-amd64.deb $(BIN)-linux-amd64.rpm $(BIN)-linux-amd64.pkg.tar.zst
 RELEASE     := $(BIN)-linux-amd64 $(BIN)-windows-amd64.exe $(BIN)-windows-arm64.exe \
                $(BIN)-setup-windows-amd64.exe $(BIN)-setup-windows-arm64.exe $(PACKAGES)
