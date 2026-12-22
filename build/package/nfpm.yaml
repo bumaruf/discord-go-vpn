@@ -7,7 +7,9 @@ platform: linux
 version: ${PACKAGE_VERSION}
 section: net
 maintainer: &maintainer bumaruf <bumaruf@users.noreply.github.com>
-description: O Discord num túnel WireGuard só dele, e salas para jogar em rede.
+description: |-
+  Rede privada para a turma jogar, conversar e trocar arquivos.
+  O Shade junta os amigos em salas que funcionam como uma rede local, manda arquivos direto do seu PC por um link e leva o Discord por um túnel só dele. O resto do PC continua na rede normal.
 homepage: https://github.com/bumaruf/shade
 license: GPL-3.0-or-later
 contents:

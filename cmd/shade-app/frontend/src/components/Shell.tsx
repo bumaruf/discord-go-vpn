@@ -7,6 +7,7 @@ import { AccountMenu } from './AccountMenu'
 import { BrandMark } from './BrandMark'
 import { cn } from './cn'
 import { segmentTab, segmentTrack } from './segments'
+import { useFrameless, WindowControls } from './WindowFrame'
 
 const tabs: { section: Section; label: string }[] = [
   { section: 'home', label: 'Início' },
@@ -28,11 +29,17 @@ export function Shell({
   go: (s: Screen) => void
   children: ReactNode
 }) {
+  const frameless = useFrameless()
   const online = onlineRoomCount(rooms, state.account.id)
 
   return (
     <div className="flex h-full flex-col">
-      <header className="relative z-20 flex h-(--app-bar) flex-none items-center gap-3 border-b border-line-faint bg-background pr-2.5 pl-3">
+      <header
+        className={cn(
+          'relative z-20 flex h-(--app-bar) flex-none items-center gap-3 border-b border-line-faint bg-background pl-3',
+          !frameless && 'pr-2.5',
+        )}
+      >
         <button
           type="button"
           onClick={() => go({ name: 'home' })}
@@ -69,6 +76,8 @@ export function Shell({
           ))}
         </nav>
         <AccountMenu state={state} go={go} />
+        {/* Over the bar's bottom line, or the icons would fall on half a pixel. */}
+        <WindowControls className="-mb-px" />
       </header>
       {section === 'rooms' ? (
         <main className="min-h-0 flex-1">{children}</main>

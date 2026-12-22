@@ -33,7 +33,7 @@
     <string name="since">há %1$s</string>
     <string name="attempt_since">tentativa %1$d · há %2$s</string>
     <string name="fallback_detail">Discord na rede normal, tentando voltar</string>
-    <string name="only_discord">Só o Discord passa pelo túnel. O resto do celular continua na rede normal.</string>
+    <string name="only_discord">No celular, o Shade leva só o Discord pelo túnel. O resto continua na rede normal, e as salas e os arquivos ficam no app do PC.</string>
     <string name="close_discord_first">Se o Discord já estava aberto antes de conectar, feche-o pela lista de apps recentes e abra de novo. O Android não deixa este app fechá-lo, e o que ele já tinha conectado fica fora do túnel.</string>
 
     <string name="vpn_denied">Sem a permissão de VPN do Android não dá para pôr o Discord no túnel.</string>
@@ -48,7 +48,7 @@
     <string name="logout">Sair da conta</string>
     <string name="back">Voltar</string>
     <string name="login_title">Entrar</string>
-    <string name="login_intro">Mandamos um e-mail com um botão para confirmar. Sem senha.</string>
+    <string name="login_intro">Entre para levar o Discord deste celular pelo túnel. Mandamos um e-mail com um botão para confirmar, sem senha.</string>
     <string name="login_submit">Mandar o e-mail</string>
     <string name="login_have_invite">Tenho um convite</string>
     <string name="signup_title">Criar conta</string>

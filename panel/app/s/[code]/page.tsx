@@ -1,11 +1,11 @@
-import type { Metadata } from 'next'
 import { GetTheApp } from '@/components/public/get-the-app'
 import { PublicShell } from '@/components/public/public-shell'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { appLink } from '@/lib/app-links'
+import { publicMetadata } from '@/lib/product'
 
-export const metadata: Metadata = { title: 'Entrar numa sala do Shade', robots: { index: false } }
+export const metadata = publicMetadata('Entrar numa sala do Shade')
 
 const ROOM_CODE = /^[A-Za-z0-9]{3}-?[A-Za-z0-9]{3}$/
 

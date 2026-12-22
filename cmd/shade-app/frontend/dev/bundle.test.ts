@@ -25,6 +25,10 @@ it('ships the app', () => {
   expect(files.some((f) => f.text.includes('main.service.'))).toBe(true)
 })
 
+it('ships what turns the browser off', () => {
+  expect(files.flatMap((f) => f.modules).some((m) => m.endsWith('/src/browser.ts'))).toBe(true)
+})
+
 it('ships nothing of the boards: no module, page, sample or class', () => {
   expect(files.flatMap((f) => f.modules).filter((m) => m.includes('/frontend/dev/'))).toEqual([])
   expect(files.filter((f) => f.name.endsWith('.html')).map((f) => f.name)).toEqual(['index.html'])

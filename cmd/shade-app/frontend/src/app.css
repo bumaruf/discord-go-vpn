@@ -46,6 +46,8 @@
 :root {
   --app-bar: 52px;
   --drawer: 388px;
+  /* Windows' own. */
+  --window-close: #c42b1c;
 
   --surface-sunken: #050505;
   --surface-inset: #080808;
@@ -79,6 +81,7 @@
 }
 
 @theme inline {
+  --color-window-close: var(--window-close);
   --color-surface-sunken: var(--surface-sunken);
   --color-surface-inset: var(--surface-inset);
   --color-surface-overlay: var(--surface-overlay);
@@ -127,6 +130,8 @@
   }
   html {
     @apply font-sans;
+    /* Fingers scroll, and don't zoom. */
+    touch-action: pan-x pan-y;
     scrollbar-width: thin;
     scrollbar-color: var(--input) transparent;
   }
@@ -140,6 +145,11 @@
   ::selection {
     background: color-mix(in oklch, var(--ring) 35%, transparent);
   }
+}
+
+/* Wails drags the frameless window by it (WindowFrame.tsx). */
+[data-window-drag] {
+  --wails-draggable: drag;
 }
 
 /* The live dot's pulse. will-change gives it its own layer, so WebKitGTK moves it instead

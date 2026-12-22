@@ -1,14 +1,13 @@
 import { useState } from 'react'
 import { cn } from '../src/components/cn'
 import { boards } from './boards'
-
-const sizes = ['800×560', '1280×800']
+import sizes from './sizes.json'
 
 /** The list of boards, and the chosen one in a frame the size of the app's window. */
 export function Index() {
   const [shown, setShown] = useState(Object.keys(boards)[0])
   const [size, setSize] = useState(sizes[0])
-  const [width, height] = size.split('×')
+  const [width, height] = size.split('x')
   const address = `?board=${shown}`
 
   return (

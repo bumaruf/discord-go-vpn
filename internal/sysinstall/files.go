@@ -2,14 +2,18 @@
 
 package sysinstall
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/bumaruf/discord-go-vpn/internal/product"
+)
 
 // appWMClass is the window class the window carries (cmd/shade-app).
 const appWMClass = "govpn"
 
 func unitFile(l Layout, owner string) string {
 	return fmt.Sprintf(`[Unit]
-Description=Shade: o Discord num túnel WireGuard e as salas de jogo
+Description=Shade: rede das salas e túnel do Discord
 After=network-online.target
 Wants=network-online.target
 
@@ -41,12 +45,12 @@ func desktopEntry(l Layout) string {
 	return fmt.Sprintf(`[Desktop Entry]
 Type=Application
 Name=Shade
-Comment=O Discord num túnel WireGuard só dele, e salas para jogar em rede
+Comment=%s
 Exec=%s %%u
 Icon=%s
 Categories=Network;
-Keywords=discord;vpn;wireguard;lan;salas;
+Keywords=jogos;lan;salas;arquivos;discord;vpn;wireguard;
 MimeType=x-scheme-handler/shade;x-scheme-handler/govpn;
 StartupWMClass=%s
-`, l.Bin, l.Name, appWMClass)
+`, product.Tagline, l.Bin, l.Name, appWMClass)
 }
