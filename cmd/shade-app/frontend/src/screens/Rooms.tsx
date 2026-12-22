@@ -17,6 +17,7 @@ import { RoomView } from './RoomView'
 export function Rooms({
   state,
   list,
+  settled,
   screen,
   last,
   onShown,
@@ -24,6 +25,7 @@ export function Rooms({
 }: {
   state: State
   list: RoomList
+  settled: boolean
   screen: Screen
   /** The room this screen last showed, kept while another is open. */
   last: Room | null
@@ -84,7 +86,7 @@ export function Rooms({
           </nav>
 
           <div className="mx-auto flex min-h-0 w-full max-w-[720px] flex-col gap-4 px-6 pt-[18px] pb-5">
-            <NetworkNotice state={state} />
+            <NetworkNotice state={state} settled={settled} />
             {error && <RoomsError error={error} onRetry={reload} />}
             {rooms?.length === 0 && (
               <EmptyState
@@ -125,6 +127,7 @@ export function Rooms({
         <NewRoom
           initial={screen}
           state={state}
+          rooms={rooms}
           onClose={() => go({ name: 'rooms' })}
           onEntered={(entered) => {
             list.add(entered)

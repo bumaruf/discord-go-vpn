@@ -1,6 +1,5 @@
-import type { Network, State } from '../../src/api'
+import type { Discord, Network, State } from '../../src/api'
 import { App } from '../../src/App'
-import type { Discord } from '../../src/home'
 import type { Api, Board, Boards } from '../board'
 import { discordOff, discordOn, member, room, rooms, roomsUp, signedIn } from '../samples'
 
@@ -12,7 +11,7 @@ const home = (more: Partial<State> = {}, api: Partial<Api> = {}, play?: Board['p
   api: { state: async () => ({ ...chosen, ...more }), ...api },
   play,
 })
-const discord = (d: Partial<Discord>) => ({ discord: { ...discordOff, ...d } as Discord })
+const discord = (d: Partial<Discord>) => ({ discord: { ...discordOff, ...d } })
 const network = (n: Partial<Network>) => ({ network: { ...roomsUp, direct: [], addresses: [], ...n } })
 
 const starting = { phase: 'starting', label: 'subindo' } as const
@@ -43,7 +42,7 @@ export default {
   reconnecting: home(discord({ phase: 'running', label: 'reconectando', tunneled: true, error: reason })),
   outside: home(discord({ phase: 'running', label: 'sem túnel', error: reason })),
   stopping: home({}, { discordDisconnect: async () => {} }, (actor) => actor.click('Discord no túnel')),
-  warning: home({ discord: { ...discordOn, warning: 'O IPv6 ficou fora do túnel neste PC.' } as Discord }),
+  warning: home({ discord: { ...discordOn, warning: 'O IPv6 ficou fora do túnel neste PC.' } }),
   windows: home({ discord: { ...discordOn, metered: false } }),
   'room-connecting': home(network({ addresses: roomsUp.addresses!.slice(0, 1) })),
   'rooms-retrying': home(network({ state: 'retrying', error: 'o servidor não respondeu' })),

@@ -1,6 +1,7 @@
 import { Check, Copy, Link2, LogOut, Settings2 } from 'lucide-react'
 import { useState } from 'react'
 import type { Member, Room, State } from '../api'
+import { Avatar } from '../components/Avatar'
 import { Button, IconButton } from '../components/Button'
 import { cn } from '../components/cn'
 import { ErrorLine } from '../components/ErrorLine'
@@ -52,12 +53,13 @@ export function RoomView({
         <div className="flex flex-none items-center gap-1.5">
           <div className="flex items-center">
             <span
+              id="room-connection"
               aria-live="polite"
               className={cn('text-[13px] font-medium transition-colors duration-240', switchTextColor[connection.state])}
             >
               {connection.text}
             </span>
-            <RoomSwitch room={room} state={state} onError={setSwitchError} />
+            <RoomSwitch room={room} state={state} describedBy="room-connection" onError={setSwitchError} />
           </div>
           <Button onClick={invite} className="px-3.5">
             {copied === 'invitation' ? <Check /> : <Link2 />}
@@ -163,7 +165,7 @@ function AddressHint({ state, connection }: { state: State; connection: Connecti
     case 'off':
       return <>Ligue a sala para alcançarem você neste IP{name && <> ou em {name}</>}.</>
     case 'connecting':
-      return connection.detail
+      return <>{connection.detail}{name && <> · {name}</>}</>
     case 'on':
       return <>Passe este IP{name && <>, ou {name},</>} para entrarem no seu jogo.</>
   }
@@ -185,22 +187,14 @@ function MemberRow({ member, self, status }: { member: Member; self: boolean; st
 
   return (
     <li className="flex h-[46px] flex-none items-center gap-3 rounded-[10px] pr-1.5 pl-2 hover:bg-card">
-      <span
-        aria-hidden
-        className={cn(
-          'relative flex size-[30px] flex-none items-center justify-center rounded-full border border-line-control text-xs font-semibold',
-          self ? 'bg-foreground text-background' : 'bg-surface-hover',
-          !self && !status.online && 'text-faint',
-        )}
-      >
-        {(nickname.trim()[0] ?? '?').toUpperCase()}
+      <Avatar nickname={nickname} self={self} className={cn('size-[30px] text-xs', !self && !status.online && 'text-faint')}>
         <span
           className={cn(
             'absolute -right-px -bottom-px size-[9px] rounded-full shadow-[0_0_0_2px_var(--background)]',
             status.online ? 'bg-success' : look.dot,
           )}
         />
-      </span>
+      </Avatar>
       <span className="flex min-w-0 flex-1 items-baseline gap-2 whitespace-nowrap">
         <span title={nickname} className={cn('truncate font-medium', !status.online && 'text-muted-foreground')}>
           {nickname}

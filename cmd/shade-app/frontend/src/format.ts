@@ -46,3 +46,9 @@ export function showCode(code: string): string {
 export function cleanCode(code: string): string {
   return code.toUpperCase().replace(/[^A-Z0-9]/g, '')
 }
+
+/** An error as a sentence: the Go side writes it to go after others. */
+export function sentence(text: string): string {
+  const started = text.charAt(0).toUpperCase() + text.slice(1)
+  return /[.!?…]$/.test(started) ? started : `${started}.`
+}

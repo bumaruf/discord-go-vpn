@@ -1,10 +1,7 @@
-import type { Discord as ServiceDiscord, Room, State } from './api'
+import type { Discord, Room, State } from './api'
 import type { SwitchState } from './components/Switch'
 import { formatRate, since } from './format'
 import { roomSwitch, serviceDown } from './rooms'
-
-/** desktop.Discord with the problem the tunnel runs despite. */
-export type Discord = ServiceDiscord & { warning?: string }
 
 /**
  * Where Discord's tunnel is. "outside" is a tunnel still wanted with Discord on the normal
@@ -92,7 +89,7 @@ function runningStatus(d: Discord, now: number): { kind: TunnelKind; line: strin
 const withFullStop = (reason: string) => (/[.!?…]$/.test(reason) ? reason : `${reason}.`)
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
-export type TunnelMeasure = { kind: 'rtt' | 'download' | 'upload'; value: string }
+type TunnelMeasure = { kind: 'rtt' | 'download' | 'upload'; value: string }
 
 /** The readings of a tunnel that is on; download and upload only from a transport that meters traffic. */
 export function tunnelMeasures(d: Discord): TunnelMeasure[] {

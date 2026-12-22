@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { discordOff, discordOn, rooms, signedIn } from '../dev/samples'
-import type { Room, State } from './api'
-import { askTunnel, headline, settleAsk, tunnelMeasures, tunnelStatus, tunnelSwitch, type Discord, type TunnelKind } from './home'
+import type { Discord, Room, State } from './api'
+import { askTunnel, headline, settleAsk, tunnelMeasures, tunnelStatus, tunnelSwitch, type TunnelKind } from './home'
 
 const now = Date.parse('2026-12-18T12:00:00Z')
 
 const withDiscord = (d: Partial<Discord>, more: Partial<State> = {}): State => ({
   ...signedIn,
   ...more,
-  discord: { ...discordOff, ...d } as Discord,
+  discord: { ...discordOff, ...d },
 })
 const starting = { phase: 'starting', label: 'subindo' } as const
 const dropped = { phase: 'running', label: 'reconectando', tunneled: true, error: 'o servidor não respondeu' } as const

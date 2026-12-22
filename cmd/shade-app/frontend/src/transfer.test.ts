@@ -10,7 +10,7 @@ function sent(t: Partial<Transfer> = {}): Transfer {
 function received(t: Partial<Transfer> = {}): Transfer {
   return { id: 't2', role: 'receiver', stage: 'claimed', peer: 'Lia', files: 1, bytes: 850 * MB, ...t }
 }
-const progress = (done: number, total: number) => ({ path: 'fotos/a.jpg', file: 1, files: 2, done, total })
+const progress = (done: number, total: number) => ({ done, total })
 
 describe('what a transfer carries', () => {
   it('is what the sender dropped', () => {

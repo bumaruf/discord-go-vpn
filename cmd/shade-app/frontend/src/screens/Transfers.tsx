@@ -1,6 +1,7 @@
 import { Copy, Download, File, Folder, Link, RotateCw, Upload, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, errorText, on, type State, type Transfer } from '../api'
+import { Avatar } from '../components/Avatar'
 import { Button } from '../components/Button'
 import { CodeBoxes } from '../components/CodeBoxes'
 import { cn } from '../components/cn'
@@ -10,6 +11,7 @@ import { ProgressBar } from '../components/ProgressBar'
 import { Tabs, tabId } from '../components/Tabs'
 import { TextField } from '../components/TextField'
 import { toast } from '../components/toast'
+import { useCopy } from '../components/useCopy'
 import { useNow } from '../components/useNow'
 import { speed, transferView, type TransferView } from '../transfer'
 import type { Side, Transfers as Sides } from '../useTransfers'
@@ -22,7 +24,7 @@ const sides: { value: Side; label: string }[] = [
 ]
 
 /** Send dragged or picked files to another PC with a 4-digit code, or receive with one, a step at a time. */
-export function Transfers({ state, transfers }: { state: State; transfers: Sides }) {
+export function Transfers({ state, transfers, settled }: { state: State; transfers: Sides; settled: boolean }) {
   const { side, show, sending, receiving } = transfers
   const now = useNow()
   const noService = state.network.state === 'no_service'
@@ -60,7 +62,7 @@ export function Transfers({ state, transfers }: { state: State; transfers: Sides
         {view && [view.title, view.text].filter(Boolean).join('. ')}
       </p>
 
-      {noService && <NetworkNotice state={state} />}
+      {noService && <NetworkNotice state={state} settled={settled} />}
 
       <div
         ref={panel}
@@ -182,12 +184,7 @@ function TransferCard({ transfer: t, view: v, transfers }: { transfer: Transfer;
     <section aria-label={v.name} className={cn(card, 'gap-[18px]')}>
       {v.asker && (
         <div className="flex items-center gap-2.5">
-          <span
-            aria-hidden
-            className="flex size-7 flex-none items-center justify-center rounded-full border border-line-control bg-surface-hover text-xs font-semibold"
-          >
-            {(v.asker.trim()[0] ?? '?').toUpperCase()}
-          </span>
+          <Avatar nickname={v.asker} />
           <span className="min-w-0 truncate text-base leading-[22px] font-medium">{v.text}</span>
         </div>
       )}
@@ -244,7 +241,10 @@ function CancelButton({ transfer, size = 'sm' }: { transfer: Transfer; size?: 's
   const [asked, setAsked] = useState(false)
   function cancel() {
     setAsked(true)
-    api.cancelTransfer(transfer.id).catch(() => setAsked(false))
+    api.cancelTransfer(transfer.id).catch((err: unknown) => {
+      setAsked(false)
+      toast(errorText(err), 'news')
+    })
   }
   return (
     <Button variant="ghost" size={size} disabled={asked} onClick={cancel} className="text-muted-foreground">
@@ -254,21 +254,20 @@ function CancelButton({ transfer, size = 'sm' }: { transfer: Transfer; size?: 's
 }
 
 function Code({ code }: { code: string }) {
-  const { error, act } = useAct()
-  const copy = async () => {
-    if (await api.copyText(code)) toast('Código copiado. Mande para quem vai receber.')
+  const { copy } = useCopy()
+  const copyCode = async () => {
+    if (await copy('code', code)) toast('Código copiado. Mande para quem vai receber.')
   }
   return (
     <div className="flex flex-col gap-2.5">
       <span className="text-xs leading-4 text-muted-foreground">Código para quem vai receber</span>
       <div className="flex items-center justify-between gap-4">
         <CodeBoxes code={code} onCard />
-        <Button onClick={() => act(copy)}>
+        <Button onClick={copyCode}>
           <Copy />
           Copiar código
         </Button>
       </div>
-      <ErrorLine>{error}</ErrorLine>
     </div>
   )
 }

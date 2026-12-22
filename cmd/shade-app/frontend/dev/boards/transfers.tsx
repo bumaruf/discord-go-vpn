@@ -11,7 +11,7 @@ const folder: Transfer = {
   id: 't1', role: 'sender', stage: 'offered', name: 'fotos-da-viagem', folder: true, files: 312, bytes: 1434 * MB,
 }
 const video: Transfer = { id: 't2', role: 'receiver', stage: 'claimed', peer: 'Lia', files: 1, bytes: 850 * MB }
-const file = (t: Transfer, share: number) => ({ path: 'IMG_0412.jpg', file: 1, files: t.files, done: t.bytes * share, total: t.bytes })
+const file = (t: Transfer, share: number) => ({ done: t.bytes * share, total: t.bytes })
 
 /** A side's transfer, as Go answers when the screen opens. */
 function board(t: Transfer | null, more: Partial<Board> = {}): Board {

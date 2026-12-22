@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, errorText, on, type Transfer } from './api'
 import { toast } from './components/toast'
-import { sentence, sideTransfer, withSample, type Sample } from './transfer'
+import { sideTransfer, withSample, type Sample } from './transfer'
 
 export type Side = 'send' | 'receive'
 
@@ -77,7 +77,7 @@ export function useTransfers(loggedIn: boolean): Transfers {
       await call()
       if (from === 'receive') setCode('')
     } catch (err) {
-      setError((e) => ({ ...e, [from]: sentence(errorText(err)) }))
+      setError((e) => ({ ...e, [from]: errorText(err) }))
     } finally {
       setBusy((b) => ({ ...b, [from]: false }))
     }
@@ -91,7 +91,7 @@ export function useTransfers(loggedIn: boolean): Transfers {
       const paths = await api.pickFiles()
       if (paths.length) send(paths)
     } catch (err) {
-      setError((e) => ({ ...e, send: sentence(errorText(err)) }))
+      setError((e) => ({ ...e, send: errorText(err) }))
     } finally {
       setPicking(false)
     }

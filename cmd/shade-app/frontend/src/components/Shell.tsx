@@ -4,9 +4,9 @@ import type { Screen } from '../App'
 import type { Section } from '../screen'
 import { onlineRoomCount, onlineRoomsLabel } from '../summary'
 import { AccountMenu } from './AccountMenu'
+import { BrandMark } from './BrandMark'
 import { cn } from './cn'
 import { segmentTab, segmentTrack } from './segments'
-import { BrandMark } from './ui'
 
 const tabs: { section: Section; label: string }[] = [
   { section: 'home', label: 'Início' },
@@ -38,7 +38,7 @@ export function Shell({
           onClick={() => go({ name: 'home' })}
           className="flex h-9 items-center gap-2.5 rounded-[9px] px-2 font-semibold tracking-[-0.01em] press hover:bg-surface-hover"
         >
-          <BrandMark className="size-6! rounded-[7px]! shadow-[inset_0_-1px_0_rgb(0_0_0/0.25)] [&_svg]:size-[12.5px]!" />
+          <BrandMark />
           Shade
         </button>
         <nav aria-label="Seções" className={segmentTrack}>

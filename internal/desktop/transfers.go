@@ -48,11 +48,8 @@ var (
 )
 
 type TransferProgress struct {
-	Path  string `json:"path"`
-	File  int    `json:"file"`
-	Files int    `json:"files"`
-	Done  int64  `json:"done"`
-	Total int64  `json:"total"`
+	Done  int64 `json:"done"`
+	Total int64 `json:"total"`
 }
 
 // Transfer is a file transfer as the window draws it. Role is the server's.
@@ -589,7 +586,7 @@ func (a *App) reportFlow(r *transferRun, flow *transferflow.Flow) {
 
 func (a *App) reportProgress(r *transferRun, p transfer.Progress) {
 	a.mu.Lock()
-	r.Progress = &TransferProgress{Path: p.Path, File: p.File, Files: p.Files, Done: p.Done, Total: p.Total}
+	r.Progress = &TransferProgress{Done: p.Done, Total: p.Total}
 	now := time.Now()
 	due := p.Done == p.Total || now.Sub(r.lastProgress) >= progressEvery
 	if due {

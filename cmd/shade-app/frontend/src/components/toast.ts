@@ -1,4 +1,4 @@
-export type Toast = { id: number; text: string; kind: 'done' | 'news' }
+type Toast = { id: number; text: string; kind: 'done' | 'news' }
 
 export const toastMs = 2600
 

@@ -96,7 +96,6 @@ export const rooms: Room[] = [
 export const sampleApi: Partial<Api> = {
   state: async () => signedIn,
   rooms: async () => rooms,
-  activity: async () => [],
   transfers: async () => [],
   takeLink: async () => null,
   reopenedScreen: async () => '',

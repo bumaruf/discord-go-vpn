@@ -17,9 +17,10 @@ export function Drawer({
 }) {
   return (
     <Overlay
+      drawer
       scrim="bg-black/60"
       onClose={onClose}
-      className="ml-auto h-full w-[388px] animate-drawer border-l border-line-overlay bg-surface-overlay shadow-drawer"
+      className="ml-auto h-full w-(--drawer) animate-drawer border-l border-line-overlay bg-surface-overlay shadow-drawer"
     >
       {(titleId) => (
         <>

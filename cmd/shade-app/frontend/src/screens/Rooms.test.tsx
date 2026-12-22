@@ -26,6 +26,7 @@ beforeEach(() => {
   toast('nada ainda')
 })
 afterEach(() => {
+  vi.useRealTimers()
   act(() => root.unmount())
   document.body.replaceChildren()
 })
@@ -205,7 +206,9 @@ it.each<[string, Partial<State>, RegExp, string | null]>([
   ['off', network({ state: 'off' }), /rede das salas está desligada/, 'Ligar'],
   ['dropping', network({ state: 'retrying', error: 'sem resposta' }), /rede das salas caiu.*sem resposta/, null],
 ])('says why the rooms are out of reach: %s', async (_, more, text, action) => {
+  vi.useFakeTimers()
   await open({ name: 'rooms' }, more)
+  await act(async () => vi.advanceTimersByTime(5000))
   const notice = document.querySelector('[role="alert"], [role="note"]')!
   expect(notice.textContent).toMatch(text)
   expect(notice.querySelector('button')?.textContent ?? null).toBe(action)
@@ -265,7 +268,7 @@ it('says why the switch failed, until the next click', async () => {
   await open({ name: 'room', id: valheim.id })
   api.switchRoom = () => Promise.reject(new Error('não consegui gravar os ajustes'))
   await act(async () => roomSwitch().click())
-  expect(document.querySelector('section [role="alert"]')!.textContent).toBe('não consegui gravar os ajustes')
+  expect(document.querySelector('section [role="alert"]')!.textContent).toBe('Não consegui gravar os ajustes.')
   api.switchRoom = async () => {}
   await act(async () => roomSwitch().click())
   expect(document.querySelector('section [role="alert"]')).toBeNull()

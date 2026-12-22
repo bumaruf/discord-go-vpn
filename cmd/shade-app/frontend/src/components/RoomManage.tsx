@@ -3,6 +3,7 @@ import { useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { api, errorText, type Member, type Room } from '../api'
 import { showCode } from '../format'
 import { memberStatus } from '../rooms'
+import { Avatar } from './Avatar'
 import { Button } from './Button'
 import { Drawer } from './Drawer'
 import { ErrorLine } from './ErrorLine'
@@ -311,12 +312,7 @@ function PersonRow({
         </div>
       ) : (
         <div className="flex items-center gap-2.5">
-          <span
-            aria-hidden
-            className="flex size-7 flex-none items-center justify-center rounded-full border border-line-control bg-surface-hover text-[11px] font-semibold"
-          >
-            {(nickname.trim()[0] ?? '?').toUpperCase()}
-          </span>
+          <Avatar nickname={nickname} className="size-7 text-[11px]" />
           <span className="flex min-w-0 flex-1 flex-col">
             <span title={nickname} className="truncate leading-[18px] font-medium">
               {nickname}

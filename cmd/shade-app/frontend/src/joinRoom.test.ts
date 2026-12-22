@@ -45,9 +45,8 @@ describe('codeStatus', () => {
     })
   })
 
-  it('repeats any other error as the server says it', () => {
-    const text = 'muitas tentativas; espere um pouco'
-    expect(codeStatus({ error: text })).toEqual({ kind: 'error', text })
+  it('repeats any other error of the server', () => {
+    expect(codeStatus({ error: 'muitas tentativas; espere um pouco' })).toEqual({ kind: 'error', text: 'Muitas tentativas; espere um pouco.' })
   })
 })
 

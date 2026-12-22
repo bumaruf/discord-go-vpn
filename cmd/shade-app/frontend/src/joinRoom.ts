@@ -1,5 +1,5 @@
-import type { Link, RoomPreview } from './api'
-import { cleanCode } from './format'
+import type { Link, Room, RoomPreview } from './api'
+import { cleanCode, sentence } from './format'
 
 export const codeLength = 6
 
@@ -8,18 +8,22 @@ export type Lookup = 'looking' | { preview: RoomPreview } | { error: string } | 
 
 export type CodeStatus =
   | { kind: 'hint' | 'looking' | 'missing' | 'error'; text: string }
-  | { kind: 'found' | 'full'; name: string; owner: string; text: string }
+  | { kind: 'found' | 'full' | 'mine'; name: string; owner: string; text: string }
 
 // provisiond's text (roomFailed in internal/provisiond/httpapi/rooms.go). A 404 alone doesn't tell:
 // it is also the answer of a server without rooms. In other words it still shows, as any error.
 const unknownCode = 'sala não encontrada; confira o código'
 
-/** What the window says under the code. */
-export function codeStatus(lookup: Lookup): CodeStatus {
+/** What the window says under the code; mine is the room of it the person is already in. */
+export function codeStatus(lookup: Lookup, mine?: Room): CodeStatus {
+  if (mine) {
+    const owner = mine.members.find((m) => m.owner)?.nickname ?? ''
+    return { kind: 'mine', name: mine.name, owner, text: `de ${owner} · você já está nesta sala` }
+  }
   if (lookup === null) return { kind: 'hint', text: 'Seis letras e números. Colar o link da sala também vale.' }
   if (lookup === 'looking') return { kind: 'looking', text: 'Procurando a sala…' }
   if ('error' in lookup) {
-    if (lookup.error !== unknownCode) return { kind: 'error', text: lookup.error }
+    if (lookup.error !== unknownCode) return { kind: 'error', text: sentence(lookup.error) }
     return { kind: 'missing', text: 'Nenhuma sala com esse código. Confira com quem te mandou.' }
   }
   const { name, owner_nickname: owner, members, max_members } = lookup.preview

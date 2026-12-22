@@ -52,6 +52,7 @@ export function DiscordCard({ state, tunnel, turn }: { state: State; tunnel: Tun
           Discord no túnel
         </h2>
         <p
+          id="discord-status"
           role={tunnel.failed ? 'alert' : undefined}
           title={tunnel.line}
           className={cn(
@@ -83,6 +84,7 @@ export function DiscordCard({ state, tunnel, turn }: { state: State; tunnel: Tun
       <div className="relative flex">
         <Switch
           label="Discord no túnel"
+          describedBy="discord-status"
           state={look}
           disabled={locked}
           onChange={turn}

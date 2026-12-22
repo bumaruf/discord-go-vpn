@@ -11,6 +11,7 @@ import { TextField } from '../components/TextField'
 import { toast } from '../components/toast'
 import { useNow } from '../components/useNow'
 import { cn } from '../components/cn'
+import { sentence } from '../format'
 import { countdownText, emailError, loginIntro, loginRequestExpiry, nicknameError, requestExpired, serverLabel, v1Notice } from '../login'
 
 /** A login waiting for the email to be confirmed, and the form it asks again on a resend. */
@@ -71,7 +72,7 @@ export function Login({
       on<LoginResult>('login', (res) => {
         if (res.error) {
           setRequest(null)
-          setError(res.error)
+          setError(sentence(res.error))
         }
       }),
     [],
@@ -224,11 +225,11 @@ export function Login({
 
 const quiet = 'press rounded-lg text-faint hover:bg-surface-hover hover:text-foreground'
 
-/** What the server answered, as the Go side translated it, in the form's own voice. */
+/** What the server answered, which no field stands for. */
 function Refusal({ children }: { children: string }) {
   if (!children) return null
   return (
-    <p role="alert" className="text-[13px] leading-[18px] text-pretty text-danger first-letter:uppercase">
+    <p role="alert" className="text-[13px] leading-[18px] text-pretty text-danger">
       {children}
     </p>
   )

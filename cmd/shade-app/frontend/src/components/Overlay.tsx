@@ -6,12 +6,15 @@ import { cn } from './cn'
 /** What Modal and Drawer share: the scrim under the app's bar, the dialog's role and its keyboard. */
 export function Overlay({
   scrim,
+  drawer,
   className,
   onClose,
   onSubmit,
   children,
 }: {
   scrim: string
+  /** On the right edge, where a toast must leave its foot in sight (Toasts). */
+  drawer?: boolean
   className: string
   onClose: () => void
   onSubmit?: (e: FormEvent) => void
@@ -29,6 +32,7 @@ export function Overlay({
       <Panel
         ref={panel}
         role="dialog"
+        data-drawer={drawer ? '' : undefined}
         aria-modal
         aria-labelledby={titleId}
         tabIndex={-1}

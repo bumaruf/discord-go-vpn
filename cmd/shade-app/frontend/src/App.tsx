@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, on, type Link, type Room } from './api'
 import { Shell } from './components/Shell'
+import { useSettled } from './components/useSettled'
 import { Home } from './screens/Home'
 import { Login } from './screens/Login'
 import { Rooms } from './screens/Rooms'
@@ -24,6 +25,7 @@ export function App() {
   const roomList = useRooms(loggedIn)
   const { rooms } = roomList
   const transfers = useTransfers(loggedIn)
+  const settled = useSettled(state)
   const [screen, setScreen] = useState<Screen>({ name: 'home' })
   // Outlives the rooms screen, which comes back from another tab on the same room.
   const [lastRoom, setLastRoom] = useState<Room | null>(null)
@@ -65,14 +67,18 @@ export function App() {
     return <Login state={state} invite={invite} roomServer={roomServer} onDropInvite={() => setInvite(null)} />
 
   const section = sectionOf(screen)
+  const sendFiles = () => {
+    transfers.show('send')
+    setScreen({ name: 'transfers' })
+  }
 
   return (
     <Shell state={state} rooms={rooms} section={section} go={setScreen}>
-      {screen.name === 'home' && <Home state={state} list={roomList} go={setScreen} />}
+      {screen.name === 'home' && <Home state={state} list={roomList} settled={settled} go={setScreen} sendFiles={sendFiles} />}
       {section === 'rooms' && (
-        <Rooms state={state} list={roomList} screen={screen} last={lastRoom} onShown={setLastRoom} go={setScreen} />
+        <Rooms state={state} list={roomList} settled={settled} screen={screen} last={lastRoom} onShown={setLastRoom} go={setScreen} />
       )}
-      {screen.name === 'transfers' && <Transfers state={state} transfers={transfers} />}
+      {screen.name === 'transfers' && <Transfers state={state} transfers={transfers} settled={settled} />}
       {screen.name === 'settings' && <Settings state={state} />}
     </Shell>
   )

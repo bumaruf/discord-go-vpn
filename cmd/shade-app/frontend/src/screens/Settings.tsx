@@ -1,6 +1,7 @@
 import { LogOut, Smartphone } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { api, errorText, type State } from '../api'
+import { api, errorReason, type State } from '../api'
+import { Avatar } from '../components/Avatar'
 import { Button } from '../components/Button'
 import { cn } from '../components/cn'
 import { LoginQRDialog } from '../components/LoginQRDialog'
@@ -24,12 +25,7 @@ export function Settings({ state }: { state: State }) {
         <div className="flex min-w-0 flex-col gap-4">
           <Group title="Conta">
             <div className="flex items-center gap-3 py-3 pr-3 pl-3.5">
-              <span
-                aria-hidden
-                className="flex size-9 shrink-0 items-center justify-center rounded-full bg-foreground text-sm font-semibold text-black"
-              >
-                {(nickname.trim()[0] ?? '?').toUpperCase()}
-              </span>
+              <Avatar self nickname={nickname} className="size-9 text-sm" />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span title={nickname} className="truncate font-medium">
                   {nickname}
@@ -110,7 +106,7 @@ function AutostartRow() {
     try {
       await api.setAutostart(next)
     } catch (err) {
-      setRefused({ on: next, why: errorText(err) })
+      setRefused({ on: next, why: errorReason(err) })
     }
     await read()
     changing.current = false

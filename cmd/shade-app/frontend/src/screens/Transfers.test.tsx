@@ -39,6 +39,7 @@ beforeEach(async () => {
   await act(async () => root.render(<App />))
 })
 afterEach(() => {
+  vi.useRealTimers()
   act(() => root.unmount())
   document.body.replaceChildren()
 })
@@ -175,7 +176,7 @@ it('answers, cancels and closes the transfer on screen', async () => {
 })
 
 it('shows where a failed transfer stopped and why', async () => {
-  const progress = { path: 'a.jpg', file: 1, files: 3, done: 15, total: 30 }
+  const progress = { done: 15, total: 30 }
   await transfers({ ...sending, stage: 'failed', error: 'a conexão caiu', progress })
   expect(text()).toContain('Parou em 50%')
   expect(text()).toContain('A conexão caiu.')
@@ -191,7 +192,7 @@ it('shows the speed of what is moving', async () => {
     await act(async () => root.render(<App />))
     const MB = 1024 * 1024
     for (let i = 0; i <= 20; i++) {
-      const progress = { path: 'a.jpg', file: 1, files: 3, done: i * MB, total: 100 * MB }
+      const progress = { done: i * MB, total: 100 * MB }
       await transfers({ ...sending, stage: 'moving', peer: 'Lia', progress })
       await act(() => vi.advanceTimersByTimeAsync(200))
     }
@@ -205,7 +206,9 @@ it.each([
   ['no_service', 'O serviço do Shade não está respondendo neste PC'],
   ['unavailable', 'Este servidor está sem salas'],
 ] as const)('says why it cannot transfer: %s', async (network, says) => {
+  vi.useFakeTimers()
   await act(async () => actor.emit('state', { ...signedIn, network: { state: network } }))
+  await act(async () => vi.advanceTimersByTime(5000))
   expect(text()).toContain(says)
   await drop()
   expect(sendFiles).not.toHaveBeenCalled()

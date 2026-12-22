@@ -1,5 +1,5 @@
 import type { Transfer } from './api'
-import { fileCount, formatBytes } from './format'
+import { fileCount, formatBytes, sentence } from './format'
 
 /** What the screen shows of a side's transfer, one step at a time. */
 export type TransferView = {
@@ -113,12 +113,6 @@ function savedText(t: Transfer): string {
   const saved = t.saved ?? []
   if (saved.length > 1) return `${saved.length} itens salvos em ${folder}`
   return `Salvo em ${[folder, ...saved].join(slash)}`
-}
-
-/** An error as a sentence: the Go side writes it to go after others. */
-export function sentence(text: string): string {
-  const started = text.charAt(0).toUpperCase() + text.slice(1)
-  return /[.!?…]$/.test(started) ? started : `${started}.`
 }
 
 function clock(iso: string): string {

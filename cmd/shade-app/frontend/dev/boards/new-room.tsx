@@ -2,7 +2,7 @@ import type { Link, RoomPreview } from '../../src/api'
 import { App } from '../../src/App'
 import type { Actor } from '../actor'
 import type { Api, Board, Boards } from '../board'
-import { signedIn } from '../samples'
+import { rooms, signedIn } from '../samples'
 
 const found: RoomPreview = { name: 'Quinta do Lethal', code: 'Q7L5NX', owner_nickname: 'Bia', members: 2, max_members: 8 }
 const refuse = (reason: string) => async () => Promise.reject(new Error(reason))
@@ -51,6 +51,7 @@ export default {
     actor.fill('Código da sala', 'https://exemplo.com'),
   ),
   link: linked({ kind: 'room', code: found.code, server: signedIn.server, server_host: signedIn.server_host }),
+  mine: linked({ kind: 'room', code: rooms[0].code, server: signedIn.server, server_host: signedIn.server_host }),
   foreign: foreign('outro.exemplo.net'),
   'foreign-long': foreign('servidor-das-salas-do-campeonato-de-sexta.jogos.exemplo.net:8443'),
 } satisfies Boards

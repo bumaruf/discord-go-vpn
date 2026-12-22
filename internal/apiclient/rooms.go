@@ -2,7 +2,6 @@ package apiclient
 
 import (
 	"context"
-	"fmt"
 	"net/url"
 )
 
@@ -110,30 +109,6 @@ func (c *Client) RotateCode(ctx context.Context, id string) (Room, error) {
 	var out Room
 	err := c.do(ctx, "POST", roomPath(id)+"/code", struct{}{}, &out)
 	return out, err
-}
-
-// Event is one line of the rooms' activity.
-type Event struct {
-	ID             string `json:"id"`
-	RoomID         string `json:"room_id"`
-	RoomName       string `json:"room_name"`
-	Kind           string `json:"kind"`
-	ActorID        string `json:"actor_id"`
-	ActorNickname  string `json:"actor_nickname"`
-	TargetID       string `json:"target_id,omitempty"`
-	TargetNickname string `json:"target_nickname,omitempty"`
-	Detail         string `json:"detail,omitempty"`
-	At             string `json:"at"`
-}
-
-type activity struct {
-	Events []Event `json:"events"`
-}
-
-func (c *Client) Activity(ctx context.Context, limit int) ([]Event, error) {
-	var out activity
-	err := c.do(ctx, "GET", fmt.Sprintf("/v2/activity?limit=%d", limit), nil, &out)
-	return out.Events, err
 }
 
 // SignupLink is what an invite link shows before signing up.

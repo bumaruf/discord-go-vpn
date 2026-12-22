@@ -21,7 +21,7 @@ const (
 	EventTransferred EventKind = "transferred"
 )
 
-// DefaultActivity is how many events the app's activity feed shows.
+// DefaultActivity is how many events the activity route answers with when asked for no number.
 const DefaultActivity = 30
 
 // Event is one line of the activity feed. Nicknames are copied in, so a line still reads

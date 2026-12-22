@@ -1,6 +1,7 @@
 import { Info } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type FormEvent } from 'react'
-import { api, errorText, type Link, type Room, type State } from '../api'
+import { api, errorReason, errorText, type Link, type Room, type State } from '../api'
+import { Avatar } from '../components/Avatar'
 import { Button } from '../components/Button'
 import { cn } from '../components/cn'
 import { Limits, serverDefaultLimit } from '../components/Limits'
@@ -14,7 +15,8 @@ import { invitationText } from '../rooms'
 
 type Dialog = {
   state: State
-  /** The person is in the room, created or joined; the rooms open on it. */
+  rooms: Room[] | null
+  /** The person is in the room, created, joined or already in it; the rooms open on it. */
   onEntered: (room: Room) => void
   onClose: () => void
 }
@@ -95,7 +97,7 @@ function Create({ state, onEntered, onClose }: Dialog) {
   )
 }
 
-function Join({ link, onEntered, onClose }: Dialog & { link?: Link }) {
+function Join({ rooms, link, onEntered, onClose }: Dialog & { link?: Link }) {
   const linked = cleanCode(link?.code ?? '')
   const [code, setCode] = useState(linked)
   const [lookup, setLookup] = useState<Lookup>(null)
@@ -104,6 +106,8 @@ function Join({ link, onEntered, onClose }: Dialog & { link?: Link }) {
   const [error, setError] = useState('')
   const field = useRef<HTMLInputElement>(null)
   const statusId = useId()
+  const mine = rooms?.find((r) => cleanCode(r.code) === code)
+  const known = mine !== undefined
   const stillOpen = useStillOpen()
 
   // A pasted link comes back as another link, maybe to the same code, over what was typed since.
@@ -120,7 +124,7 @@ function Join({ link, onEntered, onClose }: Dialog & { link?: Link }) {
 
   useEffect(() => {
     setError('')
-    if (code.length !== codeLength) {
+    if (code.length !== codeLength || known) {
       setLookup(null)
       return
     }
@@ -129,11 +133,11 @@ function Join({ link, onEntered, onClose }: Dialog & { link?: Link }) {
     api
       .previewRoom(showCode(code))
       .then((preview) => alive && setLookup({ preview }))
-      .catch((err: unknown) => alive && setLookup({ error: errorText(err) }))
+      .catch((err: unknown) => alive && setLookup({ error: errorReason(err) }))
     return () => {
       alive = false
     }
-  }, [code, attempt])
+  }, [code, known, attempt])
 
   function change(value: string) {
     setError('')
@@ -163,6 +167,7 @@ function Join({ link, onEntered, onClose }: Dialog & { link?: Link }) {
 
   async function join(e: FormEvent) {
     e.preventDefault()
+    if (mine) return onEntered(mine)
     setBusy(true)
     setError('')
     // Another link may take this one's place meanwhile.
@@ -178,7 +183,7 @@ function Join({ link, onEntered, onClose }: Dialog & { link?: Link }) {
     }
   }
 
-  const status = codeStatus(lookup)
+  const status = codeStatus(lookup, mine)
   // In the hint's place, which it corrects; under the room it is about.
   const errorInStatus = error !== '' && status.kind === 'hint'
 
@@ -193,8 +198,8 @@ function Join({ link, onEntered, onClose }: Dialog & { link?: Link }) {
           <Button variant="ghost" className="px-3.5" onClick={onClose}>
             Cancelar
           </Button>
-          <Button type="submit" disabled={busy || status.kind !== 'found'}>
-            Entrar na sala
+          <Button type="submit" disabled={busy || (status.kind !== 'found' && !mine)}>
+            {mine ? 'Abrir a sala' : 'Entrar na sala'}
           </Button>
         </>
       }
@@ -253,12 +258,7 @@ function Status({ status, onRetry }: { status: CodeStatus; onRetry: () => void }
             full ? 'border-warning-line' : 'border-line',
           )}
         >
-          <span
-            aria-hidden
-            className="flex size-8 flex-none items-center justify-center rounded-full border border-line-control bg-surface-hover text-xs font-semibold"
-          >
-            {(status.owner.trim()[0] ?? '?').toUpperCase()}
-          </span>
+          <Avatar nickname={status.owner} className="size-8 text-xs" />
           <span className="flex min-w-0 flex-col">
             <span title={status.name} className="truncate font-medium">
               {status.name}
