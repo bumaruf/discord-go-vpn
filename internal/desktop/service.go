@@ -48,7 +48,9 @@ type Discord struct {
 	Tunneled bool   `json:"tunneled"`
 	Progress string `json:"progress,omitempty"`
 	Error    string `json:"error,omitempty"`
-	Since    string `json:"since,omitempty"`
+	// Warning is a problem the tunnel runs despite.
+	Warning string `json:"warning,omitempty"`
+	Since   string `json:"since,omitempty"`
 	// RTTMs is zero while unknown. Down and Up are bytes per second, only
 	// when Metered: WireSock counts no traffic.
 	RTTMs   int64   `json:"rtt_ms"`
@@ -160,8 +162,9 @@ func (a *App) listen(conn *control.Conn) {
 			}
 			a.mu.Lock()
 			reason := ""
-			if ev.Hello.Phase == control.PhaseIdle {
-				// Idle follows a failed start: keep why it failed.
+			if ev.Hello.Phase == control.PhaseIdle && a.discord.idle() {
+				// Idle follows a failed start: keep why it failed, but not why a tunnel that
+				// was turned off had dropped.
 				reason = a.discord.Error
 			}
 			a.discord = idleDiscord(reason)
@@ -259,7 +262,8 @@ func discordFrom(prev Discord, st control.Status) Discord {
 		d.Phase = control.PhaseRunning
 	}
 	d.Label, d.Healthy = statustext.StateLabel(st.State), st.State == supervisor.StateHealthy
-	d.Tunneled, d.Progress, d.Error = st.DiscordTunneled, st.Progress, st.LastError
+	d.Tunneled, d.Progress = st.DiscordTunneled, st.Progress
+	d.Error, d.Warning = st.LastError, st.Warning
 	d.Since = ""
 	if !st.Since.IsZero() {
 		d.Since = st.Since.Format(time.RFC3339)
@@ -281,7 +285,7 @@ func networkFrom(st control.RoomsStatus) Network {
 	case roomsupervisor.StateConnecting:
 		n.State = NetworkConnecting
 	case roomsupervisor.StateConnected:
-		n.State, n.Error = NetworkConnected, ""
+		n.State = NetworkConnected
 	case roomsupervisor.StateRetrying:
 		n.State = NetworkRetrying
 	case roomsupervisor.StateUnavailable:

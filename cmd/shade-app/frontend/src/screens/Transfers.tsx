@@ -1,7 +1,7 @@
 import { ArrowDownLeft, ArrowUpRight, Check, Copy, Download, Upload, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, errorText, on, type State, type Transfer } from '../api'
-import { NetworkBanner } from '../components/NetworkBanner'
+import { NetworkNotice, NoRoomsOnServer } from '../components/NetworkNotice'
 import { PageHeader } from '../components/PageHeader'
 import { ProgressBar } from '../components/ProgressBar'
 import { Button, Card, CodeInput, CodeText, cn, Dot, ErrorText, Field, FormCard } from '../components/ui'
@@ -56,7 +56,8 @@ export function Transfers({ state }: { state: State }) {
         description="Os arquivos vão direto de um PC para o outro e nunca passam pelo servidor."
       />
 
-      {blocked && <NetworkBanner state={state} />}
+      {state.network.state === 'unavailable' && <NoRoomsOnServer />}
+      {state.network.state === 'no_service' && <NetworkNotice state={state} />}
 
       <div className={cn('grid flex-none grid-cols-2 gap-4', blocked && 'pointer-events-none opacity-50')}>
         <FormCard title="Enviar" description="Você recebe um código de 4 dígitos para passar a quem recebe.">

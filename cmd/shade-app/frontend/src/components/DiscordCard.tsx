@@ -1,76 +1,93 @@
-import { Activity, ArrowDown, ArrowUp, Power } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
-import { api, errorText, type State } from '../api'
-import { discordStats, discordStatus, type DiscordStat } from '../home'
-import { Badge, Button, Card } from './ui'
+import { RotateCw } from 'lucide-react'
+import { useRef } from 'react'
+import type { State } from '../api'
+import { tunnelMeasures, tunnelSwitch, type TunnelStatus } from '../home'
+import { serviceDown } from '../rooms'
+import { Button } from './Button'
+import { cn } from './cn'
+import { Eclipse } from './Eclipse'
+import { Measure } from './Measure'
+import { Switch, type SwitchState } from './Switch'
 
-const statIcons: Record<DiscordStat['label'], ReactNode> = {
-  RTT: <Activity className="text-muted-foreground" />,
-  Download: <ArrowDown className="text-download" />,
-  Upload: <ArrowUp className="text-upload" />,
+const looks: Record<SwitchState, string> = {
+  off: 'border-line shadow-raised',
+  connecting: 'border-line shadow-raised',
+  on: 'border-success/28 shadow-live',
+  error: 'border-danger-line shadow-raised',
 }
 
-/** The Discord tunnel: the v1 mode, still on its own. */
-export function DiscordCard({ state }: { state: State }) {
-  const [error, setError] = useState('')
-  const idle = state.discord.phase === 'idle'
-  const status = discordStatus(state, Date.now(), error)
+/** Discord's tunnel: the eclipse, its state in words, its readings and its switch. */
+export function DiscordCard({ state, tunnel, turn }: { state: State; tunnel: TunnelStatus; turn: (on: boolean) => void }) {
+  const card = useRef<HTMLElement>(null)
+  const look = tunnelSwitch[tunnel.kind]
+  const locked = serviceDown(state)
 
-  async function toggle() {
-    setError('')
-    try {
-      await (idle ? api.discordConnect() : api.discordDisconnect())
-    } catch (err) {
-      setError(errorText(err))
-    }
+  function retry() {
+    // The button leaves with the error, and would take the focus along.
+    card.current?.querySelector<HTMLElement>('[role="switch"]')?.focus()
+    turn(true)
   }
 
   return (
-    <section aria-label="Discord no túnel" className="flex-none">
-      <Card className="flex flex-col gap-4 p-4">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex min-w-0 flex-col gap-1">
-            <div className="flex items-center gap-2.5">
-              <h2 className="text-base leading-5 font-medium">Discord no túnel</h2>
-              <Badge tone={status.tone}>
-                <span className="size-1.5 rounded-full bg-current" />
-                {status.text}
-              </Badge>
-            </div>
-            <p
-              role={status.failed ? 'alert' : undefined}
-              title={status.failed ? status.description : undefined}
-              className={status.failed ? 'line-clamp-2 text-destructive' : 'text-muted-foreground'}
-            >
-              {status.description}
-            </p>
-          </div>
-          <Button
-            onClick={toggle}
-            disabled={state.network.state === 'no_service'}
-            variant={idle ? 'default' : 'outline'}
-          >
-            <Power />
-            {idle ? 'Conectar' : 'Desconectar'}
-          </Button>
-        </div>
-        <div className="grid grid-cols-3 gap-3">
-          {discordStats(state.discord).map((s) => (
-            <div key={s.label} className="flex flex-col gap-1 rounded-lg border border-muted bg-background px-3 py-2">
-              <span className="flex items-center justify-between text-xs leading-4 text-muted-foreground [&_svg]:size-3.5">
-                {s.label}
-                {statIcons[s.label]}
-              </span>
-              <span className="text-[22px] leading-6 font-semibold tracking-[-0.02em] tabular-nums">
-                {s.value}
-                {s.unit && (
-                  <span className="ml-1 text-[13px] font-normal tracking-normal text-muted-foreground">{s.unit}</span>
-                )}
-              </span>
-            </div>
+    <section
+      ref={card}
+      aria-labelledby="discord-title"
+      className={cn(
+        'relative flex min-h-[108px] shrink-0 items-center gap-4 rounded-2xl border bg-card py-1.5 pr-3 pl-[18px] transition-[border-color,box-shadow,opacity] duration-320 ease-out-soft',
+        looks[look],
+        locked && 'locked',
+      )}
+    >
+      {/* Its own layer, since a gradient doesn't fade in. */}
+      <span
+        aria-hidden
+        className={cn(
+          'pointer-events-none absolute inset-0 rounded-[inherit] bg-[radial-gradient(ellipse_at_10%_50%,rgb(69_212_131/0.1),transparent_60%)] transition-opacity duration-400 ease-out-soft',
+          look !== 'on' && 'opacity-0',
+        )}
+      />
+      <Eclipse state={look} />
+      <div className="relative flex min-w-0 flex-1 flex-col gap-[3px]">
+        <h2 id="discord-title" className="text-base leading-[22px] font-semibold tracking-[-0.01em]">
+          Discord no túnel
+        </h2>
+        <p
+          role={tunnel.failed ? 'alert' : undefined}
+          title={tunnel.line}
+          className={cn(
+            'text-[13px] wrap-anywhere leading-[18px] text-pretty transition-colors duration-240',
+            tunnel.failed ? 'text-danger' : 'text-muted-foreground',
+          )}
+        >
+          {tunnel.line}
+        </p>
+      </div>
+      {look === 'on' && (
+        <div
+          role="group"
+          aria-label="Medidas do túnel"
+          // The room all three take, so the text beside it doesn't wrap again as they come and change.
+          className="relative flex min-w-[308px] shrink-0 justify-end gap-1.5 stagger"
+        >
+          {tunnelMeasures(state.discord).map((m) => (
+            <Measure key={m.kind} {...m} />
           ))}
         </div>
-      </Card>
+      )}
+      {look === 'error' && (
+        <Button size="sm" onClick={retry} className="relative animate-enter">
+          <RotateCw />
+          Tentar de novo
+        </Button>
+      )}
+      <div className="relative flex">
+        <Switch
+          label="Discord no túnel"
+          state={look}
+          disabled={locked}
+          onChange={turn}
+        />
+      </div>
     </section>
   )
 }
