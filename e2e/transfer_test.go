@@ -214,7 +214,7 @@ func TestTransferFailsWithoutADirectPath(t *testing.T) {
 	}
 }
 
-func TestTransferCutMidwayLeavesNothingAndGoesAgainWithAnotherCode(t *testing.T) {
+func TestTransferCutMidwayGoesAgainFromTheStart(t *testing.T) {
 	r := newTransferRig(t, "envia3@e2e.test", "recebe3@e2e.test", func(_, receivePC *pc) { receivePC.slowDown(t, "16mbit") })
 	folder := r.folder(t, map[string]int{"filme.mkv": 64 * mb})
 

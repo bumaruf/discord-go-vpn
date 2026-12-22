@@ -28,6 +28,11 @@ func syncAddresses(name string, add, remove []netip.Prefix) error {
 			return err
 		}
 	}
+	if len(remove) > 0 {
+		// The kernel drops the interface's routes along with its last address, as when a
+		// transfer ends with no room on.
+		return routeSpecial(name)
+	}
 	return nil
 }
 
