@@ -12,4 +12,5 @@ Não foi você? Ignore este e-mail. Sem a sua
 autorização, ninguém entra na sua conta.
 
 --
-Shade · https://shade.bumaruf.dev
+Shade: rede privada para a turma jogar, conversar e trocar arquivos.
+https://shade.bumaruf.dev

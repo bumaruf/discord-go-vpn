@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { TAGLINE } from '@/lib/product'
 import { accessKeyDeletionText, accessKeyMessage } from './access-key-texts'
 
 describe('accessKeyDeletionText', () => {
@@ -22,7 +23,7 @@ describe('accessKeyDeletionText', () => {
 describe('accessKeyMessage', () => {
   it('says what Shade is, where to download it, and ends in the key', () => {
     const message = accessKeyMessage('SHADE-RE5T-SMNJ-H8QB')
-    expect(message).toContain('o Discord por um túnel só dele')
+    expect(message).toContain(TAGLINE)
     expect(message).toContain('https://shade.bumaruf.dev')
     expect(message).toMatch(/\nSHADE-RE5T-SMNJ-H8QB$/)
   })

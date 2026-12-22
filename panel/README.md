@@ -1,6 +1,6 @@
 # Painel
 
-Interface web de administração da VPN: gerar convites, ver quem está conectado,
+Interface web de administração do Shade: gerar convites, ver quem está conectado,
 bloquear dispositivos e revogar acessos. **Next.js num Cloudflare Worker (OpenNext),
 MongoDB no Atlas.**
 
@@ -19,7 +19,7 @@ MongoDB no Atlas.**
 
 ## O modelo
 
-**Na v2, quem usa a VPN tem uma conta.** O admin cria uma **chave de
+**Na v2, quem usa o Shade tem uma conta.** O admin cria uma **chave de
 acesso** (`SHADE-XXXX-XXXX-XXXX`, individual ou de grupo, com número de pessoas e
 validade) e manda com a mensagem pronta; quem recebe instala o app, digita o
 e-mail e a chave. Depois, entra só com o e-mail em qualquer PC: o servidor manda um

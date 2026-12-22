@@ -1,7 +1,8 @@
 # App Android
 
-O cliente do Shade para Android. Ele põe **só o Discord** dentro do
-túnel WireGuard; o resto do celular continua na rede normal.
+O Shade no Android. No celular ele faz uma coisa: põe **só o Discord** dentro do
+túnel WireGuard; o resto do celular continua na rede normal. As salas e os
+arquivos ficam no app do PC.
 
 ## Sumário
 

@@ -1,13 +1,12 @@
 <!doctype html>
-<!-- Launch day: remove data-downloads="soon". README.md, Lançando os downloads do site. -->
-<html lang="pt-BR" data-downloads="soon">
+<html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Shade: só o Discord pela VPN</title>
+    <title>Shade: rede privada para a turma jogar, conversar e trocar arquivos</title>
     <meta
       name="description"
-      content="O Shade põe só o Discord na VPN. O resto do PC segue na rede normal, com salas que funcionam como uma LAN e arquivos direto entre PCs."
+      content="O Shade junta os amigos em salas que funcionam como uma rede local, manda arquivos direto do seu PC por um link e leva o Discord por um túnel só dele. O resto do PC continua na rede normal."
     />
     <meta name="theme-color" content="#000000" />
     <meta name="color-scheme" content="dark" />
@@ -17,15 +16,15 @@
     <meta property="og:locale" content="pt_BR" />
     <meta property="og:site_name" content="Shade" />
     <meta property="og:url" content="https://shade.bumaruf.dev/" />
-    <meta property="og:title" content="Shade: só o Discord pela VPN" />
+    <meta property="og:title" content="Shade: rede privada para a turma jogar, conversar e trocar arquivos" />
     <meta
       property="og:description"
-      content="O resto do PC segue na rede normal. Com salas que funcionam como uma LAN e arquivos direto entre PCs."
+      content="O Shade junta os amigos em salas que funcionam como uma rede local, manda arquivos direto do seu PC por um link e leva o Discord por um túnel só dele. O resto do PC continua na rede normal."
     />
     <meta property="og:image" content="https://shade.bumaruf.dev/og.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Só o Discord passa pela VPN." />
+    <meta property="og:image:alt" content="A rede privada da sua turma." />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preload" href="/fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/style.css" />
@@ -82,6 +81,17 @@
         <rect x="14" y="5" width="4" height="14" rx="1"></rect>
       </symbol>
       <symbol id="play" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"></path></symbol>
+      <symbol id="flask" class="line" viewBox="0 0 24 24">
+        <path
+          d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"
+        ></path>
+        <path d="M6.453 15h11.094"></path>
+        <path d="M8.5 2h7"></path>
+      </symbol>
+      <symbol id="link" class="line" viewBox="0 0 24 24">
+        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+      </symbol>
       <clipPath id="sun"><circle cx="12" cy="12" r="7.95"></circle></clipPath>
     </svg>
 
@@ -94,7 +104,7 @@
         >
         <nav aria-label="Seções">
           <a class="button button-ghost press" href="#como-funciona">Como funciona</a>
-          <a class="button button-outline press" data-when="launched" href="#baixar"
+          <a class="button button-outline press" href="#baixar"
             ><svg width="15" height="15" aria-hidden="true"><use href="#download"></use></svg>Baixar</a
           >
         </nav>
@@ -104,7 +114,7 @@
     <main>
       <section id="inicio" class="hero" aria-labelledby="hero-title">
         <a class="news press" href="#mudou">
-          Usava o Shade antes? Veja o que muda
+          Usava o Shade antes? Veja o que mudou
           <span class="news-arrow" aria-hidden="true"
             ><svg width="13" height="13" aria-hidden="true"><use href="#arrow-right"></use></svg
           ></span>
@@ -122,35 +132,13 @@
           </svg>
         </div>
 
-        <h1 id="hero-title">Só o Discord passa pela VPN.</h1>
+        <h1 id="hero-title">A rede privada da sua turma.</h1>
         <p class="lead">
-          O resto do PC segue na rede normal: jogos, navegador e downloads. E dá para jogar com os amigos numa sala que
-          funciona como uma LAN e mandar arquivos direto de um PC para o outro.
+          Jogue com os amigos numa sala que funciona como uma LAN, mande arquivos direto do seu PC por um link e leve o
+          Discord por um túnel só dele. O resto do PC continua na rede normal.
         </p>
 
-        <section class="soon" data-when="soon" aria-labelledby="soon-title">
-          <h2 id="soon-title">Em breve</h2>
-          <p>O download ainda não abriu.</p>
-          <ul>
-            <li>
-              <h3>Windows</h3>
-              <p>Windows 10 e 11, também em ARM</p>
-              <span class="badge" data-for="windows">seu sistema</span>
-            </li>
-            <li>
-              <h3>Linux</h3>
-              <p>Qualquer distro, em PCs x64</p>
-              <span class="badge" data-for="linux">seu sistema</span>
-            </li>
-            <li>
-              <h3>Android</h3>
-              <p>O Discord do celular no túnel</p>
-              <span class="badge" data-for="android">seu sistema</span>
-            </li>
-          </ul>
-        </section>
-
-        <div id="baixar" class="get" data-when="launched">
+        <div id="baixar" class="get">
           <a
             class="button button-primary button-large press"
             data-for="windows"
@@ -167,7 +155,9 @@
           >
             <svg width="18" height="18" aria-hidden="true"><use href="#download"></use></svg>Baixar para Android
           </a>
-          <p class="note" data-for="android">Arquivo APK: o Android pede para permitir a instalação.</p>
+          <p class="note" data-for="android">
+            No celular, o Shade leva só o Discord pelo túnel. É um APK: o Android pede para permitir a instalação.
+          </p>
 
           <div class="command" data-for="linux">
             <code data-command
@@ -286,7 +276,7 @@
                   <span class="download-kind">.apk</span>
                   <svg width="15" height="15" aria-hidden="true"><use href="#download"></use></svg>
                 </a>
-                <p>Para entrar no celular, leia o QR que o Shade mostra no PC.</p>
+                <p>Só o túnel do Discord. Para entrar no celular, leia o QR que o Shade mostra no PC.</p>
               </section>
             </div>
             <a class="quiet-link" href="https://github.com/bumaruf/shade/releases/latest"
@@ -297,32 +287,84 @@
         </div>
 
         <p class="invite-only">
-          <svg width="15" height="15" aria-hidden="true"><use href="#lock"></use></svg>Conta nova só com um link de
-          convite.
+          <svg width="15" height="15" aria-hidden="true"><use href="#lock"></use></svg>Conta nova só com uma chave de
+          acesso.
         </p>
       </section>
 
-      <section id="features" class="features" aria-labelledby="features-title" data-reveal>
+      <section class="trio" aria-labelledby="trio-title" data-reveal>
+        <h2 id="trio-title">Três coisas que o Shade faz.</h2>
+        <ul>
+          <li>
+            <div class="scene" aria-hidden="true">
+              <div class="scene-card">
+                <span class="scene-title">Sexta do Valheim</span>
+                <span class="scene-row"><i class="dot"></i>Você<code>10.20.3.4</code></span>
+                <span class="scene-row"><i class="dot"></i>Lia<code>10.20.3.1</code></span>
+                <span class="scene-row"><i class="dot"></i>Caio<code>10.20.3.2</code></span>
+              </div>
+            </div>
+            <h3>Salas para jogar</h3>
+            <p>
+              Crie uma sala, mande o código e joguem como se estivessem na mesma casa. Jogos que procuram partidas na
+              rede local também funcionam.
+            </p>
+          </li>
+          <li>
+            <div class="scene" aria-hidden="true">
+              <div class="scene-card">
+                <span class="scene-link"
+                  ><svg width="14" height="14"><use href="#link"></use></svg><code>shade.bumaruf.dev/share#…</code></span
+                >
+                <span class="scene-file">viagem.zip<code>340 MB</code></span>
+                <span class="scene-bar"></span>
+                <span class="scene-ends"><span>seu PC</span><span>navegador de quem recebe</span></span>
+              </div>
+            </div>
+            <div class="trio-name">
+              <h3>Arquivos por link</h3>
+              <span class="experimental"
+                ><svg width="13" height="13" aria-hidden="true"><use href="#flask"></use></svg>Experimental</span
+              >
+            </div>
+            <p>
+              Escolha um arquivo e mande o link. Quem recebe baixa pelo navegador, direto do seu PC, sem conta e sem
+              instalar nada. Deixe o Shade aberto até o download acabar. Em algumas redes, ainda não funciona.
+            </p>
+          </li>
+          <li>
+            <div class="scene" aria-hidden="true">
+              <div class="scene-card">
+                <span class="scene-route" data-tunnel
+                  ><svg width="16" height="16"><use href="#mark"></use></svg>Discord<i></i><span>túnel</span></span
+                >
+                <span class="scene-route">Downloads<i></i><span>rede normal</span></span>
+                <span class="scene-route">Navegador<i></i><span>rede normal</span></span>
+              </div>
+            </div>
+            <h3>Discord no túnel</h3>
+            <p>
+              Mensagens, voz e vídeo do Discord saem por um túnel só dele, sem mexer no resto do PC. É a parte que também
+              funciona no Android.
+            </p>
+          </li>
+        </ul>
+      </section>
+
+      <section class="features" aria-labelledby="features-title" data-reveal>
         <div class="features-text">
-          <h2 id="features-title">Um interruptor para cada coisa.</h2>
-          <p class="features-lead">Você liga só o que for usar agora. O que fica desligado não muda nada no PC.</p>
+          <h2 id="features-title">Ligue só o que for usar.</h2>
+          <p class="features-lead">
+            Cada sala tem o seu interruptor, e o Discord tem o dele. O que fica desligado não muda nada no PC.
+          </p>
           <ul>
             <li>
-              <span class="tile" data-tile="discord" data-lit aria-hidden="true"
-                ><svg width="18" height="18" aria-hidden="true"><use href="#mark"></use></svg
-              ></span>
-              <div>
-                <h3>Discord no túnel</h3>
-                <p>Mensagens, voz e vídeo saem pelo túnel. Jogos e o resto do PC, não.</p>
-              </div>
-            </li>
-            <li>
-              <span class="tile" data-tile="rooms" data-lit aria-hidden="true"
+              <span class="tile" aria-hidden="true"
                 ><svg width="18" height="18" aria-hidden="true"><use href="#people"></use></svg
               ></span>
               <div>
-                <h3>Salas como uma LAN</h3>
-                <p>Crie uma sala, mande o código e joguem como se estivessem na mesma casa.</p>
+                <h3>Mais de uma sala ao mesmo tempo</h3>
+                <p>Em cada uma você tem um IP, e só alcança quem está nela.</p>
               </div>
             </li>
             <li>
@@ -330,8 +372,8 @@
                 ><svg width="18" height="18" aria-hidden="true"><use href="#upload"></use></svg
               ></span>
               <div>
-                <h3>Arquivos direto entre PCs</h3>
-                <p>Um código de 4 dígitos e os arquivos vão de um PC para o outro, sem passar pelo servidor.</p>
+                <h3>Arquivos não precisam de interruptor</h3>
+                <p>O link funciona com as salas e o túnel ligados ou desligados.</p>
               </div>
             </li>
             <li>
@@ -339,8 +381,8 @@
                 ><svg width="18" height="18" aria-hidden="true"><use href="#phone"></use></svg
               ></span>
               <div>
-                <h3>No celular também</h3>
-                <p>No Android, o Discord do celular vai pelo túnel. Para entrar, leia o QR do Shade no PC.</p>
+                <h3>No celular, só o Discord</h3>
+                <p>O app para Android entra na sua conta lendo o QR que o Shade mostra no PC.</p>
               </div>
             </li>
           </ul>
@@ -399,11 +441,11 @@
               data-state="on"
               data-off="Desligada · Lia e Caio online"
               data-connecting="Conectando…"
-              data-on="Conectada · seu IP 10.77.3.4"
+              data-on="Conectada · seu IP 10.20.3.4"
             >
               <div class="demo-text">
                 <span class="demo-name">Sexta do Valheim</span>
-                <span class="demo-line"><span data-line>Conectada · seu IP 10.77.3.4</span></span>
+                <span class="demo-line"><span data-line>Conectada · seu IP 10.20.3.4</span></span>
               </div>
               <button
                 class="switch press"
@@ -423,7 +465,7 @@
               data-state="off"
               data-off="Desligada · Duda online"
               data-connecting="Conectando…"
-              data-on="Conectada · seu IP 10.77.8.2"
+              data-on="Conectada · seu IP 10.20.8.2"
             >
               <div class="demo-text">
                 <span class="demo-name">CS de domingo</span>
@@ -456,23 +498,27 @@
               <span class="mono-label">01</span>
               <h3>Instale</h3>
               <p>
-                Baixe para o seu sistema e abra. Ele pede permissão de administrador uma vez e depois se atualiza
-                sozinho.
+                Baixe para o seu sistema e abra. No PC, ele pede permissão de administrador uma vez e depois se
+                atualiza sozinho.
               </p>
             </li>
             <li>
               <span class="mono-label">02</span>
-              <h3>Abra o seu link de convite</h3>
+              <h3>Entre com o seu e-mail</h3>
               <p>
-                O link abre o Shade para você criar a conta com o seu e-mail. Sem senha: para entrar, você
-                autoriza pelo e-mail.
+                Na primeira vez, o Shade pede a chave de acesso que te mandaram. Sem senha: chega um código no
+                e-mail, e você digita no app.
               </p>
-              <p class="step-note">Já tem conta? Abra o Shade e entre com o seu e-mail.</p>
+              <p class="step-note">Já tem conta? É só o e-mail e o código, em qualquer PC.</p>
             </li>
             <li>
               <span class="mono-label">03</span>
-              <h3>Ligue o Discord no túnel</h3>
-              <p>Um interruptor no Início. O Discord reabre dentro do túnel e pronto. As salas ligam do mesmo jeito.</p>
+              <h3>Use o que quiser</h3>
+              <p>
+                Entre numa sala com o código dela, mande um arquivo por link ou ligue o Discord, que reabre dentro do
+                túnel. Tudo na mesma janela.
+              </p>
+              <p class="step-note">No Android, é só o Discord: entre lendo o QR que o Shade mostra no PC.</p>
             </li>
           </ol>
         </div>
@@ -486,14 +532,13 @@
           </div>
           <div class="changed-text">
             <p>
-              No PC, a versão nova entra com uma conta, e nela o token antigo (o que começa com <code>dgv1_</code>)
-              deixa de valer.
+              Agora cada pessoa tem a sua conta no Shade, e para criar a sua basta o e-mail: o acesso que você já tinha
+              no PC vale como chave.
             </p>
             <p>
-              <span data-when="soon">Quando a versão nova sair, instale por cima da antiga</span
-              ><span data-when="launched">Instale esta versão por cima da antiga</span> e peça a quem te convidou um link de convite para criar a sua
-              conta. O app avisa isso também na tela de entrada. Depois, o túnel do Discord liga como antes, e as salas
-              e os arquivos vêm junto.
+              Instale esta versão por cima da antiga, abra e digite o código que chega no e-mail. O túnel do Discord
+              liga como antes, e as salas e os arquivos vêm junto. Se o app pedir uma chave, cole o token antigo (o que
+              começa com <code>dgv1_</code>).
             </p>
           </div>
         </div>
@@ -507,12 +552,9 @@
           </g>
           <circle cx="12" cy="12" r="8" fill="none" stroke="#ededed" stroke-width="1.2"></circle>
         </svg>
-        <h2 id="closing-title">
-          <span data-when="soon">Em breve no Windows, no Linux e no Android.</span
-          ><span data-when="launched">Com o convite na mão, falta só instalar.</span>
-        </h2>
-        <p>Sem convite? Peça a quem te falou do Shade.</p>
-        <div class="closing-actions" data-when="launched">
+        <h2 id="closing-title">Com a chave na mão, falta só instalar.</h2>
+        <p>Sem chave? Peça a quem te falou do Shade.</p>
+        <div class="closing-actions">
           <a
             class="button button-primary button-large press"
             data-for="windows"
@@ -548,7 +590,7 @@
         >
         <span>shade.bumaruf.dev</span>
         <nav aria-label="Rodapé">
-          <a class="quiet-link" data-when="launched" href="https://github.com/bumaruf/shade/releases/latest"
+          <a class="quiet-link" href="https://github.com/bumaruf/shade/releases/latest"
             >Todas as versões</a
           >
           <a class="quiet-link" href="https://github.com/bumaruf/shade">Código no GitHub</a>

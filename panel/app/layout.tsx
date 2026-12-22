@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: 'Painel Shade',
-  description: 'Monitoramento e administração do servidor WireGuard',
+  description: 'Administração do servidor do Shade: contas, dispositivos, salas e consumo.',
   robots: { index: false, follow: false },
 }
 
