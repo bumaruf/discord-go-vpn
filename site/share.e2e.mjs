@@ -1,6 +1,6 @@
 // The share page in a real Chromium, against the real Go sender and the real routes:
-//   npm run e2e                 what CI runs
-//   SHARE_SIZE=3221225472 node --test --test-name-pattern=whole share.e2e.mjs   a large file and the tab's memory
+//   npm run e2e
+//   SHARE_SIZE=1073741824 node --test --test-name-pattern=whole share.e2e.mjs   a large file and the tab's memory
 // Uses Playwright's Chromium, or the one in CHROMIUM. The page comes from wrangler, so its headers
 // are the published ones; everything it leaves behind goes with a temporary folder.
 import assert from 'node:assert/strict'
@@ -168,7 +168,8 @@ test('a file arrives whole, with the tab holding little of it', async (t) => {
         `peak memory: tab ${peak('tab')} MB, browser ${peak('browser')} MB`,
     )
     t.diagnostic(`tab memory over time (MB): ${known.filter((_, i) => i % Math.ceil(known.length / 20) === 0).map((s) => Math.round(s.tab / MB)).join(' ')}`)
-    assert.ok(peak('tab') < 600, 'the tab held on to the file')
+    const growth = peak('tab') - Math.round(known[0].tab / MB)
+    assert.ok(growth < 250, `the tab grew by ${growth} MB`)
   }
 })
 
@@ -183,6 +184,81 @@ test('without access to the disk, the browser downloads it from memory', { skip:
   assert.equal(download.suggestedFilename(), name)
   assert.equal(await hashOf(await download.path()), await hashOf(file))
   assert.deepEqual(problems, [])
+})
+
+/** Lets a test speak to the page as an app that isn't ours, and change what ours says. */
+async function hostile(context) {
+  await context.addInitScript(() => {
+    const create = RTCPeerConnection.prototype.createDataChannel
+    RTCPeerConnection.prototype.createDataChannel = function (...args) {
+      const channel = create.apply(this, args)
+      window.hear = (message) => channel.onmessage({ data: JSON.stringify(message) })
+      return channel
+    }
+  })
+}
+
+test('what the app would never say does not fool the page', async (t) => {
+  await newLink()
+  const { page, context } = await browse(t)
+  await hostile(context)
+  const heading = page.locator('#title')
+  for (const message of [
+    { type: 'stop', reason: 'done' },
+    { type: 'file', name: 'outro.exe', size: 1 },
+    { type: 'end', sha256: 'x' },
+  ]) {
+    await page.goto('about:blank')
+    await page.goto(`${site}/share#${fragment}`)
+    await title(page, name)
+    await page.evaluate((m) => window.hear(m), message)
+    assert.equal(await heading.textContent(), 'O app de quem enviou não abriu a conexão', JSON.stringify(message))
+    await page.getByRole('button', { name: 'Tentar de novo' }).waitFor()
+  }
+})
+
+test('a browser that cannot hold the file tells both sides', async (t) => {
+  await newLink()
+  const { page, context } = await browse(t, { disk: false })
+  await context.addInitScript(() => {
+    const parse = JSON.parse
+    JSON.parse = (text) => {
+      const value = parse(text)
+      return value?.type === 'file' ? { ...value, size: 501 * 1024 * 1024 } : value
+    }
+  })
+  await page.goto(`${site}/share#${fragment}`)
+  await title(page, 'Este navegador não guarda um arquivo deste tamanho')
+  assert.equal((await heard('ended')).outcome, 'too_large')
+})
+
+test('another link in the same tab takes the place of the first', async (t) => {
+  await newLink()
+  const { page } = await browse(t)
+  let asked
+  const waiting = new Promise((resolve) => (asked = resolve))
+  await page.route('**/v2/links/**', () => asked(), { times: 1 })
+  await page.clock.install()
+  await page.goto(`${site}/share#${'A'.repeat(22)}.${'B'.repeat(43)}`)
+  await page.clock.fastForward(3100)
+  await waiting
+  await page.evaluate((hash) => (location.hash = hash), fragment)
+  await title(page, name)
+  await page.clock.fastForward(60_000)
+  assert.equal(await page.locator('#title').textContent(), name)
+})
+
+test('the sender offline is a retry away, and the page fits a phone', async (t) => {
+  await newLink()
+  const { page } = await browse(t, { width: 360, height: 700 })
+  await page.route('**/v2/links/**', (route) => route.fulfill({ status: 409, headers: { 'Access-Control-Allow-Origin': '*' } }), { times: 1 })
+  await page.goto(`${site}/share#${fragment}`)
+  await title(page, 'Quem enviou está offline')
+  for (const text of ['Experimental', 'veem o IP um do outro', 'precisa deixar o Shade aberto']) await page.getByText(text).first().waitFor()
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the page scrolls sideways')
+  await page.unrouteAll()
+  await page.getByRole('button', { name: 'Tentar de novo' }).click()
+  await title(page, name)
 })
 
 test('a wrong secret is refused and the link still works', async (t) => {

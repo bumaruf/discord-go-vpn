@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, errorText, on, type ShareLink } from './api'
+import { api, on, type ShareLink } from './api'
+import { useAct } from './components/useAct'
 import { withSample, type Sample } from './transfer'
 
 /** The share link Go has open, and what the person asks of it. */
 export function useShareLink() {
   const [link, setLink] = useState<ShareLink | null>(null)
   const [samples, setSamples] = useState<Sample[]>([])
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const { busy, error, act } = useAct()
   const sent = useRef(0)
 
   useEffect(() => {
@@ -28,18 +28,6 @@ export function useShareLink() {
       off()
     }
   }, [])
-
-  async function act(call: () => Promise<unknown>) {
-    setBusy(true)
-    setError('')
-    try {
-      await call()
-    } catch (err) {
-      setError(errorText(err))
-    } finally {
-      setBusy(false)
-    }
-  }
 
   return {
     link,

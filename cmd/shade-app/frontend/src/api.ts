@@ -111,7 +111,7 @@ export type Transfer = {
   error?: string
 }
 
-export type ShareOutcome = 'done' | 'cancelled' | 'refused' | 'no_path' | 'dropped' | 'file_changed' | 'disk'
+export type ShareOutcome = 'done' | 'cancelled' | 'refused' | 'no_path' | 'dropped' | 'file_changed' | 'disk' | 'too_large'
 
 /** How a download through a share link went, for the person's report. */
 export type ShareResult = {
@@ -127,7 +127,7 @@ export type ShareResult = {
 
 /** A link that sends one file to a browser. */
 export type ShareLink = {
-  stage: 'preparing' | 'ready' | 'opened' | 'sending' | 'failed'
+  stage: 'preparing' | 'ready' | 'opened' | 'sending' | 'ended' | 'failed'
   url?: string
   expires_at?: string
   name: string
@@ -183,7 +183,6 @@ export const api = {
   dismissTransfer: (id: string): Promise<void> => core('DismissTransfer', id),
   currentShareLink: (): Promise<ShareLink | null> => core('CurrentShareLink'),
   startShareLink: (path: string): Promise<void> => core('StartShareLink', path),
-  /** Ends the link and a download under way, or takes a failed one off the screen. */
   closeShareLink: (): Promise<void> => core('CloseShareLink'),
   /** Asks for files in the system's dialog; none when the person cancels. */
   pickFiles: async (): Promise<string[]> => (await shell('PickFiles')) ?? [],

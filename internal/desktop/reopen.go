@@ -35,6 +35,10 @@ func (a *App) reopenFor(service string) bool {
 	win, screen := a.window, a.screen
 	want := win != nil && !a.reopenTried && release(a.version) && release(service) &&
 		service != a.version && service != a.reopenedFor
+	if want && a.shareOpen() {
+		// The link dies with this window; the reopen waits for its end.
+		a.reopenPending, want = service, false
+	}
 	if want {
 		a.reopenTried = true
 	}
@@ -47,6 +51,16 @@ func (a *App) reopenFor(service string) bool {
 		screen = ""
 	}
 	return win.Reopen(hidden, []string{ReopenedEnv + "=" + service, ScreenEnv + "=" + screen}) == nil
+}
+
+func (a *App) reopenAfterShare() {
+	a.mu.Lock()
+	service := a.reopenPending
+	a.reopenPending = ""
+	a.mu.Unlock()
+	if service != "" {
+		a.reopenFor(service)
+	}
 }
 
 func release(version string) bool { return version != "" && version != "dev" }

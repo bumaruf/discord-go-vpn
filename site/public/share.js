@@ -9,7 +9,9 @@ import {
   memorySink,
   offerMAC,
   readLink,
+  readMessage,
   report,
+  say,
   serverFor,
 } from '/share-link.js'
 
@@ -22,6 +24,7 @@ const connectWait = 28_000
 const goodbyeWait = 500
 const speedWindow = 3000
 
+// What style.css hides without a script shows, as main.js does it.
 document.documentElement.dataset.system = 'share'
 const $ = (id) => document.getElementById(id)
 const canWriteToDisk = 'showSaveFilePicker' in window
@@ -29,7 +32,7 @@ const browser = browserName(navigator.userAgent)
 
 /** Every way it ends: what the page says, whether trying again may help and what the report calls it. */
 const endings = {
-  done: { title: 'Pronto', text: 'O arquivo chegou inteiro.', outcome: 'chegou inteiro' },
+  done: { title: 'Pronto', outcome: 'chegou inteiro' },
   cancelled: { title: 'Download cancelado', text: 'O que já tinha baixado foi apagado.', retry: true, outcome: 'cancelado por quem baixa' },
   sender_cancelled: { title: 'Quem enviou encerrou o link', text: 'Peça outro link para baixar o arquivo.', outcome: 'cancelado por quem envia' },
   replaced: { title: 'O link foi aberto em outro lugar', text: 'Só uma página por vez recebe o arquivo.', retry: true, outcome: 'aberto em outro lugar' },
@@ -84,6 +87,7 @@ function show(state, title, text, buttons = []) {
   $('text').textContent = text
   $('announcement').textContent = `${title}. ${text}`
   $('progress').hidden = state !== 'downloading'
+  $('hash').hidden = true
   $('report-note').hidden = !buttons.includes('copy-report')
   const focused = document.activeElement
   for (const id of ['download-button', 'retry', 'cancel', 'copy-report']) $(id).hidden = !buttons.includes(id)
@@ -102,8 +106,10 @@ class Visit {
   #file
   #download
   #startedAt
+  #sha256
   #samples = []
   #ended = false
+  #picking = false
 
   constructor(link) {
     this.#link = link
@@ -162,13 +168,13 @@ class Visit {
       this.#progress()
       return
     }
-    const message = JSON.parse(data)
-    if (message.type === 'file') this.#ready(message)
-    if (message.type === 'end') {
-      this.details.sha256 = message.sha256
-      this.#download?.end()
-    }
-    if (message.type === 'stop') this.end({ cancelled: 'sender_cancelled' }[message.reason] ?? message.reason)
+    const message = readMessage(data)
+    if (message?.type === 'file' && !this.#file) this.#ready(message)
+    else if (message?.type === 'end' && this.#download) {
+      this.#sha256 = message.sha256
+      this.#download.end()
+    } else if (message?.type === 'stop') this.end(message.reason === 'cancelled' ? 'sender_cancelled' : message.reason)
+    else this.end('failed')
   }
 
   #ready({ name, size, connection }) {
@@ -181,6 +187,8 @@ class Visit {
 
   /** Runs inside the click, which the picker requires. */
   async start() {
+    if (this.#picking) return
+    this.#picking = true
     let sink
     try {
       sink = canWriteToDisk
@@ -190,14 +198,16 @@ class Visit {
       // Closing the picker leaves the button there.
       if (err.name !== 'AbortError') this.end('disk')
       return
+    } finally {
+      this.#picking = false
     }
-    if (this.#ended) return sink.abort()
-    this.#download = new Download({ size: this.#file.size, sink, say: (message) => this.#say(message) })
+    if (this.#ended) return sink.abort().catch(() => {})
+    this.#download = new Download({ size: this.#file.size, sink, tell: (message) => this.#tell(message) })
     this.#download.finished.then((how) => this.end(how))
     this.#startedAt = performance.now()
     show('downloading', this.#file.name, 'Deixe esta página aberta até acabar.', ['cancel'])
     this.#progress()
-    this.#say({ type: 'start', browser })
+    this.#tell(say.start(browser))
   }
 
   #progress() {
@@ -211,9 +221,9 @@ class Visit {
     const { size } = this.#file
     const first = this.#samples[0]
     const speed = now > first.at ? (received - first.received) / ((now - first.at) / 1000) : 0
-    const share = size === 0 ? 1 : received / size
-    $('bar').value = share
-    $('percent').textContent = `${Math.floor(share * 100)}%`
+    const fraction = size === 0 ? 1 : received / size
+    $('bar').value = fraction
+    $('percent').textContent = `${Math.floor(fraction * 100)}%`
     $('speed').textContent = [
       `${formatBytes(received)} de ${formatBytes(size)}`,
       speed > 0 && `${formatBytes(speed)}/s`,
@@ -223,7 +233,7 @@ class Visit {
       .join(' · ')
   }
 
-  #say(message) {
+  #tell(message) {
     if (this.#channel.readyState === 'open') this.#channel.send(JSON.stringify(message))
   }
 
@@ -232,15 +242,19 @@ class Visit {
     this.end(this.#file ? 'dropped' : 'no_path')
   }
 
-  /** Ends the visit for good; how is a key of endings. */
-  end(how) {
-    if (this.#ended) return
+  #finish(how) {
     this.#ended = true
     clearTimeout(this.#timeout)
     this.#request.abort()
-    if (how === 'cancelled') this.#say({ type: 'stop', reason: 'cancelled' })
-    if (how === 'disk') this.#say({ type: 'stop', reason: 'disk' })
     this.#download?.stop(how)
+  }
+
+  /** Ends the visit for good; how is a key of endings. */
+  end(how) {
+    // The file is all here: how its download finishes is what counts.
+    if (this.#ended || this.#download?.closing) return
+    this.#finish(how)
+    if (['cancelled', 'disk', 'too_large'].includes(how)) this.#tell(say.stop(how, browser))
     setTimeout(() => this.#pc.close(), goodbyeWait)
 
     const ending = endings[how] ?? endings.dropped
@@ -254,12 +268,15 @@ class Visit {
         ? `${this.#file.name} chegou inteiro${canWriteToDisk ? ' na pasta que você escolheu' : ' e está nos downloads do navegador'}.`
         : ending.text
     show(how === 'done' ? 'done' : 'ended', ending.title, text, [...(ending.retry ? ['retry'] : []), 'copy-report'])
+    $('hash').querySelector('code').textContent = this.#sha256 ?? ''
+    $('hash').hidden = how !== 'done'
   }
 
   /** The page is going away: the app hears it now rather than when the connection times out. */
   leave() {
     if (this.#ended) return
-    this.#say({ type: 'stop', reason: 'cancelled' })
+    this.#finish('cancelled')
+    this.#tell(say.stop('cancelled', browser))
     this.#pc.close()
   }
 }

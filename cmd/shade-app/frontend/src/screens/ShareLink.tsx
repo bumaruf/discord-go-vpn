@@ -12,7 +12,7 @@ import { useNow } from '../components/useNow'
 import { formatBytes, sentence } from '../format'
 import { resultText, shareReport, validUntil } from '../shareLink'
 import { useAppState } from '../store'
-import { speed } from '../transfer'
+import { speed, type Sample } from '../transfer'
 import { useShareLink } from '../useShareLink'
 
 /** Send one file to a browser by link. idle: no transfer is on the screen, so the offer to make a link fits. */
@@ -51,22 +51,31 @@ export function ShareLink({ idle }: { idle: boolean }) {
       </p>
 
       {!link && <Idle busy={busy} pick={pick} />}
-      {link && link.stage !== 'failed' && <Open link={link} speed={samples} busy={busy} close={close} />}
-      {link?.stage === 'failed' && (
+      {link && !over(link) && <Open link={link} samples={samples} busy={busy} close={close} />}
+      {link && over(link) && (
         <Row action={<Button variant="outline" size="sm" busy={busy} onClick={close}>Fechar</Button>}>
-          <span className="text-[13px] leading-[18px] text-danger">{sentence(link.error || 'o link caiu')}</span>
+          <span title={link.name} className="truncate font-medium">
+            {link.name}
+          </span>
+          {link.stage === 'failed' && (
+            <span className="text-[13px] leading-[18px] text-danger">{sentence(link.error || 'o link caiu')}</span>
+          )}
         </Row>
       )}
+      {link?.last && link.stage !== 'sending' && <Last link={link} />}
       <ErrorLine>{error}</ErrorLine>
     </section>
   )
 }
+
+const over = (link: Link) => link.stage === 'failed' || link.stage === 'ended'
 
 const stages = {
   preparing: 'Gerando o link…',
   ready: 'Esperando alguém abrir o link…',
   opened: 'Abriram o link. Falta a pessoa clicar em Baixar.',
   sending: 'Enviando para o navegador',
+  ended: 'Envio cancelado e link encerrado.',
 }
 
 function announcement(link: Link): string {
@@ -97,7 +106,7 @@ function Idle({ busy, pick }: { busy: boolean; pick: () => void }) {
   )
 }
 
-function Open({ link, speed: samples, busy, close }: { link: Link; speed: Parameters<typeof speed>[0]; busy: boolean; close: () => void }) {
+function Open({ link, samples, busy, close }: { link: Link; samples: Sample[]; busy: boolean; close: () => void }) {
   const { copy } = useCopy()
   const sending = link.stage === 'sending'
   async function copyLink() {
@@ -105,7 +114,7 @@ function Open({ link, speed: samples, busy, close }: { link: Link; speed: Parame
   }
   async function end() {
     await close()
-    toast(sending ? 'Envio cancelado e link encerrado' : 'Link encerrado')
+    if (!sending) toast('Link encerrado')
   }
   return (
     <>
@@ -158,12 +167,11 @@ function Open({ link, speed: samples, busy, close }: { link: Link; speed: Parame
           Deixe o app aberto até o download acabar. Você e quem baixa veem o IP um do outro.
         </p>
       )}
-      {link.last && !sending && <Last link={link} />}
     </>
   )
 }
 
-function Sending({ link, samples }: { link: Link; samples: Parameters<typeof speed>[0] }) {
+function Sending({ link, samples }: { link: Link; samples: Sample[] }) {
   const now = useNow()
   const percent = link.size ? Math.floor((link.sent / link.size) * 100) : 0
   const rate = speed(samples, now)

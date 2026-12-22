@@ -52,6 +52,8 @@ export default {
   done: board({ ...link, last: done }),
   'no-path': board({ ...link, last: { ...done, outcome: 'no_path', bytes: 0, seconds: 0, connection: undefined, browser: undefined } }),
   dropped: board({ ...link, last: { ...done, outcome: 'dropped', bytes: 300 * MB } }),
+  cancelled: board({ ...link, stage: 'ended', url: undefined, last: { ...done, outcome: 'cancelled', bytes: 300 * MB } }),
+  'too-large': board({ ...link, last: { ...done, outcome: 'too_large', bytes: 0, seconds: 0, browser: 'Firefox 146, Linux' } }),
   failed: board({ ...link, stage: 'failed', url: undefined, error: 'este link não vale mais; gere outro' }),
   refused: board(null, {
     api: {

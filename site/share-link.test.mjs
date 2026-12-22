@@ -5,6 +5,8 @@ import * as share from './public/share-link.js'
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../testdata/contracts/${name}`, import.meta.url)))
 
+const messages = fixture('share-link-messages.json')
+
 const MB = 1024 * 1024
 
 test('signs as the app does', async () => {
@@ -46,34 +48,34 @@ const settled = () => new Promise((resolve) => setTimeout(resolve))
 test('acknowledges only what is written, in blocks', async () => {
   const { sink, writes, calls } = slowSink()
   const said = []
-  const d = new share.Download({ size: 9 * MB, sink, say: (m) => said.push(m) })
+  const d = new share.Download({ size: 9 * MB, sink, tell: (m) => said.push(m) })
   for (let i = 0; i < 9; i++) d.chunk(new ArrayBuffer(MB))
   assert.deepEqual(writes.map((w) => w.size), [4 * MB])
   assert.deepEqual(said, [])
   writes[0].resolve()
   await settled()
-  assert.deepEqual(said, [{ type: 'ack', bytes: 4 * MB }])
+  assert.deepEqual(said, [{ ...messages.ack, bytes: 4 * MB }])
   d.end()
   writes[1].resolve()
   await settled()
   assert.equal(await d.finished, 'done')
-  assert.deepEqual(said.slice(1), [{ type: 'ack', bytes: 9 * MB }, { type: 'done' }])
+  assert.deepEqual(said.slice(1), [{ ...messages.ack, bytes: 9 * MB }, messages.done])
   assert.deepEqual(calls, ['close'])
 })
 
 test('an empty file is done at once', async () => {
   const { sink } = slowSink()
   const said = []
-  const d = new share.Download({ size: 0, sink, say: (m) => said.push(m) })
+  const d = new share.Download({ size: 0, sink, tell: (m) => said.push(m) })
   d.end()
   assert.equal(await d.finished, 'done')
-  assert.deepEqual(said, [{ type: 'done' }])
+  assert.deepEqual(said, [messages.done])
 })
 
 test('a file of another size is thrown away', async () => {
   for (const got of [99, 101]) {
     const { sink, writes, calls } = slowSink()
-    const d = new share.Download({ size: 100, sink, say: () => {} })
+    const d = new share.Download({ size: 100, sink, tell: () => {} })
     d.chunk(new ArrayBuffer(got))
     d.end()
     writes[0]?.resolve()
@@ -84,7 +86,7 @@ test('a file of another size is thrown away', async () => {
 
 test('a full disk stops the download', async () => {
   const { sink, writes, calls } = slowSink()
-  const d = new share.Download({ size: 5 * MB, sink, say: () => {} })
+  const d = new share.Download({ size: 5 * MB, sink, tell: () => {} })
   d.chunk(new ArrayBuffer(5 * MB))
   writes[0].reject(new Error('QuotaExceededError'))
   assert.equal(await d.finished, 'disk')
@@ -94,7 +96,7 @@ test('a full disk stops the download', async () => {
 test('cancelling waits for the write under way and never says done', async () => {
   const { sink, writes, calls } = slowSink()
   const said = []
-  const d = new share.Download({ size: 5 * MB, sink, say: (m) => said.push(m) })
+  const d = new share.Download({ size: 5 * MB, sink, tell: (m) => said.push(m) })
   d.chunk(new ArrayBuffer(5 * MB))
   d.end()
   d.stop('cancelled')
@@ -103,6 +105,49 @@ test('cancelling waits for the write under way and never says done', async () =>
   assert.equal(await d.finished, 'cancelled')
   assert.deepEqual(calls, ['abort'])
   assert.deepEqual(said, [])
+})
+
+test('a cancel while the file is put in its place is too late', async () => {
+  let closed
+  const sink = { write: async () => {}, close: () => new Promise((resolve) => (closed = resolve)), abort: async () => {} }
+  const d = new share.Download({ size: 1, sink, tell: () => {} })
+  d.chunk(new ArrayBuffer(1))
+  d.end()
+  await settled()
+  assert.equal(d.closing, true)
+  closed()
+  assert.equal(await d.finished, 'done')
+  assert.equal(d.closing, false)
+})
+
+test('a download given up leaves no empty file', async () => {
+  for (const [size, removed] of [[0, 1], [7, 0]]) {
+    let removals = 0
+    const handle = {
+      createWritable: async () => ({ abort: async () => {} }),
+      getFile: async () => ({ size }),
+      remove: async () => void removals++,
+    }
+    await (await share.diskSink(handle)).abort()
+    assert.equal(removals, removed)
+  }
+})
+
+test('speaks the messages of the contract', () => {
+  assert.deepEqual(share.say.start(messages.start.browser), messages.start)
+  assert.deepEqual(share.say.ack(messages.ack.bytes), messages.ack)
+  assert.deepEqual(share.say.stop('too_large', messages.page_stop.browser), messages.page_stop)
+  for (const m of [messages.file, messages.end, messages.stop]) assert.deepEqual(share.readMessage(JSON.stringify(m)), m)
+})
+
+test('refuses what the app would never say', () => {
+  for (const m of [
+    null, [], 'x', { type: 'toString' }, { type: 'file', name: 'a' }, { type: 'file', name: 'a', size: 'x' },
+    { type: 'file', name: 'a', size: -1 }, { type: 'file', name: '', size: 1 }, { type: 'stop', reason: 'done' },
+    { type: 'end', sha256: 'x\ny' },
+  ])
+    assert.equal(share.readMessage(JSON.stringify(m)), null, JSON.stringify(m))
+  assert.equal(share.readMessage('{'), null)
 })
 
 test('names the browser', () => {

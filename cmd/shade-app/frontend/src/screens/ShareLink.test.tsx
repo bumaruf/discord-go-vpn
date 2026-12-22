@@ -99,6 +99,34 @@ it('follows the download and offers its details after', async () => {
   expect(report).not.toContain('abc')
 })
 
+it('keeps the result of a download the person cancelled', async () => {
+  await open()
+  await share({
+    ...ready, stage: 'ended', url: undefined,
+    last: { outcome: 'cancelled', bytes: 250, seconds: 1, connection: 'lan_ipv4', public_address: true, system: 'linux' },
+  })
+  expect(text()).toContain('Você cancelou o envio')
+  await act(() => actor.click('Copiar detalhes'))
+  expect(copyText.mock.calls[0][0]).toContain('cancelado por quem envia')
+  await act(() => actor.click('Fechar'))
+  expect(closeShareLink).toHaveBeenCalledOnce()
+})
+
+it('shows the speed while it sends', async () => {
+  vi.useFakeTimers({ now: 0, toFake: ['Date', 'setInterval', 'clearInterval'] })
+  try {
+    await open()
+    for (let i = 0; i <= 4; i++) {
+      vi.setSystemTime(i * 1000)
+      await share({ ...ready, size: 10_485_760, stage: 'sending', sent: i * 1_048_576 })
+    }
+    await act(async () => vi.advanceTimersByTime(1000))
+    expect(text()).toMatch(/4,00 MB de 10,0 MB · [\d,]+ (MB|kB)\/s/)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('shows why the link is over until the person closes it', async () => {
   await open()
   await share({ ...ready, stage: 'failed', url: undefined, error: 'este link não vale mais; gere outro' })

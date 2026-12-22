@@ -74,6 +74,9 @@ type App struct {
 	// newer one. It is taken before mu.
 	askingAccount sync.Mutex
 
+	// publishingShare orders the share link's events; it is taken before mu.
+	publishingShare sync.Mutex
+
 	mu       sync.Mutex
 	session  apiclient.Session
 	loggedIn bool
@@ -110,6 +113,8 @@ type App struct {
 	// screen is the one the window shows; reopenTried says this run already tried a reopen.
 	screen      string
 	reopenTried bool
+	// reopenPending is the service's version a reopen waits for the share link to go into.
+	reopenPending string
 	// pairs is the room interface over the service connection, for the transfers.
 	pairs     *transferflow.ServicePairs
 	transfers []*transferRun

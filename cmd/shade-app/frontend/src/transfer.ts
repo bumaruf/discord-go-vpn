@@ -116,7 +116,7 @@ function savedText(t: Transfer): string {
   return `Salvo em ${[folder, ...saved].join(slash)}`
 }
 
-function clock(iso: string): string {
+export function clock(iso: string): string {
   return new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 }
 

@@ -250,7 +250,8 @@ arquivo, nem o nome, nem o segredo do link, que fica depois do `#`.
   segundos. As salas e o túnel do Discord nunca servem de caminho.
 - Acima de 500 MB, só no Chrome ou no Edge de PC, que gravam direto no disco;
   os outros navegadores guardam o arquivo na memória.
-- A página confere o tamanho, e não o SHA-256, que vai nos detalhes copiados.
+- A página confere o tamanho e mostra o SHA-256 que o app calculou, para quem
+  quiser comparar.
 
 **Copiar detalhes**, dos dois lados, junta o resultado, a velocidade, o navegador
 e o tipo de conexão, sem nomes, IPs nem o link, para quem testa contar o que
@@ -783,8 +784,8 @@ internal/wg/           lê o .conf
 mobile/                a API Go que o gomobile empacota para o app Android
 panel/                 painel de administração (Next.js num Cloudflare Worker)
 server/                o que roda na VPS (Docker Compose, Caddy, scripts)
-site/                  a landing page: arquivos estáticos em public/, sem etapa de build, num Cloudflare Worker
-testdata/contracts/    os formatos de rede que o Go e o painel conferem
+site/                  a landing page e a página do envio por link: arquivos estáticos em public/, sem etapa de build, num Cloudflare Worker
+testdata/contracts/    os formatos de rede que o Go, o painel e o site conferem
 docs/                  glossário dos termos do domínio e notas de suporte
 install.sh             o script de instalação do Linux: baixa a release e a entrega ao programa (internal/sysinstall)
 ```

@@ -185,6 +185,18 @@ func TestEachSideCanCancel(t *testing.T) {
 	})
 }
 
+func TestABrowserThatCantHoldTheFileSaysSo(t *testing.T) {
+	app, browser, _ := lan(t)
+	path, _ := writeFile(t, 10)
+	s := startShare(t, app, path)
+	p := s.visit(t, browser)
+	p.hear(t, msgFile)
+	p.say(t, message{Type: msgStop, Reason: stopTooLarge, Browser: "Firefox 146, Linux"})
+	if r := s.result(t); r.Outcome != OutcomeTooLarge || r.Browser != "Firefox 146, Linux" {
+		t.Errorf("result = %+v", r)
+	}
+}
+
 func TestOneDownloadAtATime(t *testing.T) {
 	app, browser, other := lan(t)
 	path, _ := writeFile(t, window+4<<20)

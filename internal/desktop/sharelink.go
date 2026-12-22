@@ -21,6 +21,8 @@ const (
 	ShareSending = "sending"
 	// ShareFailed: the link is over without the person asking, and Error says why.
 	ShareFailed = "failed"
+	// ShareEnded: the person cancelled a download, whose result stays for them to report.
+	ShareEnded = "ended"
 )
 
 var (
@@ -58,7 +60,7 @@ type shareRun struct {
 	lastProgress time.Time
 }
 
-// CurrentShareLink returns the open share link, or the one that failed, until CloseShareLink.
+// CurrentShareLink returns the open share link, or the last one while its end is on the screen.
 func (a *App) CurrentShareLink() *ShareLink {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -74,7 +76,10 @@ func (a *App) shareCopy() *ShareLink {
 	return &link
 }
 
+// publishShareLink sends one change at a time, so the window's last one is the current link.
 func (a *App) publishShareLink() {
+	a.publishingShare.Lock()
+	defer a.publishingShare.Unlock()
 	a.mu.Lock()
 	link := a.shareCopy()
 	a.mu.Unlock()
@@ -93,7 +98,7 @@ func (a *App) StartShareLink(path string) error {
 		a.mu.Unlock()
 		return err
 	}
-	if a.share != nil && a.share.Stage != ShareFailed {
+	if a.shareOpen() {
 		a.mu.Unlock()
 		return errOneShareLink
 	}
@@ -120,7 +125,7 @@ func (a *App) StartShareLink(path string) error {
 		defer cancel()
 		err := link.Run(ctx)
 		if ctx.Err() != nil {
-			return // CloseShareLink already took it off the screen
+			return // whoever closed it already changed the screen
 		}
 		text := a.failed(err).Error()
 		a.updateShare(r, func(r *shareRun) { r.Stage, r.Error, r.URL = ShareFailed, text, "" })
@@ -155,7 +160,9 @@ func (a *App) shareEvents(r *shareRun) sharelink.Events {
 		Progress: func(sent int64) { a.shareProgress(r, sent) },
 		Ended: func(result sharelink.Result) {
 			a.updateShare(r, func(r *shareRun) {
-				r.Stage, r.Sent = ShareReady, 0
+				if r.Stage != ShareEnded {
+					r.Stage, r.Sent = ShareReady, 0
+				}
 				if result.Outcome == sharelink.OutcomeLeft {
 					return
 				}
@@ -183,15 +190,38 @@ func (a *App) shareProgress(r *shareRun, sent int64) {
 	}
 }
 
-// CloseShareLink ends the link and a download under way, or takes a failed one off the screen.
+// shareOpen reports a link that someone may open. Callers hold mu.
+func (a *App) shareOpen() bool {
+	return a.share != nil && a.share.Stage != ShareFailed && a.share.Stage != ShareEnded
+}
+
+// CloseShareLink ends the link. A download it cancels stays on the screen with its result, until
+// closed again as a link that failed.
 func (a *App) CloseShareLink() {
+	a.mu.Lock()
+	r := a.share
+	sending := r != nil && r.Stage == ShareSending
+	if sending {
+		r.Stage, r.URL = ShareEnded, ""
+		r.cancel()
+	}
+	a.mu.Unlock()
+	if sending {
+		a.publishShareLink()
+		return
+	}
+	a.dropShareLink()
+	a.reopenAfterShare()
+}
+
+// dropShareLink ends the link and leaves nothing of it.
+func (a *App) dropShareLink() {
 	a.mu.Lock()
 	r := a.share
 	a.share = nil
 	a.mu.Unlock()
-	if r == nil {
-		return
+	if r != nil {
+		r.cancel()
 	}
-	r.cancel()
 	a.publishShareLink()
 }

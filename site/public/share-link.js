@@ -34,6 +34,31 @@ async function mac(secret, message) {
 export const offerMAC = (secret, offer) => mac(secret, `offer:${offer}`)
 export const answerMAC = (secret, offer, answer) => mac(secret, `answer:${offer}\n${answer}`)
 
+/** What the page says to the app. */
+export const say = {
+  start: (browser) => ({ type: 'start', browser }),
+  ack: (bytes) => ({ type: 'ack', bytes }),
+  done: () => ({ type: 'done' }),
+  stop: (reason, browser) => ({ type: 'stop', browser, reason }),
+}
+
+const isSize = (n) => Number.isSafeInteger(n) && n >= 0
+const known = {
+  file: ({ name, size }) => typeof name === 'string' && name !== '' && isSize(size),
+  end: ({ sha256 }) => /^[0-9a-f]{64}$/.test(sha256),
+  stop: ({ reason }) => ['cancelled', 'replaced', 'file_changed'].includes(reason),
+}
+
+/** A message of the app, or null when it isn't one: whoever made the link may send anything. */
+export function readMessage(text) {
+  try {
+    const message = JSON.parse(text)
+    return Object.hasOwn(known, message?.type) && known[message.type](message) ? message : null
+  } catch {
+    return null
+  }
+}
+
 /** The largest file a browser that can't write to the disk may hold in memory. */
 export const memoryLimit = 500 * 1024 * 1024
 
@@ -41,26 +66,32 @@ const block = 4 * 1024 * 1024
 
 /**
  * Takes the file in as it comes and writes it in blocks. sink is { write(blob), close(), abort() };
- * say sends a message to the app, which sends no more than it knows to be written.
+ * tell sends a message to the app, which sends no more than it knows to be written.
  */
 export class Download {
   #size
   #sink
-  #say
+  #tell
   #pending = []
   #pendingBytes = 0
   #received = 0
   #ended = false
   #writing = null
   #over = false
+  #closing = false
   #finish
 
-  constructor({ size, sink, say }) {
+  constructor({ size, sink, tell }) {
     this.#size = size
     this.#sink = sink
-    this.#say = say
+    this.#tell = tell
     /** Settles when the file is whole on the sink, or with why it isn't: "disk" or "broken". */
     this.finished = new Promise((resolve) => (this.#finish = resolve))
+  }
+
+  /** Everything came and is being put in its place: too late to give up. */
+  get closing() {
+    return this.#closing
   }
 
   get received() {
@@ -106,19 +137,22 @@ export class Download {
         this.#pendingBytes = 0
         await this.#sink.write(data)
         written += data.size
-        if (!this.#over) this.#say({ type: 'ack', bytes: written })
+        if (!this.#over) this.#tell(say.ack(written))
       }
       if (this.#over || !this.#ended) return
       if (written !== this.#size) {
         queueMicrotask(() => this.stop('broken'))
         return
       }
+      this.#closing = true
       await this.#sink.close()
+      this.#closing = false
       if (this.#over) return
       this.#over = true
-      this.#say({ type: 'done' })
+      this.#tell(say.done())
       this.#finish('done')
     } catch {
+      this.#closing = false
       // After this write is over, or stop would wait for itself.
       queueMicrotask(() => this.stop('disk'))
     }
@@ -128,7 +162,15 @@ export class Download {
 /** Writes to the file the person picked. */
 export async function diskSink(handle) {
   const file = await handle.createWritable()
-  return { write: (data) => file.write(data), close: () => file.close(), abort: () => file.abort() }
+  return {
+    write: (data) => file.write(data),
+    close: () => file.close(),
+    abort: async () => {
+      await file.abort()
+      // The picker left an empty file where this one would go.
+      if ((await handle.getFile()).size === 0) await handle.remove?.()
+    },
+  }
 }
 
 /** Keeps the file in memory and hands it to save whole. */
@@ -196,14 +238,13 @@ const connections = {
 }
 
 /** What a person who tests may send on: no name, address or link in it. */
-export function report({ outcome, size, received, seconds, connection, browser, publicAddress, sha256 }) {
+export function report({ outcome, size, received, seconds, connection, browser, publicAddress }) {
   const lines = [['Resultado', outcome]]
   if (size !== undefined) lines.push(['Tamanho', formatBytes(size)])
   if (received && received !== size) lines.push(['Chegou', formatBytes(received)])
   if (received && seconds) lines.push(['Velocidade média', `${formatBytes(received / seconds)}/s`])
-  lines.push(['Conexão', connections[connection] ?? 'nenhuma'])
+  lines.push(['Conexão', Object.hasOwn(connections, connection) ? connections[connection] : 'nenhuma'])
   if (publicAddress !== undefined) lines.push(['Endereço público', publicAddress ? 'encontrado' : 'não encontrado'])
   lines.push(['Navegador', browser])
-  if (sha256) lines.push(['SHA-256', sha256])
   return ['Shade, envio por link (experimental), quem baixa', ...lines.map(([name, value]) => `${name}: ${value}`)].join('\n')
 }

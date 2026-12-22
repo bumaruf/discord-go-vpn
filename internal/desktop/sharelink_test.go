@@ -128,6 +128,12 @@ func TestTheWindowFollowsAShareLinksVisits(t *testing.T) {
 		t.Errorf("after a download the link is %+v, %+v", link, link.Last)
 	}
 
+	events.Started()
+	app.CloseShareLink()
+	events.Ended(sharelink.Result{Outcome: sharelink.OutcomeCancelled, Bytes: 4})
+	if link := app.CurrentShareLink(); link.Stage != ShareEnded || link.URL != "" || link.Last == nil || link.Last.Bytes != 4 {
+		t.Errorf("after cancelling the download: %+v", link)
+	}
 	app.CloseShareLink()
 	events.Opened()
 	if app.CurrentShareLink() != nil {
@@ -175,6 +181,57 @@ func TestAShareLinkThatFailsSaysWhy(t *testing.T) {
 			t.Errorf("another server = %v", err)
 		}
 	})
+}
+
+// slowEmitter holds the event that says "sending" while the link closes.
+type slowEmitter struct {
+	recorder
+	held, release chan struct{}
+}
+
+func (e *slowEmitter) Emit(name string, data any) {
+	if link, ok := data.(*ShareLink); ok && link != nil && link.Stage == ShareSending {
+		close(e.held)
+		<-e.release
+	}
+	e.recorder.Emit(name, data)
+}
+
+func TestTheWindowsLastWordOnAShareLinkIsTheCurrentOne(t *testing.T) {
+	app, _ := shareApp(t, newShareServer())
+	startedShare(t, app)
+	slow := &slowEmitter{held: make(chan struct{}), release: make(chan struct{})}
+	app.mu.Lock()
+	run := app.share
+	app.emit = slow
+	app.mu.Unlock()
+	go app.shareEvents(run).Started()
+	<-slow.held
+	closed := make(chan struct{})
+	go func() {
+		defer close(closed)
+		app.dropShareLink()
+	}()
+	eventually(t, func() bool { return app.CurrentShareLink() == nil })
+	close(slow.release)
+	<-closed
+	if last, _ := slow.last(EventShareLink); last.(*ShareLink) != nil {
+		t.Errorf("the window still shows %+v", last)
+	}
+}
+
+func TestAReopenWaitsForTheShareLink(t *testing.T) {
+	win := newFakeWindow(true)
+	app, _ := windowApp(t, "v2.0.0", win)
+	app.mu.Lock()
+	app.share = &shareRun{ShareLink: ShareLink{Stage: ShareReady}, cancel: func() {}}
+	app.mu.Unlock()
+	if app.reopenFor("v2.0.1") {
+		t.Error("the window reopened over an open link")
+	}
+	win.none(t)
+	app.CloseShareLink()
+	win.next(t)
 }
 
 func TestSigningOutAndClosingTheAppEndTheShareLink(t *testing.T) {

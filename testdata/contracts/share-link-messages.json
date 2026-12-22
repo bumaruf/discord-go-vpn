@@ -23,5 +23,10 @@
   "stop": {
     "type": "stop",
     "reason": "cancelled"
+  },
+  "page_stop": {
+    "type": "stop",
+    "browser": "Firefox 146, Linux",
+    "reason": "too_large"
   }
 }
