@@ -360,7 +360,8 @@ func waitHello(t *testing.T, dial func() (*control.Conn, error), version string)
 }
 
 // waitRestartOrClose waits for the old service to announce the restart, or to
-// close the connection without it: it may go before the event is sent, so the announcement may be lost. The new version's hello is the proof.
+// close the connection without it: it may go before the event is sent.
+// The new version's hello is the proof.
 func waitRestartOrClose(t *testing.T, c *controlClient, version string) {
 	t.Helper()
 	deadline := time.After(waitTimeout)
