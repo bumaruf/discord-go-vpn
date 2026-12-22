@@ -1,7 +1,8 @@
 #!/bin/sh
-# What release.yml does with a tag, which alone says whether the release is stable (v1.2.3) or a
-# beta (v1.2.3-beta.1). A beta is always a prerelease: GitHub leaves those out of releases/latest,
-# which v1 clients and the stable channel follow.
+# Publishes a tag, which alone says whether the release is stable (v1.2.3) or a beta
+# (v1.2.3-beta.1). A beta is always a prerelease: GitHub leaves those out of releases/latest,
+# which v1 clients and the stable channel follow. release.yml doesn't call this yet and refuses
+# beta tags.
 #
 #   sh build/release.sh check TAG         refuses a tag in any other form
 #   sh build/release.sh create TAG        publishes dist/ as the tag's release
@@ -48,11 +49,20 @@ beta_channel() {
 	trap 'rm -rf "$tmp"' EXIT
 	gh release download "$1" --dir "$tmp" --pattern update.json --pattern update.json.sig
 
-	gh release view "$CHANNEL" >/dev/null 2>&1 ||
+	# Only a channel known to be missing or empty counts as offering nothing: GitHub failing to
+	# answer must not let an older beta in.
+	current=
+	if assets=$(gh release view "$CHANNEL" --json assets --jq '.assets[].name' 2>"$tmp/error"); then
+		if printf '%s\n' "$assets" | grep -qx update.json; then
+			gh release download "$CHANNEL" --pattern update.json --output "$tmp/current.json"
+			current=$(jq -er .version "$tmp/current.json")
+		fi
+	elif grep -q "release not found" "$tmp/error"; then
 		gh release create "$CHANNEL" --prerelease --latest=false --title "Canal Beta" \
 			--notes "O Shade no canal Beta lê aqui qual é a versão beta mais nova. Não apague e não baixe nada daqui: cada beta tem a própria release."
-	# A manifest left out by an interrupted run reads as none.
-	current=$(gh release download "$CHANNEL" --pattern update.json --output - 2>/dev/null | jq -r .version) || current=
+	else
+		die "can't read the beta channel: $(cat "$tmp/error")"
+	fi
 	newest=$(printf '%s\n' "$current" "$1" | sort -V | tail -n 1)
 	[ "$newest" = "$1" ] || die "the beta channel already offers $current, newer than $1"
 	gh release upload "$CHANNEL" --clobber "$tmp/update.json" "$tmp/update.json.sig"

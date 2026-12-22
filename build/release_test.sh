@@ -30,7 +30,11 @@ case $cmd in
 view)
 	case ${1:-} in
 	--json) echo v2.0.0 ;;
-	*) [ -d "$releases/$1" ] ;;
+	*)
+		[ -z "${GH_DOWN:-}" ] || { echo "HTTP 502" >&2; exit 1; }
+		[ -d "$releases/$1" ] || { echo "release not found" >&2; exit 1; }
+		ls "$releases/$1"
+		;;
 	esac
 	;;
 create)
@@ -55,7 +59,7 @@ download)
 		shift 2
 	done
 	for n in $names; do
-		if [ "$out" = - ]; then cat "$dir/$n"; else cp "$dir/$n" "$to/"; fi
+		if [ -n "$out" ]; then cp "$dir/$n" "$out"; else cp "$dir/$n" "$to/"; fi
 	done
 	;;
 upload)
@@ -113,6 +117,8 @@ check "running it again finishes it" "$(release beta-channel v2.1.0-beta.10)" ok
 check "with the new beta" "$(offered)" '{"version": "v2.1.0-beta.10"}signature of v2.1.0-beta.10 '
 check "an older beta doesn't take the channel back" "$(release beta-channel v2.1.0-beta.9)" refused
 check "which stays" "$(offered)" '{"version": "v2.1.0-beta.10"}signature of v2.1.0-beta.10 '
+check "nor while GitHub fails to say what it offers" "$(GH_DOWN=1 release beta-channel v2.1.0-beta.9)" refused
+check "and it still stays" "$(offered)" '{"version": "v2.1.0-beta.10"}signature of v2.1.0-beta.10 '
 rm releases/beta/update.json
 check "a channel left without its manifest is filled again" "$(release beta-channel v2.1.0-beta.10)" ok
 check "a beta that wasn't published isn't offered" "$(release beta-channel v2.2.0-beta.1)" refused

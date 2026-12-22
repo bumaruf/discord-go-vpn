@@ -65,7 +65,7 @@ func TestUpgradeFromAGovpnInstall(t *testing.T) {
 	// The update: the old service installs the release when a client connects, and relaunches.
 	tray := dialService(t)
 	tray.send(t, control.Request{Op: control.OpConnect})
-	waitRestartOrClose(t, tray)
+	waitRestartOrClose(t, tray, newRelease)
 	waitHello(t, control.Dial, newRelease)
 	conn, err := control.Dial()
 	if err != nil {
@@ -360,22 +360,21 @@ func waitHello(t *testing.T, dial func() (*control.Conn, error), version string)
 }
 
 // waitRestartOrClose waits for the old service to announce the restart, or to
-// close the connection without it: v1.1.3 drops an event a busy client hasn't
-// read, so the announcement may be lost. The new version's hello is the proof.
-func waitRestartOrClose(t *testing.T, c *controlClient) {
+// close the connection without it: it may go before the event is sent, so the announcement may be lost. The new version's hello is the proof.
+func waitRestartOrClose(t *testing.T, c *controlClient, version string) {
 	t.Helper()
 	deadline := time.After(waitTimeout)
 	for {
 		select {
 		case e, ok := <-c.events:
-			if !ok || (e.Session != nil && e.Session.Restart == newRelease) {
+			if !ok || (e.Session != nil && e.Session.Restart == version) {
 				return
 			}
 			if e.Session != nil && e.Session.Error != "" {
 				t.Fatalf("the old service failed to update: %s", e.Session.Error)
 			}
 		case <-deadline:
-			t.Fatalf("the old service never restarted into %s", newRelease)
+			t.Fatalf("the old service never restarted into %s", version)
 		}
 	}
 }

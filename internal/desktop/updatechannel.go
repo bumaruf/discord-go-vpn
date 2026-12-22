@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"github.com/bumaruf/discord-go-vpn/internal/control"
+	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
 
@@ -14,7 +15,7 @@ func (a *App) SetUpdateChannel(channel update.Channel) error {
 	a.updateChannel.Error = ""
 	a.mu.Unlock()
 	if err := a.send(control.Request{Op: control.OpUpdateChannel, UpdateChannel: channel}); err != nil {
-		return err
+		return errors.New(errtext.Translate(err))
 	}
 	ctx, cancel := a.request()
 	defer cancel()

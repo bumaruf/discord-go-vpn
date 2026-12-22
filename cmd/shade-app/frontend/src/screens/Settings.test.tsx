@@ -163,7 +163,7 @@ const page = () => document.querySelector('main')!.textContent
 it('starts on Estável, and changes channel once the service saved it', async () => {
   await open()
   expect(chosen()).toBe('Estável')
-  expect(page()).toContain('No Beta, as novidades chegam antes e podem ter falhas.')
+  expect(page()).toContain('No Beta, as novidades chegam antes e podem ter falhas; ao sair, você fica na versão que tem até a próxima estável.')
 
   let saved = () => {}
   api.setUpdateChannel = vi.fn(() => new Promise<void>((resolve) => (saved = resolve)))
@@ -176,8 +176,7 @@ it('starts on Estável, and changes channel once the service saved it', async ()
     saved()
   })
   expect(chosen()).toBe('Beta')
-  expect(page()).toContain('Uma versão nova chega quando você liga o Discord.')
-  expect(page()).toContain('Se voltar ao Estável, fica na versão que tem até sair uma estável mais nova.')
+  expect(page()).toContain('As novidades chegam antes, quando você liga o Discord')
 })
 
 it('says why the channel did not change, until it does', async () => {

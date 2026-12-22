@@ -58,9 +58,7 @@ func TestOnlyAComputerOnBetaGetsTheBeta(t *testing.T) {
 
 	choose(app, update.Beta)
 	app.send(t, control.Request{Op: control.OpConnect})
-	app.waitEvent(t, "the restart into the beta", func(e control.Event) bool {
-		return e.Session != nil && e.Session.Restart == beta
-	})
+	waitRestartOrClose(t, app, beta)
 	greeted(beta, update.Beta)
 
 	app = dialService(t)

@@ -620,6 +620,9 @@ versão que tem até sair uma estável maior.
   cliente recusa uma versão de teste mesmo que ela apareça em `latest` com
   assinatura válida. Um manifesto antigo servido de novo não rebaixa ninguém, mas
   pode esconder a versão nova enquanto estiver no lugar.
+- **Publicar uma beta** ainda não é possível: o `release.yml` recusa a tag. O
+  `build/release.sh` faz a parte da release e do canal, mas falta o workflow
+  chamá-lo.
 - **Se um dos dois falhar**, ou a publicação parar no meio e a assinatura não
   bater, vale o que o outro oferecer.
 - **Builds `v2.0.0-rc.N`**, feitos à mão para teste, ficam entre a

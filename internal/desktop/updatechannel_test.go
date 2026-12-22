@@ -37,7 +37,7 @@ func TestTheUpdateChannelIsTheServices(t *testing.T) {
 	}
 
 	svc.crash(t, app)
-	if err := app.SetUpdateChannel(update.Stable); err != errNoService || channel() != "" {
+	if err := app.SetUpdateChannel(update.Stable); err == nil || err.Error() != errNoService.Error() || channel() != "" {
 		t.Errorf("without the service: err = %v, channel = %q", err, channel())
 	}
 }

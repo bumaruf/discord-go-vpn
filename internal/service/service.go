@@ -59,6 +59,10 @@ type Service struct {
 	quit        chan struct{} // closed to stop serving, for a restart
 	stopServing sync.Once
 
+	// announcing orders what tells the clients the update channel, so the last word is the
+	// saved one. It is taken before mu.
+	announcing sync.Mutex
+
 	mu      sync.Mutex
 	clients map[*client]struct{}
 	phase   string
@@ -170,6 +174,12 @@ func (s *Service) hello(phase string) control.Event {
 	}}
 }
 
+func (s *Service) broadcastHello(phase string) {
+	s.announcing.Lock()
+	defer s.announcing.Unlock()
+	s.broadcast(s.hello(phase))
+}
+
 // replay is what has happened in the current phase. Callers hold mu.
 func (s *Service) replay() []control.Event {
 	var out []control.Event
@@ -223,6 +233,8 @@ func (s *Service) handle(cl *client, req control.Request) {
 
 // setUpdateChannel only saves the choice: the next start from idle updates.
 func (s *Service) setUpdateChannel(channel update.Channel) {
+	s.announcing.Lock()
+	defer s.announcing.Unlock()
 	err := update.SaveChannel(update.ParseChannel(string(channel)))
 	s.broadcast(control.Event{UpdateChannel: &control.UpdateChannel{
 		Channel: update.SavedChannel(), Error: errtext.Translate(err),
@@ -242,7 +254,7 @@ func (s *Service) connect(env map[string]string, account *control.AccountSession
 	done := s.done
 	s.mu.Unlock()
 
-	s.broadcast(s.hello(control.PhaseStarting))
+	s.broadcastHello(control.PhaseStarting)
 	go func() {
 		defer close(done)
 		s.run(ctx, account.Provisioning())
@@ -250,7 +262,7 @@ func (s *Service) connect(env map[string]string, account *control.AccountSession
 		s.phase, s.sup, s.cancel = control.PhaseIdle, nil, nil
 		s.session, s.status = nil, nil
 		s.mu.Unlock()
-		s.broadcast(s.hello(control.PhaseIdle))
+		s.broadcastHello(control.PhaseIdle)
 	}()
 }
 
