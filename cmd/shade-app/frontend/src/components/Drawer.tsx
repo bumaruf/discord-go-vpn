@@ -32,7 +32,7 @@ export function Drawer({
               <X />
             </IconButton>
           </div>
-          <div className="flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto px-5 py-4">{children}</div>
+          <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-5 py-3.5">{children}</div>
           {footer && <div className="flex-none border-t border-line-faint px-5 pt-3 pb-4">{footer}</div>}
         </>
       )}

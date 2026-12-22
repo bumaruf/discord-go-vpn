@@ -1,10 +1,19 @@
 # Shade
 
-Abre o Discord dentro de um túnel WireGuard **sem modificar o cliente** e sem
-instalar uma VPN para o sistema todo.
+Rede privada para a turma jogar, conversar e trocar arquivos.
 
-Só o Discord passa pelo túnel. O resto do computador — navegador, jogos,
-downloads — continua na rede normal. No celular, o app Android faz o mesmo.
+O Shade junta os amigos em salas que funcionam como uma rede local, manda
+arquivos direto do seu PC por um link e leva o Discord por um túnel só dele. O
+resto do PC continua na rede normal.
+
+- **Salas:** quem está na mesma sala se alcança por IP, como numa LAN, e joga em
+  rede pela internet.
+- **Arquivos (experimental):** você manda um link, e quem recebe baixa pelo
+  navegador, direto do seu PC, sem conta e sem instalar nada.
+- **Discord:** abre dentro de um túnel WireGuard, **sem modificar o cliente**. Só
+  o Discord passa por esse túnel: o Shade não é uma VPN para o sistema todo.
+
+No celular, o app Android faz só a parte do Discord.
 
 ## Sumário
 
@@ -31,7 +40,7 @@ O projeto tem três partes, e o cliente tem uma versão para Android:
 | Parte | Onde roda | O que faz |
 |---|---|---|
 | **Cliente** (`cmd/shade`, `cmd/shade-app`) | no computador de quem usa | um programa de janela com um serviço em segundo plano: sobe o túnel, põe o Discord dentro dele, liga a rede das salas e transfere arquivos |
-| **App Android** (`android/`, `mobile/`) | no celular de quem usa | o mesmo cliente, com a VPN do Android restrita ao app do Discord |
+| **App Android** (`android/`, `mobile/`) | no celular de quem usa | só o túnel do Discord, com a VPN do Android restrita ao app dele; sem salas nem arquivos |
 | **Servidor** (`server/`, `cmd/provisiond`) | numa VPS | o WireGuard e o `provisiond`, que entrega acessos temporários a quem roda o cliente |
 | **Painel** (`panel/`) | Cloudflare Workers + MongoDB Atlas | onde o administrador vê quem está conectado e derruba acessos, e gera os convites que viram tokens de conexão |
 
@@ -592,8 +601,12 @@ Para compilar para Windows a partir de outro sistema sem o Makefile:
 ```sh
 make app-web   # a interface que o shade.exe embute
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \
-  go build -tags app -trimpath -ldflags "-buildid= -H windowsgui" -o shade.exe ./cmd/shade-app
+  go build -tags app,production -trimpath -ldflags "-buildid= -H windowsgui" -o shade.exe ./cmd/shade-app
 ```
+
+A tag `production` é do Wails: sem ela, a janela abre as ferramentas de
+desenvolvedor e o menu do navegador. Para tê-las ao desenvolver, `make app
+DEVTOOLS=1` (ou `make window DEVTOOLS=1`), e botão direito → *Inspecionar*.
 
 O binário não embute token nem impressão digital: o acesso vem da conta, no
 servidor padrão (`SERVER=host` no `make` compila para outro).
@@ -770,23 +783,8 @@ Para testar um pull request, gere o app com `make app SERVER=<PREVIEW_DOMAIN>
 SITE=<endereço do preview do site>`. `npm run e2e` abre a página num Chromium de
 verdade contra o envio em Go.
 
-### Lançando os downloads do site
-
-Até a v2.0.0 sair, a página mostra "Em breve" no lugar dos downloads. Quem decide é
-o `data-downloads="soon"` no `<html>` de
-[`index.html`](site/public/index.html): com ele aparece o que tem
-`data-when="soon"`; sem ele, o que tem `data-when="launched"`. No lançamento:
-
-1. Abra um PR que só tira o ` data-downloads="soon"` do `<html>`, com o comentário
-   acima dele, e faça o merge.
-2. Crie a tag nesse commit da `main`, ou num posterior, e espere a release sair. O
-   `release.yml` recusa a tag se a página ainda disser "Em breve".
-3. Rode *Actions → Deploy* só com o site marcado. O `deploy-site.yml` recusa a
-   produção se a página e a última release não combinam: links para arquivos que
-   ela não tem, ou "Em breve" com os arquivos já publicados.
-
-Entre os passos 1 e 3, o site no ar continua com o "Em breve". Depois do lançamento,
-o que sobrou dele (os `data-when` e o `.soon` do CSS) pode sair num PR à parte.
+Os botões de download apontam para a última release com os nomes da v2: antes de a
+v2.0.0 sair, eles não abrem.
 
 Para ver o site no computador: `cd site && npm ci && npm run dev`.
 

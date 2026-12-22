@@ -1,4 +1,3 @@
-import type { Metadata } from 'next'
 import { GetTheApp } from '@/components/public/get-the-app'
 import { PublicShell } from '@/components/public/public-shell'
 import { Badge } from '@/components/ui/badge'
@@ -6,10 +5,11 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { readSignupLink } from '@/lib/account-api'
 import { appLink } from '@/lib/app-links'
+import { TAGLINE, publicMetadata } from '@/lib/product'
 
 export const dynamic = 'force-dynamic'
 
-export const metadata: Metadata = { title: 'Convite para o Shade', robots: { index: false } }
+export const metadata = publicMetadata('Convite para o Shade')
 
 export default async function InvitePage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params
@@ -28,9 +28,7 @@ export default async function InvitePage({ params }: { params: Promise<{ code: s
                 <h1 className="text-2xl font-semibold tracking-tight text-balance">
                   Você foi convidado para o Shade
                 </h1>
-                <p className="text-sm text-muted-foreground text-balance">
-                  Discord pelo túnel e salas privadas para jogar e transmitir com o grupo.
-                </p>
+                <p className="text-sm text-muted-foreground text-balance">{TAGLINE}</p>
               </div>
               <Button asChild size="lg" className="w-full">
                 <a href={appLink('invite', code)}>Abrir no Shade</a>
