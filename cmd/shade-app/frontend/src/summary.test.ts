@@ -19,6 +19,7 @@ function room(id: string, ...members: string[]): Room {
       owner: i === 0,
       online: m.startsWith('+'),
       switched_off: false,
+      name_taken: false,
     })),
   }
 }

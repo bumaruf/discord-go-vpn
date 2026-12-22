@@ -1,4 +1,4 @@
-import { Check, Copy, Link2, LogOut, Settings2 } from 'lucide-react'
+import { Check, Copy, Link2, LogOut, Pencil, Settings2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { Member, Room, State } from '../api'
 import { Avatar } from '../components/Avatar'
@@ -10,7 +10,7 @@ import { RoomManage } from '../components/RoomManage'
 import { RoomSwitch, switchTextColor } from '../components/RoomSwitch'
 import { toast } from '../components/toast'
 import { useCopy } from '../components/useCopy'
-import { invitationText, memberStatuses, myAddress, roomConnection, roomHeading, serviceDown, type MemberStatus } from '../rooms'
+import { invitationText, memberStatuses, myAddress, nameTaken, roomConnection, roomHeading, serviceDown, type MemberStatus } from '../rooms'
 
 /** A room: this PC's address in it, and who is there and how this PC reaches them. */
 export function RoomView({
@@ -18,12 +18,15 @@ export function RoomView({
   room,
   onChanged,
   onGone,
+  onRename,
 }: {
   state: State
   room: Room
   onChanged: (room: Room) => void
   /** The person left the room or deleted it. */
   onGone: () => void
+  /** Goes to where the person changes their nickname. */
+  onRename: () => void
 }) {
   const [dialog, setDialog] = useState<'' | 'manage' | 'leave'>('')
   const [switchError, setSwitchError] = useState('')
@@ -80,7 +83,7 @@ export function RoomView({
 
       <ErrorLine>{switchError}</ErrorLine>
 
-      {address && <MyAddress address={address} state={state} connection={connection} />}
+      {address && <MyAddress address={address} state={state} connection={connection} taken={nameTaken(room, me)} onRename={onRename} />}
 
       <div className="flex min-h-0 flex-col gap-1">
         <h2 className="mb-0.5 flex-none text-[13px] leading-5 font-medium text-muted-foreground">Quem está aqui</h2>
@@ -108,7 +111,19 @@ function useCopyAddress() {
 
 type Connection = ReturnType<typeof roomConnection>
 
-function MyAddress({ address, state, connection }: { address: string; state: State; connection: Connection }) {
+function MyAddress({
+  address,
+  state,
+  connection,
+  taken,
+  onRename,
+}: {
+  address: string
+  state: State
+  connection: Connection
+  taken: boolean
+  onRename: () => void
+}) {
   const { copied, copyAddress } = useCopyAddress()
   const live = connection.state === 'on'
 
@@ -130,8 +145,27 @@ function MyAddress({ address, state, connection }: { address: string; state: Sta
           {address}
         </span>
         <span className="text-xs text-faint">
-          <AddressHint state={state} connection={connection} />
+          <AddressHint state={state} connection={connection} hostName={taken ? undefined : state.host_name} />
+          {state.host_name && !taken && (
+            <button
+              type="button"
+              aria-label="Mudar meu apelido"
+              title="Mudar meu apelido"
+              onClick={onRename}
+              className="-my-1 ml-0.5 inline-flex rounded-md p-1 align-middle press hover:bg-surface-hover hover:text-foreground"
+            >
+              <Pencil className="size-3" />
+            </button>
+          )}
         </span>
+        {taken && (
+          <span className="text-xs text-warning">
+            <span className="font-mono wrap-anywhere">{state.host_name}</span> é de quem chegou antes nesta sala.{' '}
+            <button type="button" onClick={onRename} className="rounded-sm underline underline-offset-2 hover:text-foreground">
+              Mudar meu apelido
+            </button>
+          </span>
+        )}
       </div>
       <Button
         variant="outline"
@@ -145,9 +179,8 @@ function MyAddress({ address, state, connection }: { address: string; state: Sta
   )
 }
 
-function AddressHint({ state, connection }: { state: State; connection: Connection }) {
-  const { host_name } = state
-  const name = host_name && <span className="selectable font-mono wrap-anywhere text-muted-foreground">{host_name}</span>
+function AddressHint({ state, connection, hostName }: { state: State; connection: Connection; hostName?: string }) {
+  const name = hostName && <span className="selectable font-mono wrap-anywhere text-muted-foreground">{hostName}</span>
   const networkOff = state.network.state === 'off' && connection.state === 'connecting'
   if (serviceDown(state) || networkOff)
     return <>Sem a rede das salas, ninguém alcança este IP{name && <> nem {name}</>}.</>

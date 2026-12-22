@@ -7,6 +7,7 @@ import (
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
+	"github.com/bumaruf/discord-go-vpn/internal/roomname"
 )
 
 // LoginForm is the login screen, or the signup one when InviteCode is set.
@@ -130,13 +131,60 @@ func (a *App) Logout() error {
 }
 
 func (a *App) signedOut() {
-	apiclient.ForgetSession()
 	a.mu.Lock()
+	// Under mu, so that keepAccount never writes it back.
+	apiclient.ForgetSession()
 	a.session, a.loggedIn, a.signingOut = apiclient.Session{}, false, false
 	a.mu.Unlock()
 	a.stopFeed()
 	a.forgetTransfers()
 	a.publish()
+}
+
+// UpdateNickname changes the account's nickname, here, in its rooms and on its other devices.
+func (a *App) UpdateNickname(nickname string) error {
+	a.askingAccount.Lock()
+	defer a.askingAccount.Unlock()
+	_, err := change(a, func(ctx context.Context, c *apiclient.Client) (apiclient.Account, error) {
+		account, err := c.UpdateAccount(ctx, apiclient.AccountUpdate{Nickname: nickname})
+		if err == nil {
+			a.keepAccount(c.Session, account)
+		}
+		return account, err
+	})
+	return err
+}
+
+// RoomName is what a nickname answers to in its rooms' DNS, or empty when it gives no name.
+func (a *App) RoomName(nickname string) string { return roomname.Of(nickname) }
+
+// refreshAccount takes the changes made to the account on another device.
+func (a *App) refreshAccount() {
+	a.askingAccount.Lock()
+	defer a.askingAccount.Unlock()
+	ctx, cancel := a.request()
+	defer cancel()
+	c := a.client()
+	// The next time the events open tries again.
+	if account, err := c.Me(ctx); err == nil {
+		a.keepAccount(c.Session, account)
+	}
+}
+
+// keepAccount saves what the server says of the account, unless the session it was asked with
+// ended meanwhile.
+func (a *App) keepAccount(token string, account apiclient.Account) {
+	a.mu.Lock()
+	current := a.session.Account
+	changed := a.loggedIn && a.session.Token == token && account.ID == current.ID && account != current
+	if changed {
+		a.session.Account = account
+		_ = apiclient.SaveSession(a.session)
+	}
+	a.mu.Unlock()
+	if changed {
+		a.publish()
+	}
 }
 
 // CreateLoginQR asks for a login QR, which the phone reads to sign into this account.

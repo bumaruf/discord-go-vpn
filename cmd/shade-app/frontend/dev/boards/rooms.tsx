@@ -45,6 +45,9 @@ export default {
       await actor.click('Fechar')
     })
   })(),
+  'name-taken': roomsBoard({
+    rooms: async () => [{ ...valheim, members: valheim.members.map((m) => ({ ...m, name_taken: m.account_id === 'rafa' })) }, cs],
+  }),
   'room-off': roomsBoard({ ...at({ name: 'room', id: cs.id }), ...withState({ rooms_off: [cs.id] }) }),
   'room-off-member': roomsBoard(withState({ rooms_off: [valheim.id] })),
   'room-off-alone': roomsBoard(at({ name: 'room', id: minecraft.id })),

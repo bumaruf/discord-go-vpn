@@ -20,12 +20,27 @@ import (
 
 const requestTimeout = 20 * time.Second
 
+// sessionFile keeps RefreshAccount from writing back a session that ended or was replaced.
+var sessionFile sync.Mutex
+
+func saveSession(s apiclient.Session) error {
+	sessionFile.Lock()
+	defer sessionFile.Unlock()
+	return apiclient.SaveSession(s)
+}
+
+func forgetSession() {
+	sessionFile.Lock()
+	defer sessionFile.Unlock()
+	apiclient.ForgetSession()
+}
+
 func translated(err error) error {
 	if err == nil {
 		return nil
 	}
 	if apiclient.IsSignedOut(err) {
-		apiclient.ForgetSession()
+		forgetSession()
 	}
 	return errors.New(errtext.Translate(err))
 }
@@ -45,6 +60,28 @@ func AccountJSON() string {
 	}
 	out, _ := json.Marshal(sess.Account)
 	return string(out)
+}
+
+// RefreshAccount saves the account as the server has it now, such as a nickname changed on the
+// PC. It blocks on the network, and does nothing when the server doesn't answer.
+func RefreshAccount() {
+	sess, ok := apiclient.LoadSession()
+	if !ok {
+		return
+	}
+	ctx, cancel := request()
+	defer cancel()
+	account, err := sess.Client().Me(ctx)
+	if err != nil {
+		return
+	}
+	sessionFile.Lock()
+	defer sessionFile.Unlock()
+	// The person may have signed out, or into another account, meanwhile.
+	if now, ok := apiclient.LoadSession(); ok && now.Token == sess.Token {
+		now.Account = account
+		_ = apiclient.SaveSession(now)
+	}
 }
 
 // Login is a login waiting for the email's button.
@@ -91,7 +128,7 @@ func (l *Login) Await() error {
 	if err != nil {
 		return translated(err)
 	}
-	return translated(apiclient.SaveSession(apiclient.Session{Server: l.client.Server, Token: token, Account: account}))
+	return translated(saveSession(apiclient.Session{Server: l.client.Server, Token: token, Account: account}))
 }
 
 func (l *Login) Cancel() {
@@ -141,7 +178,7 @@ func RedeemLoginQR(server, code, device string) error {
 	if err != nil {
 		return translated(err)
 	}
-	return translated(apiclient.SaveSession(apiclient.Session{Server: server, Token: token, Account: account}))
+	return translated(saveSession(apiclient.Session{Server: server, Token: token, Account: account}))
 }
 
 // Logout ends the session here and, when it answers, on the server.
@@ -151,7 +188,7 @@ func Logout() {
 		_ = sess.Client().Logout(ctx)
 		cancel()
 	}
-	apiclient.ForgetSession()
+	forgetSession()
 }
 
 // ConnectAccount runs Discord's tunnel with the signed-in account instead of a
@@ -164,7 +201,7 @@ func ConnectAccount(label string, host Host) (*Session, error) {
 	prov := profile.Provisioning{Server: sess.Server, Session: sess.Token, Label: label}
 	source, err := profile.Open("", prov)
 	if why := profile.SessionRefusal(err); why != nil {
-		apiclient.ForgetSession()
+		forgetSession()
 		return nil, why
 	}
 	// Any other failure leaves the supervisor retrying, as with a token.

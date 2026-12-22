@@ -15,7 +15,8 @@
           "address": "10.20.7.1",
           "owner": true,
           "online": true,
-          "switched_off": false
+          "switched_off": false,
+          "name_taken": false
         },
         {
           "account_id": "65f1a2b3c4d5e6f7a8b9c0d2",
@@ -23,7 +24,8 @@
           "address": "10.20.7.3",
           "owner": false,
           "online": false,
-          "switched_off": true
+          "switched_off": true,
+          "name_taken": true
         }
       ]
     }

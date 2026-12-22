@@ -397,6 +397,12 @@ func dropDatabase() {
 // admin calls provisiond's panel routes the way the panel does.
 func admin(t *testing.T, method, path string, body, out any) {
 	t.Helper()
+	askProvisiond(t, panelSecret, method, path, body, out)
+}
+
+// askProvisiond sends one request with the bearer secret and decodes its answer into out.
+func askProvisiond(t *testing.T, bearer, method, path string, body, out any) {
+	t.Helper()
 	var payload io.Reader
 	if body != nil {
 		raw, err := json.Marshal(body)
@@ -409,7 +415,7 @@ func admin(t *testing.T, method, path string, body, out any) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set("Authorization", "Bearer "+panelSecret)
+	req.Header.Set("Authorization", "Bearer "+bearer)
 	// The panel pins the certificate through the token's fingerprint; here the token is not
 	// what is under test.
 	client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{

@@ -131,6 +131,25 @@ func (s *Store) DeleteMember(_ context.Context, roomID, accountID string) (bool,
 	return len(s.members) < before, nil
 }
 
+func (s *Store) RenameMember(_ context.Context, accountID, nickname string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.members {
+		if s.members[i].AccountID == accountID {
+			s.members[i].Nickname = nickname
+		}
+	}
+	for i := range s.events {
+		if s.events[i].ActorID == accountID {
+			s.events[i].ActorNickname = nickname
+		}
+		if s.events[i].TargetID == accountID {
+			s.events[i].TargetNickname = nickname
+		}
+	}
+	return nil
+}
+
 func (s *Store) RoomsOf(_ context.Context, accountID string) ([]rooms.Room, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -42,7 +42,7 @@ export const signedIn: State = {
   discord: discordOn,
   version: 'v2.0.0',
   pages: 'https://shade.exemplo.com',
-  host_name: 'rafa.sala',
+  host_name: 'rafa.shade',
   service_stopped: false,
   saved_connection_token: false,
 }
@@ -57,7 +57,7 @@ export const signedOut: State = {
 
 /** A member of a sample room; the account id is the nickname in lower case. */
 export function member(nickname: string, address: string, more: Partial<Member> = {}): Member {
-  return { account_id: nickname.toLowerCase(), nickname, address, owner: false, online: true, switched_off: false, ...more }
+  return { account_id: nickname.toLowerCase(), nickname, address, owner: false, online: true, switched_off: false, name_taken: false, ...more }
 }
 
 export function room(name: string, code: string, subnet: string, members: Member[], more: Partial<Room> = {}): Room {
@@ -103,4 +103,9 @@ export const sampleApi: Partial<Api> = {
   setScreen: async () => {},
   autostart: async () => true,
   copyText: async () => true,
+  updateNickname: async () => {},
+  roomName: async (nickname) => {
+    const label = nickname.trim().toLowerCase().normalize('NFD').replace(/[^a-z0-9 ]/g, '').replaceAll(' ', '-')
+    return label && `${label}.shade`
+  },
 }

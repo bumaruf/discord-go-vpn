@@ -3,10 +3,12 @@ package rooms
 import (
 	"fmt"
 	"strings"
+
+	"github.com/bumaruf/discord-go-vpn/internal/roomname"
 )
 
 // windowsRuleName names the firewall rule that lets members in and marks the
-// .sala NRPT rule, so only this program's rules are removed.
+// .shade NRPT rule, so only this program's rules are removed.
 const windowsRuleName = "Shade salas"
 
 // legacyWindowsRuleNames are removed along with it, so none outlives the old
@@ -29,9 +31,9 @@ func allowMembersScript(iface string) string {
 	return b.String()
 }
 
-// setDNSScript sends .sala lookups to the interface with a Name Resolution Policy rule.
+// setDNSScript sends .shade lookups to the interface with a Name Resolution Policy rule.
 func setDNSScript() string {
-	return fmt.Sprintf("Add-DnsClientNrptRule -Namespace '.%s' -NameServers '%s' -Comment '%s'", DNSDomain, DNSAddress, windowsRuleName)
+	return fmt.Sprintf("Add-DnsClientNrptRule -Namespace '.%s' -NameServers '%s' -Comment '%s'", roomname.Domain, DNSAddress, windowsRuleName)
 }
 
 func clearDNSScript() string {

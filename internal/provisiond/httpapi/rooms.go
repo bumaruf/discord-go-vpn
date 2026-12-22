@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/auth"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/rooms"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/wireguard"
 )
@@ -18,6 +19,8 @@ type roomMemberJSON struct {
 	Owner       bool   `json:"owner"`
 	Online      bool   `json:"online"`
 	SwitchedOff bool   `json:"switched_off"`
+	// NameTaken: the nickname's room name (internal/roomname) is another member's in this room.
+	NameTaken bool `json:"name_taken"`
 }
 
 type roomJSON struct {
@@ -131,6 +134,16 @@ func (s *server) roomAccount(r *http.Request) rooms.Account {
 	return rooms.Account{ID: a.ID, Nickname: a.Nickname, Admin: a.Role == account.RoleAdmin}
 }
 
+// enteringAccount is roomAccount with the nickname of now, which may have changed since the
+// request was authenticated. Callers hold nicknames.
+func (s *server) enteringAccount(r *http.Request) rooms.Account {
+	a := s.roomAccount(r)
+	if id, ok, err := s.accounts.Authenticate(r.Context(), auth.BearerToken(r)); err == nil && ok {
+		a.Nickname = id.Account.Nickname
+	}
+	return a
+}
+
 func (s *server) handleListRooms(w http.ResponseWriter, r *http.Request) {
 	list, err := s.rooms.List(r.Context(), s.roomAccount(r).ID)
 	if s.roomFailed(w, err) {
@@ -148,7 +161,9 @@ func (s *server) handleCreateRoom(w http.ResponseWriter, r *http.Request) {
 	if !decodeRequest(w, r, &p) {
 		return
 	}
-	room, err := s.rooms.Create(r.Context(), s.roomAccount(r), p.Name, p.MaxMembers)
+	s.nicknames.RLock()
+	defer s.nicknames.RUnlock()
+	room, err := s.rooms.Create(r.Context(), s.enteringAccount(r), p.Name, p.MaxMembers)
 	if s.roomFailed(w, err) {
 		return
 	}
@@ -160,7 +175,9 @@ func (s *server) handleJoinRoom(w http.ResponseWriter, r *http.Request) {
 	if !decodeRequest(w, r, &p) || !s.allowCodeAttempt(w, r, &s.guesses.roomCodes) {
 		return
 	}
-	room, err := s.rooms.Join(r.Context(), s.roomAccount(r), p.Code)
+	s.nicknames.RLock()
+	defer s.nicknames.RUnlock()
+	room, err := s.rooms.Join(r.Context(), s.enteringAccount(r), p.Code)
 	if errors.Is(err, rooms.ErrNotFound) {
 		s.guesses.roomCodes.fail(s.visitorAddr(r), s.now())
 	}
@@ -368,6 +385,7 @@ func (s *server) toRoomJSON(room rooms.RoomWithMembers) roomJSON {
 		CreatedAt:  room.CreatedAt.UTC().Format(time.RFC3339),
 		Members:    make([]roomMemberJSON, len(room.Members)),
 	}
+	taken := rooms.NamesTaken(room.Members)
 	for i, m := range room.Members {
 		online, switchedOff := s.roomConns.Presence(m.AccountID, room.ID)
 		out.Members[i] = roomMemberJSON{
@@ -377,6 +395,7 @@ func (s *server) toRoomJSON(room rooms.RoomWithMembers) roomJSON {
 			Owner:       m.AccountID == room.OwnerID,
 			Online:      online,
 			SwitchedOff: switchedOff,
+			NameTaken:   taken[m.AccountID],
 		}
 	}
 	return out

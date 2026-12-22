@@ -99,6 +99,8 @@ type Store interface {
 	// InsertMember returns ErrConflict when the host is taken or the account is a member.
 	InsertMember(ctx context.Context, m Member) error
 	DeleteMember(ctx context.Context, roomID, accountID string) (bool, error)
+	// RenameMember puts the account's new nickname in its memberships and its activity.
+	RenameMember(ctx context.Context, accountID, nickname string) error
 	// RoomsOf returns the rooms the account is a member of.
 	RoomsOf(ctx context.Context, accountID string) ([]Room, error)
 	// AllRooms returns every room, for the panel.

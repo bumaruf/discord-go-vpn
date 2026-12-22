@@ -151,6 +151,18 @@ func (s *Store) CreateAccount(_ context.Context, n account.NewAccount) (account.
 	return a, nil
 }
 
+func (s *Store) SetNickname(_ context.Context, accountID, nickname string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.Err != nil {
+		return s.Err
+	}
+	if a, ok := s.Accounts[accountID]; ok {
+		a.Nickname = nickname
+	}
+	return nil
+}
+
 func (s *Store) InsertRequest(_ context.Context, r account.Request) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -15,7 +15,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
-	"github.com/bumaruf/discord-go-vpn/internal/rooms"
+	"github.com/bumaruf/discord-go-vpn/internal/roomname"
 	"github.com/bumaruf/discord-go-vpn/internal/transferflow"
 	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
@@ -63,6 +63,9 @@ type App struct {
 	lending sync.Mutex
 	// savingSettings orders the writes of app.json; it is taken before mu.
 	savingSettings sync.Mutex
+	// askingAccount orders the requests about the account, so an older answer never replaces a
+	// newer one. It is taken before mu.
+	askingAccount sync.Mutex
 
 	mu       sync.Mutex
 	session  apiclient.Session
@@ -215,7 +218,7 @@ func (a *App) State() State {
 		LoggedIn: a.loggedIn, SigningOut: a.signingOut, Account: a.session.Account, Server: server, ServerHost: apiclient.Host(server),
 		DefaultServer: apiclient.DefaultServer, Network: a.network, Discord: a.discord, RoomsOff: a.roomsOff(),
 		Version: a.version, Pages: apiclient.PagesFor(server),
-		HostName: hostName(a.session.Account.Nickname), ServiceStopped: a.serviceStopped,
+		HostName: roomname.Of(a.session.Account.Nickname), ServiceStopped: a.serviceStopped,
 		SavedConnectionToken: a.tokenInUserConfig || a.tokenInService,
 	}
 }
@@ -243,11 +246,4 @@ func (a *App) await(ctx context.Context, ok func() bool) bool {
 		case <-changed:
 		}
 	}
-}
-
-func hostName(nickname string) string {
-	if label := rooms.HostLabel(nickname); label != "" {
-		return label + "." + rooms.DNSDomain
-	}
-	return ""
 }

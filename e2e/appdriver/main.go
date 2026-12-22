@@ -3,6 +3,7 @@
 //
 //	appdriver login -server URL [-invite CODE -nickname NAME] EMAIL
 //	appdriver logout
+//	appdriver rename NICKNAME
 //	appdriver create-room NAME
 //	appdriver join-room CODE
 //	appdriver room-on ID
@@ -61,7 +62,7 @@ func (e *events) Emit(name string, data any) {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: appdriver login|logout|create-room|join-room|room-on|room-off|rooms|open|send|send-again|receive|discord|saved-token ...")
+		fmt.Fprintln(os.Stderr, "usage: appdriver login|logout|rename|create-room|join-room|room-on|room-off|rooms|open|send|send-again|receive|discord|saved-token ...")
 		os.Exit(2)
 	}
 	ev := &events{login: make(chan desktop.LoginResult, 1), transfers: make(chan []desktop.Transfer, 1024)}
@@ -81,6 +82,12 @@ func run(app *desktop.App, ev *events, cmd string, args []string) error {
 			return err
 		}
 		fmt.Println("signed out")
+		return nil
+	case "rename":
+		if err := app.UpdateNickname(args[0]); err != nil {
+			return err
+		}
+		fmt.Println("renamed to", app.State().Account.Nickname, app.State().HostName)
 		return nil
 	case "create-room":
 		room, err := app.CreateRoom(args[0], 0)
