@@ -1,6 +1,9 @@
 package httpapi
 
 import (
+	"context"
+	"crypto/rand"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -10,6 +13,7 @@ import (
 
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account/accounttest"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/mail"
 )
 
 // startTyped asks for a login whose code is typed, and returns the request to answer it with, the
@@ -115,19 +119,50 @@ func TestWrongCodesStopAnEmailFromAnyAddress(t *testing.T) {
 	as.config.PanelSecret = "panel-secret-for-tests"
 	as.store.AddAccount(account.Account{Email: "bia@exemplo.com"})
 	for i := range wrongCodesPerEmail / account.CodeAttempts {
-		as.clock.advance(loginWindow)
 		entered := as.startTyped(t, loginRequest{Email: "bia@exemplo.com"})
 		for range account.CodeAttempts {
 			as.serve(as.fromWorker(postRequest(t, "/v2/auth/code", entered.wrong()), fmt.Sprintf("203.0.113.%d", i)))
 		}
 	}
-	as.clock.advance(loginWindow)
 	if rec := as.post(t, "/v2/auth/login", loginRequest{Email: "bia@exemplo.com", TypedCode: true}); rec.Code != http.StatusTooManyRequests {
 		t.Errorf("another request for the email = %d, want 429", rec.Code)
 	}
 	as.clock.advance(wrongCodesWindow)
 	as.startTyped(t, loginRequest{Email: "bia@exemplo.com"})
 }
+
+func TestARightCodeForgivesTheWrongOnes(t *testing.T) {
+	as := newAccountServer(t)
+	as.store.AddAccount(account.Account{Email: "bia@exemplo.com"})
+	for range wrongCodesPerEmail/(account.CodeAttempts-1) + 1 {
+		as.wrongCodesByAddress = windowLimiter{max: wrongCodesPerAddress, window: loginWindow}
+		as.loginsByEmail = windowLimiter{max: loginsPerEmail, window: loginWindow}
+		entered := as.startTyped(t, loginRequest{Email: "bia@exemplo.com"})
+		for range account.CodeAttempts - 1 {
+			as.post(t, "/v2/auth/code", entered.wrong())
+		}
+		if rec := as.post(t, "/v2/auth/code", entered); rec.Code != http.StatusOK {
+			t.Fatalf("the right code = %d", rec.Code)
+		}
+	}
+}
+
+// A send that failed may have reached the inbox, which the limit protects.
+func TestAFailedSendStillCountsForTheEmail(t *testing.T) {
+	as := newAccountServer(t)
+	as.store.AddAccount(account.Account{Email: "bia@exemplo.com"})
+	as.accounts = account.New(account.Options{Store: as.store, Mail: failingMail{}, Now: as.clock.now, Random: rand.Reader})
+	for range loginsPerEmail {
+		as.post(t, "/v2/auth/login", loginRequest{Email: "bia@exemplo.com", TypedCode: true})
+	}
+	if rec := as.post(t, "/v2/auth/login", loginRequest{Email: "bia@exemplo.com", TypedCode: true}); rec.Code != http.StatusTooManyRequests {
+		t.Errorf("one more after the failures = %d, want 429", rec.Code)
+	}
+}
+
+type failingMail struct{}
+
+func (failingMail) Send(context.Context, mail.Message) error { return errors.New("timed out") }
 
 // A v1 token gives a pass its email signs up with, while the token still works.
 func TestAnInvitePassStandsForTheKey(t *testing.T) {

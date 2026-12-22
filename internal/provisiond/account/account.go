@@ -406,7 +406,15 @@ func codeHash(pollSecret, code string) string { return Hash(pollSecret + ":" + c
 // requestAccount is the account a request logs into, created now for a signup.
 func (s *Service) requestAccount(ctx context.Context, r *Request) (string, error) {
 	if r.Signup != nil {
-		return s.createAccount(ctx, r)
+		// Signed up meanwhile, by another request or by this one before it failed: the key, which
+		// that may have used up, isn't needed again.
+		existing, err := s.store.FindAccountByEmail(ctx, r.Email)
+		if err != nil {
+			return "", err
+		}
+		if existing == nil {
+			return s.createAccount(ctx, r)
+		}
 	}
 	return s.activeAccountID(ctx, r.Email)
 }

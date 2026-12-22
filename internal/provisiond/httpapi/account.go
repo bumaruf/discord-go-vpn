@@ -22,12 +22,12 @@ const (
 	loginsPerAddress = 20
 	loginWindow      = 15 * time.Minute
 
-	// Wrong typed codes. A request takes account.CodeAttempts and an email five requests a window,
-	// so an address that keeps guessing is stopped by its own count, and one that changes address,
-	// by the email's.
+	// Wrong typed codes, beyond the account.CodeAttempts of a request. The email's count stops
+	// someone who guesses from many addresses; its window is short because anyone who knows the
+	// email can fill it, and keep its person from signing in anew.
 	wrongCodesPerAddress = 20
-	wrongCodesPerEmail   = 50
-	wrongCodesWindow     = 24 * time.Hour
+	wrongCodesPerEmail   = 20
+	wrongCodesWindow     = time.Hour
 )
 
 const (
@@ -161,7 +161,7 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if p.TypedCode && s.wrongCodesByEmail.blocked(email, now) {
-		http.Error(w, "códigos errados demais para este e-mail; tente de novo amanhã", http.StatusTooManyRequests)
+		http.Error(w, "códigos errados demais para este e-mail; tente de novo em uma hora", http.StatusTooManyRequests)
 		return
 	}
 
@@ -173,17 +173,17 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		TypedCode:  p.TypedCode,
 	})
 	if err != nil {
-		// The email's limit is about its inbox, and nothing was sent.
-		s.loginsByEmail.giveBack(email, now)
-	}
-	if p.TypedCode && errors.Is(err, account.ErrNoAccount) {
-		respond(w, loginResponse{AccessKeyRequired: true})
-		return
-	}
-	if err != nil {
 		status, message := loginFailure(err)
 		if status == http.StatusInternalServerError {
+			// The email may have left before the failure.
 			log.Printf("starting a login: %v", err)
+		} else {
+			// The email's limit is about its inbox, and a refusal sends nothing.
+			s.loginsByEmail.giveBack(email, now)
+		}
+		if p.TypedCode && errors.Is(err, account.ErrNoAccount) {
+			respond(w, loginResponse{AccessKeyRequired: true})
+			return
 		}
 		http.Error(w, message, status)
 		return
@@ -238,6 +238,7 @@ func (s *server) handleCode(w http.ResponseWriter, r *http.Request) {
 	if s.requestFailed(w, err) {
 		return
 	}
+	s.wrongCodesByEmail.clear(res.Account.Email, now)
 	respondSession(w, res)
 }
 

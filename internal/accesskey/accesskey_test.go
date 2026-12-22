@@ -2,6 +2,7 @@ package accesskey
 
 import (
 	"crypto/rand"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -43,6 +44,22 @@ func TestParseTakesAKeyAsPeoplePasteIt(t *testing.T) {
 		if got, ok := Parse(text); !ok || got != key {
 			t.Errorf("%s: Parse(%q) = %q, %v; want %q", name, text, got, ok, key)
 		}
+	}
+}
+
+// The message the panel copies is often pasted whole.
+func TestParseFindsTheKeyInThePanelsMessage(t *testing.T) {
+	source, err := os.ReadFile("../../panel/app/dashboard/invites/access-key-texts.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, message, found := strings.Cut(string(source), "accessKeyMessage(key: string): string {")
+	if !found || !strings.Contains(message, "${key}") {
+		t.Fatal("no accessKeyMessage with a key in the panel")
+	}
+	key := newKey(t)
+	if got, ok := Parse(strings.ReplaceAll(message, "${key}", key)); !ok || got != key {
+		t.Errorf("Parse = %q, %v; want %q", got, ok, key)
 	}
 }
 

@@ -72,6 +72,14 @@ func (l *windowLimiter) giveBack(key string, now time.Time) {
 	}
 }
 
+func (l *windowLimiter) clear(key string, now time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	l.rollWindow(now)
+	delete(l.counts, key)
+}
+
 func (l *windowLimiter) limit() int {
 	if l.max == 0 {
 		return maxFailures

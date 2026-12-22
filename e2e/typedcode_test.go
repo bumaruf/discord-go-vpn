@@ -5,6 +5,7 @@ package e2e
 import (
 	"net/http"
 	"regexp"
+	"sync"
 	"testing"
 
 	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
@@ -80,6 +81,41 @@ func TestTypedCodeAndKeyLimits(t *testing.T) {
 	}
 	if _, status := loginTyped(t, "outra@e2e.test", key); status != http.StatusGone {
 		t.Errorf("a second person on an individual key = %d, want 410", status)
+	}
+}
+
+// atOnce runs f n times together and counts the statuses.
+func atOnce(n int, f func(i int) int) map[int]int {
+	got := make([]int, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Go(func() { got[i] = f(i) })
+	}
+	wg.Wait()
+	counts := map[int]int{}
+	for _, status := range got {
+		counts[status]++
+	}
+	return counts
+}
+
+func TestCodesAndSignupsSentAtOnceKeepTheirLimits(t *testing.T) {
+	const email = "junto@e2e.test"
+	login, _ := loginTyped(t, email, createAccessKey(t))
+	wrong := wrongCode(emailedCode(t, email))
+	if got := atOnce(12, func(int) int { return enterCode(t, login, wrong) }); got[http.StatusUnprocessableEntity] != 4 {
+		t.Errorf("12 wrong codes at once = %v, want 4 with another try left", got)
+	}
+
+	key := createAccessKey(t)
+	people := []string{"par-1@e2e.test", "par-2@e2e.test", "par-3@e2e.test"}
+	logins, codes := make([]typedLogin, len(people)), make([]string, len(people))
+	for i, person := range people {
+		logins[i], _ = loginTyped(t, person, key)
+		codes[i] = emailedCode(t, person)
+	}
+	if got := atOnce(len(people), func(i int) int { return enterCode(t, logins[i], codes[i]) }); got[http.StatusOK] != 1 {
+		t.Errorf("three people on an individual key at once = %v, want one in", got)
 	}
 }
 

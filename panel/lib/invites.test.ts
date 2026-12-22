@@ -115,10 +115,10 @@ describe('insertInvite', () => {
   })
 
   it("passes on the server's refusal", async () => {
-    vi.mocked(actOnProvisiond).mockResolvedValue({ ok: false, error: 'mande um link de cadastro' })
+    vi.mocked(actOnProvisiond).mockResolvedValue({ ok: false, error: 'crie uma chave de acesso' })
     expect(await insertInvite({ ...invite, maxLeases: null })).toEqual({
       ok: false,
-      error: 'mande um link de cadastro',
+      error: 'crie uma chave de acesso',
     })
   })
 })

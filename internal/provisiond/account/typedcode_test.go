@@ -168,3 +168,24 @@ func TestAnInvitePassSignsUpOnlyItsEmail(t *testing.T) {
 		t.Errorf("an expired pass = %v, want ErrInvalidInvite", err)
 	}
 }
+
+// Two requests of one new person, or one whose session was lost: the second signs into the
+// account the first made, though the key is used up.
+func TestASecondRequestOfANewPersonSignsIn(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	inv := f.store.AddInvite(accounttest.Invite{Key: keyA, MaxSignups: 1})
+	in := account.LoginInput{Email: "bia@exemplo.com", AccessKey: keyA}
+	first, firstCode := f.startTyped(t, in)
+	second, secondCode := f.startTyped(t, in)
+	if _, err := f.svc.EnterCode(ctx, first.RequestID, first.PollSecret, firstCode); err != nil {
+		t.Fatal(err)
+	}
+	inv.Revoked = true
+	if _, err := f.svc.EnterCode(ctx, second.RequestID, second.PollSecret, secondCode); err != nil {
+		t.Errorf("the second request = %v, want the same account", err)
+	}
+	if len(f.store.Accounts) != 1 || inv.Signups != 1 {
+		t.Errorf("%d accounts, %d signups; want one of each", len(f.store.Accounts), inv.Signups)
+	}
+}

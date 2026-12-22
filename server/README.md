@@ -511,7 +511,7 @@ Só o `MONGODB_URI` é obrigatório; o [`.env.example`](.env.example) é um mode
 | `PANEL_DOMAIN` | — | domínio do Caddy, que serve `/admin/*` ao painel e `/v2/*` ao app |
 | `APP_URL` | — | endereço das páginas públicas (sala, botão Autorizar do e-mail da v1), ex.: `https://vpn.seudominio.com` |
 | `ADMIN_EMAILS` | — | e-mails, separados por vírgula, que criam conta sem chave de acesso e sempre têm papel de admin |
-| `RESEND_API_KEY` | — | envia os e-mails de login pelo [Resend](https://resend.com); sem ela, o link só aparece no log (serve para testes) |
+| `RESEND_API_KEY` | — | envia os e-mails de login pelo [Resend](https://resend.com); sem ela, o código só aparece no log (serve para testes) |
 | `RESEND_API_URL` | API do Resend | outro endereço para a API do Resend; só os testes de ponta a ponta usam, apontando para um Resend falso |
 | `LEGACY_CUTOFF` | — | data (`AAAA-MM-DD`, meia-noite UTC) em que os tokens `dgv1_` da v1 deixam de valer; vazia, continuam valendo |
 | `MAIL_FROM` | — | remetente dos e-mails, ex.: `Shade <login@seudominio.com>`; obrigatório com `RESEND_API_KEY` |
@@ -634,7 +634,7 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 | Feed de atividade (`room_events`) | apagado depois de 90 dias |
 | Validade de um pedido de login (código ou link) | 10 min, uma vez só |
 | Pedidos de login | 5 e-mails por endereço de e-mail e 20 pedidos por IP a cada 15 min |
-| Códigos digitados | 5 por pedido, certos ou errados. Errados: 20 por IP a cada 15 min e 50 por e-mail por dia, somando todos os IPs; daí em diante o e-mail não recebe outro código até o dia virar. Quem tenta adivinhar o código de alguém tem perto de 1 chance em 10 mil por dia |
+| Códigos digitados | 5 por pedido, certos ou errados. Errados: 20 por IP a cada 15 min e 20 por e-mail por hora, somando todos os IPs; daí em diante esse e-mail não recebe código por até uma hora (quem já entrou continua dentro, e um código certo zera a conta). Quem insiste o dia inteiro em adivinhar o código de alguém tem perto de 1 chance em 2 mil por dia, e manda uns 100 e-mails para a pessoa |
 | Validade de um QR de entrada | 2 min, uma vez só |
 | Duração de um acesso | 180 s, renovado pelo cliente a cada 60 s |
 | Limpeza de acessos vencidos | a cada 30 s (um cliente morto sai em ~3,5 min) |
