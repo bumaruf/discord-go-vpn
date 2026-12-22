@@ -4,6 +4,7 @@ import { api, type State } from '../api'
 import type { Screen } from '../App'
 import { Avatar } from './Avatar'
 import { cn } from './cn'
+import { isTab } from './focus'
 import { LoginQRDialog } from './LoginQRDialog'
 import { segmentForKey } from './segments'
 
@@ -63,7 +64,7 @@ export function AccountMenu({ state, go }: { state: State; go: (s: Screen) => vo
       close()
     }
     // With the focus back on the button, the browser's own Tab goes on from there.
-    if (e.key === 'Tab') close()
+    if (isTab(e)) close()
     const next = segmentForKey<Item>([...items], item, e.key)
     if (!next) return
     e.preventDefault()

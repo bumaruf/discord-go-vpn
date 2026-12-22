@@ -24,7 +24,9 @@ const button = (name: string) =>
 const dialog = () => document.querySelector('[role="dialog"]')
 const press = (key: string, shiftKey = false) =>
   act(() => {
-    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }))
+    // As WebKitGTK sends Shift+Tab.
+    const named = shiftKey && key === 'Tab' ? 'Unidentified' : key
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: named, code: key, shiftKey, bubbles: true, cancelable: true }))
   })
 
 function Page({ dialog }: { dialog: (close: () => void) => ReactNode }) {
