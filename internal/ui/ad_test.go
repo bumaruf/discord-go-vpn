@@ -6,7 +6,6 @@ import (
 	"image/color"
 	"strings"
 	"testing"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
@@ -66,24 +65,6 @@ func watch(m Model, seconds float64) Model {
 	return m
 }
 
-// drain runs the commands that finish at once, skipping the timers.
-func drain(cmd tea.Cmd) {
-	if cmd == nil {
-		return
-	}
-	done := make(chan tea.Msg, 1)
-	go func() { done <- cmd() }()
-	select {
-	case msg := <-done:
-		if batch, ok := msg.(tea.BatchMsg); ok {
-			for _, c := range batch {
-				drain(c)
-			}
-		}
-	case <-time.After(20 * time.Millisecond):
-	}
-}
-
 func assertScreen(t *testing.T, m Model, want, not []string) {
 	t.Helper()
 	screen := screenOf(m)
@@ -113,11 +94,7 @@ func TestTheAdPlaysOnceOverTheTunnelComingUp(t *testing.T) {
 	}
 	assertScreen(t, m, []string{"iniciando"}, []string{"pular", "Shade"})
 
-	m, cmd := update(m, frameMsg{})
-	drain(cmd)
-	if !memory.seen {
-		t.Error("the ad played and wasn't remembered")
-	}
+	m, _ = update(m, frameMsg{})
 
 	m = watch(m, 9)
 	assertScreen(t, m, []string{
@@ -136,6 +113,9 @@ func TestTheAdPlaysOnceOverTheTunnelComingUp(t *testing.T) {
 
 	m = watch(m, adOver-9)
 	assertScreen(t, m, []string{bannerText, "conectado", "conexão"}, []string{"pular"})
+	if !memory.seen {
+		t.Error("the ad played to its end and wasn't remembered")
+	}
 }
 
 func TestTheNextOpeningsShowOnlyTheBanner(t *testing.T) {
@@ -164,7 +144,10 @@ func TestAKeySkipsTheAd(t *testing.T) {
 		if isQuit(cmd) || next.(Model).stopping {
 			t.Errorf("%s quit instead of skipping", key)
 		}
-		m = watch(next.(Model), adOver-adEnd)
+		if m = next.(Model); !m.opts.Ad.Seen() {
+			t.Errorf("%s skipped the ad and it wasn't remembered", key)
+		}
+		m = watch(m, adOver-adEnd)
 		assertScreen(t, m, []string{bannerText}, []string{"pular"})
 	}
 }
@@ -174,6 +157,9 @@ func TestQuittingWorksDuringTheAd(t *testing.T) {
 		m := pressKey(playing(t, 2), key)
 		if !m.stopping || m.adOnScreen() {
 			t.Errorf("%s: stopping %v, ad on screen %v; want the usual farewell", key, m.stopping, m.adOnScreen())
+		}
+		if !m.opts.Ad.Seen() {
+			t.Errorf("%s left the ad and it wasn't remembered", key)
 		}
 	}
 }
@@ -206,11 +192,49 @@ func TestTheAdNeverCoversWhatNeedsThePerson(t *testing.T) {
 			if m.ad.stage != adBanner {
 				t.Errorf("stage %v, want the banner once the ad was cut", m.ad.stage)
 			}
+			if m.opts.Ad.Seen() {
+				t.Error("an ad that was cut was remembered")
+			}
+			if strings.Contains(screenOf(m), "a anúncio") {
+				t.Error("the banner offers a replay that wouldn't play")
+			}
 			if got := strings.Contains(screenOf(m), bannerText); got != c.banner {
 				t.Errorf("banner on screen = %v, want %v:\n%s", got, c.banner, screenOf(m))
 			}
 		})
 	}
+}
+
+// Every retry goes through StateStarting again, with the last error kept.
+func TestTheAdWaitsForAFailedConnectionToComeUp(t *testing.T) {
+	retrying := starting()
+	retrying.LastError = errors.New("o servidor não respondeu")
+	m := booted(opened(&fakeMemory{}, 80, 24), retrying)
+	m.phase = phaseDashboard
+	for range 3 * adDelay {
+		m, _ = update(m, frameMsg{})
+	}
+	assertScreen(t, m, []string{"o servidor não respondeu"}, []string{"pular"})
+
+	up := healthy()
+	up.LastError = retrying.LastError
+	m, _ = update(m, statusMsg(up))
+	m, _ = update(m, frameMsg{})
+	if !m.adOnScreen() {
+		t.Error("the ad didn't play once the tunnel came up")
+	}
+}
+
+func TestTheAdSaysWhatQuittingDoes(t *testing.T) {
+	m := playing(t, 5)
+	assertScreen(t, m, []string{"q sair"}, nil)
+	m.opts.Detached = true
+	assertScreen(t, m, []string{"q fechar (o túnel continua)"}, nil)
+}
+
+func TestTheAdIsNotReplayedOverStartup(t *testing.T) {
+	m := pressKey(opened(&fakeMemory{seen: true}, 80, 24), "a")
+	assertScreen(t, m, []string{"iniciando", "x fechar"}, []string{"pular", "a anúncio"})
 }
 
 func TestTheAdWaitsForStartup(t *testing.T) {
@@ -264,6 +288,7 @@ func TestTheBannerClosesAndReplays(t *testing.T) {
 	m := metered(dashboard(healthy()))
 	m.opts.Ad = &fakeMemory{seen: true}
 	m.ad = newAdState(m.opts.Ad)
+	m.sess.Tunnel = fakeTunnel{healthy()}
 	m.width, m.height = 100, 30
 
 	m = pressKey(m, "x")

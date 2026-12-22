@@ -364,6 +364,13 @@ func (m Model) alerts(width int, folded bool) []string {
 
 type keyHint struct{ key, what string }
 
+func (m Model) quitHint() keyHint {
+	if m.opts.Detached {
+		return keyHint{"q", "fechar (o túnel continua)"}
+	}
+	return keyHint{"q", "sair"}
+}
+
 func (m Model) footer(width int) []string {
 	var hints []keyHint
 	switch {
@@ -374,10 +381,7 @@ func (m Model) footer(width int) []string {
 	case m.phase == phaseBoot:
 		hints = []keyHint{{"q", "sair"}}
 	default:
-		hints = []keyHint{{"q", "sair"}}
-		if m.opts.Detached {
-			hints = []keyHint{{"q", "fechar (o túnel continua)"}}
-		}
+		hints = []keyHint{m.quitHint()}
 		if m.retrying() {
 			hints = append(hints, keyHint{"r", "tentar agora"})
 		}
@@ -387,17 +391,18 @@ func (m Model) footer(width int) []string {
 		hints = append(hints, keyHint{"←→", "inspecionar"}, keyHint{"z", "janela"})
 	}
 
+	draw := func(h keyHint) string { return boldPaint(m.theme.brand, h.key) + " " + paint(m.theme.dim, h.what) }
+	separator := paint(m.theme.dim, "  ·  ")
 	parts := make([]string, len(hints))
 	for i, h := range hints {
-		parts[i] = boldPaint(m.theme.brand, h.key) + " " + paint(m.theme.dim, h.what)
+		parts[i] = draw(h)
 	}
-	keys := strings.Join(parts, paint(m.theme.dim, "  ·  "))
+	keys := strings.Join(parts, separator)
 	if m.sess.TrayHint && m.phase == phaseDashboard {
 		keys += paint(m.theme.dim, "  ·  minimizar manda para a bandeja")
 	}
 	if m.ad.stage == adClosed && m.canReplayAd() {
-		again := paint(m.theme.dim, "  ·  ") + boldPaint(m.theme.brand, "a") + " " + paint(m.theme.dim, "anúncio")
-		if lipgloss.Width(keys+again) <= width {
+		if again := separator + draw(replayHint); lipgloss.Width(keys+again) <= width {
 			keys += again
 		}
 	}

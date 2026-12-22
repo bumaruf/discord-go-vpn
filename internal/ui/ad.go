@@ -6,9 +6,12 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
+
+	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
 )
 
-// AdMemory remembers between runs that the person saw the Shade ad.
+// AdMemory remembers between runs that the person saw the Shade ad, to its end
+// or until they left it.
 type AdMemory interface {
 	Seen() bool
 	Remember()
@@ -103,8 +106,12 @@ func (ad adState) tick() tea.Cmd {
 }
 
 // adYields reports whether something on the usual screen needs the person,
-// which the ad never covers.
-func (m Model) adYields() bool { return m.bannerYields() || m.retrying() }
+// which the ad never covers. A failed connection counts until it is healthy
+// again: each new attempt goes through StateStarting with its error kept.
+func (m Model) adYields() bool {
+	failed := m.status.LastError != nil && m.status.State != supervisor.StateHealthy
+	return m.bannerYields() || m.retrying() || failed
+}
 
 // bannerYields reports whether the screen is asking for something, failed or
 // on its way out.
@@ -124,14 +131,10 @@ func (m *Model) startAdWhenReady() tea.Cmd {
 		return nil
 	}
 	if _, fits := layoutAd(m.width, m.height); !fits {
-		m.ad.settle() // not remembered, so the next opening tries again
+		m.ad.settle()
 		return nil
 	}
-	memory := m.opts.Ad
-	return tea.Batch(m.playAd(), func() tea.Msg {
-		memory.Remember()
-		return nil
-	})
+	return m.playAd()
 }
 
 func (m *Model) playAd() tea.Cmd {
@@ -149,6 +152,9 @@ func (m *Model) advanceAd(msg adFrameMsg) tea.Cmd {
 		m.ad.settle()
 	}
 	m.ad.frame++
+	if m.ad.stage == adPlaying && m.ad.seconds() == adEnd {
+		m.opts.Ad.Remember()
+	}
 	if m.ad.stage == adPlaying && m.ad.seconds() >= adSettled {
 		m.ad.stage = adBanner
 	}
@@ -168,6 +174,7 @@ func (m *Model) pressAd(key string) (cmd tea.Cmd, taken bool) {
 		}
 		if m.ad.seconds() < adEnd {
 			m.ad.seek(adEnd)
+			m.opts.Ad.Remember()
 		}
 		return nil, true
 	case key == "x" && m.ad.stage == adBanner:
@@ -181,5 +188,5 @@ func (m *Model) pressAd(key string) (cmd tea.Cmd, taken bool) {
 
 func (m Model) canReplayAd() bool {
 	_, fits := layoutAd(m.width, m.height)
-	return fits && !m.adYields() && (m.ad.stage == adBanner || m.ad.stage == adClosed)
+	return fits && m.sess.Tunnel != nil && !m.adYields() && (m.ad.stage == adBanner || m.ad.stage == adClosed)
 }

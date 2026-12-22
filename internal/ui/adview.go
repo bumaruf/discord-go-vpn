@@ -25,7 +25,7 @@ type shadeCopy struct {
 	bannerTitle, bannerHeadline, bannerNews []span
 }
 
-func (p shadePalette) copy() shadeCopy {
+func (p shadePalette) texts() shadeCopy {
 	return shadeCopy{
 		headline: []span{{"O Go VPN vai virar ", p.text, false}, {"Shade", p.text, true}, {" · a v2 está chegando", p.muted, false}},
 		news: [][]span{
@@ -128,9 +128,9 @@ func layoutAd(width, height int) (adLayout, bool) {
 }
 
 // adView draws the ad at t seconds in exactly height rows, faded by shown.
-func (p shadePalette) adView(t float64, width, height int, shown float64) []string {
+func (p shadePalette) adView(t float64, width, height int, shown float64, quit keyHint) []string {
 	l, _ := layoutAd(width, height)
-	c := p.copy()
+	c := p.texts()
 
 	text := []string{
 		// Placed by its full width, so it doesn't slide while it is typed.
@@ -154,7 +154,7 @@ func (p shadePalette) adView(t float64, width, height int, shown float64) []stri
 
 	body := append([]string{""}, p.adArt(l, t, width, shown)...)
 	body = append(append(body, ""), text...)
-	foot := []string{"", p.adFooter(t, width, shown)}
+	foot := []string{"", p.adFooter(t, width, shown, quit)}
 	rows := make([]string, max(0, (height-len(foot)-len(body))/2), height)
 	rows = append(rows, body...)
 	for len(rows) < height-len(foot) {
@@ -234,9 +234,9 @@ func (p shadePalette) keys(hints []keyHint) []span {
 }
 
 // adFooter has the keys and how much of the ad is left.
-func (p shadePalette) adFooter(t float64, width int, shown float64) string {
+func (p shadePalette) adFooter(t float64, width int, shown float64, quit keyHint) string {
 	const barW = 14
-	keys := p.keys([]keyHint{{"enter", "pular"}, {"q", "sair"}})
+	keys := p.keys([]keyHint{{"enter", "pular"}, quit})
 	left := int(math.Round(barW * (1 - progress(t, 0, adEnd))))
 	bar := []span{
 		{strings.Repeat("━", left), p.back.mix(p.blue, 0.6), false},
@@ -247,6 +247,8 @@ func (p shadePalette) adFooter(t float64, width int, shown float64) string {
 }
 
 const bannerRows = 5
+
+var replayHint = keyHint{"a", "anúncio"}
 
 // miniMark is Shade's mark at the banner's size, two pixel rows to a text row:
 // too small for the raster to read.
@@ -262,12 +264,16 @@ var miniMark = [6]string{
 // banner is what the ad leaves above the usual screen.
 func (m Model) banner() []string {
 	p := m.ad.palette
-	c := p.copy()
+	c := p.texts()
 	shown := smooth(progress(m.ad.seconds(), adSettled, adOver))
 	border := func(s string) string {
 		return p.line([]span{{s, tintOf(m.theme.border).mix(p.blue, 0.25), false}}, 1)
 	}
-	keys := p.keys([]keyHint{{"a", "anúncio"}, {"x", "fechar"}})
+	hints := []keyHint{{"x", "fechar"}}
+	if m.canReplayAd() {
+		hints = append([]keyHint{replayHint}, hints...)
+	}
+	keys := p.keys(hints)
 	rule := func(label []span) string { return strings.Repeat("─", max(0, m.width-widthOf(label)-5)) }
 
 	rows := []string{border("╭─ ") + p.line(c.bannerTitle, 1) + border(" "+rule(c.bannerTitle)+"╮")}
@@ -321,7 +327,7 @@ func (m Model) adScreen() []string {
 		}
 		height -= int(float64(m.height-final) * settling)
 	}
-	ad := m.ad.palette.adView(t, m.width, m.height, shown)
+	ad := m.ad.palette.adView(t, m.width, m.height, shown, m.quitHint())
 	top := (m.height - height) / 2
 	return append(ad[top:top+height:top+height], behind[:min(len(behind), m.height-height)]...)
 }

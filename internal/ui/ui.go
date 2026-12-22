@@ -416,6 +416,9 @@ func (m *Model) zoom(wider bool) {
 // quit takes the tunnel down with the screen still up: putting Discord back on
 // the normal network takes a moment, and an empty terminal meanwhile looks hung.
 func (m Model) quit() (tea.Model, tea.Cmd) {
+	if m.adOnScreen() {
+		m.opts.Ad.Remember()
+	}
 	if m.opts.Stop != nil {
 		m.opts.Stop()
 	}
