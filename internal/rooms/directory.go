@@ -6,14 +6,13 @@ import (
 	"sync"
 
 	"golang.org/x/net/dns/dnsmessage"
+
+	"github.com/bumaruf/discord-go-vpn/internal/roomname"
 )
 
-// DNSAddress answers name.sala inside the client: packets to it never leave
+// DNSAddress answers name.shade inside the client: packets to it never leave
 // the interface. It sits outside every room's /24.
 var DNSAddress = netip.MustParseAddr("10.20.255.53")
-
-// DNSDomain is the suffix room names resolve under.
-const DNSDomain = "sala"
 
 // limitedBroadcast is what most games send their LAN discovery to.
 var limitedBroadcast = netip.MustParseAddr("255.255.255.255")
@@ -21,7 +20,7 @@ var limitedBroadcast = netip.MustParseAddr("255.255.255.255")
 var multicast = netip.MustParsePrefix("224.0.0.0/4")
 
 // Directory is who is in each of this device's rooms, which broadcast
-// replication and the .sala names need.
+// replication and the .shade names need.
 type Directory struct {
 	Rooms []DirectoryRoom
 }
@@ -37,6 +36,8 @@ type DirectoryRoom struct {
 type DirectoryMember struct {
 	Nickname string
 	Address  netip.Addr
+	// NameTaken: the room name of this nickname is another member's.
+	NameTaken bool
 }
 
 // lan holds the directory for the packet hooks, which run on wireguard-go's
@@ -51,7 +52,7 @@ func (l *lan) set(d Directory) {
 	names := map[string][]netip.Addr{}
 	for _, r := range d.Rooms {
 		for _, m := range r.Members {
-			if label := HostLabel(m.Nickname); label != "" {
+			if label := roomname.Label(m.Nickname); label != "" && !m.NameTaken {
 				names[label] = append(names[label], m.Address)
 			}
 		}
@@ -134,7 +135,7 @@ func broadcastOf(network netip.Prefix) netip.Addr {
 
 const dnsTTL = 10
 
-// answerDNS answers a query to DNSAddress: A records for name.sala, and an
+// answerDNS answers a query to DNSAddress: A records for name.shade, and an
 // empty answer or NXDOMAIN for anything else.
 func (l *lan) answerDNS(p ipv4) []byte {
 	udp, ok := p.udp()
@@ -153,7 +154,7 @@ func (l *lan) answerDNS(p ipv4) []byte {
 
 	resp := dnsmessage.Header{ID: header.ID, Response: true, Authoritative: true, RecursionDesired: header.RecursionDesired}
 	name := strings.ToLower(strings.TrimSuffix(question.Name.String(), "."))
-	label, inDomain := strings.CutSuffix(name, "."+DNSDomain)
+	label, inDomain := strings.CutSuffix(name, "."+roomname.Domain)
 	l.mu.RLock()
 	addrs, known := l.names[label]
 	l.mu.RUnlock()
@@ -178,34 +179,4 @@ func (l *lan) answerDNS(p ipv4) []byte {
 	}
 	srcPort := uint16(udp[0])<<8 | uint16(udp[1])
 	return buildUDP(netip.AddrPortFrom(DNSAddress, 53), netip.AddrPortFrom(p.src(), srcPort), msg)
-}
-
-// HostLabel turns a nickname into the DNS label it answers to: lowercase ASCII,
-// accents dropped, spaces as hyphens.
-func HostLabel(nickname string) string {
-	var b strings.Builder
-	for _, r := range strings.ToLower(strings.TrimSpace(nickname)) {
-		switch {
-		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
-			b.WriteRune(r)
-		case r == ' ' || r == '-' || r == '_' || r == '.':
-			if s := b.String(); s != "" && !strings.HasSuffix(s, "-") {
-				b.WriteByte('-')
-			}
-		default:
-			if base, ok := unaccented[r]; ok {
-				b.WriteRune(base)
-			}
-		}
-	}
-	return strings.Trim(b.String(), "-")
-}
-
-var unaccented = map[rune]rune{
-	'á': 'a', 'à': 'a', 'â': 'a', 'ã': 'a', 'ä': 'a',
-	'é': 'e', 'è': 'e', 'ê': 'e', 'ë': 'e',
-	'í': 'i', 'ì': 'i', 'î': 'i', 'ï': 'i',
-	'ó': 'o', 'ò': 'o', 'ô': 'o', 'õ': 'o', 'ö': 'o',
-	'ú': 'u', 'ù': 'u', 'û': 'u', 'ü': 'u',
-	'ç': 'c', 'ñ': 'n',
 }

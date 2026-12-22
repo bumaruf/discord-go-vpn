@@ -26,6 +26,13 @@ object Account {
         _info.value = load()
     }
 
+    /** Takes a nickname changed on the PC. */
+    suspend fun refresh() {
+        if (_info.value == null) return
+        withContext(Dispatchers.IO) { Mobile.refreshAccount() }
+        reload()
+    }
+
     private fun load(): AccountInfo? {
         val raw = Mobile.accountJSON()
         if (raw.isEmpty()) return null

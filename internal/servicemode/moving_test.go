@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/bumaruf/discord-go-vpn/internal/servicemove"
 )
 
 // moving is the service starting on a machine where it may run from Program Files or, as the
@@ -22,6 +24,10 @@ func newMoving(t *testing.T, exe string, beside []string, moved bool, moveErr er
 	m := &moving{}
 	m.Exe = filepath.Join(dir, "Downloads", exe)
 	m.Installed = filepath.Join(dir, "Program Files", "Shade", "shade.exe")
+	m.Lock = func() (func(), error) {
+		m.steps = append(m.steps, "lock")
+		return func() { m.steps = append(m.steps, "unlock") }, nil
+	}
 	m.Move = func() (bool, error) {
 		m.steps = append(m.steps, "move")
 		return moved, moveErr
@@ -63,28 +69,28 @@ func TestTheV1ServiceUpdatedInPlaceLeavesOnlyTheInstall(t *testing.T) {
 			// session can change: the copy, run at their next login, reopens the install.
 			name: "with the app beside it: it moves, registers the install, makes the app a copy of it and removes the rest",
 			exe:  "govpn.exe", beside: []string{"govpn.exe.old", "govpn-app.exe", "govpn-app.exe.old"}, moved: true, wantStops: true,
-			wantSteps:     []string{"move", "register INSTALLED", "remove govpn.exe govpn.exe.old"},
+			wantSteps:     []string{"lock", "move", "register INSTALLED", "remove govpn.exe govpn.exe.old", "unlock"},
 			wantForwarded: []string{"govpn-app.exe"},
 		},
 		{
 			name: "alone", exe: "govpn.exe", moved: true, wantStops: true,
-			wantSteps: []string{"move", "register INSTALLED", "remove govpn.exe"},
+			wantSteps: []string{"lock", "move", "register INSTALLED", "remove govpn.exe", "unlock"},
 		},
 		{
 			// The person's own copy, registered under the old name by a build before v1.1.3's.
 			name: "from a file with the current name: it moves and registers, removing nothing",
 			exe:  "shade.exe", beside: []string{"govpn-app.exe"}, moved: true, wantStops: true,
-			wantSteps: []string{"move", "register INSTALLED"},
+			wantSteps: []string{"lock", "move", "register INSTALLED", "unlock"},
 		},
 		{
 			name: "a failed move keeps the v1 serving as it was",
 			exe:  "govpn.exe", beside: []string{"govpn-app.exe"}, moveErr: errors.New("shade did not answer"),
-			wantSteps: []string{"move"},
+			wantSteps: []string{"lock", "move", "unlock"},
 		},
 		{
 			// A dev build, or no old service to move.
 			name: "nothing to move", exe: "govpn.exe",
-			wantSteps: []string{"move"},
+			wantSteps: []string{"lock", "move", "unlock"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -149,7 +155,17 @@ func TestAFailedRegistrationStillRetiresTheOldService(t *testing.T) {
 	if !stops || !errors.Is(err, failed) {
 		t.Errorf("Run = %v, %v; want the service to stop, reporting %v", stops, err, failed)
 	}
-	if want := []string{"move", "register", "remove govpn.exe"}; !slices.Equal(m.steps, want) {
+	if want := []string{"lock", "move", "register", "remove govpn.exe", "unlock"}; !slices.Equal(m.steps, want) {
 		t.Errorf("steps = %q, want %q", m.steps, want)
+	}
+}
+
+// The lock never came, or the service was told to stop while it waited.
+func TestTheOldServiceMovesNothingWithoutTheLock(t *testing.T) {
+	m := newMoving(t, "govpn.exe", nil, true, nil)
+	m.Lock = func() (func(), error) { return nil, servicemove.ErrLocked }
+	stops, err := m.Run()
+	if stops || !errors.Is(err, servicemove.ErrLocked) || len(m.steps) != 0 {
+		t.Errorf("Run = %v, %v after %q; want it to do nothing", stops, err, m.steps)
 	}
 }

@@ -95,7 +95,7 @@ export function App() {
         <Rooms state={state} list={roomList} settled={settled} screen={screen} last={lastRoom} onShown={setLastRoom} go={setScreen} />
       )}
       {screen.name === 'transfers' && <Transfers state={state} transfers={transfers} settled={settled} />}
-      {screen.name === 'settings' && <Settings state={state} />}
+      {screen.name === 'settings' && <Settings state={state} rooms={rooms} />}
     </Shell>
   )
 }

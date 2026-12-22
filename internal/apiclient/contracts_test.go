@@ -14,6 +14,7 @@ func TestWireShapesMatchFixtures(t *testing.T) {
 	contracttest.AssertRoundTrip[LoginQR](t, "auth-login-qr-response.json")
 	contracttest.AssertRoundTrip[loginQRRedeem](t, "auth-login-qr-redeem-request.json")
 	contracttest.AssertRoundTrip[Account](t, "account.json")
+	contracttest.AssertRoundTrip[AccountUpdate](t, "account-update.json")
 	contracttest.AssertRoundTrip[roomList](t, "rooms.json")
 	contracttest.AssertRoundTrip[CreateRoom](t, "room-create.json")
 	contracttest.AssertRoundTrip[RoomPreview](t, "room-preview.json")

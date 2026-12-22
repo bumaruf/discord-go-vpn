@@ -419,3 +419,13 @@ func TestAnAccountWithoutRoomsLeavesTheLANItsBroadcasts(t *testing.T) {
 		t.Error("takes the broadcasts with no room")
 	}
 }
+
+func TestTheDirectoryKeepsWhoseNameIsTaken(t *testing.T) {
+	list := []apiclient.Room{{ID: "x", Subnet: "10.20.7.0/24", Members: []apiclient.Member{
+		{Nickname: "Rafa", Address: "10.20.7.1"}, {Nickname: "rafa", Address: "10.20.7.2", NameTaken: true},
+	}}}
+	d := directory(list, []netip.Prefix{netip.MustParsePrefix("10.20.7.1/24")})
+	if members := d.Rooms[0].Members; members[0].NameTaken || !members[1].NameTaken {
+		t.Errorf("members = %+v", members)
+	}
+}

@@ -66,6 +66,9 @@ export function myAddress(room: Room, me: string): string | undefined {
   return room.members.find((m) => m.account_id === me)?.address
 }
 
+/** Whether this person's room name is someone else's in the room, who arrived first. */
+export const nameTaken = (room: Room, me: string) => room.members.some((m) => m.account_id === me && m.name_taken)
+
 /** Without the service, nothing on this PC turns on. */
 export const serviceDown = (state: State) => state.network.state === 'no_service'
 

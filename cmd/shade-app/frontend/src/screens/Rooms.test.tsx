@@ -108,12 +108,10 @@ it('copies my address, a member’s and the invitation, and confirms each', asyn
   expect(shownToast()?.text).toMatch(/^Convite copiado/)
 })
 
-it('offers the invitation in the list to someone alone in the room', async () => {
-  await open({ name: 'room', id: valheim.id })
+it('invites only by the button at the top, even with nobody else online', async () => {
+  await open({ name: 'room', id: minecraft.id })
+  expect([...document.querySelectorAll('button')].filter((b) => /convi/i.test(b.textContent!)).map((b) => b.textContent)).toEqual(['Convidar'])
   expect(document.body.textContent).not.toContain('Ninguém mais online agora')
-  await pick(minecraft)
-  await click('Copiar convite')
-  expect(copyText).toHaveBeenLastCalledWith(expect.stringContaining('/s/H9P3ZD'))
 })
 
 it('closes the new room screen back on the room it covered', async () => {
@@ -223,9 +221,20 @@ it('shows only why there are no rooms on a server without them', async () => {
 
 it('keeps the name this PC answers to under its address', async () => {
   await open({ name: 'rooms' })
-  expect(document.body.textContent).toContain('Passe este IP, ou rafa.sala, para entrarem no seu jogo.')
+  expect(document.body.textContent).toContain('Passe este IP, ou rafa.shade, para entrarem no seu jogo.')
   await act(async () => actor.emit('state', { ...signedIn, network: { state: 'off' } }))
-  expect(document.body.textContent).toContain('ninguém alcança este IP nem rafa.sala.')
+  expect(document.body.textContent).toContain('ninguém alcança este IP nem rafa.shade.')
+  await click('Mudar meu apelido')
+  expect(shown()).toBe('Configurações')
+})
+
+it('says whose the name is when someone with it arrived first, and leads to changing it', async () => {
+  list = [{ ...valheim, members: valheim.members.map((m) => ({ ...m, name_taken: m.nickname === 'Rafa' })) }]
+  await open({ name: 'rooms' })
+  expect(text()).toContain('Passe este IP para entrarem no seu jogo.')
+  expect(text()).toContain('rafa.shade é de quem chegou antes nesta sala.')
+  await click('Mudar meu apelido')
+  expect(shown()).toBe('Configurações')
 })
 
 const text = () => document.body.textContent
@@ -242,7 +251,7 @@ it('turns the room off from its own screen, which follows', async () => {
   expect(api.switchRoom).toHaveBeenCalledExactlyOnceWith(valheim.id, false)
   expect(roomSwitch().getAttribute('aria-checked')).toBe('false')
   expect(document.querySelector('section [aria-live]')!.textContent).toBe('Desligada')
-  expect(text()).toContain('Ligue a sala para alcançarem você neste IP ou em rafa.sala.')
+  expect(text()).toContain('Ligue a sala para alcançarem você neste IP ou em rafa.shade.')
   expect(member('Rafa')).toContain('desligado')
   for (const name of ['Lia', 'Caio']) expect(member(name)).toMatch(/online$/)
   expect(document.querySelector(`button[title="${valheim.name}"]`)!.textContent).toBe(

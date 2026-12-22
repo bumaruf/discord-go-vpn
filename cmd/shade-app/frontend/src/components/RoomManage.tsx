@@ -1,5 +1,5 @@
 import { RefreshCw, Trash2 } from 'lucide-react'
-import { useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { api, errorText, type Member, type Room } from '../api'
 import { showCode } from '../format'
 import { memberStatus } from '../rooms'
@@ -24,12 +24,15 @@ const unchangedLimit = 0
 /** What the owner changes in a room: its name, limit and code, who is in it, and deleting it. */
 export function RoomManage({
   room,
+  queue,
   onChanged,
   onDeleted,
   onClose,
 }: {
   room: Room
-  onChanged: () => void
+  /** The changes on their way: one at a time, or the server, which writes the whole room, could undo one with another. */
+  queue: RefObject<Promise<void>>
+  onChanged: (room: Room) => void
   onDeleted: () => void
   onClose: () => void
 }) {
@@ -41,15 +44,13 @@ export function RoomManage({
   const [pending, setPending] = useState<Save | null>(null)
   const waits = (save: Save) => pending !== null && pending !== save
 
-  // The limit just chosen, until the room comes back with it.
+  // The limit just chosen, until the last choice is answered.
   const [chosenLimit, setChosenLimit] = useState<number | null>(null)
-  if (chosenLimit === room.max_members) setChosenLimit(null)
+  const lastChoice = useRef(0)
 
   const others = room.members.filter((m) => m.account_id !== room.owner_id)
   const newName = name.trim()
 
-  // One at a time, or the server, which writes the whole room, could undo one save with another.
-  const queue = useRef(Promise.resolve())
   function enqueue(of: Save, save: () => Promise<void>): Promise<void> {
     queue.current = queue.current.then(async () => {
       setError(null)
@@ -83,7 +84,7 @@ export function RoomManage({
     run('name', async () => {
       const saved = await api.updateRoom(room.id, newName, unchangedLimit)
       setName((typed) => (typed === name ? saved.name : typed))
-      onChanged()
+      onChanged(saved)
       toast('Nome salvo')
     })
 
@@ -91,38 +92,34 @@ export function RoomManage({
   function saveLimit(limit: number) {
     if (pending) return
     setChosenLimit(limit)
+    const choice = ++lastChoice.current
     enqueue('limit', async () => {
       try {
-        await api.updateRoom(room.id, unchangedName, limit)
-      } catch (err) {
-        setChosenLimit(null)
-        throw err
+        onChanged(await api.updateRoom(room.id, unchangedName, limit))
+      } finally {
+        if (choice === lastChoice.current) setChosenLimit(null)
       }
-      onChanged()
       toast(`Limite: até ${limit} pessoas`)
     })
   }
 
   const rotateCode = () =>
     run('code', async () => {
-      await api.rotateCode(room.id)
-      onChanged()
+      onChanged(await api.rotateCode(room.id))
       toast('Código trocado. O antigo não funciona mais.')
     })
 
   const kick = ({ account_id, nickname }: Member) =>
     run(`kick:${account_id}`, async () => {
-      await api.kickMember(room.id, account_id)
+      onChanged(await api.kickMember(room.id, account_id))
       setQuestion(null)
-      onChanged()
       toast(`${nickname} saiu da sala`)
     })
 
   const transfer = ({ account_id, nickname }: Member) =>
     run(`transfer:${account_id}`, async () => {
-      await api.transferRoom(room.id, account_id)
+      onChanged(await api.transferRoom(room.id, account_id))
       onClose()
-      onChanged()
       toast(`${room.name} agora é de ${nickname}`)
     })
 

@@ -107,6 +107,9 @@ func (a *App) startFeed() {
 				case apiclient.EventOpen:
 					a.setFeedOpened(true)
 					a.retryUnavailable()
+					go a.refreshAccount()
+				case apiclient.EventAccount:
+					go a.refreshAccount()
 				case apiclient.EventRooms, apiclient.EventPeers:
 					a.emit.Emit(EventRooms, nil)
 				}

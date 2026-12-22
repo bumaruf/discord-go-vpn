@@ -5,7 +5,7 @@ import { signedIn } from '../dev/samples'
 import { invitationText, memberStatus, memberStatuses, roomConnection, roomHeading, roomLink, roomSummary, roomSwitch, shownRoom } from './rooms'
 
 function member(account_id: string, online: boolean, owner = false): Member {
-  return { account_id, nickname: account_id, address: '10.20.1.1', owner, online, switched_off: false }
+  return { account_id, nickname: account_id, address: '10.20.1.1', owner, online, switched_off: false, name_taken: false }
 }
 
 function room(members: Member[], extra: Partial<Room> = {}): Room {

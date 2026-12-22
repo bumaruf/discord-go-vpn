@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
@@ -56,8 +57,11 @@ type server struct {
 	auth      *auth.Authenticator
 	guesses   guessLimits
 
-	accounts     *account.Service // nil without a database
-	legacyCutoff time.Time        // zero keeps dgv1_ tokens working
+	accounts *account.Service // nil without a database
+	// nicknames is held for writing while a nickname changes, and for reading while someone enters
+	// a room with theirs, which would otherwise keep the old one.
+	nicknames    sync.RWMutex
+	legacyCutoff time.Time // zero keeps dgv1_ tokens working
 
 	admin    store.AdminData // nil without a database
 	settings *settings.Service

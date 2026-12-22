@@ -561,9 +561,9 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `POST` | `/v2/auth/logout` | `Bearer gvs_…` | encerra a sessão |
 | `POST` | `/v2/auth/login-qr` | `Bearer gvs_…` | cria um QR de entrada: → `code` e `expires_at` |
 | `POST` | `/v2/auth/login-qr/redeem` | o código no corpo | `{code, device_name}`: gasta o QR de entrada e devolve, como o `poll` aprovado, uma sessão `gvs_` nova da mesma conta; `410` vencido, usado ou desconhecido, sem dizer qual; `403` conta suspensa |
-| `GET` | `/v2/me` | `Bearer gvs_…` | a conta da sessão |
+| `GET`, `PATCH` | `/v2/me` | `Bearer gvs_…` | a conta da sessão; `{nickname}` muda o apelido, também nas salas e na atividade que já passou: `400` fora das regras, `409` se o nome na sala que ele dá já é de outra pessoa numa das salas da conta |
 | `GET` | `/v2/signup-links/{código}` | — | o nome do convite, se ele ainda aceita cadastros; `404` se não (conta para o limite de códigos errados) |
-| `GET`, `POST` | `/v2/rooms` | `Bearer gvs_…` | lista as salas da conta, com membros, endereços e o status de cada um: `online` (conectado, com a sala ligada), `switched_off` (conectado, com a sala desligada) ou nenhum dos dois; cria uma sala `{name, max_members}` com a conta como dona no `.1` |
+| `GET`, `POST` | `/v2/rooms` | `Bearer gvs_…` | lista as salas da conta, com membros, endereços e o status de cada um: `online` (conectado, com a sala ligada), `switched_off` (conectado, com a sala desligada) ou nenhum dos dois, e `name_taken` para quem o nome na sala é de outro membro, que entrou antes; cria uma sala `{name, max_members}` com a conta como dona no `.1` |
 | `GET` | `/v2/room-codes/{código}` | `Bearer gvs_…` | o que a tela de entrar mostra antes de entrar: nome, dono, membros e limite |
 | `POST` | `/v2/rooms/join` | `Bearer gvs_…` | entra pelo código `{code}` |
 | `GET`, `PATCH`, `DELETE` | `/v2/rooms/{id}` | `Bearer gvs_…` | lê (só membros), renomeia ou muda o limite, apaga (só o dono) |
@@ -572,7 +572,7 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `POST` | `/v2/rooms/connection/renew`, `/close` | `Bearer gvs_…` | `{id, direct, switched_off}`; a renovação devolve os endereços atuais das salas ligadas, então salas novas aparecem sem reconectar; `switched_off` troca as salas desligadas (ausente mantém, vazio liga todas, id que não é de uma sala da conta é ignorado), e `direct` conta para o painel com quem o app fala direto |
 | `GET` | `/v2/rooms/peers` | `Bearer gvs_…` | quem a conta alcança nas suas salas, com os endereços das salas ligadas dos dois lados e, se os dois lados deixam, endpoints para a conexão direta |
 | `GET` | `/v2/activity?limit=` | `Bearer gvs_…` | o feed de atividade das salas da conta, mais novo primeiro (30 por padrão, até 100) |
-| `GET` | `/v2/events` | `Bearer gvs_…` | SSE: `peers` (a lista acima, a cada mudança e no início), `rooms` (busque as salas de novo; vem também quando um membro conecta, desconecta, liga ou desliga uma sala) e `transfers` (busque as transferências de novo); fecha a cada 30 min com `end` |
+| `GET` | `/v2/events` | `Bearer gvs_…` | SSE: `peers` (a lista acima, a cada mudança e no início), `rooms` (busque as salas de novo; vem também quando um membro conecta, desconecta, liga ou desliga uma sala, ou muda o apelido), `account` (busque a conta de novo) e `transfers` (busque as transferências de novo); fecha a cada 30 min com `end` |
 | `POST` | `/v2/transfers` | `Bearer gvs_…` | `{files, bytes}`: abre um envio e devolve o código de 4 dígitos; pede a conexão de sala com a conexão direta ligada (`409` sem ela, `429` com 3 envios abertos) |
 | `POST` | `/v2/transfers/claim` | `Bearer gvs_…` | `{code}`: quem recebe gasta o código e vê quem envia, quantos arquivos e o tamanho (`404` código errado ou vencido, `429` depois de 5 erros na hora) |
 | `GET` | `/v2/transfers`, `/v2/transfers/{id}` | `Bearer gvs_…` | as transferências da conta, abertas e terminadas há pouco; ler uma aceita a mantém viva |

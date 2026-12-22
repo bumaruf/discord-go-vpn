@@ -89,6 +89,8 @@ func (c *Client) Peers(ctx context.Context) ([]Peer, error) {
 const (
 	EventPeers = "peers"
 	EventRooms = "rooms"
+	// EventAccount says the account changed, as its nickname from another device.
+	EventAccount = "account"
 	// EventEnd asks the client to reconnect to the stream.
 	EventEnd = "end"
 	// EventOpen is Events' own, never the server's: the stream is open, so a change from

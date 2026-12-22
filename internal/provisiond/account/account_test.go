@@ -167,6 +167,7 @@ func TestStartLoginRefusals(t *testing.T) {
 		{"expired invite", account.LoginInput{Email: "new@exemplo.com", InviteCode: "late", Nickname: "nn"}, account.ErrInvalidInvite},
 		{"unknown invite", account.LoginInput{Email: "new@exemplo.com", InviteCode: "nope", Nickname: "nn"}, account.ErrInvalidInvite},
 		{"no nickname", account.LoginInput{Email: "new@exemplo.com", InviteCode: "ok"}, account.ErrInvalidNickname},
+		{"a nickname without a room name", account.LoginInput{Email: "new@exemplo.com", InviteCode: "ok", Nickname: "!!"}, account.ErrInvalidNickname},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -320,5 +321,65 @@ func TestCleanNickname(t *testing.T) {
 		if _, ok := account.CleanNickname(raw); ok != want {
 			t.Errorf("CleanNickname(%q) ok = %v, want %v", raw, ok, want)
 		}
+	}
+}
+
+func TestSetNickname(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	a := f.store.AddAccount(account.Account{Email: "bia@exemplo.com", Nickname: "bia"})
+	token := f.sessionFor(t, "bia@exemplo.com")
+	if _, ok, err := f.svc.Authenticate(ctx, token); !ok {
+		t.Fatal(err)
+	}
+
+	changed, err := f.svc.SetNickname(ctx, a, "  Bia Souza ")
+	if err != nil || changed.Nickname != "Bia Souza" || changed.ID != a.ID {
+		t.Fatalf("SetNickname = %+v, %v", changed, err)
+	}
+	if id, _, _ := f.svc.Authenticate(ctx, token); id.Account.Nickname != "Bia Souza" {
+		t.Errorf("the session still answers for %q", id.Account.Nickname)
+	}
+
+	for _, refused := range []string{"", " b ", "abcdefghijklmnopqrstuvwxy", "bi\na", "!!", "日本"} {
+		if _, err := f.svc.SetNickname(ctx, a, refused); !errors.Is(err, account.ErrInvalidNickname) {
+			t.Errorf("SetNickname(%q) = %v, want ErrInvalidNickname", refused, err)
+		}
+	}
+	if got := f.store.Accounts[a.ID].Nickname; got != "Bia Souza" {
+		t.Errorf("stored nickname = %q after the refusals", got)
+	}
+}
+
+// overtakenStore changes the nickname right after a lookup read the old one.
+type overtakenStore struct {
+	*accounttest.Store
+	overtake func()
+}
+
+func (s *overtakenStore) FindAccount(ctx context.Context, id string) (*account.Account, error) {
+	a, err := s.Store.FindAccount(ctx, id)
+	if overtake := s.overtake; overtake != nil {
+		s.overtake = nil
+		overtake()
+	}
+	return a, err
+}
+
+func TestALookupOvertakenByANewNicknameIsNotCached(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	a := f.store.AddAccount(account.Account{Email: "bia@exemplo.com", Nickname: "bia"})
+	token := f.sessionFor(t, "bia@exemplo.com")
+	st := &overtakenStore{Store: f.store}
+	svc := account.New(account.Options{Store: st, Now: func() time.Time { return f.now }, Random: rand.Reader})
+	st.overtake = func() {
+		if _, err := svc.SetNickname(ctx, a, "Bia Souza"); err != nil {
+			t.Error(err)
+		}
+	}
+	_, _, _ = svc.Authenticate(ctx, token)
+	if id, _, _ := svc.Authenticate(ctx, token); id.Account.Nickname != "Bia Souza" {
+		t.Errorf("the session answers for %q", id.Account.Nickname)
 	}
 }

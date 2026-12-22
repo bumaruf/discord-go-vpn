@@ -107,7 +107,7 @@ func (d *Device) Apply(cfg Config) error {
 	return nil
 }
 
-// SetDirectory updates who is in each room, for broadcasts and .sala names.
+// SetDirectory updates who is in each room, for broadcasts and .shade names.
 func (d *Device) SetDirectory(dir Directory) { d.lan.set(dir) }
 
 // Handshakes returns each peer's last handshake, by base64 public key.

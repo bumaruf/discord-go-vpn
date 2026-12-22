@@ -106,3 +106,30 @@ func TestALoginLinkSignsInOnTheServerItCarries(t *testing.T) {
 		t.Errorf("saved session = %+v, %v; want one on %s", sess, ok, srv.URL)
 	}
 }
+
+func TestRefreshAccountTakesANewNickname(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	nickname := `{"id":"a1","email":"bia@exemplo.com","nickname":"Bia Souza","role":"user"}`
+	status := http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v2/me" || r.Header.Get("Authorization") != "Bearer gvs_phone" {
+			t.Errorf("%s with %q", r.URL.Path, r.Header.Get("Authorization"))
+		}
+		w.WriteHeader(status)
+		fmt.Fprint(w, nickname)
+	}))
+	defer srv.Close()
+	RefreshAccount()
+	if AccountJSON() != "" {
+		t.Error("signed in from nowhere")
+	}
+	if err := apiclient.SaveSession(apiclient.Session{Server: srv.URL, Token: "gvs_phone", Account: apiclient.Account{ID: "a1", Nickname: "bia"}}); err != nil {
+		t.Fatal(err)
+	}
+	RefreshAccount()
+	status = http.StatusServiceUnavailable
+	RefreshAccount()
+	if sess, _ := apiclient.LoadSession(); sess.Account.Nickname != "Bia Souza" || sess.Token != "gvs_phone" {
+		t.Errorf("saved session = %+v", sess)
+	}
+}

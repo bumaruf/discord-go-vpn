@@ -1,15 +1,19 @@
 // Command probe checks that one network namespace reaches another, for the end-to-end tests.
 // Over TCP, "probe listen ADDR" answers one connection with "pong", and "probe dial ADDR" prints
 // what it got. Over UDP, "probe hear ADDR" prints each datagram, and "probe shout ADDR TEXT"
-// sends one, as a game looking for others on the LAN does.
+// sends one, as a game looking for others on the LAN does. "probe resolve NAME" asks the rooms' DNS
+// for a name, and prints its addresses.
 package main
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"net"
 	"os"
 	"time"
+
+	"github.com/bumaruf/discord-go-vpn/internal/rooms"
 )
 
 func main() {
@@ -23,8 +27,10 @@ func main() {
 		err = hear(args[1])
 	case len(args) == 3 && args[0] == "shout":
 		err = shout(args[1], args[2])
+	case len(args) == 2 && args[0] == "resolve":
+		err = resolve(args[1])
 	default:
-		fmt.Fprintln(os.Stderr, "usage: probe listen|dial|hear ADDR, or probe shout ADDR TEXT")
+		fmt.Fprintln(os.Stderr, "usage: probe listen|dial|hear ADDR, probe shout ADDR TEXT, or probe resolve NAME")
 		os.Exit(2)
 	}
 	if err != nil {
@@ -94,5 +100,19 @@ func shout(addr, text string) error {
 	}
 	defer c.Close()
 	_, err = c.WriteTo([]byte(text), to)
+	return err
+}
+
+func resolve(name string) error {
+	resolver := net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, "udp4", net.JoinHostPort(rooms.DNSAddress.String(), "53"))
+	}}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	// The final dot keeps the search domains of the PC out of it.
+	addresses, err := resolver.LookupNetIP(ctx, "ip4", name+".")
+	for _, a := range addresses {
+		fmt.Println(a.Unmap())
+	}
 	return err
 }
