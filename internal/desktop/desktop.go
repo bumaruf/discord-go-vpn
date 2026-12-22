@@ -47,6 +47,8 @@ type App struct {
 	emit Emitter
 	// dial reaches the service; tests replace it.
 	dial func() (*control.Conn, error)
+	// serviceRetry is the wait between two tries to reach the service; tests shorten it.
+	serviceRetry time.Duration
 	// registration is the service's entry in the system, where it can be restarted; nil
 	// where there is none to restart.
 	registration registration
@@ -79,8 +81,10 @@ type App struct {
 	connectSent bool
 	settings    Settings
 	link        *Link
-	// discordRestored says this run already put the account's tunnel back as it was left.
+	// discordRestored says the account's tunnel was already put back as it was left, since the
+	// service came up and the account signed in.
 	discordRestored bool
+	restores        restores
 	// lentSession is the last session token the service took with the room network.
 	lentSession string
 	// roomChoices counts the changes to the account's room switches.
@@ -108,7 +112,7 @@ type App struct {
 // New is the app inside win, which may be nil.
 func New(emit Emitter, win Window) *App {
 	a := &App{
-		emit: emit, dial: control.Dial, registration: platformRegistration(), window: win,
+		emit: emit, dial: control.Dial, serviceRetry: serviceRetry, registration: platformRegistration(), window: win,
 		version: update.Version, reopenedFor: os.Getenv(ReopenedEnv), reopenedScreen: os.Getenv(ScreenEnv),
 		ctx: context.Background(), settings: loadSettings(), changed: make(chan struct{}),
 	}
