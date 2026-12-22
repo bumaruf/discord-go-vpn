@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account/accounttest"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/rooms"
 )
 
@@ -185,5 +186,39 @@ func TestAnAccountWithoutANickname(t *testing.T) {
 	}
 	if rec := join(token, other.Code); rec.Code != http.StatusOK {
 		t.Errorf("joining with a nickname = %d %q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestSigningUpWithoutANickname(t *testing.T) {
+	as := newAccountServer(t)
+	as.store.AddInvite(accounttest.Invite{Code: "abc123"})
+	started := decode[loginResponse](t, as.post(t, "/v2/auth/login", loginRequest{Email: "bia@exemplo.com", InviteCode: "abc123"}).Body.Bytes())
+	as.post(t, "/v2/auth/confirm", linkRequest{Token: as.lastLink(t)})
+	got := decode[pollResponse](t, as.post(t, "/v2/auth/poll", pollRequest{RequestID: started.RequestID, PollSecret: started.PollSecret}).Body.Bytes())
+	if got.Status != pollApproved || got.Account == nil || got.Account.Nickname != "" {
+		t.Errorf("poll = %+v, want an account without a nickname", got)
+	}
+}
+
+func TestAnAccountWithoutANicknameSendsFiles(t *testing.T) {
+	w := newTransferWorld(t)
+	w.store.AddAccount(account.Account{Email: "nova@exemplo.com"})
+	nova, lucas := w.sessionFor(t, "nova@exemplo.com"), w.signIn(t, "lucas")
+	w.connect(t, nova, 1, "198.51.100.1:40001")
+	w.connect(t, lucas, 2, "198.51.100.2:40002")
+	status, claimed := w.claim(t, lucas, w.offer(t, nova).Code)
+	if status != http.StatusOK || claimed.State != "claimed" || claimed.PeerNickname != "" {
+		t.Errorf("claim = %d %+v", status, claimed)
+	}
+}
+
+func TestThePanelNamesAnAccountWithoutANicknameByItsEmail(t *testing.T) {
+	as := newAccountServer(t)
+	as.store.AddAccount(account.Account{ID: "a1", Email: "bia@exemplo.com", Nickname: "bia"})
+	as.store.AddAccount(account.Account{ID: "a2", Email: "nova@exemplo.com"})
+	as.admin = &fakeAdmin{accounts: as.store}
+	labels, err := as.accountLabels(context.Background())
+	if err != nil || labels["a1"] != "bia" || labels["a2"] != "nova@exemplo.com" {
+		t.Errorf("labels = %v, %v", labels, err)
 	}
 }

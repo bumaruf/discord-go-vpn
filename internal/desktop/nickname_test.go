@@ -156,3 +156,31 @@ func TestANicknameClearedOnTheServerIsAskedAgain(t *testing.T) {
 		t.Errorf("saved session = %+v, which would ask again on reopening", sess.Account)
 	}
 }
+
+func TestANicknameChosenElsewhereIsNotAskedAgain(t *testing.T) {
+	api, srv := newAccountAPI(t)
+	saved := api.account
+	saved.Nickname = ""
+	app, rec, _ := startApp(t, signedInTo(srv, saved))
+	eventually(t, func() bool { return app.State().AccountChecked })
+	if st := app.State(); st.Account.Nickname != "Rafa" {
+		t.Errorf("checked with the nickname %q, want the one the server has", st.Account.Nickname)
+	}
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	for _, e := range rec.events[EventState] {
+		if st := e.(State); st.AccountChecked && st.Account.Nickname == "" {
+			t.Error("the window was told to ask for a nickname the account has")
+		}
+	}
+}
+
+func TestAnAccountWithoutANicknameIsAskedAlsoOffline(t *testing.T) {
+	app, _, _ := startApp(t, func(a *App) {
+		a.loggedIn, a.session = true, apiclient.Session{Server: "http://127.0.0.1:1", Token: "gvs_ok", Account: apiclient.Account{ID: "a1"}}
+	})
+	eventually(t, func() bool { return app.State().AccountChecked })
+	if st := app.State(); !st.LoggedIn || st.Account.Nickname != "" {
+		t.Errorf("state = %+v", st)
+	}
+}

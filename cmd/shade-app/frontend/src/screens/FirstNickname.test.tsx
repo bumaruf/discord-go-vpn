@@ -110,3 +110,11 @@ it('calls the account by its email where its nickname would be', async () => {
   expect(document.querySelector('[aria-haspopup="menu"]')!.getAttribute('aria-label')).toContain(signedIn.account.email)
   expect(text()!.split(signedIn.account.email)).toHaveLength(2)
 })
+
+it('waits for the server before asking, as the nickname may be from another PC', async () => {
+  await open({ state: async () => ({ ...nameless, account_checked: false }) })
+  expect(asked()).toBe(false)
+  expect(document.querySelector('button')).toBeNull()
+  await act(async () => actor.emit('state', nameless))
+  expect(asked()).toBe(true)
+})

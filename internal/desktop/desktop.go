@@ -43,6 +43,10 @@ const (
 
 const requestTimeout = 20 * time.Second
 
+// accountCheckLimit is how long an account saved without a nickname waits for the server to say
+// whether one was chosen on another device.
+const accountCheckLimit = 3 * time.Second
+
 type App struct {
 	emit Emitter
 	// dial reaches the service; tests replace it.
@@ -70,6 +74,8 @@ type App struct {
 	mu       sync.Mutex
 	session  apiclient.Session
 	loggedIn bool
+	// accountChecked is State.AccountChecked.
+	accountChecked bool
 	// signingOut refuses to turn anything on while Logout waits for what is on to come down.
 	signingOut  bool
 	cancelLogin context.CancelFunc
@@ -132,8 +138,13 @@ func (a *App) Start(ctx context.Context) {
 	a.mu.Lock()
 	a.ctx = ctx
 	loggedIn := a.loggedIn
+	a.accountChecked = a.session.Account.Nickname != ""
+	checked := a.accountChecked
 	a.mu.Unlock()
 	if loggedIn {
+		if !checked {
+			go a.checkAccount()
+		}
 		a.adoptTunnelChoice()
 		a.startFeed()
 	}
@@ -188,6 +199,8 @@ type State struct {
 	// SigningOut is a logout under way, which can take a while.
 	SigningOut bool              `json:"signing_out"`
 	Account    apiclient.Account `json:"account"`
+	// AccountChecked says Account may be missing a nickname, and not only out of date.
+	AccountChecked bool `json:"account_checked"`
 	// Server is in BaseURL's spelling, as Link.Server.
 	Server        string  `json:"server"`
 	ServerHost    string  `json:"server_host,omitempty"`
@@ -215,7 +228,7 @@ func (a *App) State() State {
 		server = canonical
 	}
 	return State{
-		LoggedIn: a.loggedIn, SigningOut: a.signingOut, Account: a.session.Account, Server: server, ServerHost: apiclient.Host(server),
+		LoggedIn: a.loggedIn, SigningOut: a.signingOut, Account: a.session.Account, AccountChecked: a.accountChecked, Server: server, ServerHost: apiclient.Host(server),
 		DefaultServer: apiclient.DefaultServer, Network: a.network, Discord: a.discord, RoomsOff: a.roomsOff(),
 		Version: a.version, Pages: apiclient.PagesFor(server),
 		HostName: roomname.Of(a.session.Account.Nickname), ServiceStopped: a.serviceStopped,

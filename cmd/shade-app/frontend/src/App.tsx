@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { api, on, type Link, type Room } from './api'
 import { Centered } from './components/Centered'
 import { useWindowFocus } from './components/focus'
@@ -76,16 +76,9 @@ export function App() {
   if (!loggedIn)
     return <Login state={state} invite={invite} roomServer={roomServer} onDropInvite={() => setInvite(null)} />
 
-  if (state.signing_out)
-    return (
-      <Centered>
-        <p role="status" className="flex items-center gap-2 text-muted-foreground">
-          <Spinner />
-          Saindo da conta…
-        </p>
-      </Centered>
-    )
+  if (state.signing_out) return <Wait>Saindo da conta…</Wait>
 
+  if (!state.account.nickname && !state.account_checked) return <Wait>Abrindo sua conta…</Wait>
   if (!state.account.nickname && !nicknameSkipped)
     return <FirstNickname state={state} onSkip={() => setNicknameSkipped(true)} />
 
@@ -104,5 +97,16 @@ export function App() {
       {screen.name === 'transfers' && <Transfers state={state} transfers={transfers} settled={settled} />}
       {screen.name === 'settings' && <Settings state={state} rooms={rooms} />}
     </Shell>
+  )
+}
+
+function Wait({ children }: { children: ReactNode }) {
+  return (
+    <Centered>
+      <p role="status" className="flex items-center gap-2 text-muted-foreground">
+        <Spinner />
+        {children}
+      </p>
+    </Centered>
   )
 }

@@ -68,7 +68,7 @@ func (a *App) adoptTunnelChoice() {
 // room on and Discord's tunnel off.
 func (a *App) signIn(sess apiclient.Session) {
 	_ = a.changeSettings(func(s *Settings) {
-		a.session, a.loggedIn = sess, true
+		a.session, a.loggedIn, a.accountChecked = sess, true, true
 		a.discordRestored, a.restores = false, restores{}
 		a.roomChoices++
 		if a.discord.idle() {

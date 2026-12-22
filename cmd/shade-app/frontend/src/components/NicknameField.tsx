@@ -11,7 +11,8 @@ export function useNickname(state: State, takenIn: string[] = []) {
   const saved = state.account.nickname
   // Null follows the saved nickname, which another device may change.
   const [draft, setDraft] = useState<string | null>(null)
-  const [roomName, setRoomName] = useState(state.host_name ?? '')
+  // Null while there is none to show: nothing typed, or not known yet.
+  const [roomName, setRoomName] = useState(state.host_name ?? null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const typed = draft ?? saved
@@ -21,7 +22,7 @@ export function useNickname(state: State, takenIn: string[] = []) {
 
   useEffect(() => {
     let current = true
-    api.roomName(typed).then((name) => current && setRoomName(name))
+    api.roomName(typed).then((name) => current && setRoomName(typed.trim() ? name : null))
     return () => {
       current = false
     }
@@ -56,7 +57,7 @@ export function useNickname(state: State, takenIn: string[] = []) {
       setError('')
     },
     error: error || undefined,
-    hint: !error && nickname && <RoomNameHint roomName={roomName} current={state.host_name} takenIn={takenIn} />,
+    hint: !error && nickname && roomName !== null && <RoomNameHint roomName={roomName} current={state.host_name} takenIn={takenIn} />,
   }
   return { nickname, saving, save, field }
 }

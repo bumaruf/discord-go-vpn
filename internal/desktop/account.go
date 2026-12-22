@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
@@ -168,6 +169,24 @@ func (a *App) refreshAccount() {
 	if account, err := c.Me(ctx); err == nil {
 		a.keepAccount(c.Session, account)
 	}
+}
+
+// checkAccount refreshes an account saved without a nickname, and gives up waiting for a server
+// that takes long: the person chooses one, or goes on.
+func (a *App) checkAccount() {
+	refreshed := make(chan struct{})
+	go func() {
+		a.refreshAccount()
+		close(refreshed)
+	}()
+	select {
+	case <-refreshed:
+	case <-time.After(accountCheckLimit):
+	}
+	a.mu.Lock()
+	a.accountChecked = true
+	a.mu.Unlock()
+	a.publish()
 }
 
 // keepAccount saves what the server says of the account, unless the session it was asked with

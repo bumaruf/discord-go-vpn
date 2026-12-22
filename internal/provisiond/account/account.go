@@ -221,8 +221,7 @@ func NormalizeEmail(raw string) (string, error) {
 type LoginInput struct {
 	Email      string
 	DeviceName string
-	// InviteCode and Nickname are only read when the email has no account yet; without a Nickname
-	// the account starts without one.
+	// InviteCode and Nickname are only read when the email has no account yet.
 	InviteCode string
 	Nickname   string
 }

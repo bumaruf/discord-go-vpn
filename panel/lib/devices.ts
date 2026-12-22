@@ -26,7 +26,6 @@ export interface DevicesResponse {
     blocked_at?: string
   }[]
   invite_labels: Record<string, string>
-  /** By account id: the nickname, or the email of an account without one. */
   account_labels: Record<string, string>
 }
 

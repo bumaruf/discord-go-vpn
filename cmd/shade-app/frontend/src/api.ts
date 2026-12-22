@@ -36,6 +36,8 @@ export type State = {
   /** Signing out, which can take a while; nothing turns on meanwhile. */
   signing_out: boolean
   account: Account
+  /** An account without a nickname really has none; until then the server is being asked. */
+  account_checked: boolean
   server: string
   server_host?: string
   default_server: string

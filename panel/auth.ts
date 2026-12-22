@@ -3,6 +3,7 @@ import Credentials from 'next-auth/providers/credentials'
 import { z } from 'zod'
 import { authConfig } from './auth.config'
 import { logoutSession, pollLogin } from './lib/account-api'
+import { accountName } from './lib/account-name'
 import { verifyAdmin } from './lib/admin'
 import { recheckAdmin } from './lib/admin-recheck'
 import { clientAddress } from './lib/client-address'
@@ -67,7 +68,7 @@ const emailLogin = Credentials({
 
     await logoutSession(token)
     if (account.role !== 'admin') throw new NotAnAdmin()
-    return { id: account.id, role: 'admin' as const, name: account.nickname || account.email, email: account.email }
+    return { id: account.id, role: 'admin' as const, name: accountName(account), email: account.email }
   },
 })
 

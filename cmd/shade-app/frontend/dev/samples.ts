@@ -34,6 +34,7 @@ export const signedIn: State = {
   logged_in: true,
   signing_out: false,
   account: me,
+  account_checked: true,
   server: 'https://shade.exemplo.com',
   server_host: 'shade.exemplo.com',
   default_server: 'https://shade.exemplo.com',

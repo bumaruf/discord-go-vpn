@@ -19,6 +19,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"slices"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -148,16 +149,18 @@ func startFakeResend() *fakeResend {
 
 func (r *fakeResend) close() { _ = r.srv.Close() }
 
-// waitEmail returns the first email sent to addr.
+// waitEmail takes the first email sent to addr, so that the next login of the same person gets
+// its own.
 func (r *fakeResend) waitEmail(t *testing.T, addr string) resendEmail {
 	t.Helper()
-	var found *resendEmail
+	var found resendEmail
 	err := waitFor(func() bool {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		for i, m := range r.sent {
 			if len(m.To) == 1 && m.To[0] == addr {
-				found = &r.sent[i]
+				found = m
+				r.sent = slices.Delete(r.sent, i, i+1)
 				return true
 			}
 		}
@@ -166,7 +169,7 @@ func (r *fakeResend) waitEmail(t *testing.T, addr string) resendEmail {
 	if err != nil {
 		t.Fatalf("no email to %s", addr)
 	}
-	return *found
+	return found
 }
 
 // confirmLogin does what the page behind the email's button does when the person confirms.
