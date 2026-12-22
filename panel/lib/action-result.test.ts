@@ -3,7 +3,7 @@ import { resultMessage } from './action-result'
 
 describe('resultMessage', () => {
   it('is the message of a success', () => {
-    expect(resultMessage({ ok: true, message: 'Convite reativado' })).toBe('Convite reativado')
+    expect(resultMessage({ ok: true, message: 'Acesso reativado' })).toBe('Acesso reativado')
   })
 
   it('is the error of a failure', () => {

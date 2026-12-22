@@ -30,7 +30,7 @@ export function V1Area({ cutoff, children }: { cutoff: CutoffView; children: Rea
             </EmptyMedia>
             <EmptyTitle>Ninguém mais usa a versão 1</EmptyTitle>
             <EmptyDescription>
-              Não sobrou nenhum token nem dispositivo. Quem é novo entra por um link de convite, em
+              Não sobrou nenhum token nem dispositivo. Quem é novo entra com uma chave de acesso, de
               Convites.
             </EmptyDescription>
           </EmptyHeader>

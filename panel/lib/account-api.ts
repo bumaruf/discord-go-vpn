@@ -4,30 +4,37 @@ import { provisiondUrl } from './provisiond-url'
 import { visitorHeaders } from './visitor'
 
 // provisiond's public account routes (/v2/auth/*), which the panel calls like the app does: for
-// the admin's own login, the email's Authorizar page and the invite page.
+// the admin's own login and the Autorizar page of a v1 app's email.
 
 const TIMEOUT_MS = 5000
 
-/** POST /v2/auth/login (testdata/contracts/auth-login-request.json). */
+/** POST /v2/auth/login (testdata/contracts/auth-login-request-typed.json). */
 export interface LoginRequest {
   email: string
   device_name: string
-  invite_code?: string
-  nickname?: string
+  /** The panel asks for the emailed code, so the login answers with none to show. */
+  typed_code: true
 }
 
-/** testdata/contracts/auth-login-response.json */
-export interface LoginResponse {
+/** testdata/contracts/auth-login-response-typed.json */
+export interface StartedLogin {
   request_id: string
   poll_secret: string
-  code: string
   expires_at: string
 }
 
-/** POST /v2/auth/poll (testdata/contracts/auth-poll-request.json). */
-export interface PollRequest {
+/** testdata/contracts/auth-login-response-key-required.json: the email has no account. */
+export interface AccessKeyRequired {
+  access_key_required: boolean
+}
+
+export type LoginResponse = StartedLogin | AccessKeyRequired
+
+/** POST /v2/auth/code (testdata/contracts/auth-code-request.json), answered as an approved poll. */
+export interface CodeRequest {
   request_id: string
   poll_secret: string
+  code: string
 }
 
 /** testdata/contracts/account.json */
@@ -77,11 +84,6 @@ export interface LoginQrRedeemRequest {
   device_name: string
 }
 
-/** testdata/contracts/signup-link-info.json */
-export interface SignupLinkInfo {
-  label: string
-}
-
 /** A refusal provisiond explained in Portuguese, or `unavailable` when it didn't answer. */
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; status: number; error: string }
 
@@ -119,8 +121,8 @@ export function startLogin(request: LoginRequest) {
   return call<LoginResponse>('POST', '/v2/auth/login', request)
 }
 
-export function pollLogin(request: PollRequest) {
-  return call<PollResponse>('POST', '/v2/auth/poll', request)
+export function enterLoginCode(request: CodeRequest) {
+  return call<PollResponse>('POST', '/v2/auth/code', request)
 }
 
 export function readLoginLink(token: string) {
@@ -135,8 +137,4 @@ export function confirmLoginLink(token: string) {
 
 export function logoutSession(sessionToken: string) {
   return call<{ ok: boolean }>('POST', '/v2/auth/logout', undefined, sessionToken)
-}
-
-export function readSignupLink(code: string) {
-  return call<SignupLinkInfo>('GET', `/v2/signup-links/${encodeURIComponent(code)}`)
 }

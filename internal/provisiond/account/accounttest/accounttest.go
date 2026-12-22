@@ -12,7 +12,7 @@ import (
 
 type Invite struct {
 	ID         string
-	Code       string
+	Key        string
 	Label      string
 	Revoked    bool
 	ExpiresAt  time.Time // zero means no expiry
@@ -24,7 +24,7 @@ type Store struct {
 	mu       sync.Mutex
 	nextID   int
 	Accounts map[string]*account.Account
-	Invites  map[string]*Invite // by code
+	Invites  map[string]*Invite // by access key
 	Requests map[string]*account.Request
 	Sessions map[string]*account.Session // by token hash
 	Revoked  map[string]bool
@@ -43,14 +43,14 @@ func New() *Store {
 	}
 }
 
-// AddInvite registers an invite with id "invite-<code>".
+// AddInvite registers an invite with id "invite-<key>".
 func (s *Store) AddInvite(inv Invite) *Invite {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if inv.ID == "" {
-		inv.ID = "invite-" + inv.Code
+		inv.ID = "invite-" + inv.Key
 	}
-	s.Invites[inv.Code] = &inv
+	s.Invites[inv.Key] = &inv
 	return &inv
 }
 
@@ -104,17 +104,38 @@ func (s *Store) FindAccount(_ context.Context, id string) (*account.Account, err
 	return nil, nil
 }
 
-func (s *Store) FindSignupInvite(_ context.Context, code string, now time.Time) (*account.SignupInvite, error) {
+func (s *Store) FindSignupInvite(_ context.Context, key string, now time.Time) (*account.SignupInvite, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.Err != nil {
 		return nil, s.Err
 	}
-	inv, ok := s.Invites[code]
-	if !ok || !usable(inv, now) {
-		return nil, nil
+	return signupInvite(s.Invites[key], now), nil
+}
+
+func (s *Store) FindSignupInviteByID(_ context.Context, id string, now time.Time) (*account.SignupInvite, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.Err != nil {
+		return nil, s.Err
 	}
-	return &account.SignupInvite{ID: inv.ID, Label: inv.Label}, nil
+	return signupInvite(s.inviteByID(id), now), nil
+}
+
+func signupInvite(inv *Invite, now time.Time) *account.SignupInvite {
+	if inv == nil || !usable(inv, now) {
+		return nil
+	}
+	return &account.SignupInvite{ID: inv.ID, Label: inv.Label}
+}
+
+func (s *Store) inviteByID(id string) *Invite {
+	for _, inv := range s.Invites {
+		if inv.ID == id {
+			return inv
+		}
+	}
+	return nil
 }
 
 func usable(inv *Invite, now time.Time) bool {
@@ -135,12 +156,7 @@ func (s *Store) CreateAccount(_ context.Context, n account.NewAccount) (account.
 		}
 	}
 	if n.InviteID != "" {
-		var inv *Invite
-		for _, i := range s.Invites {
-			if i.ID == n.InviteID {
-				inv = i
-			}
-		}
+		inv := s.inviteByID(n.InviteID)
 		if inv == nil || !usable(inv, n.CreatedAt) {
 			return account.Account{}, account.ErrInvalidInvite
 		}
@@ -216,6 +232,21 @@ func (s *Store) SetRequestState(_ context.Context, id, from, to, accountID strin
 		r.AccountID = accountID
 	}
 	return true, nil
+}
+
+func (s *Store) TakeCodeAttempt(_ context.Context, id string, max int, now time.Time) (*account.Request, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.Err != nil {
+		return nil, s.Err
+	}
+	r, ok := s.Requests[id]
+	if !ok || r.State != account.RequestPending || !now.Before(r.ExpiresAt) || r.Attempts >= max {
+		return nil, nil
+	}
+	r.Attempts++
+	c := *r
+	return &c, nil
 }
 
 func (s *Store) InsertSession(_ context.Context, sess account.Session) error {

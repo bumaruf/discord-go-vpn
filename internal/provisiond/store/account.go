@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"maps"
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
@@ -77,44 +78,114 @@ func (m *Mongo) SetNickname(ctx context.Context, accountID, nickname string) err
 	return m.updateExisting(ctx, accountsCollection, bson.M{"_id": oid}, bson.M{"$set": bson.M{fieldNickname: nickname}})
 }
 
-// signupAvailable matches an active invite with this code that hasn't expired and has
-// signups left. An invite without maxSignups takes any number.
-func signupAvailable(now time.Time) bson.M {
+// openInvite matches an active invite that hasn't expired.
+func openInvite(now time.Time) bson.M {
 	return bson.M{
 		fieldStatus: InviteActive,
-		"$and": bson.A{
-			bson.M{"$or": bson.A{
-				bson.M{fieldExpiresAt: bson.M{"$exists": false}},
-				bson.M{fieldExpiresAt: nil},
-				bson.M{fieldExpiresAt: bson.M{"$gt": now}},
-			}},
-			bson.M{"$or": bson.A{
-				bson.M{fieldMaxSignups: bson.M{"$exists": false}},
-				bson.M{fieldMaxSignups: nil},
-				bson.M{"$expr": bson.M{"$lt": bson.A{bson.M{"$ifNull": bson.A{"$" + fieldSignupCount, 0}}, "$" + fieldMaxSignups}}},
-			}},
+		"$or": bson.A{
+			bson.M{fieldExpiresAt: nil}, // missing too
+			bson.M{fieldExpiresAt: bson.M{"$gt": now}},
 		},
 	}
 }
 
-func (m *Mongo) FindSignupInvite(ctx context.Context, code string, now time.Time) (*account.SignupInvite, error) {
+// signupInviteDoc is the part of an invite, v1 or access key, a signup checks.
+type signupInviteDoc struct {
+	ID          bson.ObjectID `bson:"_id"`
+	Label       string        `bson:"label"`
+	Kind        string        `bson:"kind"`
+	TokenHash   string        `bson:"tokenHash"`
+	MaxLeases   *int          `bson:"maxLeases"`
+	MaxSignups  *int          `bson:"maxSignups"`
+	SignupCount int           `bson:"signupCount"`
+}
+
+// maxSignups is how many people the invite signs up, or nil for any number. A v1 invite gives
+// through accounts no more than it gave as a token: one person when individual, and in a group
+// as many as could be connected at once.
+func (d signupInviteDoc) maxSignups() *int {
+	switch {
+	case d.TokenHash == "":
+		return d.MaxSignups
+	case d.Kind != InviteGlobal:
+		one := 1
+		return &one
+	case d.MaxLeases != nil && *d.MaxLeases > 0:
+		return d.MaxLeases
+	}
+	return nil
+}
+
+func (d signupInviteDoc) full() bool {
+	limit := d.maxSignups()
+	return limit != nil && d.SignupCount >= *limit
+}
+
+// findSignupInvite returns nil, nil unless an open invite with signups left matches.
+func (m *Mongo) findSignupInvite(ctx context.Context, match bson.M, now time.Time) (*signupInviteDoc, error) {
 	ctx, cancel := context.WithTimeout(ctx, clientRequestTimeout)
 	defer cancel()
 
-	filter := signupAvailable(now)
-	filter[fieldCode] = code
-	var doc struct {
-		ID    bson.ObjectID `bson:"_id"`
-		Label string        `bson:"label"`
-	}
-	err := m.db.Collection(invitesCollection).FindOne(ctx, filter, options.FindOne().SetProjection(bson.M{"_id": 1, fieldLabel: 1})).Decode(&doc)
+	filter := openInvite(now)
+	maps.Copy(filter, match)
+	var doc signupInviteDoc
+	err := m.db.Collection(invitesCollection).FindOne(ctx, filter).Decode(&doc)
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
+	if doc.full() {
+		return nil, nil
+	}
+	return &doc, nil
+}
+
+func (m *Mongo) signupInvite(ctx context.Context, match bson.M, now time.Time) (*account.SignupInvite, error) {
+	doc, err := m.findSignupInvite(ctx, match, now)
+	if doc == nil || err != nil {
+		return nil, err
+	}
 	return &account.SignupInvite{ID: doc.ID.Hex(), Label: doc.Label}, nil
+}
+
+func (m *Mongo) FindSignupInvite(ctx context.Context, key string, now time.Time) (*account.SignupInvite, error) {
+	return m.signupInvite(ctx, bson.M{fieldCode: key}, now)
+}
+
+func (m *Mongo) FindSignupInviteByID(ctx context.Context, id string, now time.Time) (*account.SignupInvite, error) {
+	oid, err := bson.ObjectIDFromHex(id)
+	if err != nil {
+		return nil, nil
+	}
+	return m.signupInvite(ctx, bson.M{"_id": oid}, now)
+}
+
+// takeSignup counts one signup of the invite, or returns account.ErrInvalidInvite.
+func (m *Mongo) takeSignup(ctx context.Context, inviteID bson.ObjectID, now time.Time) error {
+	doc, err := m.findSignupInvite(ctx, bson.M{"_id": inviteID}, now)
+	if err != nil {
+		return err
+	}
+	if doc == nil {
+		return account.ErrInvalidInvite
+	}
+	filter := openInvite(now)
+	filter["_id"] = inviteID
+	if limit := doc.maxSignups(); limit != nil {
+		// Checked again in the write, so two signups at once can't take the last one. Not
+		// "less than", which a v1 invite, without the count until its first signup, wouldn't match.
+		filter[fieldSignupCount] = bson.M{"$not": bson.M{"$gte": *limit}}
+	}
+	res, err := m.db.Collection(invitesCollection).UpdateOne(ctx, filter, bson.M{"$inc": bson.M{fieldSignupCount: 1}})
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
+		return account.ErrInvalidInvite
+	}
+	return nil
 }
 
 func (m *Mongo) CreateAccount(ctx context.Context, n account.NewAccount) (account.Account, error) {
@@ -127,14 +198,8 @@ func (m *Mongo) CreateAccount(ctx context.Context, n account.NewAccount) (accoun
 		if err != nil {
 			return account.Account{}, account.ErrInvalidInvite
 		}
-		filter := signupAvailable(n.CreatedAt)
-		filter["_id"] = oid
-		res, err := m.db.Collection(invitesCollection).UpdateOne(ctx, filter, bson.M{"$inc": bson.M{fieldSignupCount: 1}})
-		if err != nil {
+		if err := m.takeSignup(ctx, oid, n.CreatedAt); err != nil {
 			return account.Account{}, err
-		}
-		if res.MatchedCount == 0 {
-			return account.Account{}, account.ErrInvalidInvite
 		}
 		inviteID = &oid
 	}
@@ -164,10 +229,12 @@ func (m *Mongo) CreateAccount(ctx context.Context, n account.NewAccount) (accoun
 type requestDoc struct {
 	ID         string     `bson:"_id"`
 	Email      string     `bson:"email"`
-	Code       string     `bson:"code"`
+	Code       string     `bson:"code,omitempty"`
 	DeviceName string     `bson:"deviceName"`
 	PollHash   string     `bson:"pollHash"`
 	LinkHash   string     `bson:"linkHash"`
+	CodeHash   string     `bson:"codeHash,omitempty"`
+	Attempts   int        `bson:"attempts,omitempty"`
 	Signup     *signupDoc `bson:"signup,omitempty"`
 	State      string     `bson:"state"`
 	AccountID  string     `bson:"accountId,omitempty"`
@@ -191,6 +258,7 @@ func (m *Mongo) InsertRequest(ctx context.Context, r account.Request) error {
 		DeviceName: r.DeviceName,
 		PollHash:   r.PollHash,
 		LinkHash:   r.LinkHash,
+		CodeHash:   r.CodeHash,
 		State:      r.State,
 		AccountID:  r.AccountID,
 		CreatedAt:  r.CreatedAt,
@@ -215,22 +283,28 @@ func (m *Mongo) findRequest(ctx context.Context, filter bson.M) (*account.Reques
 	if err != nil {
 		return nil, err
 	}
+	return doc.request(), nil
+}
+
+func (d requestDoc) request() *account.Request {
 	r := &account.Request{
-		ID:         doc.ID,
-		Email:      doc.Email,
-		Code:       doc.Code,
-		DeviceName: doc.DeviceName,
-		PollHash:   doc.PollHash,
-		LinkHash:   doc.LinkHash,
-		State:      doc.State,
-		AccountID:  doc.AccountID,
-		CreatedAt:  doc.CreatedAt,
-		ExpiresAt:  doc.ExpiresAt,
+		ID:         d.ID,
+		Email:      d.Email,
+		Code:       d.Code,
+		DeviceName: d.DeviceName,
+		PollHash:   d.PollHash,
+		LinkHash:   d.LinkHash,
+		CodeHash:   d.CodeHash,
+		Attempts:   d.Attempts,
+		State:      d.State,
+		AccountID:  d.AccountID,
+		CreatedAt:  d.CreatedAt,
+		ExpiresAt:  d.ExpiresAt,
 	}
-	if doc.Signup != nil {
-		r.Signup = &account.Signup{InviteID: doc.Signup.InviteID, Nickname: doc.Signup.Nickname}
+	if d.Signup != nil {
+		r.Signup = &account.Signup{InviteID: d.Signup.InviteID, Nickname: d.Signup.Nickname}
 	}
-	return r, nil
+	return r
 }
 
 func (m *Mongo) FindRequest(ctx context.Context, id string) (*account.Request, error) {
@@ -254,6 +328,24 @@ func (m *Mongo) SetRequestState(ctx context.Context, id, from, to, accountID str
 		return false, err
 	}
 	return res.MatchedCount == 1, nil
+}
+
+func (m *Mongo) TakeCodeAttempt(ctx context.Context, id string, max int, now time.Time) (*account.Request, error) {
+	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
+	defer cancel()
+
+	var doc requestDoc
+	err := m.db.Collection(loginRequestsCollection).FindOneAndUpdate(ctx,
+		bson.M{"_id": id, fieldState: account.RequestPending, fieldExpiresAt: bson.M{"$gt": now}, fieldAttempts: bson.M{"$not": bson.M{"$gte": max}}},
+		bson.M{"$inc": bson.M{fieldAttempts: 1}},
+		options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&doc)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return doc.request(), nil
 }
 
 type sessionDoc struct {

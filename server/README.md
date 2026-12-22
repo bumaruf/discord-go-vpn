@@ -178,7 +178,9 @@ derruba todas as máquinas que entraram por ele.
 
 O token é o acesso da v1, que segue no Linux arm64 e em quem não atualizou, e
 do app Android. O Shade v2 de PC não aceita token: entra com uma conta, criada
-por um **link de convite** que o painel gera ([Liberando a v2 aos poucos](#liberando-a-v2-aos-poucos)).
+com uma **chave de acesso** que o painel gera. Quem vem da v1 não precisa de uma:
+o app acha o token que ficou no PC e o usa no lugar dela (veja
+[Quem pode criar conta](#quem-pode-criar-conta)).
 
 ### 6. Confira
 
@@ -297,7 +299,7 @@ linhas do `.env`, como `MONGODB_URI` e os segredos do painel, ficam como estão.
 
 | No GitHub | Tipo | Valor |
 |---|---|---|
-| `BETA_EMAILS`, `ADMIN_EMAILS` | secret | os da [tabela de variáveis](#variáveis-de-ambiente); o log do Actions é público e mostraria uma variable |
+| `ADMIN_EMAILS` | secret | o da [tabela de variáveis](#variáveis-de-ambiente); o log do Actions é público e mostraria uma variable |
 | `APP_URL`, `MAIL_FROM`, `ROOMS`, `ROOMS_ENDPOINT`, `LEGACY_CUTOFF` | variable | os da [tabela de variáveis](#variáveis-de-ambiente) |
 | `RESEND_API_KEY` | secret | a chave da API do Resend |
 | `PREVIEW_DOMAIN`, `PREVIEW_DEPLOY_KEY` | variable | os do [ambiente de preview](#ambiente-de-preview) |
@@ -350,17 +352,30 @@ No GitHub:
   deixe a imagem **pública** e rode o workflow de novo: a VPS baixa sem login, e
   a imagem não contém segredos (eles ficam no `.env` e em `/etc/wireguard`).
 
+## Quem pode criar conta
+
+Só três coisas criam uma conta; quem já tem a sua entra só com o e-mail:
+
+- **Uma chave de acesso** (`SHADE-XXXX-XXXX-XXXX`), criada em *Convites* no
+  painel: individual (uma pessoa) ou de grupo, com número de pessoas e validade.
+  Revogar impede contas novas e não mexe nas que já existem.
+- **Um convite da v1 ainda ativo.** O app manda o token só para o servidor que o
+  próprio token nomeia, com o certificado conferido, e recebe um passe que vale
+  10 minutos e só para aquele e-mail. O convite não dá mais do que dava como
+  token: o individual cria **uma** conta; o de grupo, tantas quanto o seu limite
+  de conexões, ou quantas forem se ele não tem limite. Revogado, vencido ou
+  depois do `LEGACY_CUTOFF`, não cria nenhuma. Criar a conta não gasta nem revoga
+  o token: os outros PCs e o app Android seguem com ele.
+- **Estar no `ADMIN_EMAILS`.**
+
 ## Liberando a v2 aos poucos
 
 A v2 entra no servidor de produção sem mudar nada para quem usa a v1. Os tokens
 `dgv1_`, a rota `/lease` e a `wg0` seguem iguais (com o `LEGACY_CUTOFF`
-vazio). As novidades ficam atrás de duas chaves, que o deploy grava no `.env` a partir
-das configurações do ambiente `vps` do GitHub (editar o `.env` à mão não dura até o
-próximo deploy):
+vazio). Quem entra na v2 é quem tem uma chave ou um token; as salas ficam atrás de
+uma variável do ambiente `vps` do GitHub, que o deploy grava no `.env` (editar o
+`.env` à mão não dura até o próximo deploy):
 
-- **`BETA_EMAILS`**: com ela definida, só esses e-mails (e os do
-  `ADMIN_EMAILS`) entram ou criam conta. Para qualquer outro, a v2 responde que
-  está em teste fechado.
 - **`ROOMS`**: no `docker-compose.host.yml` ela vem desligada (`0`). O
   `provisiond` sobe só com a `wg0`, e as salas ficam fora do ar, mesmo com a
   `wg1` de pé, até você ligar a chave. Para desligar de novo, volte a
@@ -373,8 +388,8 @@ atualizam sozinhos.
 
 **1. Antes do merge da v2 na `main`**, que publica o servidor e o painel,
 cadastre as [configurações no GitHub](#configurações-pelo-github): pelo menos
-`BETA_EMAILS`, `ADMIN_EMAILS`, `APP_URL` (o painel, que tem as páginas de
-login, convite e sala), `MAIL_FROM` e `RESEND_API_KEY`, e
+`ADMIN_EMAILS`, `APP_URL` (o painel, que tem a página das salas e a do botão do
+e-mail da v1), `MAIL_FROM` e `RESEND_API_KEY`, e
 reinstale o `deploy.sh` na VPS ([Preparação](#preparação-uma-vez)). O deploy
 cria os índices novos, instala o `Caddyfile` que serve `/v2/*` e recarrega o
 Caddy.
@@ -411,8 +426,7 @@ Suba com `sudo systemctl enable --now wg-quick@wg1`, libere a 51822/udp
 `vps` do GitHub e rode o workflow *Deploy server*. As regras
 do `rooms-firewall.sh` só pegam o tráfego da `wg1`; a `wg0` não muda.
 
-**4. Abrindo para todos:** apague o secret `BETA_EMAILS` do ambiente `vps`,
-rode o *Deploy server* e marque a tag `v2.0.0`.
+**4. Abrindo para todos:** marque a tag `v2.0.0`.
 
 ## Ambiente de preview
 
@@ -466,7 +480,7 @@ gera no `preview/.env` os segredos do painel (`VPN_PANEL_SECRET`,
    - variables `PREVIEW_PANEL_ORIGIN`
      (`https://*-discord-go-vpn-panel.<subdomínio>.workers.dev`, para o CORS
      do ao vivo) e `PREVIEW_ADMIN_USERNAME` (padrão `admin`);
-   - secrets opcionais `PREVIEW_ADMIN_EMAILS` e `PREVIEW_BETA_EMAILS`.
+   - secret opcional `PREVIEW_ADMIN_EMAILS`.
 5. Rode *Actions → Deploy preview server → Run workflow*.
 
 Para clientes de teste entrarem no preview, libere também 51830/udp,
@@ -495,9 +509,8 @@ Só o `MONGODB_URI` é obrigatório; o [`.env.example`](.env.example) é um mode
 | `PANEL_ORIGIN` | — | URL do painel liberada no CORS do stream; um `*` vale por um trecho sem `.`, como o `pr-20` dos Previews |
 | `WG_SUBNET` | `10.9.0.0/24` | sub-rede do túnel, sempre um `/24`: a `wg0` fica com o `.1` e os clientes recebem de `.10` a `.250` |
 | `PANEL_DOMAIN` | — | domínio do Caddy, que serve `/admin/*` ao painel e `/v2/*` ao app |
-| `APP_URL` | — | endereço das páginas públicas (convite, sala, botão Autorizar do e-mail), ex.: `https://vpn.seudominio.com` |
-| `ADMIN_EMAILS` | — | e-mails, separados por vírgula, que criam conta sem convite e sempre têm papel de admin |
-| `BETA_EMAILS` | — | e-mails, separados por vírgula: definida, só eles (e os do `ADMIN_EMAILS`) entram ou criam conta na v2 |
+| `APP_URL` | — | endereço das páginas públicas (sala, botão Autorizar do e-mail da v1), ex.: `https://vpn.seudominio.com` |
+| `ADMIN_EMAILS` | — | e-mails, separados por vírgula, que criam conta sem chave de acesso e sempre têm papel de admin |
 | `RESEND_API_KEY` | — | envia os e-mails de login pelo [Resend](https://resend.com); sem ela, o link só aparece no log (serve para testes) |
 | `RESEND_API_URL` | API do Resend | outro endereço para a API do Resend; só os testes de ponta a ponta usam, apontando para um Resend falso |
 | `LEGACY_CUTOFF` | — | data (`AAAA-MM-DD`, meia-noite UTC) em que os tokens `dgv1_` da v1 deixam de valer; vazia, continuam valendo |
@@ -548,22 +561,23 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `GET` | `/admin/devices` | `Bearer VPN_PANEL_SECRET` | as 500 máquinas vistas por último e os nomes dos convites |
 | `GET` | `/admin/usage?from=AAAA-MM-DD[&device=id]` | `Bearer VPN_PANEL_SECRET` | consumo somado por dia, do servidor ou de uma máquina; cache de 30 s |
 | `POST` | `/admin/audit` | `Bearer VPN_PANEL_SECRET` | grava uma linha da auditoria das ações do painel |
-| `POST` | `/admin/signup-links` | `Bearer VPN_PANEL_SECRET` | cria um link de cadastro `{label, kind, max_signups, expires_at, created_by}` → `code`; `individual` vale um cadastro |
+| `POST` | `/admin/access-keys` | `Bearer VPN_PANEL_SECRET` | cria uma chave de acesso `{label, kind, max_signups, expires_at, created_by}` → `key`; `individual` vale para uma pessoa |
 | `GET` | `/admin/accounts` | `Bearer VPN_PANEL_SECRET` | as contas, com papel, status e se o app está nas salas agora |
 | `POST` | `/admin/accounts/{id}/suspend`, `/activate` | `Bearer VPN_PANEL_SECRET` | suspender derruba na hora as sessões, os túneis e a conexão de sala; reativar devolve o acesso |
 | `PUT` | `/admin/accounts/{id}/role` | `Bearer VPN_PANEL_SECRET` | `{role}`: `user` ou `admin` (quem está em `ADMIN_EMAILS` é sempre admin) |
 | `GET`, `DELETE` | `/admin/rooms`, `/admin/rooms/{id}` | `Bearer VPN_PANEL_SECRET` | todas as salas com membros; apagar qualquer sala, `404` se ela não existe mais |
 | `GET`, `PUT` | `/admin/settings` | `Bearer VPN_PANEL_SECRET` | quem cria salas (`everyone`, `admins`), salas por conta, limite padrão de pessoas e túneis do Discord por conta; vale em até 30 s |
 | `GET` | `/admin/overview` | `Bearer VPN_PANEL_SECRET` | contas, salas, conexões de sala, caminhos diretos e o `LEGACY_CUTOFF` (`null` sem data) |
-| `POST` | `/v2/auth/login` | nenhuma | começa um login: `{email, device_name, invite_code?, nickname?}` → `request_id`, `poll_secret` e o código de 4 dígitos; manda o e-mail. Sem `nickname`, a conta nova fica sem apelido (`""`) até um `PATCH /v2/me`. `404` sem conta e sem convite, `410` convite inválido, `429` mais de 5 pedidos por e-mail ou 20 por endereço em 15 min |
-| `POST` | `/v2/auth/poll` | `poll_secret` no corpo | `pending` até o link ser confirmado; depois `approved` com o token `gvs_` da sessão, entregue uma vez só; `410` expirado ou já usado |
+| `POST` | `/v2/auth/login` | nenhuma | começa um login: `{email, device_name, typed_code, access_key?, nickname?}` → `request_id` e `poll_secret`; manda o e-mail com um código de 6 dígitos, que nunca vai na resposta. Um e-mail sem conta e sem chave recebe só `access_key_required`. Sem `nickname`, a conta nova fica sem apelido (`""`) até um `PATCH /v2/me`. Sem `typed_code` (os clientes da v1), o e-mail leva o botão Autorizar, a resposta traz o código de 4 dígitos que o app mostra, a chave pode vir em `invite_code` e sem conta e sem chave é `404`. `410` chave que não vale; `429` nos [limites](#tempos-e-limites) |
+| `POST` | `/v2/auth/code` | `poll_secret` no corpo | `{request_id, poll_secret, code}`: o código digitado; cria a conta no cadastro e devolve a sessão `gvs_`, como o `poll` aprovado. `422` código errado; `410` na última tentativa errada, vencido, já usado ou de um pedido com botão; `429` nos [limites](#tempos-e-limites) |
+| `POST` | `/v2/auth/pass` | o convite da v1 no corpo | `{token, email}` → `access_key`: um passe que vale como chave só para esse e-mail, por 10 min. O app chama no endereço do token (`:51821`), com o certificado conferido; `401` revogado ou depois do `LEGACY_CUTOFF` |
+| `POST` | `/v2/auth/poll` | `poll_secret` no corpo | só os clientes da v1: `pending` até o link ser confirmado; depois `approved` com o token `gvs_` da sessão, entregue uma vez só; `410` expirado ou já usado |
 | `POST` | `/v2/auth/link` | token do link no corpo | o que a página do botão Autorizar mostra (e-mail, PC, código); não muda nada |
 | `POST` | `/v2/auth/confirm` | token do link no corpo | aprova o pedido e cria a conta no cadastro |
 | `POST` | `/v2/auth/logout` | `Bearer gvs_…` | encerra a sessão |
 | `POST` | `/v2/auth/login-qr` | `Bearer gvs_…` | cria um QR de entrada: → `code` e `expires_at` |
 | `POST` | `/v2/auth/login-qr/redeem` | o código no corpo | `{code, device_name}`: gasta o QR de entrada e devolve, como o `poll` aprovado, uma sessão `gvs_` nova da mesma conta; `410` vencido, usado ou desconhecido, sem dizer qual; `403` conta suspensa |
 | `GET`, `PATCH` | `/v2/me` | `Bearer gvs_…` | a conta da sessão; `{nickname}` muda o apelido, também nas salas e na atividade que já passou: `400` fora das regras, `409` se o nome na sala que ele dá já é de outra pessoa numa das salas da conta |
-| `GET` | `/v2/signup-links/{código}` | — | o nome do convite, se ele ainda aceita cadastros; `404` se não (conta para o limite de códigos errados) |
 | `GET`, `POST` | `/v2/rooms` | `Bearer gvs_…` | lista as salas da conta, com membros, endereços e o status de cada um: `online` (conectado, com a sala ligada), `switched_off` (conectado, com a sala desligada) ou nenhum dos dois, e `name_taken` para quem o nome na sala é de outro membro, que entrou antes; cria uma sala `{name, max_members}` com a conta como dona no `.1` |
 | `GET` | `/v2/room-codes/{código}` | `Bearer gvs_…` | o que a tela de entrar mostra antes de entrar: nome, dono, membros e limite |
 | `POST` | `/v2/rooms/join` | `Bearer gvs_…` | entra pelo código `{code}`; aqui e ao criar, `409` para uma conta sem apelido |
@@ -618,7 +632,9 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 | Quem abre um link, sem conta | em cada link, por rede (o IPv4, ou o `/64` do IPv6): 30 ofertas por minuto e 2 visitas esperando; cada oferta tem até 32 KiB, cada link até 8 visitas esperando, e o servidor todo até 256. Um link que não existe recebe `404` antes de o pedido ser lido e não gasta o limite de ninguém; o id tem 128 bits aleatórios |
 | Leitura dos endpoints na `wg1` | a cada 2 s |
 | Feed de atividade (`room_events`) | apagado depois de 90 dias |
-| Validade de um pedido de login (link e código) | 10 min, uma vez só |
+| Validade de um pedido de login (código ou link) | 10 min, uma vez só |
+| Pedidos de login | 5 e-mails por endereço de e-mail e 20 pedidos por IP a cada 15 min |
+| Códigos digitados | 5 por pedido, certos ou errados. Errados: 20 por IP a cada 15 min e 50 por e-mail por dia, somando todos os IPs; daí em diante o e-mail não recebe outro código até o dia virar. Quem tenta adivinhar o código de alguém tem perto de 1 chance em 10 mil por dia |
 | Validade de um QR de entrada | 2 min, uma vez só |
 | Duração de um acesso | 180 s, renovado pelo cliente a cada 60 s |
 | Limpeza de acessos vencidos | a cada 30 s (um cliente morto sai em ~3,5 min) |
@@ -627,8 +643,8 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 | Acessos simultâneos | 50 no total (`-max`) — acima disso, `429` |
 | Conexões por convite | o limite do convite, definido no painel (sem limite quando vazio) — acima dele, `429`; baixar o limite não derruba quem já está conectado |
 | Dispositivo bloqueado | `423` no `/lease` e no `/v2/rooms/connection`, que não apaga o token guardado no cliente (um `401` ou `403` apagaria); ele segue tentando e volta sozinho ao ser desbloqueado. Com o banco fora do ar a checagem não acontece e o acesso é concedido |
-| Tokens recusados | 20 por minuto por IP em `/lease`, `/renew` e `/release`; depois disso, `429` sem consultar o banco até o minuto acabar. Um token fora do formato `vpn_…` é recusado sem consulta |
-| Segredos recusados na v2 | 20 por minuto por IP para cada tipo, contados à parte: sessões de conta, links de entrada, QRs de entrada, códigos de sala, códigos de convite. Errar um código de sala não trava o túnel, a entrada nem a página de convite. Nas rotas que o painel chama do Worker, o IP contado é o do visitante, que o painel manda em `X-Visitor-Addr` com uma assinatura feita com o `VPN_PANEL_SECRET` e válida por até 5 minutos (`X-Visitor-Signature`); sem assinatura válida, vale o endereço da conexão |
+| Tokens recusados | 20 por minuto por IP em `/lease`, `/renew`, `/release` e `/v2/auth/pass`; depois disso, `429` sem consultar o banco até o minuto acabar. Um token fora do formato `vpn_…` é recusado sem consulta |
+| Segredos recusados na v2 | 20 por minuto por IP para cada tipo, contados à parte: sessões de conta, links de entrada, QRs de entrada, códigos de sala. Errar um código de sala não trava o túnel nem a entrada. Nas rotas que o painel chama do Worker, o IP contado é o do visitante, que o painel manda em `X-Visitor-Addr` com uma assinatura feita com o `VPN_PANEL_SECRET` e válida por até 5 minutos (`X-Visitor-Signature`); sem assinatura válida, vale o endereço da conexão |
 | Faixa de endereços | `.10` a `.250` de `WG_SUBNET` (`10.9.0.10` a `10.9.0.250` no padrão) — esgotada, `503` |
 | Cache de convites | 60 s (revogar, apagar ou mudar o limite pelo painel limpa na hora; falha do banco não entra no cache) |
 | Métricas | leitura a cada 1 s; gravação no Mongo a cada 5 s (servidor) e 30 s (por máquina), em segundo plano |

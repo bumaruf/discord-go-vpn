@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// signUp creates an account with a signup link the way a person does, in the app and with the
+// signUp creates an account with an access key the way a person does, in the app and with the
 // emailed link, and returns the finished login.
 func signUp(t *testing.T, email string) *client {
 	t.Helper()
@@ -36,7 +36,7 @@ func signUpOn(t *testing.T, api, email string) *client {
 // newAccount signs up and leaves the account without a nickname.
 func newAccount(t *testing.T, api, email string) *client {
 	t.Helper()
-	return logIn(t, api, email, "", "-invite", createSignupLink(t))
+	return logIn(t, api, email, "", "-invite", createAccessKey(t))
 }
 
 // logIn signs in on a PC of its own, and checks the nickname the account comes with.

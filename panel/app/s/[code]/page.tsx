@@ -3,7 +3,7 @@ import { GetTheApp } from '@/components/public/get-the-app'
 import { PublicShell } from '@/components/public/public-shell'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { appLink } from '@/lib/app-links'
+import { roomAppLink } from '@/lib/room-app-link'
 
 export const metadata: Metadata = { title: 'Entrar numa sala do Shade', robots: { index: false } }
 
@@ -39,10 +39,11 @@ export default async function RoomLinkPage({ params }: { params: Promise<{ code:
                 {shown}
               </p>
               <Button asChild size="lg" className="w-full">
-                <a href={appLink('room', shown)}>Abrir no Shade</a>
+                <a href={roomAppLink(shown)}>Abrir no Shade</a>
               </Button>
               <GetTheApp>
-                Para entrar, você precisa de uma conta: peça um convite para o dono da sala.
+                Para entrar, você precisa de uma conta. Se ainda não tem, peça uma chave de acesso a
+                quem te chamou.
               </GetTheApp>
             </>
           ) : (

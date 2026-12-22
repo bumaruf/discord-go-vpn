@@ -47,7 +47,6 @@ services:
       VPN_LIVE_SECRET: ${VPN_LIVE_SECRET:?}
       PANEL_ORIGIN: ${PANEL_ORIGIN:-}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
-      BETA_EMAILS: ${BETA_EMAILS:-}
     volumes:
       - wg-data:/etc/wireguard
     depends_on:

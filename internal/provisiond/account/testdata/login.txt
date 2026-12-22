@@ -1,8 +1,8 @@
-Código 8716: confirmar entrada no PC de Rafa
+Código 6860: confirmar entrada no PC de Rafa
 
 Alguém está entrando no Shade no PC de Rafa. Foi você?
 
-Código mostrado no app: 8716
+Código mostrado no app: 6860
 Se for o mesmo, autorize aqui:
 https://vpn.bumaruf.dev/auth/_vVf4OEldQqmCNXiD_wtEhL0pGVO-ivRHjqel-LiMOE
 

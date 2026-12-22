@@ -30,12 +30,10 @@ type Config struct {
 	// ResendURL replaces the Resend API's address; the end-to-end tests point it at a fake.
 	ResendURL string
 	MailFrom  string
-	// AppURL is where the public pages live (invite, room and login links).
+	// AppURL is where the public pages live (room links and the button of a v1 client's login email).
 	AppURL string
-	// AdminEmails may sign up without invite and always hold the admin role.
+	// AdminEmails may sign up without access key and always hold the admin role.
 	AdminEmails []string
-	// BetaEmails, when set, close the v2 to everyone else (account.Options.BetaEmails).
-	BetaEmails []string
 	// LegacyCutoff is when dgv1_ connection tokens stop working, as a date or an RFC 3339 time;
 	// empty keeps them working.
 	LegacyCutoff string
@@ -55,7 +53,6 @@ func Load() Config {
 		MailFrom:      os.Getenv("MAIL_FROM"),
 		AppURL:        os.Getenv("APP_URL"),
 		AdminEmails:   splitList(os.Getenv("ADMIN_EMAILS")),
-		BetaEmails:    splitList(os.Getenv("BETA_EMAILS")),
 		LegacyCutoff:  os.Getenv("LEGACY_CUTOFF"),
 	}
 }

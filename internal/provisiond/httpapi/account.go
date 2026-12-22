@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -20,10 +21,18 @@ const (
 	loginsPerEmail   = 5
 	loginsPerAddress = 20
 	loginWindow      = 15 * time.Minute
+
+	// Wrong typed codes. A request takes account.CodeAttempts and an email five requests a window,
+	// so an address that keeps guessing is stopped by its own count, and one that changes address,
+	// by the email's.
+	wrongCodesPerAddress = 20
+	wrongCodesPerEmail   = 50
+	wrongCodesWindow     = 24 * time.Hour
 )
 
 const (
 	accountLookupFailedMessage = "não consegui verificar sua conta agora; tente de novo em instantes"
+	invalidAccessKeyMessage    = "esta chave de acesso não vale: confira, ou peça outra a quem te convidou"
 	suspendedMessage           = "esta conta está suspensa"
 	invalidNicknameMessage     = "o apelido precisa ter de 2 a 24 caracteres, com pelo menos uma letra de A a Z ou um número"
 )
@@ -31,15 +40,38 @@ const (
 type loginRequest struct {
 	Email      string `json:"email"`
 	DeviceName string `json:"device_name"`
+	AccessKey  string `json:"access_key,omitempty"`
+	// TypedCode says the client asks for the emailed code; see account.LoginInput.
+	TypedCode bool `json:"typed_code,omitempty"`
+	// InviteCode is AccessKey as v1 clients send it.
 	InviteCode string `json:"invite_code,omitempty"`
 	Nickname   string `json:"nickname,omitempty"`
 }
 
+// loginResponse has only AccessKeyRequired when the email has no account and came without key;
+// clients that don't type the code get a refusal instead. Code is only for those clients.
 type loginResponse struct {
+	RequestID         string `json:"request_id,omitempty"`
+	PollSecret        string `json:"poll_secret,omitempty"`
+	Code              string `json:"code,omitempty"`
+	ExpiresAt         string `json:"expires_at,omitempty"`
+	AccessKeyRequired bool   `json:"access_key_required,omitempty"`
+}
+
+type codeRequest struct {
 	RequestID  string `json:"request_id"`
 	PollSecret string `json:"poll_secret"`
 	Code       string `json:"code"`
-	ExpiresAt  string `json:"expires_at"`
+}
+
+// invitePassRequest trades a v1 invite's token for a pass email signs up with.
+type invitePassRequest struct {
+	Token string `json:"token"`
+	Email string `json:"email"`
+}
+
+type invitePassResponse struct {
+	AccessKey string `json:"access_key"`
 }
 
 type pollRequest struct {
@@ -96,14 +128,14 @@ func (s *server) accountRoutes(mux *http.ServeMux) {
 	}
 	routes := map[string]http.Handler{
 		"POST /v2/auth/login":   http.HandlerFunc(s.handleLogin),
+		"POST /v2/auth/code":    http.HandlerFunc(s.handleCode),
+		"POST /v2/auth/pass":    http.HandlerFunc(s.handleInvitePass),
 		"POST /v2/auth/poll":    http.HandlerFunc(s.handlePoll),
 		"POST /v2/auth/link":    http.HandlerFunc(s.handleLink),
 		"POST /v2/auth/confirm": http.HandlerFunc(s.handleConfirm),
 		"POST /v2/auth/logout":  s.requireSession(http.HandlerFunc(s.handleLogout)),
 		"GET /v2/me":            s.requireSession(http.HandlerFunc(s.handleMe)),
 		"PATCH /v2/me":          s.requireSession(http.HandlerFunc(s.handleUpdateAccount)),
-		// The invite page reads it, before anyone has a session.
-		"GET /v2/signup-links/{code}": http.HandlerFunc(s.handleSignupLink),
 	}
 	maps.Copy(routes, s.loginQRRoutes())
 	maps.Copy(routes, s.accountLeaseRoutes())
@@ -128,13 +160,26 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "muitos pedidos de entrada; espere alguns minutos", http.StatusTooManyRequests)
 		return
 	}
+	if p.TypedCode && s.wrongCodesByEmail.blocked(email, now) {
+		http.Error(w, "códigos errados demais para este e-mail; tente de novo amanhã", http.StatusTooManyRequests)
+		return
+	}
 
 	started, err := s.accounts.StartLogin(r.Context(), account.LoginInput{
 		Email:      email,
 		DeviceName: cleanLabel(p.DeviceName),
-		InviteCode: strings.TrimSpace(p.InviteCode),
+		AccessKey:  strings.TrimSpace(cmp.Or(p.AccessKey, p.InviteCode)),
 		Nickname:   p.Nickname,
+		TypedCode:  p.TypedCode,
 	})
+	if err != nil {
+		// The email's limit is about its inbox, and nothing was sent.
+		s.loginsByEmail.giveBack(email, now)
+	}
+	if p.TypedCode && errors.Is(err, account.ErrNoAccount) {
+		respond(w, loginResponse{AccessKeyRequired: true})
+		return
+	}
 	if err != nil {
 		status, message := loginFailure(err)
 		if status == http.StatusInternalServerError {
@@ -158,16 +203,61 @@ func loginFailure(err error) (status int, message string) {
 	case errors.Is(err, account.ErrInvalidNickname):
 		return http.StatusBadRequest, invalidNicknameMessage
 	case errors.Is(err, account.ErrNoAccount):
-		return http.StatusNotFound, "não há conta com este e-mail; para criar uma, abra o link de convite que te mandaram"
+		return http.StatusNotFound, "não há conta com este e-mail; para criar uma, atualize o Shade e use a sua chave de acesso"
 	case errors.Is(err, account.ErrSuspended):
 		return http.StatusForbidden, suspendedMessage
-	case errors.Is(err, account.ErrNotInBeta):
-		return http.StatusForbidden, "a v2 ainda está em teste fechado, e este e-mail não foi liberado"
 	case errors.Is(err, account.ErrInvalidInvite):
-		return http.StatusGone, "este convite não vale mais; peça um novo a quem te convidou"
+		return http.StatusGone, invalidAccessKeyMessage
 	default:
 		return http.StatusInternalServerError, "não consegui mandar o e-mail de entrada agora; tente de novo em instantes"
 	}
+}
+
+func (s *server) handleCode(w http.ResponseWriter, r *http.Request) {
+	var p codeRequest
+	if !decodeRequest(w, r, &p) {
+		return
+	}
+	addr, now := s.visitorAddr(r), s.now()
+	if s.wrongCodesByAddress.blocked(addr, now) {
+		http.Error(w, "códigos errados demais; espere alguns minutos", http.StatusTooManyRequests)
+		return
+	}
+	res, err := s.accounts.EnterCode(r.Context(), p.RequestID, p.PollSecret, p.Code)
+	var wrong *account.WrongCodeError
+	if errors.As(err, &wrong) {
+		s.wrongCodesByAddress.fail(addr, now)
+		s.wrongCodesByEmail.fail(wrong.Email, now)
+		if wrong.Left == 0 {
+			http.Error(w, "código errado muitas vezes; peça outro", http.StatusGone)
+			return
+		}
+		http.Error(w, "código errado; confira o e-mail mais novo", http.StatusUnprocessableEntity)
+		return
+	}
+	if s.requestFailed(w, err) {
+		return
+	}
+	respondSession(w, res)
+}
+
+// handleInvitePass is called on the address a v1 connection token names, over its pinned
+// certificate, so the invite reaches no other server.
+func (s *server) handleInvitePass(w http.ResponseWriter, r *http.Request) {
+	var p invitePassRequest
+	if !decodeRequest(w, r, &p) {
+		return
+	}
+	email, err := account.NormalizeEmail(p.Email)
+	if err != nil {
+		http.Error(w, "e-mail inválido", http.StatusBadRequest)
+		return
+	}
+	invite, ok := s.identifyInvite(w, r, p.Token, "o convite da versão antiga foi revogado; peça uma chave de acesso a quem te convidou")
+	if !ok {
+		return
+	}
+	respond(w, invitePassResponse{AccessKey: s.accounts.InvitePass(invite.ID, email)})
 }
 
 func (s *server) handlePoll(w http.ResponseWriter, r *http.Request) {
@@ -247,6 +337,9 @@ func (s *server) requestFailed(w http.ResponseWriter, err error) bool {
 		http.Error(w, "este pedido de entrada expirou ou já foi usado; peça outro no app", http.StatusGone)
 	case errors.Is(err, account.ErrSuspended):
 		http.Error(w, suspendedMessage, http.StatusForbidden)
+	case errors.Is(err, account.ErrInvalidInvite):
+		// Revoked, or its last signup taken, since the email was sent.
+		http.Error(w, invalidAccessKeyMessage, http.StatusGone)
 	default:
 		log.Printf("login request: %v", err)
 		http.Error(w, accountLookupFailedMessage, http.StatusServiceUnavailable)

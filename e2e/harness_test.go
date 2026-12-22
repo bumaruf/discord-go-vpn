@@ -471,20 +471,20 @@ func createInvite(t *testing.T) invite {
 	return invite{}
 }
 
-// createSignupLink creates a v2 invite as the panel does and returns its code.
-func createSignupLink(t *testing.T) string {
+// createAccessKey creates an access key for one person as the panel does.
+func createAccessKey(t *testing.T) string {
 	t.Helper()
-	var out struct{ Code string }
-	admin(t, http.MethodPost, "/admin/signup-links", map[string]any{
+	var out struct{ Key string }
+	admin(t, http.MethodPost, "/admin/access-keys", map[string]any{
 		"label":       t.Name(),
 		"kind":        "individual",
 		"max_signups": 1,
 		"created_by":  "e2e",
 	}, &out)
-	if out.Code == "" {
-		t.Fatal("the signup link came without a code")
+	if out.Key == "" {
+		t.Fatal("the access key came empty")
 	}
-	return out.Code
+	return out.Key
 }
 
 func serverPeers(t *testing.T) []string {

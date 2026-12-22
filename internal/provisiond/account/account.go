@@ -1,23 +1,25 @@
-// Package account holds the accounts of v2: passwordless login by email link or login QR,
-// signup through an invite link, and the sessions the app and the panel keep afterwards.
+// Package account holds the accounts of v2: passwordless login by an emailed code or a login QR,
+// signup with an access key, and the sessions the app and the panel keep afterwards.
 package account
 
 import (
 	"context"
+	crand "crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
-	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"math/big"
 	"net/mail"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/bumaruf/discord-go-vpn/internal/accesskey"
 	vpnmail "github.com/bumaruf/discord-go-vpn/internal/provisiond/mail"
 	"github.com/bumaruf/discord-go-vpn/internal/roomname"
 )
@@ -32,13 +34,15 @@ const (
 
 	RequestPending  = "pending"
 	RequestApproved = "approved"
-	// RequestConsumed is an approved request whose session the app already took.
+	// RequestConsumed is a request whose session the app already took.
 	RequestConsumed = "consumed"
 )
 
 const (
-	// RequestTTL is how long a login link and its poll stay valid.
+	// RequestTTL is how long a login's code, or its link and poll, stay valid.
 	RequestTTL = 10 * time.Minute
+	// CodeAttempts is how many codes one request takes, right or wrong.
+	CodeAttempts = 5
 	// sessionCacheTTL spares the database a lookup on every app request, at the cost of a
 	// revoked session working up to this long unless Invalidate drops it.
 	sessionCacheTTL = 60 * time.Second
@@ -51,17 +55,23 @@ const (
 var (
 	ErrInvalidEmail    = errors.New("invalid email")
 	ErrInvalidNickname = errors.New("invalid nickname")
-	// ErrNoAccount answers a login for an email without account and without invite.
+	// ErrNoAccount answers a login for an email without account and without access key.
 	ErrNoAccount = errors.New("no account for this email")
 	ErrSuspended = errors.New("account suspended")
-	// ErrNotInBeta refuses an email outside BETA_EMAILS while the v2 is a closed beta.
-	ErrNotInBeta = errors.New("email not in the beta")
 	// ErrInvalidInvite covers an invite that doesn't exist, is revoked, expired or full.
 	ErrInvalidInvite = errors.New("invalid invite")
 	// ErrRequestGone covers an unknown, expired or already used login request.
 	ErrRequestGone = errors.New("login request gone")
 	ErrEmailTaken  = errors.New("email already has an account")
 )
+
+// WrongCodeError refuses a typed code; at Left 0 the request takes no other.
+type WrongCodeError struct {
+	Email string
+	Left  int
+}
+
+func (e *WrongCodeError) Error() string { return "wrong login code" }
 
 type Account struct {
 	ID        string
@@ -81,6 +91,8 @@ type NewAccount struct {
 	CreatedAt time.Time
 }
 
+// Request is a login under way. CodeHash is set when the person types the code, which only the
+// email has; Code when they press the email's button instead (LoginInput.TypedCode).
 type Request struct {
 	ID         string
 	Email      string
@@ -88,6 +100,9 @@ type Request struct {
 	DeviceName string
 	PollHash   string
 	LinkHash   string
+	CodeHash   string
+	// Attempts counts the codes typed so far.
+	Attempts int
 	// Signup is set when the request creates the account on approval.
 	Signup    *Signup
 	State     string
@@ -119,9 +134,10 @@ type Store interface {
 	// FindAccountByEmail and FindAccount return nil, nil when nothing matches.
 	FindAccountByEmail(ctx context.Context, email string) (*Account, error)
 	FindAccount(ctx context.Context, id string) (*Account, error)
-	// FindSignupInvite returns the active, unexpired invite with this code that has signups
-	// left, or nil.
-	FindSignupInvite(ctx context.Context, code string, now time.Time) (*SignupInvite, error)
+	// FindSignupInvite returns the active, unexpired invite with this access key that has signups
+	// left, or nil. FindSignupInviteByID finds one by its id, a v1 invite included.
+	FindSignupInvite(ctx context.Context, key string, now time.Time) (*SignupInvite, error)
+	FindSignupInviteByID(ctx context.Context, id string, now time.Time) (*SignupInvite, error)
 	// CreateAccount redeems one signup of the invite and inserts the account. It returns
 	// ErrInvalidInvite when the invite has no signup left and ErrEmailTaken when the email
 	// already has an account, giving the signup back.
@@ -135,6 +151,9 @@ type Store interface {
 	// SetRequestState moves the request from one state to another, setting accountID when not
 	// empty, and returns false when it wasn't in from.
 	SetRequestState(ctx context.Context, id, from, to, accountID string) (bool, error)
+	// TakeCodeAttempt counts one more code for a pending, unexpired request and returns it with
+	// the count, or nil when it is over or already took max.
+	TakeCodeAttempt(ctx context.Context, id string, max int, now time.Time) (*Request, error)
 
 	InsertSession(ctx context.Context, s Session) error
 	// FindSession returns nil, nil for an unknown or revoked session.
@@ -154,10 +173,8 @@ type Options struct {
 	Random io.Reader
 	// AppURL is where the public pages live; the email's button opens AppURL/auth/<token>.
 	AppURL string
-	// AdminEmails may sign up without invite and always hold the admin role.
+	// AdminEmails may sign up without access key and always hold the admin role.
 	AdminEmails []string
-	// BetaEmails, when set, are the only emails besides AdminEmails that may log in or sign up.
-	BetaEmails []string
 }
 
 type Service struct {
@@ -167,7 +184,8 @@ type Service struct {
 	random io.Reader
 	appURL string
 	admins []string
-	beta   []string
+	// passSecret signs the invite passes, which don't outlive the process.
+	passSecret []byte
 
 	mu      sync.Mutex
 	cache   map[string]cachedSession
@@ -183,6 +201,8 @@ type cachedSession struct {
 }
 
 func New(o Options) *Service {
+	passSecret := make([]byte, secretBytes)
+	_, _ = crand.Read(passSecret) // never fails
 	return &Service{
 		store:  o.Store,
 		mail:   o.Mail,
@@ -190,8 +210,9 @@ func New(o Options) *Service {
 		random: o.Random,
 		appURL: strings.TrimRight(o.AppURL, "/"),
 		admins: normalizeEmails(o.AdminEmails),
-		beta:   normalizeEmails(o.BetaEmails),
 		cache:  make(map[string]cachedSession),
+
+		passSecret: passSecret,
 	}
 }
 
@@ -221,27 +242,30 @@ func NormalizeEmail(raw string) (string, error) {
 type LoginInput struct {
 	Email      string
 	DeviceName string
-	// InviteCode and Nickname are only read when the email has no account yet.
-	InviteCode string
-	Nickname   string
+	// AccessKey, a key or an invite pass, and Nickname are only read when the email has no
+	// account yet.
+	AccessKey string
+	Nickname  string
+	// TypedCode says the client asks the person for the emailed code. The others, from v1, show
+	// a code of their own and wait for the email's button.
+	TypedCode bool
 }
 
 type Started struct {
 	RequestID  string
 	PollSecret string
-	Code       string
-	ExpiresAt  time.Time
+	// Code is what a client waiting for the button shows. It is empty for a typed code: whoever
+	// asks for a login must not learn it.
+	Code      string
+	ExpiresAt time.Time
 }
 
-// StartLogin creates a login request and emails its link. Without an account, the request
-// signs up through the invite, or without one for an email listed as admin.
+// StartLogin creates a login request and emails its code or link. Without an account, the
+// request signs up with the access key, or without one for an email listed as admin.
 func (s *Service) StartLogin(ctx context.Context, in LoginInput) (Started, error) {
 	email, err := NormalizeEmail(in.Email)
 	if err != nil {
 		return Started{}, err
-	}
-	if len(s.beta) > 0 && !s.isAdmin(email) && !slices.Contains(s.beta, email) {
-		return Started{}, ErrNotInBeta
 	}
 
 	existing, err := s.store.FindAccountByEmail(ctx, email)
@@ -272,27 +296,34 @@ func (s *Service) StartLogin(ctx context.Context, in LoginInput) (Started, error
 	if err != nil {
 		return Started{}, err
 	}
-	code, err := s.code()
-	if err != nil {
-		return Started{}, err
-	}
-	msg, err := loginMessage(loginMail{AppURL: s.appURL, To: email, Device: in.DeviceName, Code: code, Link: s.appURL + "/auth/" + link, Signup: signup != nil})
-	if err != nil {
-		return Started{}, err
-	}
-
 	now := s.now()
 	r := Request{
 		ID:         id,
 		Email:      email,
-		Code:       code,
 		DeviceName: in.DeviceName,
 		PollHash:   Hash(poll),
-		LinkHash:   Hash(link),
-		Signup:     signup,
-		State:      RequestPending,
-		CreatedAt:  now,
-		ExpiresAt:  now.Add(RequestTTL),
+		// Its index is unique, so a request for a typed code has one too, of a link nobody gets.
+		LinkHash:  Hash(link),
+		Signup:    signup,
+		State:     RequestPending,
+		CreatedAt: now,
+		ExpiresAt: now.Add(RequestTTL),
+	}
+	mail := loginMail{AppURL: s.appURL, To: email, Device: in.DeviceName, Signup: signup != nil}
+	if in.TypedCode {
+		if mail.Code, err = s.code(typedCodeDigits); err != nil {
+			return Started{}, err
+		}
+		r.CodeHash = codeHash(poll, mail.Code)
+	} else {
+		if r.Code, err = s.code(shownCodeDigits); err != nil {
+			return Started{}, err
+		}
+		mail.Code, mail.Link = r.Code, s.appURL+"/auth/"+link
+	}
+	msg, err := loginMessage(mail)
+	if err != nil {
+		return Started{}, err
 	}
 	if err := s.store.InsertRequest(ctx, r); err != nil {
 		return Started{}, err
@@ -300,7 +331,7 @@ func (s *Service) StartLogin(ctx context.Context, in LoginInput) (Started, error
 	if err := s.mail.Send(ctx, msg); err != nil {
 		return Started{}, fmt.Errorf("sending the login email: %w", err)
 	}
-	return Started{RequestID: id, PollSecret: poll, Code: code, ExpiresAt: r.ExpiresAt}, nil
+	return Started{RequestID: id, PollSecret: poll, Code: r.Code, ExpiresAt: r.ExpiresAt}, nil
 }
 
 func (s *Service) signupFor(ctx context.Context, email string, in LoginInput) (*Signup, error) {
@@ -314,10 +345,10 @@ func (s *Service) signupFor(ctx context.Context, email string, in LoginInput) (*
 	if s.isAdmin(email) {
 		return &Signup{Nickname: nickname}, nil
 	}
-	if in.InviteCode == "" {
+	if in.AccessKey == "" {
 		return nil, ErrNoAccount
 	}
-	invite, err := s.store.FindSignupInvite(ctx, in.InviteCode, s.now())
+	invite, err := s.findInvite(ctx, email, in.AccessKey)
 	if err != nil {
 		return nil, err
 	}
@@ -325,6 +356,59 @@ func (s *Service) signupFor(ctx context.Context, email string, in LoginInput) (*
 		return nil, ErrInvalidInvite
 	}
 	return &Signup{InviteID: invite.ID, Nickname: nickname}, nil
+}
+
+// findInvite returns the invite behind an access key or an invite pass while it takes signups,
+// or nil.
+func (s *Service) findInvite(ctx context.Context, email, typed string) (*SignupInvite, error) {
+	if key, ok := accesskey.Parse(typed); ok {
+		return s.store.FindSignupInvite(ctx, key, s.now())
+	}
+	if id, ok := s.passInvite(typed, email); ok {
+		return s.store.FindSignupInviteByID(ctx, id, s.now())
+	}
+	return nil, nil
+}
+
+// EnterCode ends a login with the code the person typed: the account of a signup is created,
+// and the session is handed out, only once.
+func (s *Service) EnterCode(ctx context.Context, requestID, pollSecret, code string) (PollResult, error) {
+	r, err := s.requestFor(ctx, requestID, pollSecret)
+	if err != nil {
+		return PollResult{}, err
+	}
+	// A request for the button has a code its asker sees, which must never sign in.
+	if r.CodeHash == "" {
+		return PollResult{}, ErrRequestGone
+	}
+	// Counted before comparing, so codes sent at once can't pass the limit.
+	if r, err = s.store.TakeCodeAttempt(ctx, requestID, CodeAttempts, s.now()); err != nil {
+		return PollResult{}, err
+	}
+	if r == nil {
+		return PollResult{}, ErrRequestGone
+	}
+	if subtle.ConstantTimeCompare([]byte(r.CodeHash), []byte(codeHash(pollSecret, code))) != 1 {
+		return PollResult{}, &WrongCodeError{Email: r.Email, Left: CodeAttempts - r.Attempts}
+	}
+
+	accountID, err := s.requestAccount(ctx, r)
+	if err != nil {
+		return PollResult{}, err
+	}
+	return s.consume(ctx, r, accountID, RequestPending)
+}
+
+// codeHash is how a typed code is stored. The poll secret, which only the client has, keeps
+// someone who reads the database from trying the million codes against it.
+func codeHash(pollSecret, code string) string { return Hash(pollSecret + ":" + code) }
+
+// requestAccount is the account a request logs into, created now for a signup.
+func (s *Service) requestAccount(ctx context.Context, r *Request) (string, error) {
+	if r.Signup != nil {
+		return s.createAccount(ctx, r)
+	}
+	return s.activeAccountID(ctx, r.Email)
 }
 
 // LinkInfo is what the page behind the email's button shows before the person confirms.
@@ -353,16 +437,10 @@ func (s *Service) Confirm(ctx context.Context, linkToken string) error {
 		return err
 	}
 
-	var accountID string
-	if r.Signup != nil {
-		accountID, err = s.createAccount(ctx, r)
-	} else {
-		accountID, err = s.activeAccountID(ctx, r.Email)
-	}
+	accountID, err := s.requestAccount(ctx, r)
 	if err != nil {
 		return err
 	}
-
 	ok, err := s.store.SetRequestState(ctx, r.ID, RequestPending, RequestApproved, accountID)
 	if err != nil {
 		return err
@@ -431,12 +509,9 @@ type PollResult struct {
 
 // Poll returns the session once the request is approved, only once.
 func (s *Service) Poll(ctx context.Context, requestID, pollSecret string) (PollResult, error) {
-	r, err := s.store.FindRequest(ctx, requestID)
+	r, err := s.requestFor(ctx, requestID, pollSecret)
 	if err != nil {
 		return PollResult{}, err
-	}
-	if r == nil || subtle.ConstantTimeCompare([]byte(r.PollHash), []byte(Hash(pollSecret))) != 1 {
-		return PollResult{}, ErrRequestGone
 	}
 	switch {
 	case r.State == RequestPending && s.now().Before(r.ExpiresAt):
@@ -445,8 +520,25 @@ func (s *Service) Poll(ctx context.Context, requestID, pollSecret string) (PollR
 		return PollResult{}, ErrRequestGone
 	}
 
+	return s.consume(ctx, r, r.AccountID, RequestApproved)
+}
+
+// requestFor returns the request to the client that asked for it, the only one with its secret.
+func (s *Service) requestFor(ctx context.Context, requestID, pollSecret string) (*Request, error) {
+	r, err := s.store.FindRequest(ctx, requestID)
+	if err != nil {
+		return nil, err
+	}
+	if r == nil || subtle.ConstantTimeCompare([]byte(r.PollHash), []byte(Hash(pollSecret))) != 1 {
+		return nil, ErrRequestGone
+	}
+	return r, nil
+}
+
+// consume spends the request, which is in state from, on a session of the account.
+func (s *Service) consume(ctx context.Context, r *Request, accountID, from string) (PollResult, error) {
 	// Checked before consuming the request, so every later poll still says why.
-	a, err := s.store.FindAccount(ctx, r.AccountID)
+	a, err := s.store.FindAccount(ctx, accountID)
 	if err != nil {
 		return PollResult{}, err
 	}
@@ -457,7 +549,7 @@ func (s *Service) Poll(ctx context.Context, requestID, pollSecret string) (PollR
 		return PollResult{}, ErrSuspended
 	}
 
-	ok, err := s.store.SetRequestState(ctx, r.ID, RequestApproved, RequestConsumed, "")
+	ok, err := s.store.SetRequestState(ctx, r.ID, from, RequestConsumed, accountID)
 	if err != nil {
 		return PollResult{}, err
 	}
@@ -594,11 +686,6 @@ func (s *Service) remember(hash string, c cachedSession, invalidations int) {
 	s.cache[hash] = c
 }
 
-// SignupLink returns the invite behind a signup code while it still takes signups, or nil.
-func (s *Service) SignupLink(ctx context.Context, code string) (*SignupInvite, error) {
-	return s.store.FindSignupInvite(ctx, strings.TrimSpace(code), s.now())
-}
-
 // AdminByEnvironment reports whether ADMIN_EMAILS lists the account, which keeps it an admin
 // whatever role is stored.
 func (s *Service) AdminByEnvironment(ctx context.Context, accountID string) (bool, error) {
@@ -633,14 +720,20 @@ func (s *Service) secret(n int) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-// code is the 4 digits shown in the app and in the email, so the person can tell their own
-// request from one someone else started with their address.
-func (s *Service) code() (string, error) {
-	var b [4]byte
-	if _, err := io.ReadFull(s.random, b[:]); err != nil {
+const (
+	typedCodeDigits = 6
+	// shownCodeDigits is the code a v1 client and the email both show, so the person can tell
+	// their own request from one someone else started with their address.
+	shownCodeDigits = 4
+)
+
+func (s *Service) code(digits int) (string, error) {
+	limit := big.NewInt(10)
+	n, err := crand.Int(s.random, limit.Exp(limit, big.NewInt(int64(digits)), nil))
+	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("%04d", binary.BigEndian.Uint32(b[:])%10000), nil
+	return fmt.Sprintf("%0*d", digits, n), nil
 }
 
 // Hash is how secrets are stored: SHA-256, hex.

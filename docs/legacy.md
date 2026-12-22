@@ -55,3 +55,10 @@ temporário `govpn.conf` e o `ProgramName` do registro do app no Windows).
 |---|---|---|
 | query string de "Quem está usando" `?inactive=1` | `?status=inactive` | O antigo somava os inativos à lista; o novo lista só os inativos. O painel lê o antigo como o novo quando não há `status` (`panel/app/dashboard/peers/device-filters.ts`). |
 | links de "Quem está usando" para um dispositivo ou token da v1: `/dashboard/peers?device=<id>`, `?invite=<id>` | `/dashboard/v1/devices?…` | A lista abre na área certa o dispositivo ou o filtro que está na outra, com o resto da query string (`linkedScope`, em `panel/app/dashboard/peers/device-scope.ts`). |
+
+## Entrada na conta
+
+| Antigo | Novo | Onde o antigo continua valendo |
+|---|---|---|
+| e-mail com o botão Autorizar e o código de 4 dígitos (`/v2/auth/poll`, `/link`, `/confirm`, a página `/auth/<token>` do painel) | código de 6 dígitos digitado no app (`typed_code`, `/v2/auth/code`) | Os apps `v1.1.x` e o `govpn login` não têm onde digitar: um `/v2/auth/login` sem `typed_code` ainda manda o botão. O código de 4 dígitos nunca entra pelo `/v2/auth/code`, porque o app que pediu o vê. |
+| `invite_code` no `/v2/auth/login` | `access_key` | O servidor lê os dois: o `govpn login -invite` da `v1.1.x` cria conta com uma chave de acesso. |

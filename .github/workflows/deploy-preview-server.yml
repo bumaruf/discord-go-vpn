@@ -54,7 +54,6 @@ jobs:
           # The preview/.env settings deploy-preview.sh accepts.
           PANEL_ORIGIN: ${{ vars.PREVIEW_PANEL_ORIGIN }}
           ADMIN_EMAILS: ${{ secrets.PREVIEW_ADMIN_EMAILS }}
-          BETA_EMAILS: ${{ secrets.PREVIEW_BETA_EMAILS }}
           MONGODB_URI: ${{ secrets.PREVIEW_MONGODB_URI }}
           OUT: ${{ runner.temp }}/deploy.log
         run: |
@@ -62,7 +61,7 @@ jobs:
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          for key in PANEL_ORIGIN ADMIN_EMAILS BETA_EMAILS MONGODB_URI; do
+          for key in PANEL_ORIGIN ADMIN_EMAILS MONGODB_URI; do
             printf '%s=%s\n' "$key" "$(printenv "$key")"
           done > "$RUNNER_TEMP/settings"
           # The output carries the preview's secrets, so it is shown only once they are masked.

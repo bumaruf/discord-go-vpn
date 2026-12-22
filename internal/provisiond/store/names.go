@@ -73,6 +73,7 @@ const (
 	fieldMaxSignups     = "maxSignups"
 	fieldSignupCount    = "signupCount"
 	fieldLinkHash       = "linkHash"
+	fieldAttempts       = "attempts"
 	fieldState          = "state"
 	fieldAccountID      = "accountId"
 	fieldIndex          = "index"
@@ -117,7 +118,7 @@ var AuditActions = []string{
 	"delete_invite",
 	"set_invite_max_leases",
 	"disconnect",
-	"create_signup_link",
+	"create_access_key",
 	"suspend_account",
 	"reactivate_account",
 	"set_account_role",

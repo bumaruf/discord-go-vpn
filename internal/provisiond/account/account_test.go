@@ -14,6 +14,14 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/mail/mailtest"
 )
 
+// Keys with a right check character.
+const (
+	keyA       = "SHADE-AAAA-AAAA-AAAA"
+	keyOld     = "SHADE-RE5T-SMNJ-H8QB"
+	keyLate    = "SHADE-XR2M-KEEA-XYAN"
+	keyUnknown = "SHADE-NMEZ-RXQE-KGXG"
+)
+
 type fixture struct {
 	svc    *account.Service
 	store  *accounttest.Store
@@ -69,12 +77,13 @@ func (f *fixture) sessionFor(t *testing.T, email string) string {
 	return res.Token
 }
 
-func TestSignupThroughInvite(t *testing.T) {
+// The button, which only v1 clients wait for, signs in like the typed code.
+func TestSignupByTheButton(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	f.store.AddInvite(accounttest.Invite{Code: "abc123", MaxSignups: 1})
+	f.store.AddInvite(accounttest.Invite{Key: keyA, MaxSignups: 1})
 
-	started, err := f.svc.StartLogin(ctx, account.LoginInput{Email: " Bia@Exemplo.com ", DeviceName: "bia-desktop", InviteCode: "abc123", Nickname: "bia"})
+	started, err := f.svc.StartLogin(ctx, account.LoginInput{Email: " Bia@Exemplo.com ", DeviceName: "bia-desktop", AccessKey: keyA, Nickname: "bia"})
 	if err != nil {
 		t.Fatalf("StartLogin: %v", err)
 	}
@@ -109,7 +118,7 @@ func TestSignupThroughInvite(t *testing.T) {
 	if err != nil || !strings.HasPrefix(res.Token, account.SessionPrefix) {
 		t.Fatalf("Poll after confirming = %+v, %v", res, err)
 	}
-	if res.Account.Nickname != "bia" || res.Account.Role != account.RoleUser || res.Account.InviteID != "invite-abc123" {
+	if res.Account.Nickname != "bia" || res.Account.Role != account.RoleUser || res.Account.InviteID != "invite-"+keyA {
 		t.Errorf("account = %+v", res.Account)
 	}
 	if _, err := f.svc.Poll(ctx, started.RequestID, started.PollSecret); !errors.Is(err, account.ErrRequestGone) {
@@ -122,7 +131,7 @@ func TestSignupThroughInvite(t *testing.T) {
 	}
 
 	// The invite allowed one signup.
-	_, err = f.svc.StartLogin(ctx, account.LoginInput{Email: "lucas@exemplo.com", InviteCode: "abc123", Nickname: "lucas"})
+	_, err = f.svc.StartLogin(ctx, account.LoginInput{Email: "lucas@exemplo.com", AccessKey: keyA, Nickname: "lucas"})
 	if !errors.Is(err, account.ErrInvalidInvite) {
 		t.Errorf("signup on a used invite = %v, want ErrInvalidInvite", err)
 	}
@@ -150,9 +159,9 @@ func TestStartLoginRefusals(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
 	f.store.AddAccount(account.Account{Email: "rafa@exemplo.com", Status: account.StatusSuspended})
-	f.store.AddInvite(accounttest.Invite{Code: "old", Revoked: true})
-	f.store.AddInvite(accounttest.Invite{Code: "late", ExpiresAt: f.now.Add(-time.Minute)})
-	f.store.AddInvite(accounttest.Invite{Code: "ok"})
+	f.store.AddInvite(accounttest.Invite{Key: keyOld, Revoked: true})
+	f.store.AddInvite(accounttest.Invite{Key: keyLate, ExpiresAt: f.now.Add(-time.Minute)})
+	f.store.AddInvite(accounttest.Invite{Key: keyA})
 
 	cases := []struct {
 		name string
@@ -163,10 +172,10 @@ func TestStartLoginRefusals(t *testing.T) {
 		{"display name", account.LoginInput{Email: "Bia <bia@exemplo.com>"}, account.ErrInvalidEmail},
 		{"no account, no invite", account.LoginInput{Email: "new@exemplo.com"}, account.ErrNoAccount},
 		{"suspended", account.LoginInput{Email: "rafa@exemplo.com"}, account.ErrSuspended},
-		{"revoked invite", account.LoginInput{Email: "new@exemplo.com", InviteCode: "old", Nickname: "nn"}, account.ErrInvalidInvite},
-		{"expired invite", account.LoginInput{Email: "new@exemplo.com", InviteCode: "late", Nickname: "nn"}, account.ErrInvalidInvite},
-		{"unknown invite", account.LoginInput{Email: "new@exemplo.com", InviteCode: "nope", Nickname: "nn"}, account.ErrInvalidInvite},
-		{"a nickname without a room name", account.LoginInput{Email: "new@exemplo.com", InviteCode: "ok", Nickname: "!!"}, account.ErrInvalidNickname},
+		{"revoked invite", account.LoginInput{Email: "new@exemplo.com", AccessKey: keyOld, Nickname: "nn"}, account.ErrInvalidInvite},
+		{"expired invite", account.LoginInput{Email: "new@exemplo.com", AccessKey: keyLate, Nickname: "nn"}, account.ErrInvalidInvite},
+		{"unknown invite", account.LoginInput{Email: "new@exemplo.com", AccessKey: keyUnknown, Nickname: "nn"}, account.ErrInvalidInvite},
+		{"a nickname without a room name", account.LoginInput{Email: "new@exemplo.com", AccessKey: keyA, Nickname: "!!"}, account.ErrInvalidNickname},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -177,35 +186,6 @@ func TestStartLoginRefusals(t *testing.T) {
 	}
 	if n := len(f.outbox.Sent()); n != 0 {
 		t.Errorf("%d emails sent for refused logins", n)
-	}
-}
-
-func TestBetaLetsOnlyItsEmailsIn(t *testing.T) {
-	ctx := context.Background()
-	f := newFixture(t, "admin@exemplo.com")
-	f.svc = account.New(account.Options{
-		Store:       f.store,
-		Mail:        f.outbox,
-		Now:         func() time.Time { return f.now },
-		Random:      rand.Reader,
-		AppURL:      "https://vpn.example.com/",
-		AdminEmails: []string{"admin@exemplo.com"},
-		BetaEmails:  []string{" Bia@Exemplo.com "},
-	})
-	f.store.AddAccount(account.Account{Email: "rafa@exemplo.com", Status: account.StatusActive})
-	f.store.AddInvite(accounttest.Invite{Code: "ok"})
-
-	if _, err := f.svc.StartLogin(ctx, account.LoginInput{Email: "rafa@exemplo.com"}); !errors.Is(err, account.ErrNotInBeta) {
-		t.Errorf("an account outside the beta: StartLogin = %v, want ErrNotInBeta", err)
-	}
-	if _, err := f.svc.StartLogin(ctx, account.LoginInput{Email: "new@exemplo.com", InviteCode: "ok", Nickname: "nn"}); !errors.Is(err, account.ErrNotInBeta) {
-		t.Errorf("a signup outside the beta: StartLogin = %v, want ErrNotInBeta", err)
-	}
-	if _, err := f.svc.StartLogin(ctx, account.LoginInput{Email: "bia@exemplo.com", InviteCode: "ok", Nickname: "bia"}); err != nil {
-		t.Errorf("a beta email: StartLogin = %v", err)
-	}
-	if _, err := f.svc.StartLogin(ctx, account.LoginInput{Email: "admin@exemplo.com"}); err != nil {
-		t.Errorf("an admin email: StartLogin = %v", err)
 	}
 }
 
@@ -388,8 +368,8 @@ func TestSignupKeepsOnlyAChosenNickname(t *testing.T) {
 	for _, email := range []string{"new@exemplo.com", "admin@exemplo.com"} {
 		for typed, want := range map[string]string{"": "", "  ": "", " Bia ": "Bia"} {
 			f := newFixture(t, "admin@exemplo.com")
-			f.store.AddInvite(accounttest.Invite{Code: "ok"})
-			started, err := f.svc.StartLogin(ctx, account.LoginInput{Email: email, InviteCode: "ok", Nickname: typed})
+			f.store.AddInvite(accounttest.Invite{Key: keyA})
+			started, err := f.svc.StartLogin(ctx, account.LoginInput{Email: email, AccessKey: keyA, Nickname: typed})
 			if err != nil {
 				t.Fatalf("%s typing %q: StartLogin = %v", email, typed, err)
 			}
@@ -402,8 +382,8 @@ func TestSignupKeepsOnlyAChosenNickname(t *testing.T) {
 			}
 		}
 		f := newFixture(t, "admin@exemplo.com")
-		f.store.AddInvite(accounttest.Invite{Code: "ok"})
-		if _, err := f.svc.StartLogin(ctx, account.LoginInput{Email: email, InviteCode: "ok", Nickname: "!!"}); !errors.Is(err, account.ErrInvalidNickname) {
+		f.store.AddInvite(accounttest.Invite{Key: keyA})
+		if _, err := f.svc.StartLogin(ctx, account.LoginInput{Email: email, AccessKey: keyA, Nickname: "!!"}); !errors.Is(err, account.ErrInvalidNickname) {
 			t.Errorf("%s with a bad nickname: StartLogin = %v, want ErrInvalidNickname", email, err)
 		}
 	}

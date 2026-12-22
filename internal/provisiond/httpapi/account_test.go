@@ -35,6 +35,8 @@ func newAccountServer(t *testing.T) *accountServer {
 	})
 	ts.loginsByEmail = windowLimiter{max: loginsPerEmail, window: loginWindow}
 	ts.loginsByAddress = windowLimiter{max: loginsPerAddress, window: loginWindow}
+	ts.wrongCodesByAddress = windowLimiter{max: wrongCodesPerAddress, window: loginWindow}
+	ts.wrongCodesByEmail = windowLimiter{max: wrongCodesPerEmail, window: wrongCodesWindow}
 	return &accountServer{testServer: ts, store: st, outbox: outbox}
 }
 
@@ -58,11 +60,15 @@ func decode[T any](t *testing.T, body []byte) T {
 	return v
 }
 
-func TestLoginFlow(t *testing.T) {
-	as := newAccountServer(t)
-	as.store.AddInvite(accounttest.Invite{Code: "abc123"})
+// testKey is an access key with a right check character.
+const testKey = "SHADE-RE5T-SMNJ-H8QB"
 
-	rec := as.post(t, "/v2/auth/login", loginRequest{Email: "bia@exemplo.com", DeviceName: "bia-desktop", InviteCode: "abc123", Nickname: "bia"})
+// What a v1.1 client does: it sends an invite code and waits for the email's button.
+func TestLoginByTheButton(t *testing.T) {
+	as := newAccountServer(t)
+	as.store.AddInvite(accounttest.Invite{Key: testKey})
+
+	rec := as.post(t, "/v2/auth/login", loginRequest{Email: "bia@exemplo.com", DeviceName: "bia-desktop", InviteCode: testKey, Nickname: "bia"})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("/v2/auth/login = %d %q", rec.Code, rec.Body.String())
 	}
@@ -186,6 +192,14 @@ func TestClientAddr(t *testing.T) {
 func TestAccountContractFixtures(t *testing.T) {
 	t.Run("login request", func(t *testing.T) { contracttest.AssertRoundTrip[loginRequest](t, "auth-login-request.json") })
 	t.Run("login response", func(t *testing.T) { contracttest.AssertRoundTrip[loginResponse](t, "auth-login-response.json") })
+	t.Run("typed login request", func(t *testing.T) { contracttest.AssertRoundTrip[loginRequest](t, "auth-login-request-typed.json") })
+	t.Run("typed login response", func(t *testing.T) { contracttest.AssertRoundTrip[loginResponse](t, "auth-login-response-typed.json") })
+	t.Run("access key required", func(t *testing.T) {
+		contracttest.AssertRoundTrip[loginResponse](t, "auth-login-response-key-required.json")
+	})
+	t.Run("code request", func(t *testing.T) { contracttest.AssertRoundTrip[codeRequest](t, "auth-code-request.json") })
+	t.Run("invite pass request", func(t *testing.T) { contracttest.AssertRoundTrip[invitePassRequest](t, "auth-pass-request.json") })
+	t.Run("invite pass response", func(t *testing.T) { contracttest.AssertRoundTrip[invitePassResponse](t, "auth-pass-response.json") })
 	t.Run("poll request", func(t *testing.T) { contracttest.AssertRoundTrip[pollRequest](t, "auth-poll-request.json") })
 	t.Run("poll response", func(t *testing.T) { contracttest.AssertRoundTrip[pollResponse](t, "auth-poll-response.json") })
 	t.Run("link request", func(t *testing.T) { contracttest.AssertRoundTrip[linkRequest](t, "auth-link-request.json") })

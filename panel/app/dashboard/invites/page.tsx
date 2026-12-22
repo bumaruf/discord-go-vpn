@@ -1,11 +1,10 @@
 import { CircleAlert } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { PageHeader } from '@/components/ui/page-header'
+import { accessKeys } from '@/lib/access-keys'
 import { readInvites, type Invite } from '@/lib/invites'
-import { requestOrigin } from '@/lib/request-origin'
-import { signupLinkUrl } from '@/lib/signup-links'
 import { ROUTES } from '../routes'
-import { SignupLinkList, type SignupLinkRow, type SignupLinkState } from './signup-link-list'
+import { AccessKeyList, type AccessKeyRow, type AccessKeyState } from './access-key-list'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,41 +21,34 @@ export default async function InvitesPage() {
           <CircleAlert />
           <AlertTitle>O banco não respondeu</AlertTitle>
           <AlertDescription>
-            Os convites existentes continuam valendo: o servidor não depende desta tela para
-            autorizar ninguém. Recarregue a página para tentar de novo.
+            As chaves existentes continuam valendo: o servidor não depende desta tela para autorizar
+            ninguém. Recarregue a página para tentar de novo.
           </AlertDescription>
         </Alert>
       </>
     )
   }
 
-  const origin = await requestOrigin()
   const now = new Date().getTime()
-  return (
-    <SignupLinkList
-      links={invites
-        .filter((invite) => invite.code)
-        .map((invite) => signupRow(invite, origin, now))}
-    />
-  )
+  return <AccessKeyList keys={accessKeys(invites).map((invite) => accessKeyRow(invite, now))} />
 }
 
-function signupState(invite: Invite, now: number): SignupLinkState {
+function accessKeyState(invite: Invite, now: number): AccessKeyState {
   if (!invite.active) return 'revoked'
   if (invite.expiresAt && invite.expiresAt.getTime() <= now) return 'expired'
   if (invite.maxSignups !== null && invite.signupCount >= invite.maxSignups) return 'full'
   return 'active'
 }
 
-function signupRow(invite: Invite, origin: string, now: number): SignupLinkRow {
+function accessKeyRow(invite: Invite & { code: string }, now: number): AccessKeyRow {
   return {
     id: invite.id,
     label: invite.label,
-    url: signupLinkUrl(origin, invite.code ?? ''),
+    value: invite.code,
     group: invite.kind === 'global',
     signups: invite.signupCount,
     maxSignups: invite.maxSignups,
     expires: invite.expiresAt ? shortDate.format(invite.expiresAt) : null,
-    state: signupState(invite, now),
+    state: accessKeyState(invite, now),
   }
 }

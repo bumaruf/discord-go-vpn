@@ -135,7 +135,7 @@ describe('ensureIndexes', () => {
     await expect(ensureIndexes(database as unknown as Db)).rejects.toThrow(/not authorized/)
   })
 
-  it('drops the old tokenHash index before creating the one that allows signup links', async () => {
+  it('drops the old tokenHash index before creating the one that allows access keys', async () => {
     const { database } = fakeDb({ oldIndexesExist: true })
     const invites = database.collection('invites')
 

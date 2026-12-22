@@ -105,16 +105,16 @@ run 'SECRET=x\n' "$bad"
 check "an unhealthy first deploy fails" "$status" 1
 check "an unhealthy first deploy has nothing to roll back to" "$(ups)" 1
 
-settings="BETA_EMAILS=a@x.com, b@x.com\nMAIL_FROM=Shade <login@x.com>\nROOMS=\n"
-run "PROVISIOND_TAG=$previous\nBETA_EMAILS='old'\nSECRET=x\n" "$good" "$settings"
+settings="ADMIN_EMAILS=a@x.com, b@x.com\nMAIL_FROM=Shade <login@x.com>\nROOMS=\n"
+run "PROVISIOND_TAG=$previous\nADMIN_EMAILS='old'\nSECRET=x\n" "$good" "$settings"
 check "settings are applied" "$status" 0
 check "settings replace their line and append the rest" "$(env_file)" \
-    "PROVISIOND_TAG=$good BETA_EMAILS='a@x.com, b@x.com' SECRET=x MAIL_FROM='Shade <login@x.com>' ROOMS='' "
+    "PROVISIOND_TAG=$good ADMIN_EMAILS='a@x.com, b@x.com' SECRET=x MAIL_FROM='Shade <login@x.com>' ROOMS='' "
 
-run "PROVISIOND_TAG=$previous\nBETA_EMAILS='old'\n" "$bad" "$settings"
-check "an unhealthy deploy restores the settings" "$(env_file)" "PROVISIOND_TAG=$previous BETA_EMAILS='old' "
+run "PROVISIOND_TAG=$previous\nADMIN_EMAILS='old'\n" "$bad" "$settings"
+check "an unhealthy deploy restores the settings" "$(env_file)" "PROVISIOND_TAG=$previous ADMIN_EMAILS='old' "
 
-for bad_settings in 'SECRET=x' 'BETA_EMAILS' "APP_URL=it's" 'APP_URL=a\tb'; do
+for bad_settings in 'SECRET=x' 'ADMIN_EMAILS' "APP_URL=it's" 'APP_URL=a\tb'; do
     run 'SECRET=x\n' "$good" "$bad_settings\n"
     check "rejects the settings '$bad_settings'" "$status" 2
     check "leaves .env alone for '$bad_settings'" "$(env_file)" "SECRET=x "

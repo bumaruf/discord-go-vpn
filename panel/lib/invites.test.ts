@@ -42,7 +42,7 @@ describe('listRecentInvites', () => {
         createdAt: new Date('2026-12-11T20:00:00Z'),
         maxLeases: null,
         deviceCount: 0,
-        code: 'k7qm4xa2pz',
+        code: 'SHADE-RE5T-SMNJ-H8QB',
         maxSignups: 8,
         signupCount: 4,
         expiresAt: new Date('2026-12-31T23:59:59Z'),
@@ -152,7 +152,7 @@ describe('deleteInvite', () => {
 })
 
 describe('v1Invites', () => {
-  it('leaves out the signup links, which have a code', async () => {
+  it('leaves out the access keys, which have a code', async () => {
     vi.mocked(readProvisiond).mockResolvedValue(invitesFixture)
 
     const labels = v1Invites(await listRecentInvites()).map((invite) => invite.label)

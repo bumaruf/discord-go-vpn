@@ -238,8 +238,8 @@ func TestCreateInvite(t *testing.T) {
 		ts, data := newPanelTestServer(t)
 		ts.legacyCutoff = ts.now()
 		rec := ts.serve(panelRequest(t, http.MethodPost, "/admin/invites", valid))
-		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "link de cadastro") || len(data.inserted) != 0 {
-			t.Errorf("create after the cutoff = %d %q, %d inserted; want 409 pointing to signup links", rec.Code, rec.Body.String(), len(data.inserted))
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "chave de acesso") || len(data.inserted) != 0 {
+			t.Errorf("create after the cutoff = %d %q, %d inserted; want 409 pointing to access keys", rec.Code, rec.Body.String(), len(data.inserted))
 		}
 	})
 
