@@ -8,14 +8,13 @@ import { DiscordCard } from '../components/DiscordCard'
 import { LoginQRDialog } from '../components/LoginQRDialog'
 import { NetworkNotice } from '../components/NetworkNotice'
 import { RoomsError } from '../components/RoomsError'
-import { RoomSwitch } from '../components/RoomSwitch'
-import type { SwitchState } from '../components/Switch'
+import { RoomSwitch, switchTextColor } from '../components/RoomSwitch'
 import { toast } from '../components/toast'
 import { useCopy } from '../components/useCopy'
 import { useLasting } from '../components/useLasting'
 import { useTunnel } from '../components/useTunnel'
 import { headline, type HeadlineTone } from '../home'
-import { myAddress, roomConnection, roomSummary, serviceDown } from '../rooms'
+import { myAddress, roomConnection, roomSummary, serviceDown, type RoomSwitchState } from '../rooms'
 import type { RoomList } from '../store'
 
 // The app looks for the service every 3 s, which restarts into an update, and brings the rooms
@@ -124,10 +123,10 @@ const headlineDot: Record<HeadlineTone, string> = {
   muted: 'bg-disabled',
 }
 
-const roomLooks: Record<Exclude<SwitchState, 'error'>, { row: string; dot: string; text: string }> = {
-  off: { row: 'border-muted bg-surface-inset', dot: 'bg-idle', text: 'text-muted-foreground' },
-  connecting: { row: 'border-muted bg-surface-inset', dot: 'bg-warning', text: 'text-warning' },
-  on: { row: 'border-success-line bg-surface-live', dot: 'bg-success', text: 'text-success' },
+const roomLooks: Record<RoomSwitchState, { row: string; dot: string }> = {
+  off: { row: 'border-muted bg-surface-inset', dot: 'bg-idle' },
+  connecting: { row: 'border-muted bg-surface-inset', dot: 'bg-warning' },
+  on: { row: 'border-success-line bg-surface-live', dot: 'bg-success' },
 }
 
 function RoomRow({ room, state, open }: { room: Room; state: State; open: () => void }) {
@@ -169,7 +168,7 @@ function RoomRow({ room, state, open }: { room: Room; state: State; open: () => 
         <span
           className={cn(
             'flex items-center gap-[7px] text-[13px] leading-[18px] font-medium transition-colors duration-240',
-            look.text,
+            switchTextColor[connection.state],
           )}
         >
           <LiveDot color={look.dot} live={connection.state === 'connecting'} className="size-[7px]" />

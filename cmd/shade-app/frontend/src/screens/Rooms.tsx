@@ -69,7 +69,7 @@ export function Rooms({
             <ul className="-m-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1 stagger">
               {rooms?.map((r) => (
                 <li key={r.id} className="flex-none">
-                  <RoomCard room={r} me={state.account.id} current={r.id === room?.id} onPick={() => pick(r.id)} />
+                  <RoomCard room={r} state={state} current={r.id === room?.id} onPick={() => pick(r.id)} />
                 </li>
               ))}
             </ul>
