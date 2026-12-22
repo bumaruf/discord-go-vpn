@@ -7,9 +7,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
-// Bundle is what a sender sends: the files under the paths a person dragged in.
+// Bundle is what a sender sends: the files under the paths a person dragged in or picked.
 type Bundle struct {
 	entries []entry
 }
@@ -58,7 +59,7 @@ func (b Bundle) items() []Item {
 	return out
 }
 
-// Collect turns dragged files and folders into a bundle. Each keeps its own name at the top
+// Collect turns dragged or picked files and folders into a bundle. Each keeps its own name at the top
 // of the receiver's folder, and a folder brings every regular file under it: links inside a
 // folder and empty folders are left out.
 func Collect(paths []string) (Bundle, error) {
@@ -116,7 +117,7 @@ func (b Bundle) Again() (Bundle, error) {
 	for i, e := range b.entries {
 		info, err := os.Stat(e.source)
 		switch {
-		case errors.Is(err, fs.ErrNotExist) || err == nil && !info.Mode().IsRegular():
+		case errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || err == nil && !info.Mode().IsRegular():
 			gone = append(gone, e.Path)
 			continue
 		case err != nil:

@@ -109,9 +109,10 @@ func run(app *desktop.App, ev *events, cmd string, args []string) error {
 		fmt.Println("open")
 		select {}
 	case "send":
-		return send(app, ev, args, false)
+		_, err := send(app, ev, args)
+		return err
 	case "send-again":
-		return send(app, ev, args, true)
+		return sendAgain(app, ev, args)
 	case "receive":
 		return receive(app, ev, args[0])
 	case "discord":
@@ -197,19 +198,26 @@ func listRooms(app *desktop.App) error {
 	return nil
 }
 
-func send(app *desktop.App, ev *events, paths []string, again bool) error {
+// send returns the transfer also when it stops.
+func send(app *desktop.App, ev *events, paths []string) (desktop.Transfer, error) {
 	if err := greet(app); err != nil {
-		return err
+		return desktop.Transfer{}, err
 	}
 	t, err := app.SendFiles(paths)
 	if err != nil {
-		return err
+		return t, err
 	}
-	if err = followSend(ev, t); err == nil || !again {
-		return err
+	return t, followSend(ev, t)
+}
+
+func sendAgain(app *desktop.App, ev *events, paths []string) error {
+	stopped, err := send(app, ev, paths)
+	if err == nil {
+		return nil
 	}
 	fmt.Println("stopped:", err)
-	if t, err = app.ResendFiles(t.ID); err != nil {
+	t, err := app.ResendFiles(stopped.ID)
+	if err != nil {
 		return err
 	}
 	return followSend(ev, t)

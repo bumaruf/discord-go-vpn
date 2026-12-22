@@ -84,7 +84,7 @@ export function Transfers({ state, transfers }: { state: State; transfers: Sides
 
 function DropZone({ transfers, blocked }: { transfers: Sides; blocked: boolean }) {
   const busy = transfers.busy.send
-  const free = !blocked && !busy
+  const free = !blocked && !busy && !transfers.picking
 
   // The listener outlives renders; it sends with what the latest render knows.
   const dropped = useRef((_: string[]) => {})
@@ -118,7 +118,7 @@ function DropZone({ transfers, blocked }: { transfers: Sides; blocked: boolean }
             Sem limite de tamanho. Você recebe um código para passar a quem vai receber.
           </span>
         </div>
-        <Button variant="outline" disabled={!free || transfers.picking} onClick={transfers.pick}>
+        <Button variant="outline" disabled={!free} onClick={transfers.pick}>
           Escolher arquivos
         </Button>
       </div>

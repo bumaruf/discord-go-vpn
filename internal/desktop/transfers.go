@@ -70,7 +70,7 @@ type Transfer struct {
 	Files    int               `json:"files"`
 	Bytes    int64             `json:"bytes"`
 	Progress *TransferProgress `json:"progress,omitempty"`
-	// Dir is where a receiver saves; Saved, the names the dragged files and folders got there.
+	// Dir is where a receiver saves; Saved, the names the sent files and folders got there.
 	Dir   string   `json:"dir,omitempty"`
 	Saved []string `json:"saved,omitempty"`
 	Error string   `json:"error,omitempty"`
