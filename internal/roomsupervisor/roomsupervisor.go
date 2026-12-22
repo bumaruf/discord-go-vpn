@@ -64,6 +64,8 @@ type Interface interface {
 	Apply(rooms.Config) error
 	SetDirectory(rooms.Directory)
 	Handshakes() map[string]rooms.Handshake
+	Probe(from netip.Addr, p rooms.Probe)
+	Heard() map[netip.Addr]rooms.Heard
 	ListenPort() int
 	Closed() <-chan struct{}
 	Close()
@@ -102,8 +104,8 @@ const (
 	// so without it two accounts with two devices each would trade connections nonstop.
 	takenOverWait = time.Minute
 	eventsRetry   = 5 * time.Second
-	// pathEvery is how often handshakes are read to promote or demote direct paths.
-	pathEvery      = 2 * time.Second
+	// pathEvery is how often the direct paths are probed and judged.
+	pathEvery      = 500 * time.Millisecond
 	closeTimeout   = 5 * time.Second
 	requestTimeout = 20 * time.Second
 )
@@ -492,10 +494,13 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 				return true, err
 			}
 		case <-ticks:
-			if paths.Update(iface.Handshakes(), s.now()) {
+			if paths.Update(iface.Handshakes(), iface.Heard(), s.now()) {
 				if err := apply(); err != nil {
 					return true, err
 				}
+			}
+			for _, p := range paths.Probes(s.now()) {
+				iface.Probe(besideOf(p.To, addresses, pairs), p)
 			}
 		case <-s.selected:
 			if err := configure(); err != nil {
@@ -699,6 +704,21 @@ func withPairs(members []rooms.Member, pairs []Pair) []rooms.Member {
 		}
 	}
 	return members
+}
+
+// besideOf is this device's address in the room, or the pair, of a member's address.
+func besideOf(member netip.Addr, addresses []netip.Prefix, pairs []Pair) netip.Addr {
+	for _, a := range addresses {
+		if a.Contains(member) {
+			return a.Addr()
+		}
+	}
+	for _, p := range pairs {
+		if p.PeerAddress == member {
+			return p.Address
+		}
+	}
+	return netip.Addr{}
 }
 
 // directory lists the members of the rooms this device is connected to.

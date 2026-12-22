@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,7 +26,7 @@ import (
 type Device struct {
 	mu      sync.Mutex
 	tun     tun.Device
-	lan     *lan
+	hooks   *hookedTUN
 	dev     *device.Device
 	name    string
 	port    int
@@ -50,7 +51,7 @@ func Open() (*Device, error) {
 		tunDev.Close()
 		return nil, err
 	}
-	hooked := &hookedTUN{Device: tunDev, lan: &lan{}}
+	hooked := newHookedTUN(tunDev)
 	dev := device.NewDevice(hooked, conn.NewDefaultBind(), device.NewLogger(device.LogLevelSilent, ""))
 	// A port left at 0 is drawn again each time the link goes down and up, and
 	// members aim at the one the server last saw.
@@ -74,7 +75,7 @@ func Open() (*Device, error) {
 	// the firewall rule, the person can still allow a game when Windows asks.
 	_ = setDNS(name)
 	_ = allowMembers(name)
-	return &Device{tun: tunDev, lan: hooked.lan, dev: dev, name: name, port: port}, nil
+	return &Device{tun: tunDev, hooks: hooked, dev: dev, name: name, port: port}, nil
 }
 
 // Apply moves the device to cfg, leaving what didn't change alone.
@@ -103,12 +104,29 @@ func (d *Device) Apply(cfg Config) error {
 			return err
 		}
 	}
+	var members, direct []netip.Addr
+	for _, p := range cfg.Peers {
+		members = append(members, p.Members...)
+		if p.Direct {
+			direct = append(direct, p.Members...)
+		}
+	}
+	d.hooks.direct.set(members, direct)
 	d.applied = cfg
 	return nil
 }
 
+// Probe asks the member at p.To, inside its direct peer, to answer from there to from, this
+// device's address in a room of theirs.
+func (d *Device) Probe(from netip.Addr, p Probe) {
+	d.hooks.queue(buildProbe(probeAsk, directSource(from), directDestination(p.To), p.ID))
+}
+
+// Heard counts what passed with each member, by address.
+func (d *Device) Heard() map[netip.Addr]Heard { return d.hooks.direct.heard() }
+
 // SetDirectory updates who is in each room, for broadcasts and .shade names.
-func (d *Device) SetDirectory(dir Directory) { d.lan.set(dir) }
+func (d *Device) SetDirectory(dir Directory) { d.hooks.lan.set(dir) }
 
 // Handshakes returns each peer that ever shook hands, by base64 public key.
 func (d *Device) Handshakes() map[string]Handshake {

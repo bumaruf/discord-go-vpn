@@ -70,6 +70,7 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | ligar, desligar (a sala) | turn a room on, turn a room off | Entrar e sair da rede de uma sala neste PC sem deixar de ser membro: o endereço na sala continua reservado. Uma sala nova começa ligada. |
 | desligado | switched off | O membro que está conectado, mas com aquela sala desligada neste momento. Campo `switched_off`. Diferente de *offline*, que é sem conexão. |
 | conexão direta | direct connection | O caminho entre dois PCs da mesma sala sem passar pelo servidor. O app chama de **rede local** quando os dois se alcançam por uma rede em que ambos estão, e de **direto (P2P)** quando vai pela internet. |
+| sonda | probe | A pergunta que o cliente manda pelo peer direto para saber se o caminho funciona nos dois sentidos; só o cliente do outro membro responde. |
 | caminho | path | Como o tráfego chega a um membro (`PathKind`): `lan` (rede local), `internet` (direto, P2P), `server` (pelo servidor, o relay) ou `trying` (pelo servidor enquanto o app procura o direto, nos primeiros 30 s sem ele). |
 | atividade | activity | O registro do que aconteceu nas salas da conta: entradas, saídas, expulsões, nome e limite novos, código trocado, sala passada. O servidor grava e serve em `/v2/activity`; o app não mostra. |
 | configurações | settings | Os limites que o painel muda sem reiniciar o servidor: quem cria salas, salas por conta, pessoas por sala e túneis do Discord por conta. |

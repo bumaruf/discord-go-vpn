@@ -3,13 +3,19 @@
 package e2e
 
 import (
+	"fmt"
 	"maps"
 	"net/http"
 	"net/netip"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
@@ -56,6 +62,110 @@ func TestRoomMembersOnOneNetworkReadAsLocal(t *testing.T) {
 	}
 	reach(t, pcA, pcB, roomAddress(t, statusB))
 	reach(t, pcB, pcA, roomAddress(t, statusA))
+}
+
+var silence = regexp.MustCompile(`silence (\d+) ms, (\d+) lost`)
+
+// TestADeadDirectPathFallsBackToTheRelayInSeconds cuts the direct path under a game's traffic, and
+// then lets it through again.
+func TestADeadDirectPathFallsBackToTheRelayInSeconds(t *testing.T) {
+	olga, raul := signUp(t, "olga@e2e.test"), signUp(t, "raul@e2e.test")
+	joinRoom(t, olga, raul)
+	pcA, pcB := startPC(t, 1), startPC(t, 2)
+	appA, appB := pcA.roomsUp(t, olga.sessionToken(t)), pcB.roomsUp(t, raul.sessionToken(t))
+	statusA, statusB := appA.waitDirect(t, 1), appB.waitDirect(t, 1)
+
+	probe := filepath.Join(env.bin, "probe")
+	heard := map[string]*syncBuffer{}
+	var pours []*exec.Cmd
+	for _, leg := range []struct {
+		name     string
+		from, to *pc
+		addr     string
+	}{{"b", pcA, pcB, roomAddress(t, statusB)}, {"a", pcB, pcA, roomAddress(t, statusA)}} {
+		_, out := leg.to.start(t, probe, "gaps", leg.addr+":7001")
+		if err := waitFor(func() bool { return strings.Contains(out.String(), "listening") }); err != nil {
+			t.Fatal(err)
+		}
+		pour, _ := leg.from.start(t, probe, "pour", leg.addr+":7001")
+		pours = append(pours, pour)
+		if err := waitFor(func() bool { return strings.Contains(out.String(), "started") }); err != nil {
+			t.Fatalf("%s heard nothing: %v", leg.name, err)
+		}
+		heard[leg.name] = out
+	}
+	time.Sleep(3 * time.Second)
+
+	unblock := blockDirect(t, pcA)
+	for _, app := range []*controlClient{appA, appB} {
+		app.waitEvent(t, "the server carrying it", func(e control.Event) bool {
+			return e.Rooms != nil && slices.Contains(slices.Collect(maps.Values(e.Rooms.Paths)), rooms.PathTrying)
+		})
+	}
+	for name, out := range heard {
+		if err := waitFor(func() bool { return silence.MatchString(out.String()) }); err != nil {
+			t.Fatalf("%s never heard again:\n%s", name, out.String())
+		}
+		m := silence.FindStringSubmatch(out.String())
+		t.Logf("%s heard nothing for %s ms, %s packets lost", name, m[1], m[2])
+		if ms, _ := strconv.Atoi(m[1]); ms > 5000 {
+			t.Errorf("%s heard nothing for %d ms", name, ms)
+		}
+	}
+
+	unblock()
+	start := time.Now()
+	appA.waitDirect(t, 1)
+	appB.waitDirect(t, 1)
+	t.Logf("direct again after %s", time.Since(start).Round(100*time.Millisecond))
+	time.Sleep(2 * time.Second)
+	for name, out := range heard {
+		if n := len(silence.FindAllString(out.String(), -1)); n != 1 {
+			t.Errorf("%s had %d silences, want only the cut's:\n%s", name, n, out.String())
+		}
+	}
+
+	// What a quiet direct path costs, for the log.
+	for _, pour := range pours {
+		_ = pour.Process.Kill()
+	}
+	time.Sleep(12 * time.Second)
+	const watch = 20 * time.Second
+	cpu, packets := pcA.serviceCPU(t), vethPackets(t, pcA)
+	time.Sleep(watch)
+	t.Logf("a quiet direct path: %.2f%% of a core, %.1f packets a second in all on the pc's network",
+		100*(pcA.serviceCPU(t)-cpu).Seconds()/watch.Seconds(), float64(vethPackets(t, pcA)-packets)/watch.Seconds())
+}
+
+// serviceCPU is the processor time the pc's service used so far.
+func (p *pc) serviceCPU(t *testing.T) time.Duration {
+	t.Helper()
+	raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", p.service.Process.Pid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The name before the last parenthesis may have spaces; utime and stime are fields 14 and 15.
+	fields := strings.Fields(string(raw[strings.LastIndex(string(raw), ")")+1:]))
+	var ticks int
+	for _, f := range fields[11:13] {
+		n, _ := strconv.Atoi(f)
+		ticks += n
+	}
+	return time.Duration(ticks) * 10 * time.Millisecond
+}
+
+func vethPackets(t *testing.T, p *pc) int {
+	t.Helper()
+	total := 0
+	for _, way := range []string{"rx", "tx"} {
+		raw, err := os.ReadFile("/sys/class/net/" + pcVeth(p.n) + "/statistics/" + way + "_packets")
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, _ := strconv.Atoi(strings.TrimSpace(string(raw)))
+		total += n
+	}
+	return total
 }
 
 // onlyPath is how the pc reaches its one room-mate.

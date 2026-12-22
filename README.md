@@ -190,10 +190,22 @@ transfira um arquivo nele.
 
 Para cada membro online, o cliente cria também um peer direto e tenta os
 endereços dele, 5 s cada: primeiro os da rede local, depois o IP:porta público
-que o servidor vê. Os dois lados tentam ao mesmo tempo, o que abre o NAT. Quando
-o handshake direto acontece, o `/32` do membro passa para esse peer e ganha do
-`/24` do servidor; se o handshake fica com mais de 3 minutos, o `/32` volta e o
-tráfego segue pelo servidor sozinho.
+que o servidor vê. Os dois lados tentam ao mesmo tempo, o que abre o NAT. Depois
+do handshake, o cliente manda uma sonda por esse peer (29 bytes, por dentro do
+WireGuard), e a resposta do outro cliente prova que o caminho vai e volta: só
+então o tráfego passa por ele. As sondas seguem, uma por segundo com tráfego e
+uma a cada 5 s sem, e só para quem tem uma sessão direta. Com 2 s sem resposta,
+repetindo a sonda a cada meio segundo, o tráfego vai pelo servidor: um jogo fica
+no máximo uns 3,5 s parado. Quem nunca responde mas continua mandando tráfego
+não é dado como perdido.
+
+Para voltar ao direto, o caminho tem de responder por 5 s seguidos; a espera
+dobra a cada queda, até 5 minutos, e recomeça depois que o direto dura 5
+minutos. Cada lado escolhe por onde manda e recebe pelos dois: o WireGuard só
+aceita um endereço de cada peer, então no peer direto os pacotes levam outros
+endereços (`10.21.x.y` na origem e `10.19.x.y` no destino), que nunca chegam ao
+sistema. Assim nada se perde enquanto os dois lados estão em caminhos
+diferentes.
 
 Ao lado de cada membro o app mostra o caminho: **rede local**, **direto (P2P)**
 pela internet ou **pelo servidor** (nos primeiros 30 segundos sem o direto,
@@ -497,7 +509,9 @@ conta. As salas também sobem
 "computadores", cada um num namespace de rede com o próprio serviço, entram na
 mesma sala, se alcançam direto, sem o relay, e trocam uma conexão TCP; com o
 UDP entre eles bloqueado, como num NAT restrito, a sala continua pelo relay, e
-ligados por um cabo o caminho aparece como rede local. Com
+ligados por um cabo o caminho aparece como rede local. Com o caminho direto
+cortado no meio de um jogo, o tráfego volta pelo relay em até 5 segundos, e pelo
+direto quando ele abre. Com
 duas salas em comum, um dos PCs desliga uma pelo app: ninguém se alcança por
 ela, a outra segue de pé e o outro o vê como "desligado". Continua assim depois
 que o app fecha e abre e que o serviço reinicia, e tudo volta quando ele a

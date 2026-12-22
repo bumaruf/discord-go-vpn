@@ -148,6 +148,29 @@ type fakeIface struct {
 	closed     bool
 	down       chan struct{}
 	handshakes map[string]rooms.Handshake
+	probes     []rooms.Probe
+	probedFrom []netip.Addr
+	// mute makes the members with a session leave the probes unanswered.
+	mute     bool
+	answered map[netip.Addr]rooms.Heard
+}
+
+func (i *fakeIface) Probe(from netip.Addr, p rooms.Probe) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	i.probes, i.probedFrom = append(i.probes, p), append(i.probedFrom, from)
+	if !i.mute {
+		if i.answered == nil {
+			i.answered = map[netip.Addr]rooms.Heard{}
+		}
+		i.answered[p.To] = rooms.Heard{Answered: p.ID}
+	}
+}
+
+func (i *fakeIface) Heard() map[netip.Addr]rooms.Heard {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	return maps.Clone(i.answered)
 }
 
 func (i *fakeIface) Handshakes() map[string]rooms.Handshake {
@@ -434,17 +457,20 @@ func TestHandshakeMakesAMemberDirect(t *testing.T) {
 	api.events <- event{name: apiclient.EventPeers, data: `{"peers":[{"account_id":"bia","pubkey":"` + biaKey + `","addresses":["10.20.7.3"],"endpoint":"198.51.100.7:40000"}]}`}
 	waitFor(t, func() bool { return len(iface.last().Peers) == 2 })
 	direct := iface.last().Peers[1]
-	if direct.PublicKey != biaKey || direct.Endpoint != "198.51.100.7:40000" || len(direct.AllowedIPs) != 0 {
+	if direct.PublicKey != biaKey || direct.Endpoint != "198.51.100.7:40000" || direct.Direct {
 		t.Fatalf("direct peer before a handshake = %+v", direct)
 	}
 
 	iface.mu.Lock()
 	iface.handshakes = map[string]rooms.Handshake{biaKey: {At: time.Now()}}
 	iface.mu.Unlock()
-	h.ticks <- time.Now()
-	waitFor(t, func() bool { return len(iface.last().Peers[1].AllowedIPs) == 1 })
-	if got := iface.last().Peers[1].AllowedIPs[0].String(); got != "10.20.7.3/32" {
-		t.Fatalf("promoted to %s", got)
+	h.tick(2)
+	waitFor(t, func() bool { return iface.last().Peers[1].Direct })
+	if got := iface.last().Peers[1].Members; len(got) != 1 || got[0].String() != "10.20.7.3" {
+		t.Fatalf("direct for %s", got)
+	}
+	if iface.probes[0].To.String() != "10.20.7.3" || iface.probedFrom[0].String() != "10.20.7.1" {
+		t.Errorf("probed %s from %s", iface.probes[0].To, iface.probedFrom[0])
 	}
 	h.waitStatus(t, func(st Status) bool { return st.Paths["bia"].Direct() })
 
@@ -470,7 +496,7 @@ func TestTheStatusSaysHowEachMemberIsReached(t *testing.T) {
 		iface.mu.Lock()
 		iface.handshakes = map[string]rooms.Handshake{biaKey: {At: at, Endpoint: endpoint}}
 		iface.mu.Unlock()
-		h.ticks <- time.Time{}
+		h.tick(2)
 	}
 	is(rooms.PathTrying)
 	answers(time.Now(), "192.168.0.11:40000")
@@ -488,6 +514,46 @@ func TestTheStatusSaysHowEachMemberIsReached(t *testing.T) {
 	iface.Close()
 	close(iface.down)
 	h.waitStatus(t, func(st Status) bool { return st.Paths == nil })
+}
+
+// A member whose answers stop goes to the relay, and the server hears of it, though WireGuard's
+// handshake is still fresh.
+func TestAMemberThatStopsAnsweringGoesToTheRelay(t *testing.T) {
+	api := newFakeAPI()
+	h := start(t, api)
+	h.waitState(t, StateConnected)
+	iface := <-h.ifaces
+	api.events <- event{name: apiclient.EventPeers, data: `{"peers":[{"account_id":"bia","pubkey":"` + biaKey + `","addresses":["10.20.7.3"],"endpoint":"198.51.100.7:40000"}]}`}
+	waitFor(t, func() bool { _, ok := peerOf(iface.last(), biaKey); return ok })
+	h.shakeHands(iface, biaKey)
+	h.waitStatus(t, func(st Status) bool { return st.Paths["bia"].Direct() })
+
+	pass := func(d time.Duration) {
+		for range d / pathEvery {
+			h.mu.Lock()
+			h.asleep += pathEvery
+			h.mu.Unlock()
+			h.tick(1)
+		}
+	}
+	iface.mu.Lock()
+	iface.mute = true
+	iface.mu.Unlock()
+	pass(8 * time.Second)
+	h.waitStatus(t, func(st Status) bool { return st.Paths["bia"] == rooms.PathTrying })
+	if p, _ := peerOf(iface.last(), biaKey); p.Direct {
+		t.Error("the interface still sends directly")
+	}
+	h.sup.Refresh()
+	if req := <-api.renewSeen; len(req.Direct) != 0 {
+		t.Errorf("the server hears %v is direct", req.Direct)
+	}
+
+	iface.mu.Lock()
+	iface.mute = false
+	iface.mu.Unlock()
+	pass(10 * time.Second)
+	h.waitStatus(t, func(st Status) bool { return st.Paths["bia"].Direct() })
 }
 
 func waitFor(t *testing.T, cond func() bool) {
@@ -529,7 +595,7 @@ func TestPairIsReachedOnlyDirectlyAndNeverThroughTheRelay(t *testing.T) {
 	waitFor(t, func() bool { _, ok := peerOf(iface.last(), pairKey); return ok })
 	cfg := iface.last()
 	pair, _ := peerOf(cfg, pairKey)
-	if pair.Endpoint != "192.168.0.20:51900" || len(pair.AllowedIPs) != 0 {
+	if pair.Endpoint != "192.168.0.20:51900" || pair.Direct {
 		t.Errorf("pair peer before a handshake = %+v, want its first candidate and no addresses", pair)
 	}
 	if !slices.Contains(cfg.Addresses, netip.MustParsePrefix("10.20.0.2/32")) {
@@ -548,9 +614,9 @@ func TestPairIsReachedOnlyDirectlyAndNeverThroughTheRelay(t *testing.T) {
 	iface.mu.Lock()
 	iface.handshakes = map[string]rooms.Handshake{pairKey: {At: time.Now()}}
 	iface.mu.Unlock()
-	h.ticks <- time.Now()
-	waitFor(t, func() bool { p, _ := peerOf(iface.last(), pairKey); return len(p.AllowedIPs) == 1 })
-	if p, _ := peerOf(iface.last(), pairKey); p.AllowedIPs[0] != netip.MustParsePrefix("10.20.0.3/32") {
+	h.tick(2)
+	waitFor(t, func() bool { p, _ := peerOf(iface.last(), pairKey); return p.Direct })
+	if p, _ := peerOf(iface.last(), pairKey); p.Members[0] != netip.MustParseAddr("10.20.0.3") {
 		t.Errorf("direct pair peer = %+v", p)
 	}
 	h.waitStatus(t, func(st Status) bool { return slices.Equal(st.DirectPairs, []string{"t1"}) })
@@ -575,11 +641,11 @@ func TestPairWithARoomMatesKeySharesItsPeer(t *testing.T) {
 	iface.mu.Lock()
 	iface.handshakes = map[string]rooms.Handshake{biaKey: {At: time.Now()}}
 	iface.mu.Unlock()
-	h.ticks <- time.Now()
-	want := []netip.Prefix{netip.MustParsePrefix("10.20.7.3/32"), netip.MustParsePrefix("10.20.0.3/32")}
+	h.tick(2)
+	want := []netip.Addr{netip.MustParseAddr("10.20.7.3"), netip.MustParseAddr("10.20.0.3")}
 	waitFor(t, func() bool {
 		p, _ := peerOf(iface.last(), biaKey)
-		return len(p.AllowedIPs) == 2 && slices.Contains(p.AllowedIPs, want[0]) && slices.Contains(p.AllowedIPs, want[1])
+		return p.Direct && len(p.Members) == 2 && slices.Contains(p.Members, want[0]) && slices.Contains(p.Members, want[1])
 	})
 	peers := 0
 	for _, p := range iface.last().Peers {
@@ -597,7 +663,7 @@ func TestPairWithARoomMatesKeySharesItsPeer(t *testing.T) {
 	h.sup.RemovePair("t1")
 	waitFor(t, func() bool {
 		p, _ := peerOf(iface.last(), biaKey)
-		return slices.Equal(p.AllowedIPs, want[:1])
+		return slices.Equal(p.Members, want[:1])
 	})
 }
 

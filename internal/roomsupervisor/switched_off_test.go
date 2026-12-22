@@ -45,7 +45,12 @@ func touches(cfg rooms.Config, network string) bool {
 	prefix := netip.MustParsePrefix(network)
 	all := slices.Clone(cfg.Addresses)
 	for _, p := range cfg.Peers {
-		all = append(all, p.AllowedIPs...)
+		if p.PublicKey == serverKey {
+			all = append(all, p.AllowedIPs...)
+		}
+		for _, a := range p.Members {
+			all = append(all, netip.PrefixFrom(a, a.BitLen()))
+		}
 	}
 	return slices.ContainsFunc(all, prefix.Overlaps)
 }
@@ -70,7 +75,14 @@ func (h *harness) shakeHands(iface *fakeIface, keys ...string) {
 		iface.handshakes[key] = rooms.Handshake{At: time.Now()}
 	}
 	iface.mu.Unlock()
-	h.ticks <- time.Now()
+	h.tick(2)
+}
+
+// tick goes around twice for a member's answer to be read: the first asks.
+func (h *harness) tick(times int) {
+	for range times {
+		h.ticks <- time.Time{}
+	}
 }
 
 func TestTurningARoomOffIsLocalFirst(t *testing.T) {
@@ -85,7 +97,7 @@ func TestTurningARoomOffIsLocalFirst(t *testing.T) {
 	h.sup.SetPair(pairFor(pairKey))
 	waitFor(t, func() bool { _, ok := peerOf(iface.last(), pairKey); return ok })
 	h.shakeHands(iface, biaKey, pairKey)
-	waitFor(t, func() bool { p, _ := peerOf(iface.last(), pairKey); return len(p.AllowedIPs) == 1 })
+	waitFor(t, func() bool { p, _ := peerOf(iface.last(), pairKey); return p.Direct })
 	pairBefore, _ := peerOf(iface.last(), pairKey)
 
 	// A renewal the server is slow to answer doesn't hold the cut either.
@@ -105,10 +117,10 @@ func TestTurningARoomOffIsLocalFirst(t *testing.T) {
 	relay, _ := peerOf(cfg, serverKey)
 	direct, _ := peerOf(cfg, biaKey)
 	if !slices.Equal(relay.AllowedIPs, []netip.Prefix{netip.MustParsePrefix("10.20.9.0/24")}) ||
-		!slices.Equal(direct.AllowedIPs, []netip.Prefix{netip.MustParsePrefix("10.20.9.3/32")}) {
+		!direct.Direct || !slices.Equal(direct.Members, []netip.Addr{netip.MustParseAddr("10.20.9.3")}) {
 		t.Errorf("the other room's peers = %+v and %+v", relay, direct)
 	}
-	if pair, _ := peerOf(cfg, pairKey); !slices.Equal(pair.AllowedIPs, pairBefore.AllowedIPs) || pair.Endpoint != pairBefore.Endpoint ||
+	if pair, _ := peerOf(cfg, pairKey); !slices.Equal(pair.Members, pairBefore.Members) || pair.Endpoint != pairBefore.Endpoint ||
 		!slices.Contains(cfg.Addresses, netip.MustParsePrefix("10.20.0.2/32")) {
 		t.Errorf("the transfer's pair changed: %+v in %v", pair, cfg.Addresses)
 	}
@@ -168,12 +180,12 @@ func TestAPairOutlivesTheRoomItSharesAPeerWith(t *testing.T) {
 	waitFor(t, func() bool { _, ok := peerOf(iface.last(), biaKey); return ok })
 	h.shakeHands(iface, biaKey)
 	h.sup.SetPair(pairFor(biaKey))
-	waitFor(t, func() bool { p, _ := peerOf(iface.last(), biaKey); return len(p.AllowedIPs) == 2 })
+	waitFor(t, func() bool { p, _ := peerOf(iface.last(), biaKey); return p.Direct && len(p.Members) == 2 })
 
 	h.sup.SelectRooms([]string{"x"})
 	h.waitAddresses(t, "10.20.9.1/24")
 	p, _ := peerOf(iface.last(), biaKey)
-	if p.Endpoint != "198.51.100.7:40000" || !slices.Equal(p.AllowedIPs, []netip.Prefix{netip.MustParsePrefix("10.20.0.3/32")}) {
+	if p.Endpoint != "198.51.100.7:40000" || !slices.Equal(p.Members, []netip.Addr{netip.MustParseAddr("10.20.0.3")}) {
 		t.Errorf("the pair's peer = %+v", p)
 	}
 }

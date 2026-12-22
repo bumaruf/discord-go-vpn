@@ -60,6 +60,8 @@ type roomsIface struct{ down chan struct{} }
 func (i roomsIface) Apply(rooms.Config) error               { return nil }
 func (i roomsIface) Closed() <-chan struct{}                { return i.down }
 func (i roomsIface) Close()                                 {}
+func (i roomsIface) Probe(netip.Addr, rooms.Probe)          {}
+func (i roomsIface) Heard() map[netip.Addr]rooms.Heard      { return nil }
 func (i roomsIface) Handshakes() map[string]rooms.Handshake { return nil }
 func (i roomsIface) SetDirectory(rooms.Directory)           {}
 func (i roomsIface) ListenPort() int                        { return 0 }
