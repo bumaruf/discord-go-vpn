@@ -1,10 +1,10 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import type { SwitchState } from './Switch'
 import { cn } from './cn'
 
 const looks: Record<SwitchState, { moon: string; ring: string }> = {
   off: { moon: '', ring: 'stroke-idle' },
-  connecting: { moon: 'eclipsed animate-eclipse', ring: 'stroke-faint' },
+  connecting: { moon: 'eclipsed', ring: 'stroke-faint' },
   on: { moon: 'eclipsed', ring: 'stroke-foreground' },
   error: { moon: '', ring: 'stroke-destructive' },
 }
@@ -12,6 +12,7 @@ const looks: Record<SwitchState, { moon: string; ring: string }> = {
 /** The brand's eclipse as the tunnel's state: covered while off, crescent once on. */
 export function Eclipse({ state }: { state: SwitchState }) {
   const look = looks[state]
+  const phase = usePhase(state)
   return (
     <span
       aria-hidden
@@ -26,7 +27,7 @@ export function Eclipse({ state }: { state: SwitchState }) {
           strokeWidth="0.5"
           className={cn('stroke-success transition-opacity duration-400 ease-out-soft', state !== 'on' && 'opacity-0')}
         />
-        <Disc moon={cn('fill-[#0d0d0d]', look.moon)} />
+        <Disc moon={cn('fill-[#0d0d0d]', look.moon, phase && 'animate-eclipse')} />
         <circle cx="12" cy="12" r="8" fill="none" strokeWidth="1.4" className={cn('transition-[stroke] duration-320 ease-out-soft', look.ring)} />
       </svg>
       {/* Its own element, so turning it moves a layer instead of repainting the eclipse. */}
@@ -37,6 +38,20 @@ export function Eclipse({ state }: { state: SwitchState }) {
       )}
     </span>
   )
+}
+
+/**
+ * Whether the moon plays its phase: from the first connection on, so one that takes less than the
+ * phase doesn't cut it, and not on a reconnection, which would cover the crescent again.
+ */
+function usePhase(state: SwitchState): boolean {
+  const [last, setLast] = useState(state)
+  const [playing, setPlaying] = useState(state === 'connecting')
+  if (state !== last) {
+    setLast(state)
+    if (state !== 'on') setPlaying(state === 'connecting' && last !== 'on')
+  }
+  return playing
 }
 
 /** The eclipse as the product's sign, which plays its phase once as it appears. */

@@ -106,6 +106,7 @@
   --color-danger-hover: var(--danger-hover);
 
   --shadow-raised: inset 0 1px 0 rgb(255 255 255 / 0.05);
+  --shadow-live: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 18px 50px rgb(69 212 131 / 0.06);
   --shadow-tab: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.6);
   --shadow-medallion: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 10px 30px rgb(0 0 0 / 0.6);
   --shadow-overlay: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 32px 90px rgb(0 0 0 / 0.85);
@@ -152,6 +153,14 @@
 @utility animate-gv-ping {
   will-change: transform, opacity;
   animation: gv-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+/* Out of reach while the service is down: one dimming, which its disabled controls don't add to. */
+@utility locked {
+  opacity: 0.45;
+  && :disabled {
+    opacity: 1;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

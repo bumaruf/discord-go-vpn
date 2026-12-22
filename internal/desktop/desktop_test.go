@@ -621,3 +621,27 @@ func TestAnAccountTunnelForgetsTheSavedTokens(t *testing.T) {
 		t.Error("the token saved here outlived the account's tunnel")
 	}
 }
+
+func TestTheTunnelsWarningReachesTheWindowUntilItClears(t *testing.T) {
+	app, _, svc := newApp(t, Settings{})
+	up := control.Status{State: supervisor.StateHealthy, DiscordTunneled: true, Warning: "o IPv6 ficou de fora"}
+	svc.send(t, control.Event{Status: &up})
+	eventually(t, func() bool { return app.State().Discord.Warning == "o IPv6 ficou de fora" })
+
+	up.Warning = ""
+	svc.send(t, control.Event{Status: &up})
+	eventually(t, func() bool { return app.State().Discord.Warning == "" })
+}
+
+func TestOnlyAStartThatFailedKeepsItsReasonOnceIdle(t *testing.T) {
+	app, _, svc := newApp(t, Settings{})
+	svc.send(t, control.Event{Session: &control.Session{Error: "sem resposta"}})
+	svc.idle(t)
+	eventually(t, func() bool { return app.State().Discord.Error == "sem resposta" })
+
+	// Turned off while it reconnected: the last status still carries why it had dropped.
+	svc.send(t, control.Event{Status: &control.Status{State: supervisor.StateStopped, LastError: "caiu"}})
+	eventually(t, func() bool { return app.State().Discord.Error == "caiu" })
+	svc.idle(t)
+	eventually(t, func() bool { st := app.State().Discord; return st.idle() && st.Error == "" })
+}
