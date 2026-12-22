@@ -225,7 +225,7 @@ func TestThePoliciesLetInOnlyWhatEachPageNeeds(t *testing.T) {
 	if !regexp.MustCompile(`^default-src 'none'(; [a-z-]+ '(self|none)')+$`).MatchString(policies["/*"]) {
 		t.Errorf("the policy %q lets in more than the site's own files", policies["/*"])
 	}
-	if !strings.Contains(string(headers), "/share\n  ! Content-Security-Policy\n") {
+	if !regexp.MustCompile(`(?m)^/share\r?\n  ! Content-Security-Policy\r?$`).Match(headers) {
 		t.Error("the share page keeps the site's policy too, which blocks its requests")
 	}
 }
