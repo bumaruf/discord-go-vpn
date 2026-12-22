@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { chooseDownload } from './downloads'
 
-const LATEST = 'https://github.com/bumaruf/discord-go-vpn/releases/latest'
+const LATEST = 'https://github.com/bumaruf/shade/releases/latest'
 
 const userAgents = {
   windowsChrome:
@@ -40,7 +40,7 @@ describe('chooseDownload', () => {
       expect(chooseDownload(userAgent)).toEqual({
         system: 'linux',
         command:
-          'curl -fsSL https://raw.githubusercontent.com/bumaruf/discord-go-vpn/main/install.sh | sudo sh',
+          'curl -fsSL https://raw.githubusercontent.com/bumaruf/shade/main/install.sh | sudo sh',
         packages: [
           { format: 'deb', url: `${LATEST}/download/shade-linux-amd64.deb` },
           { format: 'rpm', url: `${LATEST}/download/shade-linux-amd64.rpm` },

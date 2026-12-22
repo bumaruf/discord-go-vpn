@@ -8,7 +8,7 @@ version: ${PACKAGE_VERSION}
 section: net
 maintainer: &maintainer bumaruf <bumaruf@users.noreply.github.com>
 description: O Discord num túnel WireGuard só dele, e salas para jogar em rede.
-homepage: https://github.com/bumaruf/discord-go-vpn
+homepage: https://github.com/bumaruf/shade
 license: GPL-3.0-or-later
 contents:
   - src: ${PACKAGE_BINARY}

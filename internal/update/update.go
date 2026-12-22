@@ -24,7 +24,7 @@ var Version = "dev"
 // It and releasesURL are vars only so the upgrade e2e can build against its own release (-X).
 var publicKey = "UmfK2XPQGeVCI6k2aF9feMhN32NCnFQ4ogeQqtZ+xL4="
 
-var releasesURL = "https://github.com/bumaruf/discord-go-vpn/releases"
+var releasesURL = "https://github.com/bumaruf/shade/releases"
 
 // Where each channel's manifest is, without the API's rate limit: GitHub redirects latest to the
 // newest release that isn't a prerelease, and build/release.sh keeps the newest beta's signed

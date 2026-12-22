@@ -315,7 +315,7 @@ reinstale-o com as duas primeiras linhas abaixo, uma vez.
 
 ```sh
 # o script, com dono root: quem o edita ganha root pelo sudo abaixo
-curl -fsSL -o /tmp/deploy.sh https://raw.githubusercontent.com/bumaruf/discord-go-vpn/main/server/deploy.sh
+curl -fsSL -o /tmp/deploy.sh https://raw.githubusercontent.com/bumaruf/shade/main/server/deploy.sh
 sudo install -o root -g root -m 755 /tmp/deploy.sh ~/dgb/server/deploy.sh
 
 # fixe a versão que já roda, para o primeiro deploy ter para onde voltar

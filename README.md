@@ -329,7 +329,7 @@ app próprio o usa (abaixo).
 ### Instalando no Linux
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/bumaruf/discord-go-vpn/main/install.sh | sudo sh
+curl -fsSL https://raw.githubusercontent.com/bumaruf/shade/main/install.sh | sudo sh
 ```
 
 O `install.sh` baixa a versão mais nova e a entrega ao próprio
@@ -363,7 +363,7 @@ o Fedora (`.rpm`) e o Arch (`.pkg.tar.zst`), só para amd64. O gerenciador de
 pacotes instala junto o WebKitGTK 6, o `iproute2` e o `sudo`:
 
 ```sh
-curl -fLO https://github.com/bumaruf/discord-go-vpn/releases/latest/download/shade-linux-amd64.deb
+curl -fLO https://github.com/bumaruf/shade/releases/latest/download/shade-linux-amd64.deb
 sudo apt install ./shade-linux-amd64.deb        # Fedora: sudo dnf install ./shade-linux-amd64.rpm
                                                  # Arch:   sudo pacman -U shade-linux-amd64.pkg.tar.zst
 ```
@@ -587,7 +587,7 @@ ImageMagick) e
 
 Quem atualiza o Shade instalado no Linux e no Windows é o serviço: quando uma conexão o
 tira do ócio, antes de levantar o túnel, ele procura a versão mais nova nas
-[Releases](https://github.com/bumaruf/discord-go-vpn/releases) deste repositório.
+[Releases](https://github.com/bumaruf/shade/releases) deste repositório.
 Achando uma maior que a sua, baixa o executável da sua plataforma, troca o
 arquivo que ele mesmo roda e se reabre nele. Como isso acontece antes de
 conectar, uma atualização nunca derruba uma chamada. Se o GitHub não responder
@@ -658,7 +658,7 @@ versão que tem até sair uma estável maior.
 ### Arquivos da release
 
 Os nomes não mudam de uma versão para outra, então
-`https://github.com/bumaruf/discord-go-vpn/releases/latest/download/<nome>`
+`https://github.com/bumaruf/shade/releases/latest/download/<nome>`
 sempre entrega a versão mais nova:
 
 | Arquivo | O que é |

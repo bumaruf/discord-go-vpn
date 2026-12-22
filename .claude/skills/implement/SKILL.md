@@ -5,7 +5,7 @@ description: Build one ticket (or a small agreed plan) test-first and deliver it
 
 Build the work described by the ticket. Do not reopen the plan: if the ticket is wrong or ambiguous, stop and ask.
 
-1. **Read** the ticket and its spec (`gh api repos/bumaruf/discord-go-vpn/issues/<n>`) and state the ticket's title. If there is no ticket, restate the agreed plan in the PR description instead; anything bigger than one small PR needs `to-spec` and `to-tickets` first.
+1. **Read** the ticket and its spec (`gh api repos/bumaruf/shade/issues/<n>`) and state the ticket's title. If there is no ticket, restate the agreed plan in the PR description instead; anything bigger than one small PR needs `to-spec` and `to-tickets` first.
 2. **Branch** from the latest `main`; one ticket, one branch, one PR.
 3. **Build with `tdd`** at the agreed seams, one red → green slice at a time. Run single test packages as you go (`go test ./internal/<pkg> -run <Test>`, the panel's `npm test -- <file>`).
 4. **Run the checks** once at the end: `make test`, `make lint`, and the panel's scripts when `panel/` changed. After changing `android/`, `cmd/shade-app` or `server/Dockerfile`, also run `make android`, `make app` or a `docker build`, or say in the PR that it is unchecked.
