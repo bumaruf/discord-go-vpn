@@ -1,5 +1,6 @@
 <!doctype html>
-<html lang="pt-BR">
+<!-- Launch day: remove data-downloads="soon". README.md, Lançando os downloads do site. -->
+<html lang="pt-BR" data-downloads="soon">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -93,7 +94,7 @@
         >
         <nav aria-label="Seções">
           <a class="button button-ghost press" href="#como-funciona">Como funciona</a>
-          <a class="button button-outline press" href="#baixar"
+          <a class="button button-outline press" data-when="launched" href="#baixar"
             ><svg width="15" height="15" aria-hidden="true"><use href="#download"></use></svg>Baixar</a
           >
         </nav>
@@ -103,7 +104,7 @@
     <main>
       <section id="inicio" class="hero" aria-labelledby="hero-title">
         <a class="news press" href="#mudou">
-          Usava o Shade antes? Veja o que mudou
+          Usava o Shade antes? Veja o que muda
           <span class="news-arrow" aria-hidden="true"
             ><svg width="13" height="13" aria-hidden="true"><use href="#arrow-right"></use></svg
           ></span>
@@ -127,7 +128,29 @@
           funciona como uma LAN e mandar arquivos direto de um PC para o outro.
         </p>
 
-        <div id="baixar" class="get">
+        <section class="soon" data-when="soon" aria-labelledby="soon-title">
+          <h2 id="soon-title">Em breve</h2>
+          <p>O download ainda não abriu.</p>
+          <ul>
+            <li>
+              <h3>Windows</h3>
+              <p>Windows 10 e 11, também em ARM</p>
+              <span class="badge" data-for="windows">seu sistema</span>
+            </li>
+            <li>
+              <h3>Linux</h3>
+              <p>Qualquer distro, em PCs x64</p>
+              <span class="badge" data-for="linux">seu sistema</span>
+            </li>
+            <li>
+              <h3>Android</h3>
+              <p>O Discord do celular no túnel</p>
+              <span class="badge" data-for="android">seu sistema</span>
+            </li>
+          </ul>
+        </section>
+
+        <div id="baixar" class="get" data-when="launched">
           <a
             class="button button-primary button-large press"
             data-for="windows"
@@ -463,11 +486,12 @@
           </div>
           <div class="changed-text">
             <p>
-              No PC, o Shade agora entra com uma conta, e o token antigo (o que começa com <code>dgv1_</code>) deixa de
-              valer.
+              No PC, a versão nova entra com uma conta, e nela o token antigo (o que começa com <code>dgv1_</code>)
+              deixa de valer.
             </p>
             <p>
-              Instale esta versão por cima da antiga e peça a quem te convidou um link de convite para criar a sua
+              <span data-when="soon">Quando a versão nova sair, instale por cima da antiga</span
+              ><span data-when="launched">Instale esta versão por cima da antiga</span> e peça a quem te convidou um link de convite para criar a sua
               conta. O app avisa isso também na tela de entrada. Depois, o túnel do Discord liga como antes, e as salas
               e os arquivos vêm junto.
             </p>
@@ -483,9 +507,12 @@
           </g>
           <circle cx="12" cy="12" r="8" fill="none" stroke="#ededed" stroke-width="1.2"></circle>
         </svg>
-        <h2 id="closing-title">Com o convite na mão, falta só instalar.</h2>
+        <h2 id="closing-title">
+          <span data-when="soon">Em breve no Windows, no Linux e no Android.</span
+          ><span data-when="launched">Com o convite na mão, falta só instalar.</span>
+        </h2>
         <p>Sem convite? Peça a quem te falou do Shade.</p>
-        <div class="closing-actions">
+        <div class="closing-actions" data-when="launched">
           <a
             class="button button-primary button-large press"
             data-for="windows"
@@ -521,7 +548,9 @@
         >
         <span>shade.bumaruf.dev</span>
         <nav aria-label="Rodapé">
-          <a class="quiet-link" href="https://github.com/bumaruf/discord-go-vpn/releases/latest">Todas as versões</a>
+          <a class="quiet-link" data-when="launched" href="https://github.com/bumaruf/discord-go-vpn/releases/latest"
+            >Todas as versões</a
+          >
           <a class="quiet-link" href="https://github.com/bumaruf/discord-go-vpn">Código no GitHub</a>
         </nav>
       </div>

@@ -112,6 +112,12 @@ svg {
   display: none;
 }
 
+/* Launch day flips these: README.md, Lançando os downloads do site. */
+:root[data-downloads='soon'] [data-when='launched'],
+:root:not([data-downloads='soon']) [data-when='soon'] {
+  display: none !important;
+}
+
 /* Buttons and links */
 .press {
   transition:
@@ -264,7 +270,7 @@ svg {
 .hero > :nth-child(5) {
   animation-delay: 260ms;
 }
-.hero > :nth-child(6) {
+.hero > :nth-child(n + 6) {
   animation-delay: 320ms;
 }
 .news {
@@ -408,6 +414,78 @@ h1 {
 [aria-expanded='true'] .chevron {
   transform: rotate(180deg);
 }
+
+/* Before the launch, in the place of the downloads */
+.soon {
+  width: 100%;
+  max-width: 760px;
+  margin-top: 44px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
+}
+.soon h2 {
+  margin-top: 26px;
+  font-size: 26px;
+  line-height: 32px;
+  letter-spacing: -0.03em;
+}
+.soon p {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--muted);
+}
+.soon h2 + p {
+  margin-top: 4px;
+}
+.soon ul {
+  margin-top: 24px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: 1px solid var(--line-soft);
+}
+.soon li {
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.soon li + li {
+  border-left: 1px solid var(--line-soft);
+}
+.soon h3 {
+  font-size: 16px;
+  line-height: 22px;
+}
+.soon .badge {
+  margin-top: 8px;
+}
+@media (max-width: 640px) {
+  .soon ul {
+    grid-template-columns: 1fr;
+    text-align: left;
+  }
+  .soon li {
+    padding: 14px 18px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+  .soon li p {
+    grid-row: 2;
+  }
+  .soon li + li {
+    border-top: 1px solid var(--line-soft);
+    border-left: 0;
+  }
+  .soon .badge {
+    grid-area: 1 / 2 / span 2;
+    margin-top: 0;
+  }
+}
+
 .invite-only {
   margin-top: 28px;
   display: inline-flex;
