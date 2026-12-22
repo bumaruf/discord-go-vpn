@@ -43,6 +43,16 @@ it.each([
   expect(bar().textContent).not.toMatch(/túnel/i)
 })
 
+it('keeps the room on screen for a window that reopens', async () => {
+  await reopen({ name: 'room', id: rooms[1].id })
+  const setScreen = vi.fn(async (_: string) => {})
+  api.setScreen = setScreen
+  for (const tab of ['Arquivos', 'Salas'])
+    await act(async () => [...bar().querySelectorAll('button')].find((b) => b.textContent!.startsWith(tab))!.click())
+  expect(document.querySelector('h1')!.textContent).toBe(rooms[1].name)
+  expect(JSON.parse(setScreen.mock.lastCall![0])).toEqual({ name: 'room', id: rooms[1].id })
+})
+
 it('keeps Tab going round the window', async () => {
   await reopen({ name: 'home' })
   /** Whether the app moved the focus itself, and not the browser. */

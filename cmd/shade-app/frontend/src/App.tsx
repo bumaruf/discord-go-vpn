@@ -39,9 +39,11 @@ export function App() {
     api.reopenedScreen().then((saved) => saved && setScreen(restoredScreen(saved)))
   }, [])
 
+  // A reopened window comes back on the room too, which the rooms screen names only once picked.
+  const shown = screen.name === 'rooms' && lastRoom ? JSON.stringify({ name: 'room', id: lastRoom.id }) : JSON.stringify(screen)
   useEffect(() => {
-    api.setScreen(JSON.stringify(screen))
-  }, [screen])
+    api.setScreen(shown)
+  }, [shown])
 
   useEffect(() => {
     const open = (link: Link) => {
