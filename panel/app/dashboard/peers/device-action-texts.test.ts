@@ -8,7 +8,7 @@ describe('deviceActionTexts', () => {
       expect(texts.block).toContain('salas')
       expect(texts.drops).toContain('salas')
       expect(texts.block).toContain('conta')
-      expect(texts.block).not.toContain('convite')
+      expect(texts.block).not.toContain('token')
       expect(texts.cutOff).toMatchObject({
         title: 'Suspender a conta',
         href: '/dashboard/accounts',
@@ -16,15 +16,16 @@ describe('deviceActionTexts', () => {
     }
   })
 
-  it('keeps the invite for a device that leases with a v1 token', () => {
+  it('speaks of the token for a device that leases with a v1 token', () => {
     const texts = deviceActionTexts({ inviteId: 'inv1' })
-    expect(texts.block).toContain('convite')
+    expect(texts.block).toContain('token')
     expect(texts.block).not.toContain('salas')
     expect(texts.drops).not.toContain('salas')
-    expect(texts.cutOff).toMatchObject({ title: 'Revogar o convite', href: '/dashboard/invites' })
+    expect(texts.cutOff).toMatchObject({ title: 'Revogar o token', href: '/dashboard/v1' })
   })
 
   it('offers no way to cut off a device with neither', () => {
     expect(deviceActionTexts({}).cutOff).toBeNull()
+    expect(deviceActionTexts({}).block).not.toContain('token')
   })
 })

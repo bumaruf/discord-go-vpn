@@ -1,14 +1,10 @@
 import { CircleAlert } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { PageHeader } from '@/components/ui/page-header'
-import { listRecentInvites, type Invite } from '@/lib/invites'
-import { readOverview } from '@/lib/overview'
+import { readInvites, type Invite } from '@/lib/invites'
 import { requestOrigin } from '@/lib/request-origin'
 import { signupLinkUrl } from '@/lib/signup-links'
 import { ROUTES } from '../routes'
-import { InviteList } from './invite-list'
-import { legacySection } from './legacy-section'
-import type { InviteRow } from './invite-table-row'
 import { SignupLinkList, type SignupLinkRow, type SignupLinkState } from './signup-link-list'
 
 export const dynamic = 'force-dynamic'
@@ -16,11 +12,9 @@ export const dynamic = 'force-dynamic'
 const shortDate = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' })
 
 export default async function InvitesPage() {
-  const [rows, overview] = await Promise.all([load(), readOverview()])
+  const invites = await readInvites()
 
-  // The try/catch covers only the fetch: around the render it would swallow errors meant for the
-  // error boundary.
-  if (!rows) {
+  if (!invites) {
     return (
       <>
         <PageHeader title={ROUTES.invites.title} />
@@ -36,33 +30,15 @@ export default async function InvitesPage() {
     )
   }
 
-  const legacy = legacySection({
-    count: rows.legacy.length,
-    cutoff: overview?.legacy_cutoff ?? null,
-    now: new Date(),
-  })
-  return (
-    <>
-      <SignupLinkList links={rows.links} />
-      {legacy ? <InviteList invites={rows.legacy} section={legacy} /> : null}
-    </>
-  )
-}
-
-async function load(): Promise<{ links: SignupLinkRow[]; legacy: InviteRow[] } | null> {
-  let invites: Invite[]
-  try {
-    invites = await listRecentInvites()
-  } catch (error) {
-    console.error('failed to list invites', error)
-    return null
-  }
   const origin = await requestOrigin()
-  const now = Date.now()
-  return {
-    links: invites.filter((i) => i.code).map((invite) => signupRow(invite, origin, now)),
-    legacy: invites.filter((i) => !i.code).map(legacyRow),
-  }
+  const now = new Date().getTime()
+  return (
+    <SignupLinkList
+      links={invites
+        .filter((invite) => invite.code)
+        .map((invite) => signupRow(invite, origin, now))}
+    />
+  )
 }
 
 function signupState(invite: Invite, now: number): SignupLinkState {
@@ -82,17 +58,5 @@ function signupRow(invite: Invite, origin: string, now: number): SignupLinkRow {
     maxSignups: invite.maxSignups,
     expires: invite.expiresAt ? shortDate.format(invite.expiresAt) : null,
     state: signupState(invite, now),
-  }
-}
-
-function legacyRow(invite: Invite): InviteRow {
-  return {
-    id: invite.id,
-    label: invite.label,
-    kind: invite.kind,
-    status: invite.active ? 'active' : 'revoked',
-    createdAt: shortDate.format(invite.createdAt),
-    deviceCount: invite.deviceCount,
-    maxLeases: invite.maxLeases,
   }
 }

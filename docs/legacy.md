@@ -53,3 +53,4 @@ temporário `govpn.conf` e o `ProgramName` do registro do app no Windows).
 | Antigo | Novo | Onde o antigo continua valendo |
 |---|---|---|
 | query string de "Quem está usando" `?inactive=1` | `?status=inactive` | O antigo somava os inativos à lista; o novo lista só os inativos. O painel lê o antigo como o novo quando não há `status` (`panel/app/dashboard/peers/device-filters.ts`). |
+| links de "Quem está usando" para um dispositivo ou token da v1: `/dashboard/peers?device=<id>`, `?invite=<id>` | `/dashboard/v1/devices?…` | A lista abre na área certa o dispositivo ou o filtro que está na outra, com o resto da query string (`linkedScope`, em `panel/app/dashboard/peers/device-scope.ts`). |

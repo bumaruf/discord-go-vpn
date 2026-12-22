@@ -54,7 +54,7 @@ export function Header() {
       </div>
 
       <div className="mx-auto max-w-6xl px-2 sm:px-4">
-        <Navigation peersOnline={snapshot.online} />
+        <Navigation />
       </div>
     </header>
   )

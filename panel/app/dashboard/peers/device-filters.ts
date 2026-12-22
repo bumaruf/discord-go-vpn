@@ -87,7 +87,7 @@ export function isInactive(device: ListedDevice, now = Date.now()): boolean {
 export function filterDevices(
   devices: ListedDevice[],
   filters: DeviceFilters,
-  labels: OwnerLabels,
+  labels: OwnerLabels | null,
   now = Date.now(),
 ): ListedDevice[] {
   const terms = normalize(filters.query).split(/\s+/).filter(Boolean)

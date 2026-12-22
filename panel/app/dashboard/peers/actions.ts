@@ -33,6 +33,6 @@ async function changeBlock(
     detail: resultMessage(result),
   })
 
-  revalidatePath('/dashboard/peers')
+  revalidatePath('/dashboard', 'layout')
   return result
 }

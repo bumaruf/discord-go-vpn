@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { cache } from 'react'
 import { readProvisiond } from './provisiond'
 
 /** From the database: the stream sends only the ids. */
@@ -70,3 +71,13 @@ export async function listDevices(): Promise<DeviceDirectory> {
     labels: { invites: response.invite_labels, accounts: response.account_labels ?? {} },
   }
 }
+
+/** `null` when the database doesn't answer. One read serves the panel's layout and its page. */
+export const readDevices = cache(async (): Promise<DeviceDirectory | null> => {
+  try {
+    return await listDevices()
+  } catch (error) {
+    console.error('failed to read devices', error)
+    return null
+  }
+})

@@ -19,6 +19,8 @@ import {
   type DeviceFilters,
   type StatusFilter,
 } from './device-filters'
+import type { DeviceScope } from './device-scope'
+import { SCOPE_TEXTS } from './device-scope-texts'
 import { ownerChip } from './owner-groups'
 
 const STATUS_LABELS: Record<StatusFilter, string> = {
@@ -35,6 +37,7 @@ export interface InviteOption {
 }
 
 export function DeviceToolbar({
+  scope,
   filters,
   invites,
   shown,
@@ -42,6 +45,7 @@ export function DeviceToolbar({
   inactive,
   onChange,
 }: {
+  scope: DeviceScope
   filters: DeviceFilters
   invites: InviteOption[]
   shown: number
@@ -50,6 +54,7 @@ export function DeviceToolbar({
   inactive: number
   onChange: (filters: DeviceFilters) => void
 }) {
+  const texts = SCOPE_TEXTS[scope]
   const update = (change: Partial<DeviceFilters>) => onChange({ ...filters, ...change })
   const toggleInvite = (id: string, checked: boolean) =>
     update({
@@ -67,7 +72,7 @@ export function DeviceToolbar({
             type="search"
             value={filters.query}
             onChange={(event) => update({ query: event.target.value })}
-            placeholder="Buscar dispositivo, usuário, IP, conta ou token…"
+            placeholder={texts.search}
             aria-label="Buscar dispositivos"
             className="pl-8"
           />
@@ -99,7 +104,7 @@ export function DeviceToolbar({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-60">
-            <DropdownMenuLabel>Conta ou token v1</DropdownMenuLabel>
+            <DropdownMenuLabel>{texts.owner}</DropdownMenuLabel>
             {invites.map((invite) => (
               <DropdownMenuCheckboxItem
                 key={invite.id}
@@ -117,7 +122,7 @@ export function DeviceToolbar({
               checked={filters.group}
               onCheckedChange={(group) => update({ group })}
             >
-              Agrupar por conta ou token
+              {texts.group}
             </DropdownMenuCheckboxItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -139,10 +144,7 @@ export function DeviceToolbar({
             />
           ))}
           {filters.group ? (
-            <FilterChip
-              label="Agrupado por conta ou token"
-              onRemove={() => update({ group: false })}
-            />
+            <FilterChip label={texts.grouped} onRemove={() => update({ group: false })} />
           ) : null}
           <Button
             variant="link"

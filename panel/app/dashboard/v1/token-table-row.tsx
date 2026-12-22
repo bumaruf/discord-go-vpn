@@ -41,7 +41,7 @@ const INVITE_KIND_LABELS: Record<InviteKind, string> = {
   global: 'Grupo',
 }
 
-export interface InviteRow {
+export interface TokenRow {
   id: string
   label: string
   kind: InviteKind
@@ -53,8 +53,8 @@ export interface InviteRow {
 
 type Confirmation = 'revoke' | 'delete'
 
-export function InviteTableRow({
-  invite,
+export function TokenTableRow({
+  token,
   online,
   pending,
   onRevoke,
@@ -62,7 +62,7 @@ export function InviteTableRow({
   onDelete,
   onSetMaxLeases,
 }: {
-  invite: InviteRow
+  token: TokenRow
   online: number
   pending: boolean
   onRevoke: () => void
@@ -73,28 +73,28 @@ export function InviteTableRow({
 }) {
   const [confirming, setConfirming] = useState<Confirmation | null>(null)
   const [editingMaxLeases, setEditingMaxLeases] = useState(false)
-  const active = invite.status === 'active'
-  const KindIcon = invite.kind === 'global' ? Users : User
+  const active = token.status === 'active'
+  const KindIcon = token.kind === 'global' ? Users : User
 
   return (
     <TableRow className={cn(!active && 'text-muted-foreground')}>
       <TableCell>
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className={cn('truncate font-medium', active && 'text-foreground')}>
-            {invite.label}
+            {token.label}
           </span>
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <KindIcon className="size-3.5" aria-hidden />
-            {INVITE_KIND_LABELS[invite.kind]}
+            <KindIcon className="size-3.5 shrink-0" aria-hidden />
+            {INVITE_KIND_LABELS[token.kind]}
             <span aria-hidden>·</span>
-            {invite.maxLeases === null ? 'sem limite' : `até ${invite.maxLeases} por vez`}
+            {token.maxLeases === null ? 'sem limite' : `até ${token.maxLeases} por vez`}
           </span>
         </div>
       </TableCell>
 
       <TableCell>
         <div className="flex items-center gap-3 tabular-nums">
-          <span>{invite.deviceCount}</span>
+          <span>{token.deviceCount}</span>
           {online > 0 ? (
             <span className="flex items-center gap-1.5 text-xs text-success">
               <StatusDot tone="online" />
@@ -105,7 +105,7 @@ export function InviteTableRow({
       </TableCell>
 
       <TableCell className="hidden text-muted-foreground tabular-nums sm:table-cell">
-        {invite.createdAt}
+        {token.createdAt}
       </TableCell>
 
       <TableCell className="text-right">
@@ -115,7 +115,7 @@ export function InviteTableRow({
               variant="ghost"
               size="icon-sm"
               disabled={pending}
-              aria-label={`Ações do token ${invite.label}`}
+              aria-label={`Ações do token ${token.label}`}
             >
               <Ellipsis aria-hidden />
             </Button>
@@ -152,7 +152,7 @@ export function InviteTableRow({
         >
           <AlertDialogContent>
             {confirming ? (
-              <ConfirmationText kind={confirming} label={invite.label} online={online} />
+              <ConfirmationText kind={confirming} label={token.label} online={online} />
             ) : null}
             <AlertDialogFooter>
               <AlertDialogCancel>Cancelar</AlertDialogCancel>
@@ -176,22 +176,22 @@ export function InviteTableRow({
               }}
             >
               <DialogHeader>
-                <DialogTitle>Limite de {invite.label}</DialogTitle>
+                <DialogTitle>Limite de {token.label}</DialogTitle>
                 <DialogDescription>
                   Quantos dispositivos podem usar o token ao mesmo tempo. Quem já está conectado não
                   cai; o limite vale para as próximas conexões.
                 </DialogDescription>
               </DialogHeader>
               <div className="flex flex-col gap-2">
-                <Label htmlFor={`max-leases-${invite.id}`}>Conexões simultâneas</Label>
+                <Label htmlFor={`max-leases-${token.id}`}>Conexões simultâneas</Label>
                 <Input
-                  id={`max-leases-${invite.id}`}
+                  id={`max-leases-${token.id}`}
                   name="maxLeases"
                   type="number"
                   inputMode="numeric"
                   min={1}
                   max={MAX_LEASES_LIMIT}
-                  defaultValue={invite.maxLeases ?? ''}
+                  defaultValue={token.maxLeases ?? ''}
                   placeholder="Sem limite"
                   autoFocus
                   className="sm:w-40"

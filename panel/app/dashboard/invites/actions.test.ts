@@ -57,7 +57,7 @@ describe('createInvite', () => {
   it('stores the invite with its kind and returns the connection token', async () => {
     const result = await createInvite(inviteForm())
 
-    expect(result).toMatchObject({ ok: true, message: 'Token v1 criado' })
+    expect(result).toMatchObject({ ok: true, message: 'Token criado' })
     expect(insertInvite).toHaveBeenCalledWith(
       expect.objectContaining({ label: 'turma A', kind: 'global', createdBy: 'admin' }),
     )
@@ -154,6 +154,19 @@ describe('revokeInvite and reactivateInvite', () => {
 
     expect(await revokeInvite('invite-1')).toEqual({ ok: false, error: 'Sem permissão.' })
     expect(revokeInviteOnServer).not.toHaveBeenCalled()
+  })
+})
+
+// The menu's v1 count and tab come from the panel's layout, not only from the page of the action.
+describe('revalidation', () => {
+  it.each([
+    ['revokeInvite', () => revokeInvite('inv1')],
+    ['reactivateInvite', () => reactivateInvite('inv1')],
+    ['deleteInvite', () => deleteInvite('inv1')],
+    ['setInviteMaxLeases', () => setInviteMaxLeases('inv1', '3')],
+  ])('refreshes every page of the panel and its menu after %s', async (_name, action) => {
+    await action()
+    expect(revalidatePath).toHaveBeenCalledExactlyOnceWith('/dashboard', 'layout')
   })
 })
 

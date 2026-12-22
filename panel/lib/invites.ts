@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { cache } from 'react'
 import { INVITE_KIND, INVITE_STATUS, type ValueOf } from './mongo-names'
 import type { ActionResult } from './action-result'
 import { actOnProvisiond, readProvisiond, writeProvisiond } from './provisiond'
@@ -85,6 +86,21 @@ export async function listRecentInvites(): Promise<Invite[]> {
     signupCount: invite.signup_count,
     expiresAt: invite.expires_at ? new Date(invite.expires_at) : null,
   }))
+}
+
+/** `null` when the database doesn't answer. One read serves the panel's layout and its page. */
+export const readInvites = cache(async (): Promise<Invite[] | null> => {
+  try {
+    return await listRecentInvites()
+  } catch (error) {
+    console.error('failed to list invites', error)
+    return null
+  }
+})
+
+/** The v1 invites; the others are signup links. */
+export function connectionTokens(invites: Invite[]): Invite[] {
+  return invites.filter((invite) => invite.code === null)
 }
 
 function invitePath(inviteId: string): string {
