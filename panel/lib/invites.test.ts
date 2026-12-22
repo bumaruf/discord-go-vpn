@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import invitesFixture from '../../testdata/contracts/panel-invites.json'
-import { deleteInvite, insertInvite, listRecentInvites, setInviteMaxLeases } from './invites'
+import {
+  deleteInvite,
+  insertInvite,
+  listRecentInvites,
+  setInviteMaxLeases,
+  v1Invites,
+} from './invites'
 import { actOnProvisiond, readProvisiond, writeProvisiond } from './provisiond'
 
 vi.mock('./provisiond', () => ({
@@ -142,5 +148,14 @@ describe('deleteInvite', () => {
   it('reports an invite that was already gone', async () => {
     vi.mocked(writeProvisiond).mockResolvedValue(false)
     expect(await deleteInvite('65f1a2b3c4d5e6f7a8b9c0d1')).toBe(false)
+  })
+})
+
+describe('v1Invites', () => {
+  it('leaves out the signup links, which have a code', async () => {
+    vi.mocked(readProvisiond).mockResolvedValue(invitesFixture)
+
+    const labels = v1Invites(await listRecentInvites()).map((invite) => invite.label)
+    expect(labels).toEqual(['Família', 'notebook da ana'])
   })
 })

@@ -31,15 +31,16 @@ export function deviceActionTexts(
   }
   return {
     block:
-      'Derruba a conexão e recusa as próximas até você desbloquear. O convite e os outros dispositivos dele continuam funcionando.',
+      'Derruba a conexão e recusa as próximas até você desbloquear.' +
+      (device.inviteId ? ' O token e os outros dispositivos dele continuam funcionando.' : ''),
     drops: 'A conexão dele cai na hora',
     cutOff: device.inviteId
       ? {
-          title: 'Revogar o convite',
+          title: 'Revogar o token',
           description:
-            'Tira o acesso de vez, de todos os dispositivos que entraram pelo mesmo convite. A revogação é feita na página de convites.',
-          href: ROUTES.invites.href,
-          label: 'Abrir convites',
+            'Tira o acesso de vez, de todos os dispositivos que entraram pelo mesmo token. A revogação é feita na aba Tokens.',
+          href: ROUTES.v1.href,
+          label: 'Abrir tokens',
         }
       : null,
   }

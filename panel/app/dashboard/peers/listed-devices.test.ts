@@ -62,6 +62,15 @@ describe('listedDevices', () => {
     ])
   })
 
+  it('takes the account from the peer when it adopted the device after the page was read', () => {
+    const [listed] = listedDevices(
+      [device('d1', '2026-09-01T00:00:00.000Z')],
+      [peer('lease-1', { device_id: 'd1', account_id: 'acc' })],
+    )
+
+    expect(listed).toMatchObject({ inviteId: 'invite', accountId: 'acc' })
+  })
+
   it('keeps a device with no peer, falling back to what the database last saw', () => {
     const [listed] = listedDevices([device('d1', '2026-09-01T00:00:00.000Z')], [])
 

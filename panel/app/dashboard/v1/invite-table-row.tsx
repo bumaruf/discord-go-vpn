@@ -55,7 +55,8 @@ type Confirmation = 'revoke' | 'delete'
 
 export function InviteTableRow({
   invite,
-  online,
+  devices,
+  dropped,
   pending,
   onRevoke,
   onReactivate,
@@ -63,10 +64,12 @@ export function InviteTableRow({
   onSetMaxLeases,
 }: {
   invite: InviteRow
-  online: number
+  devices: { total: number; online: number }
+  /** Leases that revoking the invite drops now. */
+  dropped: number
   pending: boolean
   onRevoke: () => void
-  /** Left out once the server refuses v1 tokens. */
+  /** Left out once the server refuses v1 invites. */
   onReactivate?: () => void
   onDelete: () => void
   onSetMaxLeases: (raw: string) => void
@@ -84,7 +87,7 @@ export function InviteTableRow({
             {invite.label}
           </span>
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <KindIcon className="size-3.5" aria-hidden />
+            <KindIcon className="size-3.5 shrink-0" aria-hidden />
             {INVITE_KIND_LABELS[invite.kind]}
             <span aria-hidden>·</span>
             {invite.maxLeases === null ? 'sem limite' : `até ${invite.maxLeases} por vez`}
@@ -94,11 +97,11 @@ export function InviteTableRow({
 
       <TableCell>
         <div className="flex items-center gap-3 tabular-nums">
-          <span>{invite.deviceCount}</span>
-          {online > 0 ? (
+          <span>{devices.total}</span>
+          {devices.online > 0 ? (
             <span className="flex items-center gap-1.5 text-xs text-success">
               <StatusDot tone="online" />
-              {online} {online === 1 ? 'conectado' : 'conectados'}
+              {devices.online} {devices.online === 1 ? 'conectado' : 'conectados'}
             </span>
           ) : null}
         </div>
@@ -152,7 +155,7 @@ export function InviteTableRow({
         >
           <AlertDialogContent>
             {confirming ? (
-              <ConfirmationText kind={confirming} label={invite.label} online={online} />
+              <ConfirmationText kind={confirming} label={invite.label} dropped={dropped} />
             ) : null}
             <AlertDialogFooter>
               <AlertDialogCancel>Cancelar</AlertDialogCancel>
@@ -214,16 +217,16 @@ export function InviteTableRow({
 function ConfirmationText({
   kind,
   label,
-  online,
+  dropped,
 }: {
   kind: Confirmation
   label: string
-  online: number
+  dropped: number
 }) {
-  const dropped =
-    online === 0
+  const effect =
+    dropped === 0
       ? 'Nenhum dispositivo está conectado por ele agora.'
-      : `${online === 1 ? 'O dispositivo conectado' : `Os ${online} dispositivos conectados`} por ele ${online === 1 ? 'cai' : 'caem'} na hora.`
+      : `${dropped === 1 ? 'O dispositivo conectado' : `Os ${dropped} dispositivos conectados`} por ele ${dropped === 1 ? 'cai' : 'caem'} na hora.`
 
   return (
     <AlertDialogHeader>
@@ -231,7 +234,7 @@ function ConfirmationText({
         {kind === 'delete' ? `Excluir o token ${label}?` : `Revogar o acesso de ${label}?`}
       </AlertDialogTitle>
       <AlertDialogDescription>
-        {dropped}{' '}
+        {effect}{' '}
         {kind === 'delete'
           ? 'O token deixa de funcionar e some desta lista; o histórico de uso dos dispositivos continua no painel. Não dá para desfazer.'
           : 'O token para de funcionar até você reativá-lo.'}

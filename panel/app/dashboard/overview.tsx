@@ -11,7 +11,8 @@ import {
   Waypoints,
   type LucideIcon,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import Link from 'next/link'
+import { Suspense, type ReactNode } from 'react'
 import { ChartNotice, DailyBars, NoUsageNotice, UsageTotals } from '@/components/charts/daily-bars'
 import { Throughput } from '@/components/charts/throughput'
 import { TrafficLegend } from '@/components/charts/traffic-series'
@@ -23,6 +24,9 @@ import type { UsageFromDatabase } from '@/lib/usage'
 import { usagePeriodPhrase, type UsagePeriod } from '@/lib/usage-period'
 import { formatRate, formatVolume } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { useRegistry } from './registry-provider'
+import { ROUTES, V1_ROUTES } from './routes'
+import { v1Usage } from './v1/v1-usage'
 
 const GB = 1024 ** 3
 
@@ -59,9 +63,14 @@ export function Overview({
           value={`${snapshot.online}`}
           unit={`de ${snapshot.active}`}
           footer={
-            snapshot.limit > 0
-              ? `Agora, com limite de ${snapshot.limit} simultâneos`
-              : 'Agora; limite não informado pelo servidor'
+            <>
+              {snapshot.limit > 0
+                ? `Agora, com limite de ${snapshot.limit} simultâneos`
+                : 'Agora; limite não informado pelo servidor'}
+              <Suspense fallback={null}>
+                <V1Share />
+              </Suspense>
+            </>
           }
         />
         <Kpi
@@ -123,6 +132,22 @@ export function Overview({
         </CardContent>
       </Card>
     </>
+  )
+}
+
+/** How many of the connected devices are on v1, while there is a v1 area to open. */
+function V1Share() {
+  const { snapshot } = useLiveState()
+  const v1 = v1Usage(useRegistry(), snapshot)
+  if (!v1.exists) return null
+
+  return (
+    <Link
+      href={V1_ROUTES.devices.href}
+      className="mt-1 block w-fit rounded underline underline-offset-3 hover:text-foreground"
+    >
+      {v1.online === 0 ? 'Nenhum' : v1.online} na {ROUTES.v1.title}
+    </Link>
   )
 }
 
@@ -225,7 +250,7 @@ function Kpi({
   iconClassName?: string
   value: string
   unit?: string
-  footer: string
+  footer: ReactNode
 }) {
   return (
     <Card className="gap-3">
@@ -242,7 +267,7 @@ function Kpi({
             </span>
           ) : null}
         </p>
-        <p className="text-xs text-muted-foreground">{footer}</p>
+        <div className="text-xs text-muted-foreground">{footer}</div>
       </CardContent>
     </Card>
   )

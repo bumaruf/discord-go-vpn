@@ -47,6 +47,39 @@ func (r *recorder) last(name string) (any, bool) {
 type fakeService struct {
 	conn     *control.Conn
 	requests chan control.Request
+	// restarted hands the app its next connection.
+	restarted chan *control.Conn
+}
+
+// serve returns the app's end of a new connection to s.
+func (s *fakeService) serve() *control.Conn {
+	ours, theirs := net.Pipe()
+	conn := control.NewConn(theirs)
+	s.conn = conn
+	go func() {
+		for {
+			var req control.Request
+			if conn.Receive(&req) != nil {
+				return
+			}
+			s.requests <- req
+		}
+	}()
+	return control.NewConn(ours)
+}
+
+// crash drops the connection, and waits for the app to see the service gone.
+func (s *fakeService) crash(t *testing.T, app *App) {
+	t.Helper()
+	_ = s.conn.Close()
+	eventually(t, func() bool { return app.State().Network.State == NetworkNoService })
+}
+
+// comeBack takes the app's next connection, in phase.
+func (s *fakeService) comeBack(t *testing.T, phase string) {
+	t.Helper()
+	s.restarted <- s.serve()
+	s.send(t, control.Event{Hello: &control.Hello{Phase: phase}})
 }
 
 func newApp(t *testing.T, settings Settings) (*App, *recorder, *fakeService) {
@@ -75,27 +108,19 @@ func startApp(t *testing.T, setup func(*App)) (*App, *recorder, *fakeService) {
 // openApp starts an app on a fake service of its own, with what an earlier one saved.
 func openApp(t *testing.T, setup func(*App)) (*App, *recorder, *fakeService) {
 	t.Helper()
-	ours, theirs := net.Pipe()
-	svc := &fakeService{conn: control.NewConn(theirs), requests: make(chan control.Request, 16)}
-	go func() {
-		for {
-			var req control.Request
-			if svc.conn.Receive(&req) != nil {
-				return
-			}
-			svc.requests <- req
-		}
-	}()
+	svc := &fakeService{requests: make(chan control.Request, 16), restarted: make(chan *control.Conn, 1)}
+	svc.restarted <- svc.serve()
 	rec := &recorder{}
 	app := New(rec, nil)
 	setup(app)
-	dialed := false
+	app.serviceRetry = 10 * time.Millisecond
 	app.dial = func() (*control.Conn, error) {
-		if dialed {
+		select {
+		case conn := <-svc.restarted:
+			return conn, nil
+		default:
 			return nil, fmt.Errorf("gone")
 		}
-		dialed = true
-		return control.NewConn(ours), nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)

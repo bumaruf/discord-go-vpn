@@ -115,14 +115,14 @@ func (a *App) followService(ctx context.Context) {
 		stoppedBefore = stopped
 		a.network = Network{State: NetworkNoService}
 		a.discord = Discord{Phase: control.PhaseIdle, Label: statustext.StateLabel(supervisor.StateStopped)}
-		a.connectSent = false
+		a.connectSent, a.discordRestored = false, false
 		a.pairs = nil
 		a.mu.Unlock()
 		a.endTransfers(transferflow.ErrServiceGone)
 		a.publish()
 		select {
 		case <-ctx.Done():
-		case <-time.After(serviceRetry):
+		case <-time.After(a.serviceRetry):
 		}
 	}
 }
