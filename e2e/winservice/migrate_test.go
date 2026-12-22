@@ -3,15 +3,21 @@
 package winservice
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/windows/registry"
+	"golang.org/x/sys/windows/svc"
+
+	"github.com/bumaruf/discord-go-vpn/internal/servicemove"
 )
 
 const (
@@ -50,6 +56,48 @@ func TestV1ExeOpenedByHand(t *testing.T) {
 			mc.startsWithSession(t)
 		})
 	}
+}
+
+// TestV1ExeOpenedWhileItsServiceMoves is v1.1.4, whose service comes back by itself after
+// updating, with the person opening govpn.exe at that moment: both wait for the lock this test
+// holds and then race for it. Whoever wins, no one fails and only the install is left.
+func TestV1ExeOpenedWhileItsServiceMoves(t *testing.T) {
+	mc := newMachine(t)
+	downloads := t.TempDir()
+	t.Cleanup(mc.clean)
+	exe := v1Layout(t, downloads)
+	release, err := servicemove.TryLock(filepath.Join(filepath.Dir(mc.dir), servicemove.LockFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlock := sync.OnceFunc(release)
+	defer unlock()
+	install(t, mc.m, "govpn", exe)
+	// An install holding the lock stops the service that waits for it.
+	time.Sleep(2 * time.Second)
+	if stop(mc.m, "govpn"); state(mc.m, "govpn") != svc.Stopped {
+		t.Fatal("govpn doesn't stop while it waits for the lock")
+	}
+	restart(t, mc.m, "govpn")
+	var out bytes.Buffer
+	opened := exec.Command(exe, "--hidden")
+	opened.Stdout, opened.Stderr = &out, &out
+	if err := opened.Start(); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(5 * time.Second)
+	if exists(mc.m, "shade") {
+		t.Error("shade was registered while another process held the lock")
+	}
+	unlock()
+
+	if err := opened.Wait(); err != nil {
+		t.Errorf("govpn.exe opened by hand: %v\n%s", err, out.String())
+	}
+	serving(t, mc.m)
+	waitFor(t, "govpn gone", func() bool { return !exists(mc.m, "govpn") })
+	mc.installed(t)
+	onlyTheInstall(t, downloads)
 }
 
 // startsWithSession opens the window from the install, as the Start menu does, and checks

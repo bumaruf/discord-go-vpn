@@ -15,6 +15,9 @@ import (
 type Moving struct {
 	// Exe is this executable; Installed is the install's.
 	Exe, Installed string
+	// Lock waits for whoever is installing, moving or removing the service. The install's own
+	// service never takes it: the holder waits for that service to answer.
+	Lock func() (release func(), err error)
 	// Move is servicemove.Mover.Move, true once the current service took over.
 	Move func() (bool, error)
 	// RemoveOldFolder is servicemove.Mover.RemoveLeftovers.
@@ -31,6 +34,11 @@ func (m Moving) Run() (bool, error) {
 		m.RemoveOldFolder()
 		return false, nil
 	}
+	release, err := m.Lock()
+	if err != nil {
+		return false, err
+	}
+	defer release()
 	moved, err := m.Move()
 	if !moved {
 		return false, err
