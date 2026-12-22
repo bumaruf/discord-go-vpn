@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { api, errorText, type Room } from '../api'
 import { Button } from './Button'
+import { ErrorLine } from './ErrorLine'
 import { Modal } from './Modal'
 import { toast } from './toast'
 
@@ -40,11 +41,10 @@ export function RoomLeave({ room, onLeft, onClose }: { room: Room; onLeft: () =>
         </>
       }
     >
-      {error && (
-        <p role="alert" className="text-[13px] leading-[18px] text-danger">
-          {error}
-        </p>
-      )}
+      <p className="text-[13px] leading-[18px] text-muted-foreground">
+        Você deixa de ter um IP nela. Quem está lá vê que você saiu.
+      </p>
+      <ErrorLine>{error}</ErrorLine>
     </Modal>
   )
 }
