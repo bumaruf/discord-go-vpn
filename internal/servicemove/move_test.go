@@ -73,15 +73,17 @@ type world struct {
 	scm     *fakeSCM
 	mover   *Mover
 	answers bool
+	// version is the release shade answers with.
+	version string
 	plan    Plan
 }
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	w := &world{dir: t.TempDir(), scm: newSCM("govpn"), answers: true}
+	w := &world{dir: t.TempDir(), scm: newSCM("govpn"), answers: true, version: "v2.1.0"}
 	w.mover = &Mover{
 		SCM: w.scm, Version: "v2.1.0", Wait: 50 * time.Millisecond,
-		Answers: func() bool { return w.answers && w.scm.running["shade"] },
+		Answers: func() (string, bool) { return w.version, w.answers && w.scm.running["shade"] },
 	}
 	old := filepath.Join(w.dir, "Go VPN", "govpn.exe")
 	write(t, old, "new binary")
@@ -176,7 +178,7 @@ func TestMoveDoesNothingWithoutTheOldServiceOrInDev(t *testing.T) {
 
 func TestInstallReplacesTheOldServiceOnlyOnceTheNewAnswers(t *testing.T) {
 	w := newWorld(t)
-	if err := w.mover.Install(w.plan); err != nil {
+	if err := w.mover.Install(w.plan, false); err != nil {
 		t.Fatal(err)
 	}
 	// The old service, running this release, holds the new pipe too: it stops first.
@@ -187,7 +189,7 @@ func TestInstallReplacesTheOldServiceOnlyOnceTheNewAnswers(t *testing.T) {
 
 	w = newWorld(t)
 	w.answers = false
-	if err := w.mover.Install(w.plan); err == nil {
+	if err := w.mover.Install(w.plan, false); err == nil {
 		t.Fatal("Install succeeded")
 	}
 	if !w.scm.Exists("govpn") || !w.scm.running["govpn"] || w.scm.Exists("shade") {
@@ -195,6 +197,54 @@ func TestInstallReplacesTheOldServiceOnlyOnceTheNewAnswers(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Dir(w.plan.To.Exe)); !os.IsNotExist(err) {
 		t.Error("new folder left behind")
+	}
+}
+
+// The person opened govpn.exe, or ran the installer, while the old service moved: the install
+// starts from whatever that move left when its lock came free, by finishing or by dying.
+func TestInstallAfterWaitingForAnotherProcess(t *testing.T) {
+	for name, c := range map[string]struct {
+		services     []string
+		shadeStopped bool
+		version      string
+		want         []string
+	}{
+		"the move finished": {
+			services: []string{"shade"}, version: "v2.1.0",
+		},
+		"the move finished, with govpn still stopping": {
+			services: []string{"govpn", "shade"}, version: "v2.1.0",
+			want: []string{"stop govpn", "delete govpn"},
+		},
+		"it died before shade started": {
+			services: []string{"govpn", "shade"}, shadeStopped: true,
+			want: []string{"stop govpn", "stop shade", "start shade", "delete govpn"},
+		},
+		"it failed and undid shade": {
+			services: []string{"govpn"},
+			want:     []string{"stop govpn", "create shade", "start shade", "delete govpn"},
+		},
+		"it installed another release": {
+			services: []string{"shade"}, version: "v2.0.0",
+			want: []string{"stop shade", "start shade"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.scm = newSCM(c.services...)
+			w.scm.running["shade"] = w.scm.Exists("shade") && !c.shadeStopped
+			w.mover.SCM = w.scm
+			w.version = c.version
+			if err := w.mover.Install(w.plan, true); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(w.scm.calls, c.want) {
+				t.Errorf("calls = %q, want %q", w.scm.calls, c.want)
+			}
+			if !w.scm.running["shade"] || w.scm.Exists("govpn") {
+				t.Errorf("services = %v, running = %v", w.scm.services, w.scm.running)
+			}
+		})
 	}
 }
 
@@ -225,7 +275,7 @@ func TestReinstallRestartsTheCurrentServiceWithTheNewBinary(t *testing.T) {
 	w.scm = newSCM("shade")
 	w.mover.SCM = w.scm
 	write(t, w.plan.To.Exe, "old binary")
-	if err := w.mover.Install(w.plan); err != nil {
+	if err := w.mover.Install(w.plan, false); err != nil {
 		t.Fatal(err)
 	}
 	if want := []string{"stop shade", "start shade"}; !slices.Equal(w.scm.calls, want) {
@@ -243,7 +293,7 @@ func TestFailedReinstallKeepsTheCurrentService(t *testing.T) {
 			w.scm = newSCM("shade")
 			w.scm.failOn = step
 			w.mover.SCM = w.scm
-			if err := w.mover.Install(w.plan); err == nil {
+			if err := w.mover.Install(w.plan, false); err == nil {
 				t.Fatal("Install succeeded")
 			}
 			if !w.scm.Exists("shade") || slices.Contains(w.scm.calls, "delete shade") {
@@ -266,7 +316,7 @@ func TestFailedInstallStartsTheOldServiceAgain(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
 			breakIt(w)
-			if err := w.mover.Install(w.plan); err == nil {
+			if err := w.mover.Install(w.plan, false); err == nil {
 				t.Fatal("Install succeeded")
 			}
 			if !w.scm.Exists("govpn") || !w.scm.running["govpn"] || w.scm.Exists("shade") {
@@ -282,7 +332,7 @@ func TestFailedInstallStartsTheOldServiceAgain(t *testing.T) {
 func TestInstallTouchesNothingWhenTheOldServiceWontStopOrTheCopyFails(t *testing.T) {
 	w := newWorld(t)
 	w.scm.failOn = "stop govpn"
-	if err := w.mover.Install(w.plan); err == nil {
+	if err := w.mover.Install(w.plan, false); err == nil {
 		t.Fatal("Install succeeded")
 	}
 	if w.scm.Exists("shade") || !w.scm.running["govpn"] || slices.Contains(w.scm.calls, "create shade") {
@@ -291,7 +341,7 @@ func TestInstallTouchesNothingWhenTheOldServiceWontStopOrTheCopyFails(t *testing
 
 	w = newWorld(t)
 	w.plan.Source = filepath.Join(w.dir, "missing.exe")
-	if err := w.mover.Install(w.plan); err == nil {
+	if err := w.mover.Install(w.plan, false); err == nil {
 		t.Fatal("Install succeeded")
 	}
 	if len(w.scm.calls) != 0 {
@@ -306,7 +356,7 @@ func TestFailedInstallReportsAnOldServiceThatWontStartAgain(t *testing.T) {
 	w := newWorld(t)
 	w.answers = false
 	w.scm.failOn = "start govpn"
-	err := w.mover.Install(w.plan)
+	err := w.mover.Install(w.plan, false)
 	if err == nil || !strings.Contains(err.Error(), "start govpn") {
 		t.Errorf("Install = %v", err)
 	}
@@ -316,7 +366,7 @@ func TestInstallOverBothServices(t *testing.T) {
 	w := newWorld(t)
 	w.scm = newSCM("govpn", "shade")
 	w.mover.SCM = w.scm
-	if err := w.mover.Install(w.plan); err != nil {
+	if err := w.mover.Install(w.plan, false); err != nil {
 		t.Fatal(err)
 	}
 	if want := []string{"stop govpn", "stop shade", "start shade", "delete govpn"}; !slices.Equal(w.scm.calls, want) {

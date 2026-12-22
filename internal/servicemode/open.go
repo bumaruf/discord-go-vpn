@@ -27,7 +27,7 @@ func (o Opening) Here(args []string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if !o.installed() {
+	if !o.installed(here) {
 		if err := o.Install(); err != nil {
 			return false, err
 		}
@@ -45,8 +45,9 @@ func (o Opening) Here(args []string) (bool, error) {
 }
 
 // installed needs the service under the current name: the old one is a v1 install, which
-// installing moves.
-func (o Opening) installed() bool {
+// installing moves. With both, a move is under way or was cut short, and may still undo the
+// install: opened from elsewhere, installing waits for it and finishes it, before Exe goes.
+func (o Opening) installed(here bool) bool {
 	_, err := os.Stat(o.Installed)
-	return err == nil && o.Services.Exists(servicemove.Name)
+	return err == nil && o.Services.Exists(servicemove.Name) && (here || !o.Services.Exists(servicemove.LegacyName))
 }

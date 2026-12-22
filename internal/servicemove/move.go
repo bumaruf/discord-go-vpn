@@ -23,7 +23,8 @@ const (
 // Names are both, the current one first.
 var Names = []string{Name, LegacyName}
 
-// SCM is the part of the Service Control Manager a move drives.
+// SCM is the part of the Service Control Manager a move drives. Starting a running service,
+// and stopping or deleting one that is gone, succeed: another process may have just done it.
 type SCM interface {
 	Exists(name string) bool
 	Create(s Service) error
@@ -53,8 +54,8 @@ type Plan struct {
 
 type Mover struct {
 	SCM SCM
-	// Answers reports whether To answers on its pipe.
-	Answers func() bool
+	// Answers reports whether To answers on its pipe, and the release it runs.
+	Answers func() (version string, ok bool)
 	Wait    time.Duration
 	// Version is the running release; "dev" never moves.
 	Version string
@@ -91,14 +92,19 @@ func (m *Mover) Move(p Plan) (moved bool, err error) {
 
 // Install is the person's install: it puts To in place, replacing a running
 // To or From. From, running this release, holds To's pipe too, so it stops
-// first and starts again if To fails.
-func (m *Mover) Install(p Plan) error {
+// first and starts again if To fails. waited says another process installed or
+// moved until now (Acquire): a To it left serving this release stays as it is.
+func (m *Mover) Install(p Plan, waited bool) error {
 	fresh := !m.SCM.Exists(p.To.Name)
-	if err := CopyBinary(p.Source, p.To.Exe); err != nil {
-		if fresh {
-			m.undo(p)
+	version, answers := m.Answers()
+	done := waited && !fresh && answers && version == m.Version
+	if !done {
+		if err := CopyBinary(p.Source, p.To.Exe); err != nil {
+			if fresh {
+				m.undo(p)
+			}
+			return err
 		}
-		return err
 	}
 	old := m.SCM.Exists(p.From)
 	if old {
@@ -106,7 +112,7 @@ func (m *Mover) Install(p Plan) error {
 			return err
 		}
 	}
-	if err := m.bringUp(p, true); err != nil {
+	if err := m.bringUp(p, !done); err != nil {
 		if old {
 			err = errors.Join(err, m.SCM.Start(p.From))
 		}
@@ -151,19 +157,21 @@ func (m *Mover) start(p Plan, restart bool) error {
 			return err
 		}
 	}
-	if !m.Answers() {
+	if _, ok := m.Answers(); !ok {
 		if err := m.SCM.Start(p.To.Name); err != nil {
 			return err
 		}
 	}
 	deadline := time.Now().Add(m.Wait)
-	for !m.Answers() {
+	for {
+		if _, ok := m.Answers(); ok {
+			return nil
+		}
 		if time.Now().After(deadline) {
 			return fmt.Errorf("o serviço %s não respondeu", p.To.Name)
 		}
 		time.Sleep(m.Wait / 20)
 	}
-	return nil
 }
 
 func (m *Mover) undo(p Plan) {
