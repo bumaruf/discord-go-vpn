@@ -2,10 +2,10 @@
 import RELEASE_FILES from './release-files.json'
 
 /** The newest release on GitHub, the one the auto-update reads too, with the files of every system. */
-export const LATEST_RELEASE_URL = 'https://github.com/bumaruf/discord-go-vpn/releases/latest'
+export const LATEST_RELEASE_URL = 'https://github.com/bumaruf/shade/releases/latest'
 
 const INSTALL_COMMAND =
-  'curl -fsSL https://raw.githubusercontent.com/bumaruf/discord-go-vpn/main/install.sh | sudo sh'
+  'curl -fsSL https://raw.githubusercontent.com/bumaruf/shade/main/install.sh | sudo sh'
 
 export type LinuxPackage = {
   format: keyof typeof RELEASE_FILES.linuxPackages

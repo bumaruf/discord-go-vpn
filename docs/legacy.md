@@ -11,7 +11,7 @@ ele só continua no código onde abaixo diz (a pasta antiga do Program Files e a
 regras de firewall e NRPT), e a checagem `make check-names` (parte do `make lint`)
 recusa um "Go VPN" novo fora desses pontos.
 
-Não mudam de nome: o repositório, o módulo Go, a imagem no ghcr, o Worker, as
+Não mudam de nome: o módulo Go, a imagem no ghcr, o Worker, as
 coleções do Mongo, o `applicationId` do Android, o prefixo `dgv1_`, os domínios
 e os nomes internos que ninguém lê (variáveis `VPN_*`, arquivos de trava, a
 classe da janela e da bandeja, o namespace e o túnel do Discord, o arquivo
@@ -36,6 +36,7 @@ temporário `govpn.conf` e o `ProgramName` do registro do app no Windows).
 | regra de firewall e regra NRPT `Go VPN salas` (Windows) | `Shade salas` | Ao subir as salas, o programa remove as regras com os dois nomes. Ao descer, remove a NRPT com os dois nomes. |
 | app `govpn-app`, `shade-app` ao lado do binário (Linux), `govpn-app.exe`, `shade-app.exe` (Windows) | o próprio `shade`/`shade.exe`, que é a janela e o serviço | Não é mais atualizado: o `update.json` da v2 não tem as chaves `GOOS/GOARCH/app`, que o app da `v1.1.3` lê, então ele fica na versão que tem. No Linux, o `shade system install` remove o `shade-app`, e a troca de uma instalação `govpn` remove o `govpn-app`; no Windows, a migração do `govpn.exe` o remove. |
 | arquivos da release `govpn`, `govpn.exe`, `govpn-arm64.exe`, `govpn.apk` | `shade-linux-amd64`, `shade-windows-amd64.exe`, `shade-windows-arm64.exe`, `shade.apk` | O `update.json` é chaveado pela plataforma e dá o nome do arquivo, então a `v1.1.3` baixa o executável novo pela mesma chave e o arquivo no disco mantém o nome. O `install.sh` procura `shade-linux-amd64` e, sem ele, `govpn`, para as releases antigas. `govpn-app*` e `govpn-arm64` não têm sucessor: a janela é o executável, e o Linux arm64 fica na v1 (o `install.sh` o busca na `v1.1.3`). |
+| repositório `bumaruf/discord-go-vpn` | `bumaruf/shade` | O GitHub redireciona o endereço antigo, inclusive o de `releases/latest/download` que o atualizador da v1 lê. **Nunca crie outro repositório com o nome antigo**: isso acaba com o redirecionamento e as v1 instaladas param de se atualizar. |
 
 ## Programa: `discord-go-vpn` → `govpn` (v2.0)
 

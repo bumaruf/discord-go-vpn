@@ -16,7 +16,7 @@ import (
 	"golang.org/x/net/html"
 )
 
-var downloadLink = regexp.MustCompile(`https://github\.com/bumaruf/discord-go-vpn/releases/latest/download/([^"'\s<>]+)`)
+var downloadLink = regexp.MustCompile(`https://github\.com/bumaruf/shade/releases/latest/download/([^"'\s<>]+)`)
 
 // pageDownloads lists the file names every file in public/ links to.
 func pageDownloads(t *testing.T) []string {

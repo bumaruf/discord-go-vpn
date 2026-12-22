@@ -11,7 +11,7 @@
 # old names (docs/legacy.md). Linux arm64 stays on v1 ($V1_RELEASE): no v2
 # release builds it.
 #
-#   curl -fsSL https://raw.githubusercontent.com/bumaruf/discord-go-vpn/main/install.sh | sudo sh
+#   curl -fsSL https://raw.githubusercontent.com/bumaruf/shade/main/install.sh | sudo sh
 #
 # Options (after "sh -s --" when piped):
 #   --user NAME      whose Discord the tunnel carries (default: who ran sudo)
@@ -20,7 +20,7 @@
 #   --purge          with --uninstall, the saved token too
 set -eu
 
-REPO=bumaruf/discord-go-vpn
+REPO=bumaruf/shade
 V1_RELEASE=v1.1.3
 SHADE=/opt/shade/shade
 

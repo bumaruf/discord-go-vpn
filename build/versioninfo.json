@@ -17,7 +17,7 @@
     "OriginalFilename": "shade.exe",
     "ProductName": "Shade",
     "ProductVersion": "1.0.0.0",
-    "Comments": "https://github.com/bumaruf/discord-go-vpn"
+    "Comments": "https://github.com/bumaruf/shade"
   },
   "VarFileInfo": {
     "Translation": { "LangID": "0416", "CharsetID": "04B0" }

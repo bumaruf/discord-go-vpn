@@ -58,7 +58,7 @@ Android; a lógica fica no Go.
 
 ## Instalando
 
-1. Baixe o `shade.apk` da [release mais recente](https://github.com/bumaruf/discord-go-vpn/releases/latest),
+1. Baixe o `shade.apk` da [release mais recente](https://github.com/bumaruf/shade/releases/latest),
    ou compile (abaixo).
 2. Abra o arquivo no celular e permita a instalação de apps dessa origem quando
    o Android pedir.
