@@ -1,5 +1,5 @@
 import { Check, Copy, Link2, LogOut, Pencil, Settings2 } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Member, Room, State } from '../api'
 import { Avatar } from '../components/Avatar'
 import { Button, IconButton } from '../components/Button'
@@ -11,19 +11,18 @@ import { RoomSwitch, switchTextColor } from '../components/RoomSwitch'
 import { toast } from '../components/toast'
 import { useCopy } from '../components/useCopy'
 import { invitationText, memberStatuses, myAddress, nameTaken, roomConnection, roomHeading, serviceDown, type MemberStatus } from '../rooms'
-import { othersOnline } from '../summary'
 
 /** A room: this PC's address in it, and who is there and how this PC reaches them. */
 export function RoomView({
   state,
   room,
-  reload,
+  onChanged,
   onGone,
   onRename,
 }: {
   state: State
   room: Room
-  reload: () => void
+  onChanged: (room: Room) => void
   /** The person left the room or deleted it. */
   onGone: () => void
   /** Goes to where the person changes their nickname. */
@@ -32,6 +31,8 @@ export function RoomView({
   const [dialog, setDialog] = useState<'' | 'manage' | 'leave'>('')
   const [switchError, setSwitchError] = useState('')
   const { copied, copy } = useCopy()
+  // Outlives the drawer, which may close and open again with a change on its way.
+  const changes = useRef(Promise.resolve())
 
   const me = state.account.id
   const owner = room.owner_id === me
@@ -91,20 +92,9 @@ export function RoomView({
             <MemberRow key={m.account_id} member={m} self={m.account_id === me} status={statuses[i]} />
           ))}
         </ul>
-        {!othersOnline(room, me) && (
-          <div className="mt-1.5 flex flex-none animate-enter items-center justify-between gap-3 rounded-xl border border-dashed border-line-control px-4 py-3.5">
-            <span className="flex flex-col">
-              <span className="font-medium">Ninguém mais online agora</span>
-              <span className="text-xs text-faint">Mande o convite para chamar a galera.</span>
-            </span>
-            <Button variant="outline" size="sm" onClick={invite}>
-              Copiar convite
-            </Button>
-          </div>
-        )}
       </div>
 
-      {dialog === 'manage' && owner && <RoomManage room={room} onChanged={reload} onDeleted={onGone} onClose={close} />}
+      {dialog === 'manage' && owner && <RoomManage room={room} queue={changes} onChanged={onChanged} onDeleted={onGone} onClose={close} />}
       {dialog === 'leave' && !owner && <RoomLeave room={room} onLeft={onGone} onClose={close} />}
     </section>
   )
