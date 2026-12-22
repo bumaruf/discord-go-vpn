@@ -740,6 +740,7 @@ internal/provisiond/   o servidor de acessos por dentro: leases, convites, métr
 internal/rooms/        a interface das salas (shade0) com wireguard-go
 internal/roomsupervisor/ mantém a conexão de sala de pé, segue as mudanças de sala e reconecta
 internal/routing/      os modos de rota (netns, wiresock)
+internal/sharelink/    o envio por link: manda um arquivo a um navegador por WebRTC (experimental)
 internal/service/      o serviço: segura o túnel com privilégio, atualiza e atende o app
 internal/servicemode/  a entrada do serviço (`shade service`), a mesma no shade do Linux e no shade.exe
 internal/sysinstall/   a instalação do Linux (unidade, /opt, menu) e a troca de uma instalação de nome antigo

@@ -1,0 +1,27 @@
+{
+  "file": {
+    "type": "file",
+    "name": "trailer final.mp4",
+    "size": 891289600,
+    "connection": "internet_ipv4"
+  },
+  "start": {
+    "type": "start",
+    "browser": "Chrome 143, Windows"
+  },
+  "ack": {
+    "type": "ack",
+    "bytes": 4194304
+  },
+  "end": {
+    "type": "end",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "done": {
+    "type": "done"
+  },
+  "stop": {
+    "type": "stop",
+    "reason": "cancelled"
+  }
+}

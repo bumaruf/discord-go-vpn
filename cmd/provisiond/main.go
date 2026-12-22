@@ -21,6 +21,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/config"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/httpapi"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/lease"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/links"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/live"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/mail"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/metrics"
@@ -135,6 +136,8 @@ func main() {
 		}
 	}
 
+	shareLinks := links.New(time.Now)
+
 	log.Printf("provisiond up on %s, interface %s", *listen, *iface)
 	log.Printf("certificate fingerprint (the panel's PROVISIOND_FINGERPRINT):\n  %s", fingerprint)
 
@@ -155,6 +158,7 @@ func main() {
 			RoomConnections: roomConns,
 			RoomEvents:      roomEvents,
 			Transfers:       transferService,
+			Links:           shareLinks,
 			AdminData:       adminData(db),
 			Settings:        limits,
 			RoomsEndpoint:   *roomsEndpoint,
@@ -169,6 +173,7 @@ func main() {
 	}
 	srv.RegisterOnShutdown(hub.Close)
 	srv.RegisterOnShutdown(roomEvents.Close)
+	srv.RegisterOnShutdown(shareLinks.Close)
 	svc := &service{
 		http:            srv,
 		listen:          func() error { return srv.ListenAndServeTLS(*certFile, *keyFile) },

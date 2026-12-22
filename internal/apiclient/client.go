@@ -152,7 +152,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 	if err := checkStatus(resp); err != nil {
 		return err
 	}
-	if out == nil {
+	if out == nil || resp.StatusCode == http.StatusNoContent {
 		return nil
 	}
 	return json.NewDecoder(io.LimitReader(resp.Body, maxReplyBody)).Decode(out)
