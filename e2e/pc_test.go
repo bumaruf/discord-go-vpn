@@ -186,14 +186,30 @@ func (p *pc) roomsUp(t *testing.T, session string) *controlClient {
 // start runs a command inside the pc.
 func (p *pc) start(t *testing.T, name string, args ...string) (*exec.Cmd, *syncBuffer) {
 	t.Helper()
-	out := &syncBuffer{}
 	cmd := exec.Command("ip", append([]string{"netns", "exec", p.netns, name}, args...)...)
+	return cmd, startCmd(t, cmd)
+}
+
+// startCmd runs cmd until the test ends and returns its output.
+func startCmd(t *testing.T, cmd *exec.Cmd) *syncBuffer {
+	t.Helper()
+	out := &syncBuffer{}
 	cmd.Stdout, cmd.Stderr = out, out
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
-	return cmd, out
+	return out
+}
+
+// ip is what the ip command prints in the pc.
+func (p *pc) ip(t *testing.T, args ...string) string {
+	t.Helper()
+	out, err := exec.Command("ip", append([]string{"-n", p.netns}, args...)...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("ip %s in pc %d: %v\n%s", strings.Join(args, " "), p.n, err, out)
+	}
+	return string(out)
 }
 
 // reach checks that from reaches to's addr over TCP.

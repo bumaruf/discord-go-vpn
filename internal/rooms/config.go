@@ -75,6 +75,10 @@ func Routes(addresses []netip.Prefix) []netip.Prefix {
 	return out
 }
 
+// TakesBroadcasts says whether 255.255.255.255 goes to the rooms instead of the PC's own LAN:
+// only with an address in some room, which a transfer's pair is not.
+func (c Config) TakesBroadcasts() bool { return len(Routes(c.Addresses)) > 0 }
+
 // uapiDelta writes the UAPI that takes a device configured with prev to next
 // without touching peers that stay, so their sessions survive a room change.
 func uapiDelta(prev, next Config, resolve func(string) (string, error)) (string, error) {

@@ -28,20 +28,14 @@ func syncAddresses(name string, add, remove []netip.Prefix) error {
 			return err
 		}
 	}
-	if len(remove) > 0 {
-		// The kernel drops the interface's routes along with its last address, as when a
-		// transfer ends with no room on.
-		return routeSpecial(name)
-	}
 	return nil
 }
 
-// routeSpecial sends the room DNS address, limited broadcasts and the pair
-// addresses into the interface: none is in a room's /24, and without the route
-// a game's 255.255.255.255 discovery leaves by the default route only.
-func routeSpecial(name string) error {
-	for _, dst := range []string{DNSAddress.String() + "/32", limitedBroadcast.String() + "/32", PairRange.String()} {
-		if err := ip("route", "replace", dst, "dev", name); err != nil {
+func openRoutes(name string) error { return syncRoutes(name, false) }
+
+func syncRoutes(name string, broadcasts bool) error {
+	for _, args := range linuxRouteCommands(name, broadcasts) {
+		if err := ip(args...); err != nil {
 			return err
 		}
 	}

@@ -29,16 +29,17 @@ func syncAddresses(name string, add, remove []netip.Prefix) error {
 	return nil
 }
 
-// routeSpecial sends the room DNS address and the pair addresses into the interface, and gives it the
-// lowest metric: Windows sends 255.255.255.255 only out of the interface with
-// the lowest one, which is how games' LAN discovery reaches the rooms.
-func routeSpecial(name string) error {
-	for _, dst := range []string{DNSAddress.String() + "/32", PairRange.String()} {
-		if err := netsh("interface", "ipv4", "add", "route", dst, name, "store=active"); err != nil {
+func openRoutes(name string) error {
+	for _, args := range windowsOpenCommands(name) {
+		if err := netsh(args...); err != nil {
 			return err
 		}
 	}
-	return netsh("interface", "ipv4", "set", "interface", name, "metric=1", "store=active")
+	return nil
+}
+
+func syncRoutes(name string, broadcasts bool) error {
+	return netsh(windowsMetricCommand(name, broadcasts)...)
 }
 
 func allowMembers(name string) error { return powershell(allowMembersScript(name)) }
