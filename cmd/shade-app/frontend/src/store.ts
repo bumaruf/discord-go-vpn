@@ -20,8 +20,9 @@ export type RoomList = {
   rooms: Room[] | null
   error: string
   reload: () => void
-  /** Shows a room as the server just answered it, or stops showing one just left, before the list says so. */
-  put: (room: Room) => void
+  /** Shows a room just created, joined or changed, or stops showing one just left, before the server's list says so. */
+  add: (room: Room) => void
+  update: (room: Room) => void
   remove: (id: string) => void
 }
 
@@ -49,11 +50,8 @@ export function useRooms(enabled: boolean): RoomList {
     },
     [reload],
   )
-  const put = useCallback(
-    (room: Room) =>
-      change((list) => (list.some((r) => r.id === room.id) ? list.map((r) => (r.id === room.id ? room : r)) : [...list, room])),
-    [change],
-  )
+  const add = useCallback((room: Room) => change((list) => (list.some((r) => r.id === room.id) ? list : [...list, room])), [change])
+  const update = useCallback((room: Room) => change((list) => list.map((r) => (r.id === room.id ? room : r))), [change])
   const remove = useCallback((id: string) => change((list) => list.filter((r) => r.id !== id)), [change])
 
   useEffect(() => {
@@ -68,5 +66,5 @@ export function useRooms(enabled: boolean): RoomList {
       setError('')
     }
   }, [enabled, reload])
-  return { rooms, error, reload, put, remove }
+  return { rooms, error, reload, add, update, remove }
 }

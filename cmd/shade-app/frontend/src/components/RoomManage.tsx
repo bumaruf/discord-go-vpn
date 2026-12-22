@@ -1,5 +1,5 @@
 import { RefreshCw, Trash2 } from 'lucide-react'
-import { useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { api, errorText, type Member, type Room } from '../api'
 import { showCode } from '../format'
 import { memberStatus } from '../rooms'
@@ -24,11 +24,14 @@ const unchangedLimit = 0
 /** What the owner changes in a room: its name, limit and code, who is in it, and deleting it. */
 export function RoomManage({
   room,
+  queue,
   onChanged,
   onDeleted,
   onClose,
 }: {
   room: Room
+  /** The changes on their way: one at a time, or the server, which writes the whole room, could undo one with another. */
+  queue: RefObject<Promise<void>>
   onChanged: (room: Room) => void
   onDeleted: () => void
   onClose: () => void
@@ -41,14 +44,13 @@ export function RoomManage({
   const [pending, setPending] = useState<Save | null>(null)
   const waits = (save: Save) => pending !== null && pending !== save
 
-  // The limit just chosen, until its answer.
+  // The limit just chosen, until the last choice is answered.
   const [chosenLimit, setChosenLimit] = useState<number | null>(null)
+  const lastChoice = useRef(0)
 
   const others = room.members.filter((m) => m.account_id !== room.owner_id)
   const newName = name.trim()
 
-  // One at a time, or the server, which writes the whole room, could undo one save with another.
-  const queue = useRef(Promise.resolve())
   function enqueue(of: Save, save: () => Promise<void>): Promise<void> {
     queue.current = queue.current.then(async () => {
       setError(null)
@@ -90,12 +92,12 @@ export function RoomManage({
   function saveLimit(limit: number) {
     if (pending) return
     setChosenLimit(limit)
+    const choice = ++lastChoice.current
     enqueue('limit', async () => {
       try {
         onChanged(await api.updateRoom(room.id, unchangedName, limit))
       } finally {
-        // Unless another was chosen meanwhile.
-        setChosenLimit((chosen) => (chosen === limit ? null : chosen))
+        if (choice === lastChoice.current) setChosenLimit(null)
       }
       toast(`Limite: até ${limit} pessoas`)
     })

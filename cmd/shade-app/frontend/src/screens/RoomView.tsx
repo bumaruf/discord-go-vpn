@@ -1,5 +1,5 @@
 import { Check, Copy, Link2, LogOut, Settings2 } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Member, Room, State } from '../api'
 import { Avatar } from '../components/Avatar'
 import { Button, IconButton } from '../components/Button'
@@ -21,7 +21,6 @@ export function RoomView({
 }: {
   state: State
   room: Room
-  /** The room as a change just left it. */
   onChanged: (room: Room) => void
   /** The person left the room or deleted it. */
   onGone: () => void
@@ -29,6 +28,8 @@ export function RoomView({
   const [dialog, setDialog] = useState<'' | 'manage' | 'leave'>('')
   const [switchError, setSwitchError] = useState('')
   const { copied, copy } = useCopy()
+  // Outlives the drawer, which may close and open again with a change on its way.
+  const changes = useRef(Promise.resolve())
 
   const me = state.account.id
   const owner = room.owner_id === me
@@ -90,7 +91,7 @@ export function RoomView({
         </ul>
       </div>
 
-      {dialog === 'manage' && owner && <RoomManage room={room} onChanged={onChanged} onDeleted={onGone} onClose={close} />}
+      {dialog === 'manage' && owner && <RoomManage room={room} queue={changes} onChanged={onChanged} onDeleted={onGone} onClose={close} />}
       {dialog === 'leave' && !owner && <RoomLeave room={room} onLeft={onGone} onClose={close} />}
     </section>
   )

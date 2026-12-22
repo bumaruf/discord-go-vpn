@@ -177,6 +177,44 @@ it('does not go back to the code of a list asked before the change', async () =>
   expect(code()).toBe('W5J-8QZ')
 })
 
+it('goes through no other limit when one is chosen again', async () => {
+  await manage()
+  const answers: (() => void)[] = []
+  updateRoom.mockImplementation((_, __, max) => new Promise((done) => answers.push(() => done(change({ max_members: max })))))
+  for (const name of ['16', '32', '16']) await click(name)
+  for (const i of [0, 1, 2]) {
+    await act(async () => answers[i]())
+    expect(limit()).toBe('16')
+  }
+})
+
+it('waits for a change still on its way when the drawer opens again', async () => {
+  await manage()
+  let answer = () => {}
+  rotateCode.mockImplementationOnce(() => new Promise((done) => (answer = () => done(change({ code: 'W5J8QZ' })))))
+  await click('Trocar o código')
+  await click('Fechar')
+  await click('Gerenciar a sala')
+  rotateCode.mockImplementation(async () => change({ code: 'H2P9TX' }))
+  await click('Trocar o código')
+  expect(rotateCode).toHaveBeenCalledTimes(1)
+  await act(async () => answer())
+  expect(rotateCode).toHaveBeenCalledTimes(2)
+  expect(code()).toBe('H2P-9TX')
+})
+
+it('does not bring back a room gone while a change was on its way', async () => {
+  await manage()
+  let answer = () => {}
+  rotateCode.mockImplementation(() => new Promise((done) => (answer = () => done({ ...mine, code: 'W5J8QZ' }))))
+  await click('Trocar o código')
+  list = [valheim]
+  await act(async () => actor.emit('rooms', null))
+  api.rooms = lateList
+  await act(async () => answer())
+  expect(document.querySelector(`button[title="${mine.name}"]`)).toBeNull()
+})
+
 it('shows the name, the limit, who left and the new owner while the list is late', async () => {
   await manage()
   api.rooms = lateList
