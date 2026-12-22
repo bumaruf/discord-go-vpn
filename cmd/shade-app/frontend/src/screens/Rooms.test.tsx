@@ -334,8 +334,8 @@ const member = (name: string) =>
 
 it('turns the room off from its own screen, which follows', async () => {
   await open({ name: 'room', id: valheim.id })
-  expect(member('Lia')).toContain('direto')
-  expect(member('Caio')).toContain('via servidor')
+  expect(member('Lia')).toContain('rede local')
+  expect(member('Caio')).toContain('pelo servidor')
   api.switchRoom = vi.fn(async () => actor.emit('state', { ...signedIn, rooms_off: [valheim.id] }))
   await act(async () => roomSwitch().click())
   expect(api.switchRoom).toHaveBeenCalledExactlyOnceWith(valheim.id, false)
@@ -377,4 +377,21 @@ it('says why the room is taking long to turn on', async () => {
   await open({ name: 'room', id: valheim.id }, network({ state: 'connected', addresses: [], error: 'sem resposta' }))
   expect(document.querySelector('section [aria-live]')!.textContent).toBe('Conectando…')
   expect(text()).toContain('Seu nome nesta sala · Tentando de novo: sem resposta')
+})
+
+it('tells the paths apart and explains each one, by focus and by pointer', async () => {
+  await open({ name: 'room', id: valheim.id })
+  expect(text()).toContain('1 na rede local · 1 pelo servidor')
+  const tip = () => document.querySelector('[role="tooltip"]')?.textContent
+  await act(() => actor.focus('rede local'))
+  expect(tip()).toContain('mesma rede')
+  expect(document.activeElement!.getAttribute('aria-describedby')).toBe(document.querySelector('[role="tooltip"]')!.id)
+  await act(() => actor.focus('pelo servidor'))
+  expect(tip()).toContain('ping fica maior')
+  await act(async () => (document.activeElement as HTMLElement).blur())
+  expect(tip()).toBeUndefined()
+
+  await act(async () => actor.emit('state', { ...signedIn, network: { ...signedIn.network, paths: { lia: 'internet', caio: 'trying' } } }))
+  expect(member('Lia')).toContain('direto (P2P)')
+  expect(member('Caio')).toContain('tentando direto…')
 })

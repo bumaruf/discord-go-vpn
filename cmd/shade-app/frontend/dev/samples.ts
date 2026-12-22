@@ -28,7 +28,7 @@ export const discordOn: Discord = {
   up: 42_500,
 }
 
-export const roomsUp: Network = { state: 'connected', addresses: ['10.20.3.4/24', '10.20.8.2/24'], direct: ['lia', 'duda'] }
+export const roomsUp: Network = { state: 'connected', addresses: ['10.20.3.4/24', '10.20.8.2/24'], paths: { lia: 'lan', duda: 'internet' } }
 
 export const signedIn: State = {
   logged_in: true,

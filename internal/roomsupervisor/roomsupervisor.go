@@ -39,8 +39,9 @@ type Status struct {
 	State State
 	// Addresses are this device's addresses in its rooms, while connected.
 	Addresses []netip.Prefix
-	// Direct lists the accounts whose device is reached without the relay.
-	Direct []string
+	// Paths is how each account's device is reached, while connected. One missing is reached
+	// through the server.
+	Paths map[string]rooms.PathKind
 	// DirectPairs lists the transfers whose pair is reached directly, the only way it can be.
 	DirectPairs []string
 	// SwitchedOff lists the ids of the rooms turned off on this device; never nil from Updates.
@@ -63,7 +64,7 @@ type API interface {
 type Interface interface {
 	Apply(rooms.Config) error
 	SetDirectory(rooms.Directory)
-	Handshakes() map[string]time.Time
+	Handshakes() map[string]rooms.Handshake
 	ListenPort() int
 	Closed() <-chan struct{}
 	Close()
@@ -79,6 +80,8 @@ type Options struct {
 	SwitchedOff []string
 	// LANEndpoints nil means rooms.LANEndpoints.
 	LANEndpoints func(port int) []string
+	// OnLAN nil means rooms.OnLAN.
+	OnLAN func(netip.Addr) bool
 }
 
 var (
@@ -108,7 +111,7 @@ const (
 
 // dropConnection clears what only a connected session has.
 func (st *Status) dropConnection() {
-	st.Addresses, st.Direct, st.DirectPairs = nil, nil, nil
+	st.Addresses, st.Paths, st.DirectPairs = nil, nil, nil
 }
 
 // Pair is a file transfer's peer: the other device, reached only by a direct path.
@@ -286,7 +289,8 @@ func (s *Supervisor) Run(ctx context.Context) error {
 		switch {
 		case ctx.Err() != nil:
 			s.publish(func(st *Status) {
-				st.State, st.Addresses, st.Direct, st.DirectPairs, st.Since = StateStopped, nil, nil, nil, s.now()
+				st.State, st.Since = StateStopped, s.now()
+				st.dropConnection()
 			})
 			return nil
 		case errors.Is(err, ErrSignedOut):
@@ -357,7 +361,7 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 	}()
 
 	relay := rooms.Peer{PublicKey: conn.ServerPubKey, Endpoint: conn.Endpoint}
-	paths := rooms.NewPaths()
+	paths := rooms.NewPaths(s.opts.OnLAN)
 	accounts := map[string]string{} // public key → account id
 	// received are the addresses the server gave; addresses, those in the rooms turned on.
 	received, err := rooms.Addresses(conn.Addresses, conn.Routes)
@@ -390,13 +394,14 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 		if err := iface.Apply(rooms.Config{PrivateKey: priv, Addresses: all, Peers: peers}); err != nil {
 			return err
 		}
-		reached := paths.Direct()
-		var direct, directPairs []string
-		for _, key := range reached {
+		kinds := map[string]rooms.PathKind{}
+		for key, kind := range paths.Kinds() {
 			if id, ok := accounts[key]; ok {
-				direct = append(direct, id)
+				kinds[id] = kind
 			}
 		}
+		reached := paths.Direct()
+		var directPairs []string
 		for _, p := range pairs {
 			if slices.Contains(reached, p.PublicKey) {
 				directPairs = append(directPairs, p.ID)
@@ -406,7 +411,7 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 			if st.State != StateConnected {
 				st.Since = s.now()
 			}
-			st.State, st.Addresses, st.Direct, st.DirectPairs, st.LastError = StateConnected, addresses, direct, directPairs, nil
+			st.State, st.Addresses, st.Paths, st.DirectPairs, st.LastError = StateConnected, addresses, kinds, directPairs, nil
 		})
 		return nil
 	}
@@ -662,7 +667,7 @@ func turnedOn(list []apiclient.Room, switchedOff []string) func(netip.Addr) bool
 // member turns one of the server's peers into a direct-path candidate, with its addresses in
 // the rooms turned on: LAN endpoints first, which work behind the same router, then the public one.
 func member(p apiclient.Peer, on func(netip.Addr) bool) rooms.Member {
-	m := rooms.Member{PublicKey: p.PubKey, Endpoints: append(slices.Clone(p.LANEndpoints), p.Endpoint)}
+	m := rooms.Member{PublicKey: p.PubKey, LANEndpoints: p.LANEndpoints, Endpoints: append(slices.Clone(p.LANEndpoints), p.Endpoint)}
 	if p.Endpoint == "" {
 		// Without a public address the member has no direct path turned on.
 		m.Endpoints = nil

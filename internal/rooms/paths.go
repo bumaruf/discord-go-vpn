@@ -15,6 +15,32 @@ type Member struct {
 	// Endpoints are the candidates to try, LAN addresses first, then the public
 	// address the server sees.
 	Endpoints []string
+	// LANEndpoints are the ones of Endpoints that are on the device's own networks.
+	LANEndpoints []string
+}
+
+// PathKind is how traffic reaches a member's device.
+type PathKind string
+
+const (
+	// PathLAN is direct, without leaving a network this PC is on.
+	PathLAN PathKind = "lan"
+	// PathInternet is direct, between the two routers.
+	PathInternet PathKind = "internet"
+	// PathTrying goes through the relay while a direct path is young enough to be expected.
+	PathTrying PathKind = "trying"
+	// PathServer goes through the relay. Candidates are still tried.
+	PathServer PathKind = "server"
+)
+
+// Direct says the traffic doesn't pass through the server.
+func (k PathKind) Direct() bool { return k == PathLAN || k == PathInternet }
+
+// Handshake is a peer's last handshake and the address its device answers from now, which
+// WireGuard moves by itself.
+type Handshake struct {
+	At       time.Time
+	Endpoint string
 }
 
 const (
@@ -25,6 +51,9 @@ const (
 	// wireguard-go handshake again every 2 minutes; past 3 minutes the session
 	// is gone and traffic must fall back to the relay.
 	directFor = 3 * time.Minute
+	// tryingFor goes a few times around the candidates: networks that let a direct path
+	// through do it by then.
+	tryingFor = 30 * time.Second
 )
 
 // Paths decides, for each member, whether traffic goes straight to its device
@@ -36,6 +65,7 @@ const (
 // relies on a handshake being seen by both sides within the same couple of seconds.
 type Paths struct {
 	members map[string]*path
+	onLAN   func(netip.Addr) bool
 }
 
 type path struct {
@@ -43,9 +73,20 @@ type path struct {
 	candidate int
 	tried     time.Time
 	direct    bool
+	// since is when the member last lost the direct path, or appeared without one.
+	since time.Time
+	kind  PathKind
+	// endpoint is the one kind was told from.
+	endpoint string
 }
 
-func NewPaths() *Paths { return &Paths{members: map[string]*path{}} }
+// NewPaths takes what says whether an address is on a network this PC is on: nil means OnLAN.
+func NewPaths(onLAN func(netip.Addr) bool) *Paths {
+	if onLAN == nil {
+		onLAN = OnLAN
+	}
+	return &Paths{members: map[string]*path{}, onLAN: onLAN}
+}
 
 // SetMembers replaces the member list, keeping the state of those that stay.
 // Members without endpoints can't be reached directly and get no peer.
@@ -72,21 +113,24 @@ func (p *Paths) SetMembers(members []Member, now time.Time) {
 			next[m.PublicKey] = old
 			continue
 		}
-		next[m.PublicKey] = &path{Member: m, tried: now}
+		next[m.PublicKey] = &path{Member: m, tried: now, since: now, kind: PathTrying}
 	}
 	p.members = next
 }
 
 // Update reads the device's handshakes, moving undecided members to their next
-// candidate and promoting or demoting members. It says whether the peers changed.
-func (p *Paths) Update(handshakes map[string]time.Time, now time.Time) bool {
+// candidate and promoting or demoting members. It says whether the peers or their kinds changed.
+func (p *Paths) Update(handshakes map[string]Handshake, now time.Time) bool {
 	changed := false
 	for key, m := range p.members {
 		last, ok := handshakes[key]
-		fresh := ok && now.Sub(last) < directFor
+		fresh := ok && now.Sub(last.At) < directFor
 		if fresh != m.direct {
 			m.direct, changed = fresh, true
-			m.tried = now
+			m.tried, m.since, m.endpoint = now, now, ""
+		}
+		if kind := p.kindOf(m, last.Endpoint, now); kind != m.kind {
+			m.kind, changed = kind, true
 		}
 		if !m.direct && len(m.Endpoints) > 1 && now.Sub(m.tried) >= candidateTime {
 			m.candidate = (m.candidate + 1) % len(m.Endpoints)
@@ -95,6 +139,43 @@ func (p *Paths) Update(handshakes map[string]time.Time, now time.Time) bool {
 		}
 	}
 	return changed
+}
+
+func (p *Paths) kindOf(m *path, endpoint string, now time.Time) PathKind {
+	switch {
+	case m.direct && m.kind.Direct() && endpoint == m.endpoint:
+		return m.kind
+	case m.direct:
+		m.endpoint = endpoint
+		if p.lan(m, endpoint) {
+			return PathLAN
+		}
+		return PathInternet
+	case now.Sub(m.since) < tryingFor:
+		return PathTrying
+	}
+	return PathServer
+}
+
+// lan says whether the address that answered is one the device has on a network this PC is on
+// too. A private address alone doesn't tell: a VPN or a carrier's NAT leads to them as well, and
+// two PCs behind one router may meet through its public address, or through the router's own.
+func (p *Paths) lan(m *path, endpoint string) bool {
+	won, err := netip.ParseAddrPort(endpoint)
+	if err != nil {
+		return false
+	}
+	won = netip.AddrPortFrom(won.Addr().Unmap(), won.Port())
+	return slices.Contains(m.LANEndpoints, won.String()) && p.onLAN(won.Addr())
+}
+
+// Kinds says how each member with a peer is reached, by public key.
+func (p *Paths) Kinds() map[string]PathKind {
+	out := map[string]PathKind{}
+	for key, m := range p.members {
+		out[key] = m.kind
+	}
+	return out
 }
 
 // Peers are the direct peers to configure, besides the relay.

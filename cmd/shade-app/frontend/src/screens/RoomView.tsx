@@ -1,5 +1,5 @@
-import { Check, Copy, Link2, LogOut, Settings2 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { Check, Copy, House, Link2, LogOut, Server, Settings2, Zap } from 'lucide-react'
+import { useRef, useState, type ReactNode } from 'react'
 import type { Member, Room, State } from '../api'
 import { Avatar } from '../components/Avatar'
 import { Button, IconButton } from '../components/Button'
@@ -9,11 +9,13 @@ import { MyAddress } from '../components/MyAddress'
 import { RoomLeave } from '../components/RoomLeave'
 import { RoomManage } from '../components/RoomManage'
 import { RoomSwitch, switchTextColor } from '../components/RoomSwitch'
+import { Spinner } from '../components/Spinner'
+import { Tip } from '../components/Tip'
 import { toast } from '../components/toast'
 import { useCopy } from '../components/useCopy'
 import { useCopyAddress } from '../components/useCopyAddress'
 import { useRoomName } from '../components/useRoomName'
-import { invitationText, memberStatuses, roomConnection, roomHeading, type MemberStatus } from '../rooms'
+import { invitationText, memberStatuses, pathMix, roomConnection, roomHeading, type MemberStatus } from '../rooms'
 
 /** A room: this PC's address in it, and who is there and how this PC reaches them. */
 export function RoomView({
@@ -85,7 +87,10 @@ export function RoomView({
       <MyAddress state={state} room={room} />
 
       <div className="flex min-h-0 flex-col gap-1">
-        <h2 className="mb-0.5 flex-none text-[13px] leading-5 font-medium text-muted-foreground">Quem está aqui</h2>
+        <div className="mb-0.5 flex flex-none items-baseline justify-between gap-3 leading-5">
+          <h2 className="text-[13px] font-medium text-muted-foreground">Quem está aqui</h2>
+          <p className="truncate text-xs text-faint">{pathMix(statuses)}</p>
+        </div>
         <ul className="-m-1 flex min-h-0 flex-col overflow-y-auto p-1 stagger">
           {room.members.map((m, i) => (
             <MemberRow key={m.account_id} member={m} self={m.account_id === me} status={statuses[i]} />
@@ -99,11 +104,13 @@ export function RoomView({
   )
 }
 
-const statusLook: Record<MemberStatus['kind'], { dot: string; text: string }> = {
+const statusLook: Record<MemberStatus['kind'], { dot: string; text: string; icon?: ReactNode }> = {
   self: { dot: 'bg-disabled', text: 'text-faint' },
   online: { dot: 'bg-success', text: 'text-success' },
-  direct: { dot: 'bg-success', text: 'text-success' },
-  relay: { dot: 'bg-warning', text: 'text-warning' },
+  lan: { dot: 'bg-success', text: 'text-success', icon: <House /> },
+  internet: { dot: 'bg-success', text: 'text-download', icon: <Zap /> },
+  trying: { dot: 'bg-success', text: 'text-muted-foreground', icon: <Spinner /> },
+  server: { dot: 'bg-success', text: 'text-warning', icon: <Server /> },
   switched_off: { dot: 'border-[1.5px] border-muted-foreground bg-background', text: 'text-muted-foreground' },
   offline: { dot: 'bg-idle', text: 'text-faint' },
 }
@@ -123,7 +130,7 @@ function MemberRow({ member, self, status }: { member: Member; self: boolean; st
         <span
           className={cn(
             'absolute -right-px -bottom-px size-[9px] rounded-full shadow-[0_0_0_2px_var(--background)]',
-            status.online ? 'bg-success' : look.dot,
+            self && status.online ? 'bg-success' : look.dot,
           )}
         />
       </Avatar>
@@ -153,9 +160,18 @@ function MemberRow({ member, self, status }: { member: Member; self: boolean; st
           <span className="selectable">{address}</span>
         )}
       </span>
-      <span className={cn('flex w-[92px] flex-none items-center gap-1.5 text-xs', look.text)}>
-        <span aria-hidden className={cn('size-[7px] flex-none rounded-full', look.dot)} />
-        {status.text}
+      <span className={cn('w-[124px] flex-none text-xs', look.text)}>
+        {status.help ? (
+          <Tip text={status.help} className="inline-flex items-center gap-1.5 rounded-sm [&_svg]:size-[13px]">
+            {look.icon}
+            {status.text}
+          </Tip>
+        ) : (
+          <span className="flex items-center gap-1.5">
+            <span aria-hidden className={cn('mx-[3px] size-[7px] flex-none rounded-full', look.dot)} />
+            {status.text}
+          </span>
+        )}
       </span>
       <IconButton
         label={name ? `Copiar ${whose('nome')}, ${name}` : `Copiar ${whose('IP')}, ${address}`}

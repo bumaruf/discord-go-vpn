@@ -1,4 +1,4 @@
-import type { Account, Member, Room, State } from './api'
+import type { Account, Member, PathKind, Room, State } from './api'
 import type { SwitchState } from './components/Switch'
 import { showCode } from './format'
 
@@ -30,26 +30,52 @@ export function roomHeading(room: Room, state: State): string {
 }
 
 export type MemberStatus = {
-  kind: 'self' | 'online' | 'direct' | 'relay' | 'switched_off' | 'offline'
+  kind: 'self' | 'online' | PathKind | 'switched_off' | 'offline'
   text: string
   online: boolean
+  /** What the path means for the game. */
+  help?: string
 }
 
-/** This PC in a room: in it, with it turned off, or not connected; and who it reaches directly in any room. */
-type Reach = { state: 'on' | 'off' | 'away'; direct?: string[] }
+const paths: Record<PathKind, { text: string; help: string }> = {
+  lan: { text: 'rede local', help: 'Vocês estão na mesma rede. É o menor ping possível.' },
+  internet: {
+    text: 'direto (P2P)',
+    help: 'De um PC para o outro pela internet, sem passar pelo servidor. O ping depende só da distância entre vocês.',
+  },
+  trying: {
+    text: 'tentando direto…',
+    help: 'Por enquanto passa pelo servidor, e já dá para jogar. O Shade está procurando o caminho direto.',
+  },
+  server: {
+    text: 'pelo servidor',
+    help: 'Tudo passa pelo servidor, e o ping fica maior. A rede de um de vocês não deixou ir direto; o Shade continua tentando.',
+  },
+}
+
+/** How many are reached each way, "1 na rede local · 2 direto · 1 pelo servidor"; empty with nobody to reach. */
+export function pathMix(statuses: MemberStatus[]): string {
+  const count = (text: string, ...kinds: MemberStatus['kind'][]) => {
+    const n = statuses.filter((s) => kinds.includes(s.kind)).length
+    return n > 0 ? `${n} ${text}` : ''
+  }
+  return joined(count('na rede local', 'lan'), count('direto', 'internet'), count('pelo servidor', 'server', 'trying'))
+}
+
+/** This PC in a room: in it, with it turned off, or not connected; and how it reaches people in any room. */
+type Reach = { state: 'on' | 'off' | 'away'; paths?: Record<string, PathKind> }
 
 /**
- * Where a member is and how this PC reaches them: directly or via the server, which only a PC with
- * the room on can tell. Of itself the PC knows better than the server, which takes a while to notice.
+ * Where a member is and how this PC reaches them, which only a PC with the room on can tell. Of itself the PC knows better than the server, which takes a while to notice.
  */
-export function memberStatus(member: Member, me: string, { state, direct = [] }: Reach): MemberStatus {
+export function memberStatus(member: Member, me: string, { state, paths: reached = {} }: Reach): MemberStatus {
   const self = member.account_id === me
   if (self ? state === 'off' : member.switched_off) return { kind: 'switched_off', text: 'desligado', online: false }
   if (self ? state !== 'on' : !member.online) return { kind: 'offline', text: 'offline', online: false }
   if (self) return { kind: 'self', text: 'este PC', online: true }
   if (state !== 'on') return { kind: 'online', text: 'online', online: true }
-  if (direct.includes(member.account_id)) return { kind: 'direct', text: 'direto', online: true }
-  return { kind: 'relay', text: 'via servidor', online: true }
+  const kind = reached[member.account_id] ?? 'server'
+  return { kind, ...paths[kind], online: true }
 }
 
 /** Every member's status, in the room's order. */
@@ -57,7 +83,7 @@ export function memberStatuses(room: Room, state: State): MemberStatus[] {
   const on = roomSwitch(room, state) === 'on'
   // Turned off is not offline, which is having no connection at all.
   const off = turnedOff(room, state) && state.network.state === 'connected'
-  const reach: Reach = { state: on ? 'on' : off ? 'off' : 'away', direct: state.network.direct }
+  const reach: Reach = { state: on ? 'on' : off ? 'off' : 'away', paths: state.network.paths }
   return room.members.map((m) => memberStatus(m, state.account.id, reach))
 }
 
@@ -105,11 +131,8 @@ export function roomConnection(room: Room, state: State): { state: RoomSwitchSta
       return { state: 'connecting', text: 'Conectando…', detail }
     }
     case 'on': {
-      const statuses = memberStatuses(room, state)
-      const direct = statuses.filter((s) => s.kind === 'direct').length
-      const relay = statuses.filter((s) => s.kind === 'relay').length
-      const reach = joined(direct > 0 ? `direto com ${direct}` : '', relay > 0 ? `via servidor com ${relay}` : '')
-      return { state: 'on', text: 'Conectada', detail: reach || 'Ninguém mais online agora' }
+      const mix = pathMix(memberStatuses(room, state))
+      return { state: 'on', text: 'Conectada', detail: mix || 'Ninguém mais online agora' }
     }
     case 'off': {
       const online = others.map((m) => m.nickname)

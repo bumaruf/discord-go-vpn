@@ -2,6 +2,7 @@ package rooms
 
 import (
 	"net"
+	"net/netip"
 	"testing"
 )
 
@@ -25,7 +26,19 @@ func TestLANEndpointKeepsOnlyPrivateIPv4OutsideTheRooms(t *testing.T) {
 			t.Errorf("%s: endpoint = %q", cidr, ep)
 		}
 	}
-	if !skipped("docker0") || !skipped("shade0") || skipped("eth0") {
+	if !skipped("docker0") || !skipped("shade0") || !skipped("Tailscale") || !skipped("ZeroTier One [8056c2e21c]") || skipped("eth0") || skipped("Wi-Fi") {
 		t.Error("skipped misjudges interface names")
+	}
+}
+
+func TestAnAddressIsOnTheNetworkThatHoldsIt(t *testing.T) {
+	_, home, _ := net.ParseCIDR("192.168.0.10/24")
+	for addr, want := range map[string]bool{"192.168.0.11": true, "192.168.1.11": false, "fd00::1": false} {
+		if got := holds(home, netip.MustParseAddr(addr)); got != want {
+			t.Errorf("holds(%s) = %v, want %v", addr, got, want)
+		}
+	}
+	if OnLAN(netip.MustParseAddr("127.0.0.1")) {
+		t.Error("this PC itself counts as its network")
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
+	"github.com/bumaruf/discord-go-vpn/internal/rooms"
 	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/wg"
@@ -161,11 +162,11 @@ func TestStateFollowsTheService(t *testing.T) {
 	app, _, svc := newSignedInApp(t, Settings{})
 	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
 	svc.send(t, control.Event{Rooms: &control.RoomsStatus{
-		State: roomsupervisor.StateConnected, Addresses: []string{"10.20.7.2/24"}, Direct: []string{"a2"},
+		State: roomsupervisor.StateConnected, Addresses: []string{"10.20.7.2/24"}, Paths: map[string]rooms.PathKind{"a2": rooms.PathLAN},
 	}})
 	eventually(t, func() bool { return app.State().Network.State == NetworkConnected })
 	st := app.State()
-	if st.Network.Addresses[0] != "10.20.7.2/24" || st.Network.Direct[0] != "a2" || st.Discord.Phase != control.PhaseIdle {
+	if st.Network.Addresses[0] != "10.20.7.2/24" || st.Network.Paths["a2"] != rooms.PathLAN || st.Discord.Phase != control.PhaseIdle {
 		t.Fatalf("state = %+v", st)
 	}
 

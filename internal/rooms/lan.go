@@ -11,16 +11,45 @@ import (
 var roomsRange = netip.MustParsePrefix("10.20.0.0/16")
 
 // skippedInterfaces are virtual links whose addresses no other PC reaches.
-var skippedInterfaces = []string{InterfaceName, "docker", "br-", "veth", "virbr", "wg", "tailscale", "zt", "vEthernet"}
+var skippedInterfaces = []string{
+	InterfaceName, "docker", "br-", "veth", "virbr", "wg", "tailscale", "zt", "zerotier", "hamachi", "radmin", "openvpn", "vethernet",
+}
 
 // LANEndpoints lists this PC's private IPv4 addresses with port, for members
 // behind the same router to reach it without leaving the network.
 func LANEndpoints(port int) []string {
-	ifaces, err := net.Interfaces()
-	if err != nil || port <= 0 {
+	if port <= 0 {
 		return nil
 	}
 	var out []string
+	eachAddress(func(_ net.Interface, a net.Addr) {
+		if ep, ok := lanEndpoint(a, port); ok {
+			out = append(out, ep)
+		}
+	})
+	return out
+}
+
+// OnLAN says whether addr is on a network this PC has a card on. A point-to-point link is a VPN's.
+func OnLAN(addr netip.Addr) bool {
+	found := false
+	eachAddress(func(iface net.Interface, a net.Addr) {
+		found = found || iface.Flags&net.FlagPointToPoint == 0 && holds(a, addr)
+	})
+	return found
+}
+
+func holds(network net.Addr, addr netip.Addr) bool {
+	ipnet, ok := network.(*net.IPNet)
+	return ok && ipnet.Contains(addr.AsSlice())
+}
+
+// eachAddress goes through the addresses of the interfaces that are up and lead to a network.
+func eachAddress(fn func(net.Interface, net.Addr)) {
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return
+	}
 	for _, iface := range ifaces {
 		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 || skipped(iface.Name) {
 			continue
@@ -30,12 +59,9 @@ func LANEndpoints(port int) []string {
 			continue
 		}
 		for _, a := range addrs {
-			if ep, ok := lanEndpoint(a, port); ok {
-				out = append(out, ep)
-			}
+			fn(iface, a)
 		}
 	}
-	return out
 }
 
 func lanEndpoint(a net.Addr, port int) (string, bool) {
@@ -55,6 +81,7 @@ func lanEndpoint(a net.Addr, port int) (string, bool) {
 }
 
 func skipped(name string) bool {
+	name = strings.ToLower(name)
 	for _, prefix := range skippedInterfaces {
 		if strings.HasPrefix(name, prefix) {
 			return true

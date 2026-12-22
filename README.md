@@ -193,8 +193,15 @@ endereços dele, 5 s cada: primeiro os da rede local, depois o IP:porta público
 que o servidor vê. Os dois lados tentam ao mesmo tempo, o que abre o NAT. Quando
 o handshake direto acontece, o `/32` do membro passa para esse peer e ganha do
 `/24` do servidor; se o handshake fica com mais de 3 minutos, o `/32` volta e o
-tráfego segue pelo servidor sozinho. O app mostra com quais membros a conexão é
-direta.
+tráfego segue pelo servidor sozinho.
+
+Ao lado de cada membro o app mostra o caminho: **rede local**, **direto (P2P)**
+pela internet ou **pelo servidor** (nos primeiros 30 segundos, **tentando
+direto…**), com a explicação do que isso faz com o ping. O que decide é o
+endereço que respondeu, não a cara dele: só é rede local o endereço que o outro
+PC anunciou como seu e que está numa rede em que este PC também está. Uma VPN,
+o CGNAT da operadora ou dois PCs da mesma casa que se encontram pelo endereço
+público do roteador aparecem como direto (P2P).
 
 Jogos que procuram partidas na rede local também funcionam: um broadcast que o
 PC manda para a sala (`10.20.n.255`), para `255.255.255.255` ou para um grupo
@@ -489,7 +496,8 @@ conta. As salas também sobem
 (uma segunda interface no lugar da `wg1`, com o `rooms-firewall.sh`): dois
 "computadores", cada um num namespace de rede com o próprio serviço, entram na
 mesma sala, se alcançam direto, sem o relay, e trocam uma conexão TCP; com o
-UDP entre eles bloqueado, como num NAT restrito, a sala continua pelo relay. Com
+UDP entre eles bloqueado, como num NAT restrito, a sala continua pelo relay, e
+ligados por um cabo o caminho aparece como rede local. Com
 duas salas em comum, um dos PCs desliga uma pelo app: ninguém se alcança por
 ela, a outra segue de pé e o outro o vê como "desligado". Continua assim depois
 que o app fecha e abre e que o serviço reinicia, e tudo volta quando ele a

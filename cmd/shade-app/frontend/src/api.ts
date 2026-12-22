@@ -8,10 +8,14 @@ export type Account = { id: string; email: string; /** Empty until the person ch
 
 export type NetworkState = 'no_service' | 'off' | 'connecting' | 'connected' | 'retrying' | 'unavailable'
 
+/** How traffic reaches a member; trying goes through the server while the direct path is looked for. */
+export type PathKind = 'lan' | 'internet' | 'trying' | 'server'
+
 export type Network = {
   state: NetworkState
   addresses?: string[]
-  direct?: string[]
+  /** By account id. One missing is reached through the server. */
+  paths?: Record<string, PathKind>
   error?: string
 }
 

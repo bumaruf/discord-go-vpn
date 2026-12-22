@@ -147,10 +147,10 @@ type fakeIface struct {
 	configs    []rooms.Config
 	closed     bool
 	down       chan struct{}
-	handshakes map[string]time.Time
+	handshakes map[string]rooms.Handshake
 }
 
-func (i *fakeIface) Handshakes() map[string]time.Time {
+func (i *fakeIface) Handshakes() map[string]rooms.Handshake {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	return maps.Clone(i.handshakes)
@@ -205,11 +205,13 @@ func (s *Supervisor) current() Status {
 	return s.status
 }
 
+func atHome(a netip.Addr) bool { return netip.MustParsePrefix("192.168.0.0/24").Contains(a) }
+
 func start(t *testing.T, api *fakeAPI, switchedOff ...string) *harness {
 	t.Helper()
 	h := &harness{api: api, long: map[time.Duration]chan time.Time{}, ifaces: make(chan *fakeIface, 8), ticks: make(chan time.Time), done: make(chan error, 1)}
 	lan := func(port int) []string { return []string{fmt.Sprintf("192.168.0.10:%d", port)} }
-	h.sup = New(Options{API: api, Label: "pc", SwitchedOff: switchedOff, LANEndpoints: lan, Open: func() (Interface, error) {
+	h.sup = New(Options{API: api, Label: "pc", SwitchedOff: switchedOff, LANEndpoints: lan, OnLAN: atHome, Open: func() (Interface, error) {
 		i := &fakeIface{down: make(chan struct{})}
 		// Tests look at the first interfaces; failed attempts open more.
 		select {
@@ -437,19 +439,55 @@ func TestHandshakeMakesAMemberDirect(t *testing.T) {
 	}
 
 	iface.mu.Lock()
-	iface.handshakes = map[string]time.Time{biaKey: time.Now()}
+	iface.handshakes = map[string]rooms.Handshake{biaKey: {At: time.Now()}}
 	iface.mu.Unlock()
 	h.ticks <- time.Now()
 	waitFor(t, func() bool { return len(iface.last().Peers[1].AllowedIPs) == 1 })
 	if got := iface.last().Peers[1].AllowedIPs[0].String(); got != "10.20.7.3/32" {
 		t.Fatalf("promoted to %s", got)
 	}
-	h.waitStatus(t, func(st Status) bool { return slices.Equal(st.Direct, []string{"bia"}) })
+	h.waitStatus(t, func(st Status) bool { return st.Paths["bia"].Direct() })
 
 	h.sup.Refresh()
 	if req := <-api.renewSeen; len(req.Direct) != 1 || req.Direct[0] != biaKey {
 		t.Fatalf("renewal reported direct %v", req.Direct)
 	}
+}
+
+func TestTheStatusSaysHowEachMemberIsReached(t *testing.T) {
+	api := newFakeAPI()
+	h := start(t, api)
+	h.waitState(t, StateConnected)
+	iface := <-h.ifaces
+	api.events <- event{name: apiclient.EventPeers, data: `{"peers":[
+		{"account_id":"bia","pubkey":"` + biaKey + `","addresses":["10.20.7.3"],"endpoint":"198.51.100.7:40000","lan_endpoints":["192.168.0.11:40000"]},
+		{"account_id":"caio","pubkey":"` + pairKey + `","addresses":["10.20.7.4"]}]}`}
+	is := func(want rooms.PathKind) {
+		t.Helper()
+		h.waitStatus(t, func(st Status) bool { return st.Paths["bia"] == want && st.Paths["caio"] == "" })
+	}
+	answers := func(at time.Time, endpoint string) {
+		iface.mu.Lock()
+		iface.handshakes = map[string]rooms.Handshake{biaKey: {At: at, Endpoint: endpoint}}
+		iface.mu.Unlock()
+		h.ticks <- time.Time{}
+	}
+	is(rooms.PathTrying)
+	answers(time.Now(), "192.168.0.11:40000")
+	is(rooms.PathLAN)
+	answers(time.Now(), "198.51.100.7:40000")
+	is(rooms.PathInternet)
+	answers(time.Now().Add(-time.Hour), "198.51.100.7:40000")
+	is(rooms.PathTrying)
+	h.mu.Lock()
+	h.asleep = time.Minute
+	h.mu.Unlock()
+	h.ticks <- time.Time{}
+	is(rooms.PathServer)
+
+	iface.Close()
+	close(iface.down)
+	h.waitStatus(t, func(st Status) bool { return st.Paths == nil })
 }
 
 func waitFor(t *testing.T, cond func() bool) {
@@ -508,7 +546,7 @@ func TestPairIsReachedOnlyDirectlyAndNeverThroughTheRelay(t *testing.T) {
 	}
 
 	iface.mu.Lock()
-	iface.handshakes = map[string]time.Time{pairKey: time.Now()}
+	iface.handshakes = map[string]rooms.Handshake{pairKey: {At: time.Now()}}
 	iface.mu.Unlock()
 	h.ticks <- time.Now()
 	waitFor(t, func() bool { p, _ := peerOf(iface.last(), pairKey); return len(p.AllowedIPs) == 1 })
@@ -535,7 +573,7 @@ func TestPairWithARoomMatesKeySharesItsPeer(t *testing.T) {
 
 	h.sup.SetPair(pairFor(biaKey))
 	iface.mu.Lock()
-	iface.handshakes = map[string]time.Time{biaKey: time.Now()}
+	iface.handshakes = map[string]rooms.Handshake{biaKey: {At: time.Now()}}
 	iface.mu.Unlock()
 	h.ticks <- time.Now()
 	want := []netip.Prefix{netip.MustParsePrefix("10.20.7.3/32"), netip.MustParsePrefix("10.20.0.3/32")}
@@ -553,7 +591,7 @@ func TestPairWithARoomMatesKeySharesItsPeer(t *testing.T) {
 		t.Errorf("%d peers for one key", peers)
 	}
 	h.waitStatus(t, func(st Status) bool {
-		return slices.Equal(st.DirectPairs, []string{"t1"}) && slices.Equal(st.Direct, []string{"bia"})
+		return slices.Equal(st.DirectPairs, []string{"t1"}) && st.Paths["bia"].Direct()
 	})
 
 	h.sup.RemovePair("t1")

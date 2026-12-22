@@ -69,7 +69,8 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | conexão de sala | room connection | O peer de um dispositivo na `wg1`, com os endereços da conta só nas salas ligadas; existe mesmo com todas desligadas. Uma por conta: conectar em outro PC derruba a anterior. |
 | ligar, desligar (a sala) | turn a room on, turn a room off | Entrar e sair da rede de uma sala neste PC sem deixar de ser membro: o endereço na sala continua reservado. Uma sala nova começa ligada. |
 | desligado | switched off | O membro que está conectado, mas com aquela sala desligada neste momento. Campo `switched_off`. Diferente de *offline*, que é sem conexão. |
-| conexão direta | direct connection | O caminho entre dois PCs da mesma sala sem passar pelo servidor (P2P); sem ela, o tráfego vai **via servidor** (relay). |
+| conexão direta | direct connection | O caminho entre dois PCs da mesma sala sem passar pelo servidor. O app chama de **rede local** quando os dois se alcançam por uma rede em que ambos estão, e de **direto (P2P)** quando vai pela internet. |
+| caminho | path | Como o tráfego chega a um membro (`PathKind`): `lan` (rede local), `internet` (direto, P2P), `server` (pelo servidor, o relay) ou `trying` (pelo servidor enquanto o app procura o direto, nos primeiros 30 s). |
 | atividade | activity | O registro do que aconteceu nas salas da conta: entradas, saídas, expulsões, nome e limite novos, código trocado, sala passada. O servidor grava e serve em `/v2/activity`; o app não mostra. |
 | configurações | settings | Os limites que o painel muda sem reiniciar o servidor: quem cria salas, salas por conta, pessoas por sala e túneis do Discord por conta. |
 | configurações do app | app settings | As preferências locais da tela Configurações do app, aberta pelo menu da conta, como iniciar com o sistema. O mesmo arquivo (`app.json`) guarda como cada conta deixou o túnel e as salas. Não confundir com as configurações do servidor. |

@@ -60,7 +60,7 @@ type roomsIface struct{ down chan struct{} }
 func (i roomsIface) Apply(rooms.Config) error         { return nil }
 func (i roomsIface) Closed() <-chan struct{}          { return i.down }
 func (i roomsIface) Close()                           {}
-func (i roomsIface) Handshakes() map[string]time.Time { return nil }
+func (i roomsIface) Handshakes() map[string]rooms.Handshake { return nil }
 func (i roomsIface) SetDirectory(rooms.Directory)     {}
 func (i roomsIface) ListenPort() int                  { return 0 }
 

@@ -12,7 +12,7 @@ const home = (more: Partial<State> = {}, api: Partial<Api> = {}, play?: Board['p
   play,
 })
 const discord = (d: Partial<Discord>) => ({ discord: { ...discordOff, ...d } })
-const network = (n: Partial<Network>) => ({ network: { ...roomsUp, direct: [], addresses: [], ...n } })
+const network = (n: Partial<Network>) => ({ network: { ...roomsUp, paths: {}, addresses: [], ...n } })
 
 const starting = { phase: 'starting', label: 'subindo' } as const
 const everythingOff: Partial<State> = { discord: discordOff, rooms_off: rooms.map((r) => r.id) }
@@ -28,7 +28,7 @@ const quinta = room('Quinta do Lethal', 'Q7L5NX', '10.20.15.0/24', [member('Rafa
 const many = [...rooms, quinta, crowd, ...[1, 2, 3].map((n) => room(`Sala ${n}`, `SAL00${n}`, `10.20.4${n}.0/24`, [
   member('Rafa', `10.20.4${n}.1`, { owner: true }),
 ]))]
-const inFour = { ...roomsUp, addresses: [...roomsUp.addresses!, '10.20.15.4/24', '10.20.30.200/24'] }
+const inFour = { ...roomsUp, paths: {}, addresses: [...roomsUp.addresses!, '10.20.15.4/24', '10.20.30.200/24'] }
 
 export default {
   on: home(),
@@ -78,7 +78,7 @@ export default {
       },
       async (actor) => {
         emit = (s) => actor.emit('state', s)
-        emit((state = { ...state, network: { ...roomsUp, addresses: [] } }))
+        emit((state = { ...state, network: { ...roomsUp, paths: {}, addresses: [] } }))
       },
     )
   })(),

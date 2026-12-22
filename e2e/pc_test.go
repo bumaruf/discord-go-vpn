@@ -141,6 +141,17 @@ func removePC(n int) {
 	}
 }
 
+// cable puts both pcs on one more network, with nothing between them.
+func cable(t *testing.T, a, b *pc) {
+	t.Helper()
+	const left, right = "e2elan1", "e2elan2"
+	runCmd(t, "ip", "link", "add", left, "netns", a.netns, "type", "veth", "peer", "name", right, "netns", b.netns)
+	for _, end := range []struct{ netns, link, addr string }{{a.netns, left, "192.168.77.1/24"}, {b.netns, right, "192.168.77.2/24"}} {
+		runCmd(t, "ip", "-n", end.netns, "addr", "add", end.addr, "dev", end.link)
+		runCmd(t, "ip", "-n", end.netns, "link", "set", end.link, "up")
+	}
+}
+
 // blockDirect drops the UDP between pc a and the other pcs, as a strict NAT does, so the
 // rooms (and transfers) can only meet through the server, until unblock or the test ends.
 func blockDirect(t *testing.T, a *pc) (unblock func()) {

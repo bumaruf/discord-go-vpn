@@ -13,6 +13,7 @@ import (
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
+	"github.com/bumaruf/discord-go-vpn/internal/rooms"
 )
 
 var roomCode = regexp.MustCompile(`room code (\S+)`)
@@ -26,9 +27,47 @@ func TestRoomMembersReachEachOtherDirectly(t *testing.T) {
 	pcA, pcB := startPC(t, 1), startPC(t, 2)
 	appA, appB := pcA.roomsUp(t, ana.sessionToken(t)), pcB.roomsUp(t, bia.sessionToken(t))
 	statusA, statusB := appA.waitDirect(t, 1), appB.waitDirect(t, 1)
+	// Their private addresses are on two networks with a router between them.
+	for _, st := range []control.RoomsStatus{statusA, statusB} {
+		if kind := onlyPath(t, st); kind != rooms.PathInternet {
+			t.Errorf("the path between two networks is %q, want %q", kind, rooms.PathInternet)
+		}
+	}
 
 	reach(t, pcA, pcB, roomAddress(t, statusB))
 	reach(t, pcB, pcA, roomAddress(t, statusA))
+}
+
+// TestRoomMembersOnOneNetworkReadAsLocal joins the pcs by a cable too, with only it left for UDP
+// between them.
+func TestRoomMembersOnOneNetworkReadAsLocal(t *testing.T) {
+	lara, noel := signUp(t, "lara@e2e.test"), signUp(t, "noel@e2e.test")
+	joinRoom(t, lara, noel)
+
+	pcA, pcB := startPC(t, 1), startPC(t, 2)
+	cable(t, pcA, pcB)
+	blockDirect(t, pcA)
+	appA, appB := pcA.roomsUp(t, lara.sessionToken(t)), pcB.roomsUp(t, noel.sessionToken(t))
+	statusA, statusB := appA.waitDirect(t, 1), appB.waitDirect(t, 1)
+	for _, st := range []control.RoomsStatus{statusA, statusB} {
+		if kind := onlyPath(t, st); kind != rooms.PathLAN {
+			t.Errorf("the path over the cable is %q, want %q", kind, rooms.PathLAN)
+		}
+	}
+	reach(t, pcA, pcB, roomAddress(t, statusB))
+	reach(t, pcB, pcA, roomAddress(t, statusA))
+}
+
+// onlyPath is how the pc reaches its one room-mate.
+func onlyPath(t *testing.T, s control.RoomsStatus) rooms.PathKind {
+	t.Helper()
+	if len(s.Paths) != 1 {
+		t.Fatalf("paths %v, want one", s.Paths)
+	}
+	for _, kind := range s.Paths {
+		return kind
+	}
+	return ""
 }
 
 // TestRoomMembersMeetThroughTheRelayWithoutADirectPath blocks the UDP between the pcs, as a

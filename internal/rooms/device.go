@@ -110,8 +110,8 @@ func (d *Device) Apply(cfg Config) error {
 // SetDirectory updates who is in each room, for broadcasts and .shade names.
 func (d *Device) SetDirectory(dir Directory) { d.lan.set(dir) }
 
-// Handshakes returns each peer's last handshake, by base64 public key.
-func (d *Device) Handshakes() map[string]time.Time {
+// Handshakes returns each peer that ever shook hands, by base64 public key.
+func (d *Device) Handshakes() map[string]Handshake {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.dev == nil {
@@ -175,9 +175,9 @@ func resolveEndpoint(endpoint string) (string, error) {
 }
 
 // parseHandshakes reads IpcGet's peers, where public_key opens each one.
-func parseHandshakes(uapi string) map[string]time.Time {
-	out := map[string]time.Time{}
-	var current string
+func parseHandshakes(uapi string) map[string]Handshake {
+	out := map[string]Handshake{}
+	var current, endpoint string
 	for line := range strings.SplitSeq(uapi, "\n") {
 		k, v, ok := strings.Cut(line, "=")
 		if !ok {
@@ -185,10 +185,12 @@ func parseHandshakes(uapi string) map[string]time.Time {
 		}
 		switch k {
 		case "public_key":
-			current = base64FromHex(v)
+			current, endpoint = base64FromHex(v), ""
+		case "endpoint":
+			endpoint = v
 		case "last_handshake_time_sec":
 			if sec, err := strconv.ParseInt(v, 10, 64); err == nil && sec > 0 && current != "" {
-				out[current] = time.Unix(sec, 0)
+				out[current] = Handshake{At: time.Unix(sec, 0), Endpoint: endpoint}
 			}
 		}
 	}

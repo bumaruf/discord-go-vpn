@@ -9,7 +9,7 @@ const at = (screen: object) => ({ reopenedScreen: async () => JSON.stringify(scr
 const [valheim, cs, minecraft] = rooms
 // The third room off, as in the design.
 const withState = (more: Partial<State>) => ({ state: async () => ({ ...signedIn, rooms_off: [minecraft.id], ...more }) })
-const network = (n: Partial<Network>) => withState({ network: { ...roomsUp, direct: [], addresses: [], ...n } })
+const network = (n: Partial<Network>) => withState({ network: { ...roomsUp, paths: {}, addresses: [], ...n } })
 
 const roomsBoard = (api: Partial<Api> = {}, play?: Board['play']): Board => ({
   render: () => <App />,
@@ -27,6 +27,11 @@ const many = [crowd, ...rooms, ...Array.from({ length: 9 }, (_, i) => room(`Sala
 ]))]
 
 const full = { ...valheim, members: [...valheim.members, ...['Téo', 'Bia', 'Nico', 'Gui'].map((n, i) => member(n, `10.20.3.${i + 5}`, { online: i % 2 === 0 }))] }
+const everyPath: Partial<Api> = {
+  rooms: async () => [{ ...full, members: full.members.map((m) => (m.nickname === 'Bia' ? { ...m, online: true } : m)) }, cs],
+  ...withState({ network: { ...roomsUp, paths: { lia: 'lan', caio: 'internet', téo: 'trying', bia: 'internet', nico: 'server' } } }),
+}
+const hover = (text: string) => (actor: Actor) => actor.focus(text)
 const longName = 'Maximiliano Albuquerques'
 const named = (nickname: string, host_name?: string) => withState({ account: { ...me, nickname }, host_name })
 const takenName: Partial<Api> = {
@@ -54,7 +59,7 @@ export default {
     ...withState({ rooms_off: [], network: { ...roomsUp, addresses: [...roomsUp.addresses!, '10.20.12.3/24'] } }),
   }),
   copied: roomsBoard({}, (actor) => actor.click('Copiar o nome de Lia, lia.shade')),
-  crowded: roomsBoard({ rooms: async () => many, ...network({ addresses: ['10.20.30.200/24'], direct: ['lia', 'caio'] }) }),
+  crowded: roomsBoard({ rooms: async () => many, ...network({ addresses: ['10.20.30.200/24'], paths: { lia: 'lan', caio: 'internet' } }) }),
   gone: (() => {
     let list = rooms
     return roomsBoard({ ...at({ name: 'room', id: cs.id }), rooms: async () => list }, async (actor) => {
@@ -84,6 +89,11 @@ export default {
     await actor.click('Escolher apelido')
   }),
   eight: roomsBoard({ rooms: async () => [full, cs] }),
+  paths: roomsBoard(everyPath),
+  'path-lan-help': roomsBoard(everyPath, hover('rede local')),
+  'path-internet-help': roomsBoard(everyPath, hover('direto (P2P)')),
+  'path-trying-help': roomsBoard(everyPath, hover('tentando direto…')),
+  'path-server-help': roomsBoard(everyPath, hover('pelo servidor')),
   'eight-name-refused': roomsBoard(
     { rooms: async () => [full, cs], ...refusal('o endereço lia.shade já é de outra pessoa na sala Sexta do Valheim; escolha outro apelido') },
     submit('Lia'),

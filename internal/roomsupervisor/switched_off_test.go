@@ -65,9 +65,9 @@ func (i *fakeIface) directory() rooms.Directory {
 
 func (h *harness) shakeHands(iface *fakeIface, keys ...string) {
 	iface.mu.Lock()
-	iface.handshakes = map[string]time.Time{}
+	iface.handshakes = map[string]rooms.Handshake{}
 	for _, key := range keys {
-		iface.handshakes[key] = time.Now()
+		iface.handshakes[key] = rooms.Handshake{At: time.Now()}
 	}
 	iface.mu.Unlock()
 	h.ticks <- time.Now()
@@ -134,7 +134,7 @@ func TestTurningARoomOffIsLocalFirst(t *testing.T) {
 		t.Errorf("turning every room on sent %#v, want an empty list", req.SwitchedOff)
 	}
 	h.waitAddresses(t, "10.20.7.1/24", "10.20.9.1/24")
-	h.waitStatus(t, func(st Status) bool { return slices.Equal(st.Direct, []string{"bia"}) })
+	h.waitStatus(t, func(st Status) bool { return st.Paths["bia"].Direct() })
 	if len(h.ifaces) != 0 || api.connects != 1 {
 		t.Errorf("%d interfaces more and %d connections, want the same ones", len(h.ifaces), api.connects)
 	}
@@ -149,12 +149,12 @@ func TestARoomMateOnlyInTheRoomTurnedOffLosesItsPeer(t *testing.T) {
 	api.events <- event{name: apiclient.EventPeers, data: `{"peers":[{"account_id":"bia","pubkey":"` + biaKey + `","addresses":["10.20.7.3"],"endpoint":"198.51.100.7:40000"}]}`}
 	waitFor(t, func() bool { _, ok := peerOf(iface.last(), biaKey); return ok })
 	h.shakeHands(iface, biaKey)
-	h.waitStatus(t, func(st Status) bool { return slices.Equal(st.Direct, []string{"bia"}) })
+	h.waitStatus(t, func(st Status) bool { return st.Paths["bia"].Direct() })
 
 	h.sup.SelectRooms([]string{"x"})
 	st := h.waitStatus(t, func(st Status) bool { return len(st.Addresses) == 1 })
-	if _, ok := peerOf(iface.last(), biaKey); ok || len(st.Direct) != 0 {
-		t.Errorf("bia is still a peer (%v) or direct (%v)", ok, st.Direct)
+	if _, ok := peerOf(iface.last(), biaKey); ok || len(st.Paths) != 0 {
+		t.Errorf("bia is still a peer (%v) or direct (%v)", ok, st.Paths)
 	}
 }
 
@@ -293,7 +293,7 @@ func TestAServerThatIgnoresTheSelectionNeverPutsTheRoomOn(t *testing.T) {
 	api.events <- event{name: apiclient.EventPeers, data: biaInBothRooms}
 	waitFor(t, func() bool { _, ok := peerOf(iface.last(), biaKey); return ok })
 	h.shakeHands(iface, biaKey)
-	h.waitStatus(t, func(st Status) bool { return slices.Equal(st.Direct, []string{"bia"}) })
+	h.waitStatus(t, func(st Status) bool { return st.Paths["bia"].Direct() })
 	h.elapse(t, renewEvery)
 	<-api.renewSeen
 	h.sup.SelectRooms([]string{"x", "y"})
