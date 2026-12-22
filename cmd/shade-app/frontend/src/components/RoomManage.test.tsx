@@ -276,6 +276,13 @@ it('gives the focus back to Apagar sala when deleting is cancelled', async () =>
   expect(errors()).toEqual([])
 })
 
+it.each(['Passar a sala para Duda', 'Tirar Duda da sala'])('gives the focus back when the question is cancelled: %s', async (name) => {
+  await manage()
+  await click(name)
+  await click('Cancelar')
+  expect(document.activeElement).toBe(button(name))
+})
+
 it('says under the name and the code why each was refused', async () => {
   await manage()
   updateRoom.mockImplementation(refuse('nome recusado'))
