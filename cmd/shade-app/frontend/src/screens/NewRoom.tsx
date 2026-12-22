@@ -7,6 +7,7 @@ import { cn } from '../components/cn'
 import { Limits, serverDefaultLimit } from '../components/Limits'
 import { Modal } from '../components/Modal'
 import { Spinner } from '../components/Spinner'
+import { useNickname } from '../components/NicknameField'
 import { TextField } from '../components/TextField'
 import { toast } from '../components/toast'
 import { cleanCode, showCode } from '../format'
@@ -26,8 +27,9 @@ export function NewRoom({
   rooms,
   ...dialog
 }: Dialog & { initial: { mode: 'create' | 'join'; link?: Link }; rooms: Room[] | null }) {
+  if (mode === 'join' && link && foreignLink(link, dialog.state.server)) return <Foreign link={link} {...dialog} />
+  if (!dialog.state.account.nickname) return <Nickname {...dialog} />
   if (mode === 'create') return <Create {...dialog} />
-  if (link && foreignLink(link, dialog.state.server)) return <Foreign link={link} {...dialog} />
   return <Join link={link} rooms={rooms} {...dialog} />
 }
 
@@ -41,6 +43,31 @@ function useStillOpen() {
     }
   }, [])
   return open
+}
+
+/** Stands before both for an account without a nickname, which the server lets into no room; having one brings them. */
+function Nickname({ state, onClose }: Dialog) {
+  const { saving, save, field } = useNickname(state)
+  return (
+    <Modal
+      title="Como quer ser chamado?"
+      description="Para criar uma sala ou entrar em uma, escolha o nome que os outros vão ver."
+      onClose={onClose}
+      onSubmit={save}
+      actions={
+        <>
+          <Button variant="ghost" className="px-3.5" onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button type="submit" busy={saving}>
+            Continuar
+          </Button>
+        </>
+      }
+    >
+      <TextField {...field} autoFocus />
+    </Modal>
+  )
 }
 
 function Create({ state, onEntered, onClose }: Dialog) {

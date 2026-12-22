@@ -5,6 +5,7 @@ import { useWindowFocus } from './components/focus'
 import { Shell } from './components/Shell'
 import { Spinner } from './components/Spinner'
 import { useSettled } from './components/useSettled'
+import { FirstNickname } from './screens/FirstNickname'
 import { Home } from './screens/Home'
 import { Login } from './screens/Login'
 import { Rooms } from './screens/Rooms'
@@ -34,6 +35,8 @@ export function App() {
   // Outlives the rooms screen, which comes back from another tab on the same room.
   const [lastRoom, setLastRoom] = useState<Room | null>(null)
   const [invite, setInvite] = useState<Link | null>(null)
+  // Until the app opens again, or another account signs in.
+  const [nicknameSkipped, setNicknameSkipped] = useState(false)
 
   useEffect(() => {
     api.reopenedScreen().then((saved) => saved && setScreen(restoredScreen(saved)))
@@ -60,6 +63,7 @@ export function App() {
     if (loggedIn) setInvite(null)
     else {
       setLastRoom(null)
+      setNicknameSkipped(false)
       setScreen((s) => (s.name === 'new' ? s : { name: 'home' }))
     }
   }, [loggedIn])
@@ -81,6 +85,9 @@ export function App() {
         </p>
       </Centered>
     )
+
+  if (!state.account.nickname && !nicknameSkipped)
+    return <FirstNickname state={state} onSkip={() => setNicknameSkipped(true)} />
 
   const section = sectionOf(screen)
   const sendFiles = () => {

@@ -166,7 +166,6 @@ func TestStartLoginRefusals(t *testing.T) {
 		{"revoked invite", account.LoginInput{Email: "new@exemplo.com", InviteCode: "old", Nickname: "nn"}, account.ErrInvalidInvite},
 		{"expired invite", account.LoginInput{Email: "new@exemplo.com", InviteCode: "late", Nickname: "nn"}, account.ErrInvalidInvite},
 		{"unknown invite", account.LoginInput{Email: "new@exemplo.com", InviteCode: "nope", Nickname: "nn"}, account.ErrInvalidInvite},
-		{"no nickname", account.LoginInput{Email: "new@exemplo.com", InviteCode: "ok"}, account.ErrInvalidNickname},
 		{"a nickname without a room name", account.LoginInput{Email: "new@exemplo.com", InviteCode: "ok", Nickname: "!!"}, account.ErrInvalidNickname},
 	}
 	for _, c := range cases {
@@ -210,7 +209,7 @@ func TestBetaLetsOnlyItsEmailsIn(t *testing.T) {
 	}
 }
 
-func TestAdminSignsUpWithoutInvite(t *testing.T) {
+func TestAdminSignsUpWithoutInviteOrNickname(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, "Admin@Exemplo.com")
 
@@ -222,7 +221,7 @@ func TestAdminSignsUpWithoutInvite(t *testing.T) {
 		t.Fatalf("Confirm: %v", err)
 	}
 	res, err := f.svc.Poll(ctx, started.RequestID, started.PollSecret)
-	if err != nil || res.Account.Role != account.RoleAdmin || res.Account.Nickname != "admin" {
+	if err != nil || res.Account.Role != account.RoleAdmin || res.Account.Nickname != "" {
 		t.Fatalf("Poll = %+v, %v", res, err)
 	}
 }
@@ -381,5 +380,31 @@ func TestALookupOvertakenByANewNicknameIsNotCached(t *testing.T) {
 	_, _, _ = svc.Authenticate(ctx, token)
 	if id, _, _ := svc.Authenticate(ctx, token); id.Account.Nickname != "Bia Souza" {
 		t.Errorf("the session answers for %q", id.Account.Nickname)
+	}
+}
+
+func TestSignupKeepsOnlyAChosenNickname(t *testing.T) {
+	ctx := context.Background()
+	for _, email := range []string{"new@exemplo.com", "admin@exemplo.com"} {
+		for typed, want := range map[string]string{"": "", "  ": "", " Bia ": "Bia"} {
+			f := newFixture(t, "admin@exemplo.com")
+			f.store.AddInvite(accounttest.Invite{Code: "ok"})
+			started, err := f.svc.StartLogin(ctx, account.LoginInput{Email: email, InviteCode: "ok", Nickname: typed})
+			if err != nil {
+				t.Fatalf("%s typing %q: StartLogin = %v", email, typed, err)
+			}
+			if err := f.svc.Confirm(ctx, f.link(t)); err != nil {
+				t.Fatal(err)
+			}
+			res, err := f.svc.Poll(ctx, started.RequestID, started.PollSecret)
+			if err != nil || res.Account.Nickname != want {
+				t.Errorf("%s typing %q got the nickname %q, %v; want %q", email, typed, res.Account.Nickname, err, want)
+			}
+		}
+		f := newFixture(t, "admin@exemplo.com")
+		f.store.AddInvite(accounttest.Invite{Code: "ok"})
+		if _, err := f.svc.StartLogin(ctx, account.LoginInput{Email: email, InviteCode: "ok", Nickname: "!!"}); !errors.Is(err, account.ErrInvalidNickname) {
+			t.Errorf("%s with a bad nickname: StartLogin = %v, want ErrInvalidNickname", email, err)
+		}
 	}
 }

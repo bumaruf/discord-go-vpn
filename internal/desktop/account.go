@@ -15,7 +15,6 @@ type LoginForm struct {
 	Server     string `json:"server"`
 	Email      string `json:"email"`
 	InviteCode string `json:"invite_code"`
-	Nickname   string `json:"nickname"`
 }
 
 // LoginStarted is what the waiting screen shows.
@@ -41,7 +40,7 @@ func (a *App) StartLogin(form LoginForm) (LoginStarted, error) {
 	ctx, cancel := a.request()
 	login, err := client.Login(ctx, apiclient.LoginRequest{
 		Email: strings.TrimSpace(form.Email), DeviceName: apiclient.DeviceName(),
-		InviteCode: strings.TrimSpace(form.InviteCode), Nickname: strings.TrimSpace(form.Nickname),
+		InviteCode: strings.TrimSpace(form.InviteCode),
 	})
 	cancel()
 	if err != nil {

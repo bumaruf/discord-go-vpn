@@ -415,6 +415,8 @@ func (s *server) roomFailed(w http.ResponseWriter, err error) bool {
 		status, message = http.StatusNotFound, "essa pessoa não está na sala"
 	case errors.Is(err, rooms.ErrInvalidName):
 		status, message = http.StatusBadRequest, "o nome da sala precisa ter de 1 a 40 caracteres"
+	case errors.Is(err, rooms.ErrNoNickname):
+		status, message = http.StatusConflict, "escolha um apelido antes de criar uma sala ou entrar em uma"
 	case errors.Is(err, rooms.ErrInvalidLimit):
 		status, message = http.StatusBadRequest, "o limite precisa ser de 2 a 253 pessoas, e não menor que quem já está na sala"
 	case errors.Is(err, rooms.ErrFull):

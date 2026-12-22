@@ -11,7 +11,7 @@ export type TransferView = {
   /** Beside the text of a wait: how long it may take. */
   hint?: string
   code?: string
-  /** Who wants to send, while the person decides. */
+  /** Who wants to send, while the person decides; empty for someone without a nickname. */
   asker?: string
   /** What the transfer opens on the network, while it does. */
   notice?: string
@@ -72,7 +72,7 @@ function stepView(t: Transfer, { networkUp, speed }: Around): Pick<TransferView,
         cancellable: true,
       }
     case 'claimed':
-      if (!sending) return { step: 'answer', text: `${peer} quer te mandar`, asker: peer }
+      if (!sending) return { step: 'answer', text: `${t.peer || 'A outra pessoa'} quer te mandar`, asker: t.peer ?? '' }
       return { step: 'waiting', text: `${t.peer || 'A outra pessoa'} digitou o código. Esperando aceitar…`, cancellable: true }
     case 'connecting':
     case 'moving':

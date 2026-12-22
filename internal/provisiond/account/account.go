@@ -66,7 +66,7 @@ var (
 type Account struct {
 	ID        string
 	Email     string
-	Nickname  string
+	Nickname  string // empty until the person chooses one, never made from the email
 	Role      string
 	Status    string
 	InviteID  string // empty for an account created without invite (the first admins)
@@ -221,7 +221,8 @@ func NormalizeEmail(raw string) (string, error) {
 type LoginInput struct {
 	Email      string
 	DeviceName string
-	// InviteCode and Nickname are only read when the email has no account yet.
+	// InviteCode and Nickname are only read when the email has no account yet; without a Nickname
+	// the account starts without one.
 	InviteCode string
 	Nickname   string
 }
@@ -304,18 +305,18 @@ func (s *Service) StartLogin(ctx context.Context, in LoginInput) (Started, error
 }
 
 func (s *Service) signupFor(ctx context.Context, email string, in LoginInput) (*Signup, error) {
-	nickname, ok := CleanNickname(in.Nickname)
-	if s.isAdmin(email) {
-		if !ok {
-			nickname = strings.SplitN(email, "@", 2)[0]
+	nickname := strings.TrimSpace(in.Nickname)
+	if nickname != "" {
+		var ok bool
+		if nickname, ok = CleanNickname(nickname); !ok {
+			return nil, ErrInvalidNickname
 		}
+	}
+	if s.isAdmin(email) {
 		return &Signup{Nickname: nickname}, nil
 	}
 	if in.InviteCode == "" {
 		return nil, ErrNoAccount
-	}
-	if !ok {
-		return nil, ErrInvalidNickname
 	}
 	invite, err := s.store.FindSignupInvite(ctx, in.InviteCode, s.now())
 	if err != nil {

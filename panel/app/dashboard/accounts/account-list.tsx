@@ -108,12 +108,12 @@ export function AccountList({ accounts, selfId }: { accounts: AccountRow[]; self
                     <TableCell>
                       <div className="flex min-w-0 flex-col">
                         <span className="flex items-center gap-2 truncate font-medium">
-                          {account.nickname}
+                          {account.nickname || account.email}
                           {account.admin ? <Badge variant="secondary">administrador</Badge> : null}
                           {account.suspended ? <Badge variant="destructive">suspensa</Badge> : null}
                         </span>
                         <span className="truncate text-sm text-muted-foreground">
-                          {account.email}
+                          {account.nickname ? account.email : 'Ainda sem apelido'}
                         </span>
                       </div>
                     </TableCell>
@@ -144,7 +144,7 @@ export function AccountList({ accounts, selfId }: { accounts: AccountRow[]; self
                             variant="ghost"
                             size="icon"
                             disabled={pending}
-                            aria-label={`Ações de ${account.nickname}`}
+                            aria-label={`Ações de ${account.nickname || account.email}`}
                           >
                             <Ellipsis />
                           </Button>

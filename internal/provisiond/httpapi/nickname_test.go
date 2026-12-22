@@ -141,3 +141,49 @@ func TestEnteringARoomUsesTheNicknameOfNow(t *testing.T) {
 		t.Errorf("entered as %q", room.Members[0].Nickname)
 	}
 }
+
+// An account whose nickname was cleared in the database is a new one again, its rooms included.
+func TestAnAccountWithoutANickname(t *testing.T) {
+	as := newAccountServer(t)
+	as.withRooms()
+	bia := as.store.AddAccount(account.Account{Email: "bia@exemplo.com", Nickname: "bia"})
+	as.store.AddAccount(account.Account{Email: "otavio@exemplo.com", Nickname: "otavio"})
+	token, mate := as.sessionFor(t, "bia@exemplo.com"), as.sessionFor(t, "otavio@exemplo.com")
+	create := func(token string) *httptest.ResponseRecorder {
+		return as.serve(as.authed(t, http.MethodPost, "/v2/rooms", token, createRoomRequest{Name: "Sexta"}))
+	}
+	join := func(token, code string) *httptest.ResponseRecorder {
+		return as.serve(as.authed(t, http.MethodPost, "/v2/rooms/join", token, joinRoomRequest{Code: code}))
+	}
+	seen := func() string {
+		list := decode[roomsResponse](t, as.serve(as.authed(t, http.MethodGet, "/v2/rooms", mate, nil)).Body.Bytes())
+		return list.Rooms[0].Members[0].Nickname
+	}
+	room := decode[roomJSON](t, create(token).Body.Bytes())
+	join(mate, room.Code)
+	other := decode[roomJSON](t, create(mate).Body.Bytes())
+
+	as.store.Accounts[bia.ID].Nickname = ""
+	as.accounts.InvalidateAccount(bia.ID)
+	for name, rec := range map[string]*httptest.ResponseRecorder{"creating": create(token), "joining": join(token, other.Code)} {
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "escolha um apelido") {
+			t.Errorf("%s a room = %d %q, want 409 asking for a nickname", name, rec.Code, rec.Body.String())
+		}
+	}
+	if rec := join(token, room.Code); rec.Code != http.StatusOK {
+		t.Errorf("joining a room it is already in = %d %q", rec.Code, rec.Body.String())
+	}
+	if got := seen(); got != "bia" {
+		t.Errorf("room-mates see %q until it chooses, want the nickname it had", got)
+	}
+
+	if rec := as.serve(as.authed(t, http.MethodPatch, "/v2/me", token, accountUpdateRequest{Nickname: "Bia Souza"})); rec.Code != http.StatusOK {
+		t.Fatalf("PATCH = %d %q", rec.Code, rec.Body.String())
+	}
+	if got := seen(); got != "Bia Souza" {
+		t.Errorf("room-mates see %q after it chose", got)
+	}
+	if rec := join(token, other.Code); rec.Code != http.StatusOK {
+		t.Errorf("joining with a nickname = %d %q", rec.Code, rec.Body.String())
+	}
+}

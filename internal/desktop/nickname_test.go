@@ -139,3 +139,20 @@ func TestAnAnswerAboutAnEndedSessionIsDropped(t *testing.T) {
 		t.Errorf("signed out, yet the session is back: %+v", sess)
 	}
 }
+
+func TestANicknameClearedOnTheServerIsAskedAgain(t *testing.T) {
+	api, srv := newAccountAPI(t)
+	before := api.account
+	api.rename("")
+	app, _, _ := startApp(t, signedInTo(srv, before))
+	eventually(t, func() bool { return app.State().Account.Nickname == "" })
+	if st := app.State(); !st.LoggedIn || st.HostName != "" {
+		t.Errorf("state = %+v", st)
+	}
+	if err := app.UpdateNickname("Rafa"); err != nil {
+		t.Fatal(err)
+	}
+	if sess, _ := apiclient.LoadSession(); sess.Account.Nickname != "Rafa" {
+		t.Errorf("saved session = %+v, which would ask again on reopening", sess.Account)
+	}
+}

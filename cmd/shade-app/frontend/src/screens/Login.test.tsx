@@ -64,13 +64,11 @@ it('signs up on the server of the signup link', async () => {
   await show({ invite: signup })
   expect(page()).toContain('servidor: casa.exemplo.com')
   await type('email', 'rafa@exemplo.com')
-  await type('nickname', 'Rafa')
   await click('Enviar link de entrada')
   expect(api.startLogin).toHaveBeenCalledWith({
     server: signup.server,
     email: 'rafa@exemplo.com',
     invite_code: signup.code,
-    nickname: 'Rafa',
   })
 })
 

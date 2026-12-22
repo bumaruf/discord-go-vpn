@@ -47,6 +47,9 @@ export const signedIn: State = {
   saved_connection_token: false,
 }
 
+/** Someone who hasn't chosen a nickname, as right after the first sign-in. */
+export const nameless: State = { ...signedIn, account: { ...me, nickname: '' }, host_name: undefined }
+
 export const signedOut: State = {
   ...signedIn,
   logged_in: false,
