@@ -33,7 +33,7 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | revogar, reativar | revoke, reactivate | Invalidar um convite e desfazer isso. |
 | desconectar | disconnect | Derrubar um lease ativo. O cliente pede outro em seguida; para manter fora, bloquear. |
 | servidor | server | A VPS com WireGuard e `provisiond`. Em amostras e consumo, é o escopo agregado. |
-| usuário | user | Quem usa a VPN. Em amostras e consumo, é o escopo por identidade. |
+| usuário | user | Quem usa o Shade. Em amostras e consumo, é o escopo por identidade. |
 | identidade | identity | Chave de agregação do consumo: o id do dispositivo, `peer:<chave>` quando não há banco para registrá-lo, ou o servidor. |
 | sem nome | unnamed | Dispositivo cujo cliente não enviou rótulo. |
 | adotar | adopt | Trazer para a chave atual um dispositivo da mesma máquina gravado sob uma chave antiga (sem usuário do sistema, ou sob outro convite, inclusive o nulo que o token global deixou), preenchendo o que falta nela. O consumo continua no mesmo id. |

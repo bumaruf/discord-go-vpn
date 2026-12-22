@@ -22,6 +22,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/platform/console"
+	"github.com/bumaruf/discord-go-vpn/internal/product"
 	"github.com/bumaruf/discord-go-vpn/internal/routing"
 	"github.com/bumaruf/discord-go-vpn/internal/service"
 	"github.com/bumaruf/discord-go-vpn/internal/servicemove"
@@ -295,7 +296,7 @@ func servicePlan(exe string) (*servicemove.Mover, servicemove.Plan, func(), erro
 			Name:        serviceName,
 			Exe:         installed,
 			DisplayName: "Shade",
-			Description: "Segura o túnel do Discord e a rede das salas do Shade.",
+			Description: product.Tagline + " Este serviço segura a rede das salas e o túnel do Discord.",
 		},
 		Source: exe,
 		Marker: filepath.Join(filepath.Dir(exe), migrationMarker),
