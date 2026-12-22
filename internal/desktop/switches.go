@@ -1,7 +1,6 @@
 package desktop
 
 import (
-	"cmp"
 	"errors"
 	"slices"
 	"time"
@@ -14,11 +13,11 @@ const (
 	// maxRestores bounds the tunnels restoreDiscord turns on in a row: each one reopens Discord,
 	// and may be what brings the service down.
 	maxRestores = 3
-	// restoreHeld is how long after a restore the service has to fall for it not to be in a row.
-	restoreHeld = 5 * time.Minute
+	// restoreWindow is how soon after a restore the next one counts as in a row with it.
+	restoreWindow = 5 * time.Minute
 )
 
-var errServiceKeepsFalling = errors.New("o serviço do Shade caiu várias vezes seguidas; ligue o túnel para tentar de novo")
+var errServiceKeepsCrashing = errors.New("o serviço do Shade caiu várias vezes seguidas; ligue o túnel para tentar de novo")
 
 // DiscordConnect turns Discord's tunnel on and remembers it as the account's choice.
 func (a *App) DiscordConnect() error {
@@ -26,7 +25,7 @@ func (a *App) DiscordConnect() error {
 	defer a.lending.Unlock()
 	a.mu.Lock()
 	err := a.mayTurnOn()
-	a.restores = 0
+	a.restores = restores{}
 	a.mu.Unlock()
 	if err != nil {
 		return err
@@ -42,7 +41,7 @@ func (a *App) DiscordConnect() error {
 func (a *App) DiscordDisconnect() error {
 	a.lending.Lock()
 	defer a.lending.Unlock()
-	return cmp.Or(a.disconnectDiscord(), a.rememberDiscord(false))
+	return errors.Join(a.disconnectDiscord(), a.rememberDiscord(false))
 }
 
 func (a *App) rememberDiscord(on bool) error {
@@ -70,7 +69,7 @@ func (a *App) adoptTunnelChoice() {
 func (a *App) signIn(sess apiclient.Session) {
 	_ = a.changeSettings(func(s *Settings) {
 		a.session, a.loggedIn = sess, true
-		a.discordRestored, a.restores = false, 0
+		a.discordRestored, a.restores = false, restores{}
 		a.roomChoices++
 		if a.discord.idle() {
 			// It is about whoever was signed in before.
@@ -80,9 +79,29 @@ func (a *App) signIn(sess apiclient.Session) {
 	})
 }
 
+// restores are the tunnels turned on by restoreDiscord in a row.
+type restores struct {
+	count  int
+	last   time.Time
+	gaveUp bool
+}
+
+// another counts one more, or says there were too many; time alone doesn't undo that.
+func (r *restores) another(now time.Time) bool {
+	if now.Sub(r.last) > restoreWindow {
+		r.count = 0
+	}
+	r.gaveUp = r.gaveUp || r.count == maxRestores
+	if r.gaveUp {
+		return false
+	}
+	r.count, r.last = r.count+1, now
+	return true
+}
+
 // restoreDiscord turns the tunnel on if the account left it on, once per sign-in and connection
 // to the service: a later Hello keeps what happened since, such as a refused start. A service
-// that keeps falling is left with the tunnel off, until the person turns it on.
+// that keeps crashing is left with the tunnel off, until the person turns it on or signs in.
 func (a *App) restoreDiscord() {
 	a.lending.Lock()
 	defer a.lending.Unlock()
@@ -92,17 +111,9 @@ func (a *App) restoreDiscord() {
 		a.discordRestored = true
 	}
 	want := due && a.settings.AutoDiscord && a.discord.idle()
-	gaveUp := false
-	if want {
-		if a.restores <= maxRestores && time.Since(a.restoredAt) > restoreHeld {
-			a.restores = 0
-		}
-		a.restores++
-		a.restoredAt = time.Now()
-		gaveUp = a.restores > maxRestores
-	}
+	gaveUp := want && !a.restores.another(time.Now())
 	if gaveUp {
-		a.discord.Error = errServiceKeepsFalling.Error()
+		a.discord.Error = errServiceKeepsCrashing.Error()
 	}
 	a.mu.Unlock()
 	switch {

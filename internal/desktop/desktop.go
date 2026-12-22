@@ -84,9 +84,7 @@ type App struct {
 	// discordRestored says the account's tunnel was already put back as it was left, since the
 	// service came up and the account signed in.
 	discordRestored bool
-	// restores counts the tunnels turned on by restoreDiscord in a row, and restoredAt is the last.
-	restores   int
-	restoredAt time.Time
+	restores        restores
 	// lentSession is the last session token the service took with the room network.
 	lentSession string
 	// roomChoices counts the changes to the account's room switches.

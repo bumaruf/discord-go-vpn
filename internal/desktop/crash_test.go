@@ -114,6 +114,20 @@ func TestACrashTurnsNoTunnelOnWithoutAnAccountThatLeftItOn(t *testing.T) {
 	svc.quiet(t)
 }
 
+func TestACrashDuringALogoutTurnsNoTunnelOn(t *testing.T) {
+	app, svc := tunneledApp(t, newAccountServer(t))
+	done := make(chan error, 1)
+	go func() { done <- app.Logout() }()
+	svc.expect(t, control.OpRoomsDown)
+	svc.expect(t, control.OpDisconnect)
+	svc.crash(t, app)
+	svc.comeBack(t, control.PhaseIdle)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	svc.quiet(t)
+}
+
 // An update ends the start in a service that says it is idle before it leaves.
 func TestTheTunnelComesUpInTheServiceThatRestartedForAnUpdate(t *testing.T) {
 	app, svc := signedInApp(t, newAccountServer(t))
@@ -154,13 +168,13 @@ func TestAServiceThatKeepsCrashingIsLeftWithTheTunnelOff(t *testing.T) {
 		t.Helper()
 		svc.crash(t, app)
 		svc.comeBack(t, control.PhaseIdle)
-		eventually(t, func() bool { return app.State().Discord.Error == errServiceKeepsFalling.Error() })
+		eventually(t, func() bool { return app.State().Discord.Error == errServiceKeepsCrashing.Error() })
 		if req := svc.nextTunnelRequest(); req != nil {
 			t.Fatalf("the service was asked %+v", req)
 		}
 	}
 	leftOff()
-	app.sinceRestore(restoreHeld * 2)
+	app.ageLastRestore(restoreWindow * 2)
 	leftOff()
 
 	if err := app.DiscordConnect(); err != nil {
@@ -178,13 +192,13 @@ func TestCrashesFarApartAlwaysBringTheTunnelBack(t *testing.T) {
 	app, svc := tunneledApp(t, newAccountServer(t))
 	for range maxRestores + 2 {
 		svc.restoredTunnel(t, app)
-		app.sinceRestore(restoreHeld * 2)
+		app.ageLastRestore(restoreWindow * 2)
 	}
 }
 
-// sinceRestore makes the last restore ago old.
-func (a *App) sinceRestore(ago time.Duration) {
+// ageLastRestore makes the last restore ago old.
+func (a *App) ageLastRestore(ago time.Duration) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.restoredAt = time.Now().Add(-ago)
+	a.restores.last = time.Now().Add(-ago)
 }
