@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"golang.org/x/net/html"
 )
 
 var downloadLink = regexp.MustCompile(`https://github\.com/bumaruf/discord-go-vpn/releases/latest/download/([^"'\s<>]+)`)
@@ -114,6 +116,87 @@ func TestTheInstallCommandIsThePanels(t *testing.T) {
 	page, panel := read("public/index.html"), read("../panel/lib/downloads.ts")
 	if len(page) != 1 || !slices.Equal(page, panel) {
 		t.Errorf("the page shows %q, the panel %q; want one and the same command", page, panel)
+	}
+}
+
+// launchPage parses the page and says whether its <html> still announces the downloads as "Em breve".
+func launchPage(t *testing.T) (root *html.Node, soon bool) {
+	t.Helper()
+	page, err := os.Open("public/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer page.Close()
+	document, err := html.Parse(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for node := range document.ChildNodes() {
+		if node.Type == html.ElementNode {
+			return node, attribute(node, "data-downloads") == "soon"
+		}
+	}
+	t.Fatal("the page has no <html>")
+	return nil, false
+}
+
+func attribute(node *html.Node, key string) string {
+	for _, attr := range node.Attr {
+		if attr.Key == key {
+			return attr.Val
+		}
+	}
+	return ""
+}
+
+// The workflows set SITE_RELEASE_FILES: deploy-site.yml to the files of the latest release, before
+// production, and release.yml to the files of the release about to go out. Without it the test
+// skips, so main stays green on both sides of the launch.
+func TestThePageOffersDownloadsOnlyOnceTheyAreReleased(t *testing.T) {
+	list, set := os.LookupEnv("SITE_RELEASE_FILES")
+	if !set {
+		t.Skip("SITE_RELEASE_FILES is not set")
+	}
+	released := strings.Fields(list)
+	var missing []string
+	for _, name := range pageDownloads(t) {
+		if !slices.Contains(released, name) {
+			missing = append(missing, name)
+		}
+	}
+	_, soon := launchPage(t)
+	if !soon && len(missing) > 0 {
+		t.Errorf(`the page links to %v, which the release lacks: put data-downloads="soon" back on its <html>, or publish the release first`, missing)
+	}
+	if soon && len(missing) == 0 {
+		t.Error(`the release has every download and the page still says "Em breve": remove data-downloads="soon" from its <html>`)
+	}
+}
+
+func TestEveryDownloadHidesUntilTheLaunch(t *testing.T) {
+	root, _ := launchPage(t)
+	var walk func(node *html.Node, hides bool)
+	walk = func(node *html.Node, hides bool) {
+		hides = hides || attribute(node, "data-when") == "launched"
+		download := strings.Contains(attribute(node, "href"), "/releases") ||
+			strings.Contains(node.Data, "install.sh") ||
+			slices.ContainsFunc(node.Attr, func(attr html.Attribute) bool { return attr.Key == "data-copy" })
+		if download && !hides {
+			t.Errorf(`%q %v shows before the launch: put it under data-when="launched"`, node.Data, node.Attr)
+		}
+		for child := range node.ChildNodes() {
+			walk(child, hides)
+		}
+	}
+	walk(root, false)
+
+	style, err := os.ReadFile("public/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule := regexp.MustCompile(`:root\[data-downloads='soon'\] \[data-when='launched'\],\s*:root:not\(\[data-downloads='soon'\]\) \[data-when='soon'\] \{\s*display: none !important;`)
+	if !rule.Match(style) {
+		t.Error("style.css no longer hides what data-when names")
 	}
 }
 

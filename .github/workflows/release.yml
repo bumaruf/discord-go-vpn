@@ -34,6 +34,12 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      # A release goes out only from a commit whose site already offers its downloads.
+      - name: The site no longer says "Em breve"
+        run: |
+          SITE_RELEASE_FILES="$(make -s --no-print-directory release-files)"
+          export SITE_RELEASE_FILES
+          go test -count=1 ./site
       # The Linux desktop app links GTK 4 and WebKitGTK 6; make dist builds the Windows
       # installers with NSIS; check-packages reads the .rpm and the Arch package with
       # rpm and bsdtar.

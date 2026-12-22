@@ -678,6 +678,22 @@ Scripts: Edit* na conta e *Workers Routes: Edit* na zona `bumaruf.dev`. Antes de
 confira que `shade` não tem um registro de DNS: no CI, o wrangler tenta
 substituí-lo sem perguntar.
 
+### Lançando os downloads do site
+
+Até a v2.0.0 sair, a página mostra "Em breve" no lugar dos downloads. Quem decide é
+o `data-downloads="soon"` no `<html>` de
+[`index.html`](site/public/index.html): com ele aparece o que tem
+`data-when="soon"`; sem ele, o que tem `data-when="launched"`. No lançamento:
+
+1. Abra um PR que só tira o ` data-downloads="soon"` do `<html>` e faça o merge.
+2. Crie a tag nesse commit da `main`, ou num posterior, e espere a release sair. O
+   `release.yml` recusa a tag se a página ainda disser "Em breve".
+3. Rode *Actions → Deploy* só com o site marcado. O `deploy-site.yml` recusa a
+   produção se a página e a última release não combinam: links para arquivos que
+   ela não tem, ou "Em breve" com os arquivos já publicados.
+
+Entre os passos 1 e 3, o site no ar continua com o "Em breve".
+
 Para ver o site no computador: `cd site && npm ci && npm run dev`.
 
 ## Quando o Windows acusa o executável
