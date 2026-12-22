@@ -65,23 +65,39 @@ func (m Model) screenWidth() int {
 	return m.width
 }
 
-// screen drops parts in cutOrder until the screen fits the window. It measures
+func (m Model) screen() (string, chartGeom) {
+	if m.adOnScreen() {
+		return strings.Join(m.adScreen(), "\n"), chartGeom{}
+	}
+	if m.ad.stage == adBanner {
+		if rows, geom, ok := m.panelUnderBanner(); ok {
+			return strings.Join(append(m.banner(), rows...), "\n"), geom
+		}
+	}
+	rows, geom := m.panel()
+	return strings.Join(rows, "\n"), geom
+}
+
+// panel drops parts in cutOrder until the screen fits the window. It measures
 // the rendered screen instead of computing the space up front, which would
 // drift whenever a part of the layout changes.
-func (m Model) screen() (string, chartGeom) {
+func (m Model) panel() ([]string, chartGeom) {
 	omit := map[string]bool{}
 	for i := 0; ; i++ {
 		rows, geom := m.render(omit)
 		if m.height <= 0 || len(rows) <= m.height || i >= len(cutOrder) {
-			// One column of margin on the left.
-			for r := range rows {
-				rows[r] = " " + rows[r]
-			}
-			geom.x++
-			return strings.Join(rows, "\n"), geom
+			return indent(rows), geom.moved(1, 0)
 		}
 		omit[cutOrder[i]] = true
 	}
+}
+
+// indent leaves one column of margin on the left.
+func indent(rows []string) []string {
+	for r := range rows {
+		rows[r] = " " + rows[r]
+	}
+	return rows
 }
 
 func (m Model) render(omit map[string]bool) ([]string, chartGeom) {
@@ -378,6 +394,12 @@ func (m Model) footer(width int) []string {
 	keys := strings.Join(parts, paint(m.theme.dim, "  ·  "))
 	if m.sess.TrayHint && m.phase == phaseDashboard {
 		keys += paint(m.theme.dim, "  ·  minimizar manda para a bandeja")
+	}
+	if m.ad.stage == adClosed && m.canReplayAd() {
+		again := paint(m.theme.dim, "  ·  ") + boldPaint(m.theme.brand, "a") + " " + paint(m.theme.dim, "anúncio")
+		if lipgloss.Width(keys+again) <= width {
+			keys += again
+		}
 	}
 
 	out := []string{""}

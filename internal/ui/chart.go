@@ -138,6 +138,12 @@ type chartGeom struct {
 	x, y, w, h int
 }
 
+func (g chartGeom) moved(dx, dy int) chartGeom {
+	g.x += dx
+	g.y += dy
+	return g
+}
+
 func (g chartGeom) cell(x, y int) (int, bool) {
 	if g.w == 0 || x < g.x || x >= g.x+g.w || y < g.y || y >= g.y+g.h {
 		return 0, false

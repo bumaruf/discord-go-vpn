@@ -317,6 +317,13 @@ No Windows o WireSock não informa tráfego, então o painel mostra só o RTT.
 | `Tab` | alterna o gráfico entre tráfego e RTT |
 | `←` `→` | percorre o gráfico; `End` volta para agora |
 | `z` | troca a janela do gráfico |
+| `a` / `x` | repete o anúncio do Shade / fecha a faixa dele até a próxima abertura |
+
+A `v1.1.4` anuncia o Shade, a v2: uma animação que passa uma vez, por cima da
+conexão subindo (qualquer tecla pula; `q` sai), e depois uma faixa acima do
+painel. O arquivo `shade-ad-seen`, na pasta de configuração, lembra que ela já
+passou. Numa janela menor que 80×17 e no Linux arm64, que não recebe a v2, nada
+disso aparece.
 
 Como a tela usa o mouse, selecionar texto pede `Shift` enquanto arrasta, na
 maioria dos terminais.

@@ -192,7 +192,7 @@ func (r *run) screen(cancel context.CancelFunc) bool {
 	if !term.IsTerminal(os.Stdin.Fd()) || !term.IsTerminal(os.Stdout.Fd()) {
 		return false
 	}
-	m := ui.New(r.ctx, ui.Options{Version: update.Version, Boot: r.boot, Stop: cancel})
+	m := ui.New(r.ctx, ui.Options{Version: update.Version, Boot: r.boot, Stop: cancel, Ad: shadeAd()})
 	if _, err := tea.NewProgram(m).Run(); err != nil && !r.started() {
 		fmt.Fprintln(r.opts.Err, "a interface não pôde ser desenhada, seguindo em modo texto")
 		return false
@@ -233,7 +233,7 @@ func attach(ctx context.Context, opts Options, conn *control.Conn) int {
 		}
 		return s, nil
 	}
-	m := ui.New(ctx, ui.Options{Version: update.Version, Boot: boot, Detached: true})
+	m := ui.New(ctx, ui.Options{Version: update.Version, Boot: boot, Detached: true, Ad: shadeAd()})
 	// Nothing here to take down, so a closed terminal (SIGHUP) ends the screen
 	// at once; left running unseen, it would keep the tray from opening another.
 	_, err = tea.NewProgram(m, tea.WithContext(ctx)).Run()
