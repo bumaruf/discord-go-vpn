@@ -134,7 +134,6 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      # Refuses download links to files the latest release lacks, and "Em breve" once it has them.
       - name: The page matches the latest release
         env:
           GH_TOKEN: ${{ github.token }}

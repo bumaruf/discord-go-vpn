@@ -112,7 +112,7 @@ svg {
   display: none;
 }
 
-/* The <html>'s data-downloads="soon" goes away on launch day; what each side shows is named by data-when. */
+/* Launch day flips these: README.md, Lançando os downloads do site. */
 :root[data-downloads='soon'] [data-when='launched'],
 :root:not([data-downloads='soon']) [data-when='soon'] {
   display: none !important;
