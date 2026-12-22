@@ -149,14 +149,3 @@ func TestAFloodOfProbesGetsFewAnswers(t *testing.T) {
 		l.heard()
 	}
 }
-
-// A pair has no relay to fall back to, so holding its packets would only drop them.
-func TestAPairIsAlwaysSentDirectly(t *testing.T) {
-	pair := netip.MustParseAddr("10.20.0.3")
-	l := &directLinks{}
-	l.set([]Peer{{PublicKey: key(2), Members: []netip.Addr{pair}}})
-	pkt := tcpSegment(netip.MustParseAddr("10.20.0.2"), pair)
-	if l.outgoing(pkt); ipv4(pkt).dst() != directDestination(pair) {
-		t.Errorf("goes to %s", ipv4(pkt).dst())
-	}
-}

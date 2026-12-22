@@ -78,10 +78,5 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | suspender (conta) | suspend | Bloquear uma conta: sessões, túneis e conexão de sala caem na hora, e ela não entra de novo até ser reativada. |
 | rede das salas, interface das salas | room interface | A interface `shade0` que o serviço cria com wireguard-go: um endereço por sala e o servidor como peer de todas. O app a liga com `OpRoomsUp`, desliga com `OpRoomsDown` e, com ela de pé, troca as salas desligadas com `OpRoomsSelect`. |
 | nome na sala | room name | `apelido.shade`: o nome DNS de um membro, respondido pelo próprio cliente em `10.20.255.53`. Em cada sala é de um membro só, o que entrou primeiro; os outros com o mesmo nome têm `name_taken`. |
-| transferência | transfer | Arquivos que um PC manda para outro, sempre por conexão direta e nunca pelo relay. |
-| oferta, envio | offer | Uma transferência que quem envia abriu e que ainda espera o código. |
-| código de transferência | transfer code | Os 4 dígitos que quem envia passa para quem recebe. Vale 10 minutos e uma vez só. |
-| par | pairing | O que o servidor dá a cada lado de uma transferência aceita para chegar no outro: a chave e os endpoints dele, os endereços de par e o segredo. |
-| envio por link | share link | Um arquivo que o app de PC manda para um navegador, sem conta nem instalação do outro lado, direto por WebRTC. Experimental. O link é `https://shade.bumaruf.dev/share#<id>.<segredo>`; o segredo fica depois do `#` e nunca chega ao servidor. Diferente de *transferência*, que é entre dois apps e pede um código. |
+| envio por link | share link | O jeito de o app de PC mandar arquivos: para um navegador, sem conta nem instalação do outro lado, direto por WebRTC. Um arquivo vai como está; uma pasta ou vários arquivos, em um `.zip` montado durante o envio. Experimental. O link é `https://shade.bumaruf.dev/share#<id>.<segredo>`; o segredo fica depois do `#` e nunca chega ao servidor. |
 | visita | visit | Um navegador que abriu um envio por link, da oferta WebRTC até a conexão acabar. O link atende um download por vez. |
-| endereço de par | pair address | O endereço de um PC numa transferência, em `10.20.0.0/24`, fora de todas as salas, para que nada dela possa passar pelo relay. |

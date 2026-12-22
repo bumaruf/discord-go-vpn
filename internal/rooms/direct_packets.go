@@ -109,8 +109,7 @@ func (l *directLinks) set(peers []Peer) {
 				t = &tally{key: p.PublicKey}
 			}
 			next.tallies[a] = t
-			// A transfer's pair has no relay to go to: what is lost meanwhile, TCP sends again.
-			next.send[a] = !p.Plain && (p.Direct || PairRange.Contains(a))
+			next.send[a] = p.Direct && !p.Plain
 		}
 	}
 	l.table.Store(next)

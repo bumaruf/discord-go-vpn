@@ -4,7 +4,6 @@ import { Button, IconButton } from '../../src/components/Button'
 import { CodeBoxes } from '../../src/components/CodeBoxes'
 import { Segmented } from '../../src/components/Segmented'
 import { Switch, type SwitchState } from '../../src/components/Switch'
-import { Tabs, tabId } from '../../src/components/Tabs'
 import { TextField } from '../../src/components/TextField'
 import type { Boards } from '../board'
 import { Frame, Row } from '../Frame'
@@ -32,27 +31,6 @@ function LiveLimit() {
   )
 }
 
-function LiveTabs() {
-  const [tab, setTab] = useState<'send' | 'receive'>('send')
-  return (
-    <>
-      <Tabs
-        label="Enviar ou receber"
-        panelId="files"
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          { value: 'send', label: 'Enviar' },
-          { value: 'receive', label: 'Receber' },
-        ]}
-      />
-      <div id="files" role="tabpanel" aria-labelledby={tabId('files', tab)}>
-        {tab === 'send' ? 'Solte arquivos ou pastas aqui' : 'Código de 4 dígitos'}
-      </div>
-    </>
-  )
-}
-
 export default {
   switches: {
     render: () => (
@@ -71,9 +49,6 @@ export default {
         </Row>
         <Row name="Segmented">
           <LiveLimit />
-        </Row>
-        <Row name="Tabs">
-          <LiveTabs />
         </Row>
       </Frame>
     ),
@@ -124,7 +99,6 @@ export default {
           <TextField label="E-mail" defaultValue="rafa.exemplo.com" error="Confira o e-mail: falta o @." />
           <TextField label="Nome" size="md" defaultValue="Sexta do Valheim" action={<Button variant="outline">Salvar</Button>} />
           <TextField label="Código da sala" size="code" placeholder="K7Q-4MX" hint="Colar o link da sala também vale." />
-          <TextField label="Código de 4 dígitos" size="digits" placeholder="0000" />
         </div>
       </Frame>
     ),

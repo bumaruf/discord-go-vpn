@@ -200,18 +200,6 @@ func TestSigningUpWithoutANickname(t *testing.T) {
 	}
 }
 
-func TestAnAccountWithoutANicknameSendsFiles(t *testing.T) {
-	w := newTransferWorld(t)
-	w.store.AddAccount(account.Account{Email: "nova@exemplo.com"})
-	nova, lucas := w.sessionFor(t, "nova@exemplo.com"), w.signIn(t, "lucas")
-	w.connect(t, nova, 1, "198.51.100.1:40001")
-	w.connect(t, lucas, 2, "198.51.100.2:40002")
-	status, claimed := w.claim(t, lucas, w.offer(t, nova).Code)
-	if status != http.StatusOK || claimed.State != "claimed" || claimed.PeerNickname != "" {
-		t.Errorf("claim = %d %+v", status, claimed)
-	}
-}
-
 func TestThePanelNamesAnAccountWithoutANicknameByItsEmail(t *testing.T) {
 	as := newAccountServer(t)
 	as.store.AddAccount(account.Account{ID: "a1", Email: "bia@exemplo.com", Nickname: "bia"})

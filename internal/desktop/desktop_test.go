@@ -559,8 +559,8 @@ func TestLogoutReleasesTheTunnelAndTheRoomsBeforeRevokingTheSession(t *testing.T
 	}
 	for name, turnOn := range map[string]func() error{
 		"the rooms": app.NetworkUp, "Discord": app.DiscordConnect,
-		"a room":     func() error { return app.SwitchRoom("x", true) },
-		"a transfer": func() error { _, err := app.ClaimTransfer("1234"); return err },
+		"a room": func() error { return app.SwitchRoom("x", true) },
+		"a link": func() error { return app.StartShareLink([]string{aFile(t)}) },
 	} {
 		if err := turnOn(); err != errSigningOut {
 			t.Errorf("turning on %s while signing out = %v, want %v", name, err, errSigningOut)

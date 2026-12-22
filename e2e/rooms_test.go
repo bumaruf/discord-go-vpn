@@ -96,32 +96,49 @@ func TestADeadDirectPathFallsBackToTheRelayInSeconds(t *testing.T) {
 	}
 	time.Sleep(3 * time.Second)
 
-	unblock := blockDirect(t, pcA)
-	for _, app := range []*controlClient{appA, appB} {
-		app.waitEvent(t, "the server carrying it", func(e control.Event) bool {
-			return e.Rooms != nil && slices.Contains(slices.Collect(maps.Values(e.Rooms.Paths)), rooms.PathTrying)
-		})
-	}
-	for name, out := range heard {
-		if err := waitFor(func() bool { return silence.MatchString(out.String()) }); err != nil {
-			t.Fatalf("%s never heard again:\n%s", name, out.String())
+	silences := func(name string) [][]string { return silence.FindAllStringSubmatch(heard[name].String(), -1) }
+	for _, cut := range []struct {
+		name   string
+		from   []*pc
+		silent []string
+	}{
+		{"both ways", []*pc{pcA, pcB}, []string{"a", "b"}},
+		{"only what a sends", []*pc{pcA}, []string{"b"}},
+	} {
+		before := map[string]int{"a": len(silences("a")), "b": len(silences("b"))}
+		var unblock []func()
+		for _, p := range cut.from {
+			unblock = append(unblock, blockDirect(t, p))
 		}
-		m := silence.FindStringSubmatch(out.String())
-		t.Logf("%s heard nothing for %s ms, %s packets lost", name, m[1], m[2])
-		if ms, _ := strconv.Atoi(m[1]); ms > 5000 {
-			t.Errorf("%s heard nothing for %d ms", name, ms)
+		for _, app := range []*controlClient{appA, appB} {
+			app.waitEvent(t, "the server carrying it", func(e control.Event) bool {
+				return e.Rooms != nil && slices.Contains(slices.Collect(maps.Values(e.Rooms.Paths)), rooms.PathTrying)
+			})
 		}
-	}
+		for _, name := range cut.silent {
+			before[name]++
+			if err := waitFor(func() bool { return len(silences(name)) == before[name] }); err != nil {
+				t.Fatalf("%s: %s didn't hear again after one silence:\n%s", cut.name, name, heard[name].String())
+			}
+			m := silences(name)[before[name]-1]
+			t.Logf("%s: %s heard nothing for %s ms, %s packets lost", cut.name, name, m[1], m[2])
+			if ms, _ := strconv.Atoi(m[1]); ms > 5000 {
+				t.Errorf("%s: %s heard nothing for %d ms", cut.name, name, ms)
+			}
+		}
 
-	unblock()
-	start := time.Now()
-	appA.waitDirect(t, 1)
-	appB.waitDirect(t, 1)
-	t.Logf("direct again after %s", time.Since(start).Round(100*time.Millisecond))
-	time.Sleep(2 * time.Second)
-	for name, out := range heard {
-		if n := len(silence.FindAllString(out.String(), -1)); n != 1 {
-			t.Errorf("%s had %d silences, want only the cut's:\n%s", name, n, out.String())
+		for _, open := range unblock {
+			open()
+		}
+		start := time.Now()
+		appA.waitDirect(t, 1)
+		appB.waitDirect(t, 1)
+		t.Logf("%s: direct again after %s", cut.name, time.Since(start).Round(100*time.Millisecond))
+		time.Sleep(2 * time.Second)
+		for name, want := range before {
+			if got := len(silences(name)); got != want {
+				t.Errorf("%s: %s had %d silences by the return, want %d:\n%s", cut.name, name, got, want, heard[name].String())
+			}
 		}
 	}
 

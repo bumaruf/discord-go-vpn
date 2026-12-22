@@ -6,15 +6,15 @@ import { Shell } from './components/Shell'
 import { Spinner } from './components/Spinner'
 import { useSettled } from './components/useSettled'
 import { FramelessProvider, WindowBar } from './components/WindowFrame'
+import { Files } from './screens/Files'
 import { FirstNickname } from './screens/FirstNickname'
 import { Home } from './screens/Home'
 import { Login } from './screens/Login'
 import { Rooms } from './screens/Rooms'
 import { Settings } from './screens/Settings'
-import { Transfers } from './screens/Transfers'
 import { restoredScreen, sectionOf } from './screen'
 import { useAppState, useRooms } from './store'
-import { useTransfers } from './useTransfers'
+import { useShareLink } from './useShareLink'
 
 export type Screen =
   | { name: 'home' }
@@ -38,7 +38,8 @@ function Screens() {
   const loggedIn = state?.logged_in ?? false
   const roomList = useRooms(loggedIn)
   const { rooms } = roomList
-  const transfers = useTransfers(loggedIn)
+  // It lives with the app, so leaving the screen loses nothing of it.
+  const shareLink = useShareLink()
   const settled = useSettled(state)
   const [screen, setScreen] = useState<Screen>({ name: 'home' })
   // Outlives the rooms screen, which comes back from another tab on the same room.
@@ -92,18 +93,14 @@ function Screens() {
     return <FirstNickname state={state} onSkip={() => setNicknameSkipped(true)} />
 
   const section = sectionOf(screen)
-  const sendFiles = () => {
-    transfers.show('send')
-    setScreen({ name: 'transfers' })
-  }
 
   return (
     <Shell state={state} rooms={rooms} section={section} go={setScreen}>
-      {screen.name === 'home' && <Home state={state} list={roomList} settled={settled} go={setScreen} sendFiles={sendFiles} />}
+      {screen.name === 'home' && <Home state={state} list={roomList} settled={settled} go={setScreen} />}
       {section === 'rooms' && (
         <Rooms state={state} list={roomList} settled={settled} screen={screen} last={lastRoom} onShown={setLastRoom} go={setScreen} />
       )}
-      {screen.name === 'transfers' && <Transfers state={state} transfers={transfers} settled={settled} />}
+      {screen.name === 'transfers' && <Files shareLink={shareLink} />}
       {screen.name === 'settings' && <Settings state={state} rooms={rooms} />}
     </Shell>
   )

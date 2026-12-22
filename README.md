@@ -39,7 +39,7 @@ O projeto tem três partes, e o cliente tem uma versão para Android:
 
 | Parte | Onde roda | O que faz |
 |---|---|---|
-| **Cliente** (`cmd/shade`, `cmd/shade-app`) | no computador de quem usa | um programa de janela com um serviço em segundo plano: sobe o túnel, põe o Discord dentro dele, liga a rede das salas e transfere arquivos |
+| **Cliente** (`cmd/shade`, `cmd/shade-app`) | no computador de quem usa | um programa de janela com um serviço em segundo plano: sobe o túnel, põe o Discord dentro dele, liga a rede das salas e envia arquivos por link |
 | **App Android** (`android/`, `mobile/`) | no celular de quem usa | só o túnel do Discord, com a VPN do Android restrita ao app dele; sem salas nem arquivos |
 | **Servidor** (`server/`, `cmd/provisiond`) | numa VPS | o WireGuard e o `provisiond`, que entrega acessos temporários a quem roda o cliente |
 | **Painel** (`panel/`) | Cloudflare Workers + MongoDB Atlas | onde o administrador vê quem está conectado e derruba acessos, e gera os convites que viram tokens de conexão |
@@ -194,8 +194,7 @@ A escolha vale nas reconexões e também contra um servidor que ainda não a
 conhece.
 
 A conta tem uma conexão de sala por vez: o PC que a perde para outro espera um
-minuto antes de tomá-la de volta, a não ser que a pessoa mexa nas salas ou
-transfira um arquivo nele.
+minuto antes de tomá-la de volta, a não ser que a pessoa mexa nas salas nele.
 
 Para cada membro online, o cliente cria também um peer direto e tenta os
 endereços dele, 5 s cada: primeiro os da rede local, depois o IP:porta público
@@ -240,40 +239,26 @@ outra pessoa numa das suas salas. No Linux o domínio é configurado no
 systemd-resolved; no Windows, por uma regra NRPT que sai quando a rede das
 salas desliga.
 
-### Transferir arquivos
+### Enviar arquivos por link (experimental)
 
-Arquivos e pastas vão de um PC para outro **sempre direto**, nunca pelo
-servidor, entre quaisquer duas contas (não precisam ter sala em comum), e
-chegam em `Downloads/Shade`. Na aba **Arquivos** do app, arraste
-arquivos e pastas para a área de envio, ou clique em **Escolher arquivos**, e
-passe o código que aparece; quem recebe digita o código, vê quem manda, quantos arquivos e o tamanho, e clica em
-**Receber**. Os dois lados acompanham o progresso e podem cancelar, e cada PC
-faz um envio e um recebimento por vez. Funciona
-com qualquer combinação de salas ligadas e desligadas, sem mudar nenhuma: a
-conexão com o outro PC abre só para a transferência e fecha no fim.
+Na aba **Arquivos** do app, arraste arquivos e pastas, ou clique em **Escolher
+arquivos**, e mande o link que aparece. Quem recebe, com ou sem o Shade, abre no
+navegador, vê o nome e o tamanho, clica em **Baixar** e o arquivo vai direto do
+seu PC para ele. O servidor só apresenta os dois lados; ele não recebe o arquivo,
+nem o nome, nem o segredo do link, que fica depois do `#`.
 
-O código vale 10 minutos e uma vez só. Quando quem recebe aceita, o servidor
-dá a cada lado um endereço de par em `10.20.0.0/24` (fora de todas as salas) e
-a chave e os endpoints do outro; o par entra na `shade0` só com peer direto, e a
-`wg1` descarta essa faixa, então nada da transferência passa pelo relay. Sem
-caminho direto em 30 segundos, a transferência falha com uma mensagem clara.
-Cada arquivo é conferido por SHA-256; uma queda no meio pausa por até 60
-segundos e então cancela, apagando o arquivo pela metade. Quem envia pode então
-gerar outro código, que manda os mesmos arquivos desde o começo. Nome repetido
-vira `nome (1).ext`.
-
-### Enviar um arquivo por link (experimental)
-
-Quem não tem o Shade também recebe: em **Arquivos → Enviar**, no quadro
-*Enviar por link*, escolha um arquivo e mande o link que aparece. A pessoa abre
-no navegador, vê o nome e o tamanho, clica em **Baixar** e o arquivo vai direto
-do seu PC para ela. O servidor só apresenta os dois lados; ele não recebe o
-arquivo, nem o nome, nem o segredo do link, que fica depois do `#`.
+Um arquivo vai como está. Uma pasta, ou vários arquivos, vão em um `.zip` montado
+enquanto é enviado, sem cópia no disco e sem compressão, o que deixa o tamanho
+exato conhecido antes. A página diz que é um `.zip` e quantos arquivos ele tem.
+Atalhos dentro das pastas e pastas vazias ficam de fora. Um nome que o Windows não
+aceita troca o que não vale por `_`, e dois nomes iguais na mesma pasta viram
+`nome (2).ext`. Se um arquivo mudar ou sumir antes de ir, o download para, e o
+app diz qual foi.
 
 É um recurso em teste, e o app e a página dizem isso. O que saber antes:
 
 - O app precisa ficar aberto até o download acabar. Fechar o app encerra o link,
-  que vale por até 24 horas. Vai um arquivo por link, um link e um download por vez.
+  que vale por até 24 horas. É um link e um download por vez.
 - Os dois lados veem o IP um do outro, e o servidor STUN da Cloudflare vê o de
   ambos.
 - Sem caminho direto, não funciona, e os dois lados leem isso em até 30
@@ -294,8 +279,8 @@ e uma interface web por cima, no visual do painel. Ele
 mostra, no Início, um interruptor para o túnel do Discord (com RTT, download e
 upload) e um para cada sala. As outras telas mostram as salas, com o mesmo
 interruptor, quem está online, o IP de cada um e o caminho até ele (rede local,
-direto ou pelo servidor), a criação e a entrada por código, as transferências de arquivos e as
-configurações. Fica na bandeja ao fechar a janela.
+direto ou pelo servidor), a criação e a entrada por código, o envio de arquivos
+por link e as configurações. Fica na bandeja ao fechar a janela.
 
 Quem segura a rede é sempre o serviço (Linux ou Windows): o app só conversa com
 ele e empresta a sessão da conta para o túnel e a rede das salas subirem. O app
@@ -527,12 +512,8 @@ duas salas em comum, um dos PCs desliga uma pelo app: ninguém se alcança por
 ela, a outra segue de pé e o outro o vê como "desligado". Continua assim depois
 que o app fecha e abre e que o serviço reinicia, e tudo volta quando ele a
 religa. Um broadcast do PC chega à rede local dele com nenhuma sala ligada, e ao
-outro membro com uma ligada. A
-transferência de arquivos roda entre os apps deles:
-uma pasta chega igual sem que a `wg1` carregue os bytes, também com todas as
-salas de quem envia desligadas, e elas continuam assim; sem caminho direto,
-falha em 30 segundos; com o caminho cortado no meio, cancela depois de 60
-segundos sem deixar arquivo pela metade.
+outro membro com uma ligada. O envio por link tem o próprio teste, com o Chrome
+(`npm run e2e` em `site/`).
 
 Um serviço no canal Beta recebe a versão beta de uma release servida pelo
 próprio teste, e continua nela ao voltar para o Estável; um no Estável não a
@@ -848,7 +829,7 @@ internal/provisiond/   o servidor de acessos por dentro: leases, convites, métr
 internal/rooms/        a interface das salas (shade0) com wireguard-go
 internal/roomsupervisor/ mantém a conexão de sala de pé, segue as mudanças de sala e reconecta
 internal/routing/      os modos de rota (netns, wiresock)
-internal/sharelink/    o envio por link: manda um arquivo a um navegador por WebRTC (experimental)
+internal/sharelink/    o envio por link: manda um arquivo, ou um .zip feito na hora, a um navegador por WebRTC (experimental)
 internal/service/      o serviço: segura o túnel com privilégio, atualiza e atende o app
 internal/servicemode/  a entrada do serviço (`shade service`), a mesma no shade do Linux e no shade.exe
 internal/sysinstall/   a instalação do Linux (unidade, /opt, menu) e a troca de uma instalação de nome antigo
@@ -872,8 +853,8 @@ install.sh             o script de instalação do Linux: baixa a release e a en
 - **Uma sala ligada fica com os broadcasts.** Com pelo menos uma sala ligada, o
   que vai para `255.255.255.255` vai para as salas e não para a rede física da
   casa: a descoberta entre dois PCs da mesma casa (Steam In-Home Streaming, por
-  exemplo) para. Ela volta quando a pessoa desliga todas as salas, mesmo durante
-  uma transferência de arquivos, e não é afetada numa conta sem salas.
+  exemplo) para. Ela volta quando a pessoa desliga todas as salas, e não é
+  afetada numa conta sem salas.
 - **A qualidade depende da saída.** IPs de VPN pública gratuita costumam ser
   compartilhados e saturados; um servidor próprio dá banda dedicada (veja
   [`server/`](server/README.md)).
