@@ -297,7 +297,8 @@ linhas do `.env`, como `MONGODB_URI` e os segredos do painel, ficam como estão.
 
 | No GitHub | Tipo | Valor |
 |---|---|---|
-| `BETA_EMAILS`, `ADMIN_EMAILS`, `APP_URL`, `MAIL_FROM`, `ROOMS`, `ROOMS_ENDPOINT`, `LEGACY_CUTOFF` | variable | os da [tabela de variáveis](#variáveis-de-ambiente) |
+| `BETA_EMAILS`, `ADMIN_EMAILS` | secret | os da [tabela de variáveis](#variáveis-de-ambiente); o log do Actions é público e mostraria uma variable |
+| `APP_URL`, `MAIL_FROM`, `ROOMS`, `ROOMS_ENDPOINT`, `LEGACY_CUTOFF` | variable | os da [tabela de variáveis](#variáveis-de-ambiente) |
 | `RESEND_API_KEY` | secret | a chave da API do Resend |
 | `PREVIEW_DOMAIN`, `PREVIEW_DEPLOY_KEY` | variable | os do [ambiente de preview](#ambiente-de-preview) |
 
@@ -354,7 +355,7 @@ No GitHub:
 A v2 entra no servidor de produção sem mudar nada para quem usa a v1. Os tokens
 `dgv1_`, a rota `/lease` e a `wg0` seguem iguais (com o `LEGACY_CUTOFF`
 vazio). As novidades ficam atrás de duas chaves, que o deploy grava no `.env` a partir
-das variáveis do ambiente `vps` do GitHub (editar o `.env` à mão não dura até o
+das configurações do ambiente `vps` do GitHub (editar o `.env` à mão não dura até o
 próximo deploy):
 
 - **`BETA_EMAILS`**: com ela definida, só esses e-mails (e os do
@@ -410,7 +411,7 @@ Suba com `sudo systemctl enable --now wg-quick@wg1`, libere a 51822/udp
 `vps` do GitHub e rode o workflow *Deploy server*. As regras
 do `rooms-firewall.sh` só pegam o tráfego da `wg1`; a `wg0` não muda.
 
-**4. Abrindo para todos:** apague a variável `BETA_EMAILS` do ambiente `vps`,
+**4. Abrindo para todos:** apague o secret `BETA_EMAILS` do ambiente `vps`,
 rode o *Deploy server* e marque a tag `v2.0.0`.
 
 ## Ambiente de preview
@@ -464,8 +465,8 @@ gera no `preview/.env` os segredos do painel (`VPN_PANEL_SECRET`,
      com ele;
    - variables `PREVIEW_PANEL_ORIGIN`
      (`https://*-discord-go-vpn-panel.<subdomínio>.workers.dev`, para o CORS
-     do ao vivo), `PREVIEW_ADMIN_USERNAME` (padrão `admin`) e, opcionais,
-     `PREVIEW_ADMIN_EMAILS` e `PREVIEW_BETA_EMAILS`.
+     do ao vivo) e `PREVIEW_ADMIN_USERNAME` (padrão `admin`);
+   - secrets opcionais `PREVIEW_ADMIN_EMAILS` e `PREVIEW_BETA_EMAILS`.
 5. Rode *Actions → Deploy preview server → Run workflow*.
 
 Para clientes de teste entrarem no preview, libere também 51830/udp,
