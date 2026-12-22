@@ -1,5 +1,6 @@
-// Captures boards at the app's window size and at a larger one:
-//   npm run capture -- [<board or prefix>...] [--out <dir>] [--reduced-motion]
+// Captures boards at the app's window size (internal/window/size.go) and at the one it shrinks to on
+// the smallest screens, or at the sizes given:
+//   npm run capture -- [<board or prefix>...] [--out <dir>] [--size <w>x<h>]... [--reduced-motion]
 // Uses Playwright's headless Chromium, or the one in CHROMIUM.
 import { spawn } from 'node:child_process'
 import { globSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -9,18 +10,17 @@ import { createInterface } from 'node:readline'
 import { parseArgs } from 'node:util'
 import { createServer } from 'vite'
 
-const sizes = [
-  [800, 560],
-  [1280, 800],
-]
-
 const { values, positionals: wanted } = parseArgs({
   allowPositionals: true,
   options: {
     out: { type: 'string', default: 'dev/captures' },
+    size: { type: 'string', multiple: true, default: ['880x640', '880x464'] },
     'reduced-motion': { type: 'boolean', default: false },
   },
 })
+
+const sizes = values.size.map((size) => size.split('x').map(Number))
+if (sizes.some(([width, height]) => !(width > 0 && height > 0))) throw new Error('--size takes <width>x<height>')
 
 // In the page: the board is ready once its play ended and its entrances are over.
 const settle = `(async () => {

@@ -5,6 +5,7 @@ import { useWindowFocus } from './components/focus'
 import { Shell } from './components/Shell'
 import { Spinner } from './components/Spinner'
 import { useSettled } from './components/useSettled'
+import { WindowBar, WindowFrame } from './components/WindowFrame'
 import { FirstNickname } from './screens/FirstNickname'
 import { Home } from './screens/Home'
 import { Login } from './screens/Login'
@@ -24,6 +25,14 @@ export type Screen =
   | { name: 'settings' }
 
 export function App() {
+  return (
+    <WindowFrame>
+      <Screens />
+    </WindowFrame>
+  )
+}
+
+function Screens() {
   useWindowFocus()
   const state = useAppState()
   const loggedIn = state?.logged_in ?? false
@@ -68,7 +77,7 @@ export function App() {
     }
   }, [loggedIn])
 
-  if (!state) return null
+  if (!state) return <WindowBar />
 
   // Where the account of a waiting room link is.
   const roomServer = (screen.name === 'new' && screen.link?.server) || ''

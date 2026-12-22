@@ -4,6 +4,7 @@ package main
 
 import (
 	"errors"
+	"runtime"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -11,8 +12,8 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/window"
 )
 
-// shell is what the frontend asks of the system: the clipboard, the file
-// dialog and starting with the session.
+// shell is what the frontend asks of the system: the window, the clipboard, the
+// file dialog and starting with the session.
 type shell struct {
 	app       *application.App
 	window    *application.WebviewWindow
@@ -27,9 +28,41 @@ type autostart interface {
 
 func (s *shell) show() {
 	if s.window != nil {
+		if !s.window.IsVisible() {
+			s.place()
+		}
 		s.window.Show()
 		s.window.Focus()
 	}
+}
+
+// frameless is on Windows, where the app's bar takes the place of the system's title bar.
+// On Linux a tiling desktop shows no buttons, and a frameless GTK window in Wails has no title,
+// shadow or rounded corners.
+const frameless = runtime.GOOS == "windows"
+
+// Frameless tells the frontend to draw the window's buttons and the area that drags it.
+func (s *shell) Frameless() bool { return frameless }
+
+func (s *shell) MinimiseWindow() { s.window.Minimise() }
+
+// CloseWindow goes through the WindowClosing hook, like Alt+F4.
+func (s *shell) CloseWindow() { s.window.Close() }
+
+// place gives the window its size, in the middle of its screen.
+func (s *shell) place() {
+	screen, err := s.window.GetScreen()
+	if err != nil || screen == nil {
+		screen = s.app.Screen.GetPrimary()
+	}
+	if screen == nil {
+		return
+	}
+	width, height := window.Fit(screen.WorkArea.Width, screen.WorkArea.Height)
+	// GTK takes a fixed window's size from its minimum.
+	s.window.SetMinSize(width, height).SetSize(width, height)
+	s.window.Center()
+	roundCorners(s.window)
 }
 
 func (s *shell) CopyText(text string) bool { return s.app.Clipboard.SetText(text) }

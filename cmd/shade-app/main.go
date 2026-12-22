@@ -12,6 +12,7 @@ import (
 	"embed"
 	"image/color"
 	"os"
+	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -110,21 +111,30 @@ func main() {
 	}
 
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name:             "main",
-		Title:            "Shade",
-		Width:            800,
-		Height:           560,
-		MinWidth:         800,
-		MinHeight:        560,
-		BackgroundColour: application.NewRGB(0, 0, 0),
-		URL:              "/",
-		Hidden:           hasArg(os.Args[1:], window.HiddenFlag),
-		EnableFileDrop:   true,
+		Name:      "main",
+		Title:     "Shade",
+		Width:     window.Width,
+		Height:    window.Height,
+		MinWidth:  window.Width,
+		MinHeight: window.Height,
+		// The window has one size; tiling compositors float it for that.
+		DisableResize:       true,
+		MaximiseButtonState: application.ButtonHidden,
+		BackgroundColour:    application.NewRGB(0, 0, 0),
+		URL:                 "/",
+		Hidden:              hasArg(os.Args[1:], window.HiddenFlag),
+		EnableFileDrop:      true,
+		Frameless:           frameless,
+		// The page refuses the menu too (browser.ts), which is all there is on Linux.
+		DefaultContextMenuDisabled: true,
 	})
 	sh.window = window
 	window.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
 		em.Emit(desktop.EventFilesDropped, e.Context().DroppedFiles())
 	})
+	// The first time it shows, on the screen the system gave it; then show does it.
+	var placed sync.Once
+	window.OnWindowEvent(events.Common.WindowShow, func(*application.WindowEvent) { placed.Do(sh.place) })
 	// Closing the window leaves the app in the tray, like the tunnel it shows.
 	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		window.Hide()

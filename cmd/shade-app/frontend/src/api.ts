@@ -190,6 +190,11 @@ export const api = {
   currentShareLink: (): Promise<ShareLink | null> => core('CurrentShareLink'),
   startShareLink: (path: string): Promise<void> => core('StartShareLink', path),
   closeShareLink: (): Promise<void> => core('CloseShareLink'),
+  /** Without the system's title bar, the page draws the window's buttons and drags it. */
+  frameless: (): Promise<boolean> => shell('Frameless'),
+  minimiseWindow: (): Promise<void> => shell('MinimiseWindow'),
+  /** Leaves the app in the tray. */
+  closeWindow: (): Promise<void> => shell('CloseWindow'),
   /** Asks for files in the system's dialog; none when the person cancels. */
   pickFiles: async (): Promise<string[]> => (await shell('PickFiles')) ?? [],
   /** Asks for one file; empty when the person cancels. */
