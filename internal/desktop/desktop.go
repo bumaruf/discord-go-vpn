@@ -17,7 +17,6 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/roomname"
 	"github.com/bumaruf/discord-go-vpn/internal/sharelink"
-	"github.com/bumaruf/discord-go-vpn/internal/transferflow"
 	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
 
@@ -35,8 +34,6 @@ const (
 	EventRooms = "rooms"
 	// EventLink carries a Link opened from outside, such as a shade:// URL.
 	EventLink = "link"
-	// EventTransfers carries every Transfer whenever one changes.
-	EventTransfers = "transfers"
 	// EventShareLink carries the *ShareLink whenever it changes, nil once closed.
 	EventShareLink = "share_link"
 	// EventFilesDropped carries the paths of files and folders dropped on the window's drop
@@ -117,16 +114,11 @@ type App struct {
 	reopenTried bool
 	// reopenPending is the service's version a reopen waits for the share link to go into.
 	reopenPending string
-	// pairs is the room interface over the service connection, for the transfers.
-	pairs     *transferflow.ServicePairs
-	transfers []*transferRun
-	// flows counts the transfers and the share link running, which Stop waits for.
-	flows sync.WaitGroup
-	// flow is copied for each transfer; tests set its API, Listen, Dial and timeouts.
-	flow transferflow.Flow
 	// share is the open share link; shareLink is copied for each, and tests set its API.
 	share     *shareRun
 	shareLink sharelink.Link
+	// sharing counts the share links running, which Stop waits for.
+	sharing sync.WaitGroup
 
 	ctx context.Context
 }

@@ -90,7 +90,7 @@ func (a *App) CancelLogin() {
 	}
 }
 
-// Logout ends the transfers, takes down the rooms and the Discord tunnel, which lease with the
+// Logout ends the share link, takes down the rooms and the Discord tunnel, which lease with the
 // session, then ends the session on the server and here. The server releases a lease only with
 // the session, so it is revoked once the service reports both down, or when that takes too long.
 func (a *App) Logout() error {
@@ -105,9 +105,7 @@ func (a *App) Logout() error {
 		return nil
 	}
 	a.publish()
-	quitCtx, cancelQuit := a.request()
-	a.quitTransfers(quitCtx)
-	cancelQuit()
+	a.dropShareLink()
 	// Its events could bring the rooms back up meanwhile.
 	a.stopFeed()
 	_ = a.networkDown()
@@ -137,7 +135,7 @@ func (a *App) signedOut() {
 	a.session, a.loggedIn, a.signingOut = apiclient.Session{}, false, false
 	a.mu.Unlock()
 	a.stopFeed()
-	a.forgetTransfers()
+	a.dropShareLink()
 	a.publish()
 }
 

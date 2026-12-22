@@ -34,10 +34,6 @@ const (
 	// OpRoomsSelect replaces the rooms turned off with SwitchedOff, keeping the interface and
 	// the other rooms up; without a room interface it does nothing.
 	OpRoomsSelect = "rooms_select"
-	// OpPairSet puts a file transfer's pair on the room interface until OpPairRemove,
-	// or until the client that set it leaves.
-	OpPairSet    = "pair_set"
-	OpPairRemove = "pair_remove"
 	// OpUpdateChannel saves UpdateChannel for the service's next updates; every client gets
 	// Event.UpdateChannel with the answer.
 	OpUpdateChannel = "update_channel"
@@ -56,9 +52,6 @@ type Request struct {
 	// SwitchedOff comes with OpRoomsUp and OpRoomsSelect: the ids of every room turned off.
 	// None, or a client from before it, means every room on.
 	SwitchedOff []string `json:"switched_off,omitempty"`
-	// Pair comes with OpPairSet; PairID names the one OpPairRemove takes away.
-	Pair   *roomsupervisor.Pair `json:"pair,omitempty"`
-	PairID string               `json:"pair_id,omitempty"`
 	// UpdateChannel comes with OpUpdateChannel.
 	UpdateChannel update.Channel `json:"update_channel,omitempty"`
 }
@@ -178,8 +171,6 @@ type RoomsStatus struct {
 	Addresses []string             `json:"addresses,omitempty"`
 	// Paths is how each account is reached; one missing, through the server.
 	Paths map[string]rooms.PathKind `json:"paths,omitempty"`
-	// DirectPairs lists the transfers whose pair is reached directly.
-	DirectPairs []string `json:"direct_pairs,omitempty"`
 	// SwitchedOff lists the ids of the rooms the service holds off. Nil comes only from a
 	// service that can't turn a room off.
 	SwitchedOff []string  `json:"switched_off,omitzero"`
@@ -189,7 +180,7 @@ type RoomsStatus struct {
 }
 
 func RoomsStatusFrom(s roomsupervisor.Status) RoomsStatus {
-	out := RoomsStatus{State: s.State, Paths: s.Paths, DirectPairs: s.DirectPairs, SwitchedOff: s.SwitchedOff, Since: s.Since, Attempt: s.Attempt}
+	out := RoomsStatus{State: s.State, Paths: s.Paths, SwitchedOff: s.SwitchedOff, Since: s.Since, Attempt: s.Attempt}
 	for _, a := range s.Addresses {
 		out.Addresses = append(out.Addresses, a.String())
 	}

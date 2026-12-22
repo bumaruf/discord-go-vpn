@@ -153,15 +153,13 @@ func cable(t *testing.T, a, b *pc) {
 }
 
 // blockDirect drops the UDP between pc a and the other pcs, as a strict NAT does, so the
-// rooms (and transfers) can only meet through the server, until unblock or the test ends.
-func blockDirect(t *testing.T, a *pc) (unblock func()) {
+// rooms can only meet through the server, until the test ends.
+func blockDirect(t *testing.T, a *pc) {
 	t.Helper()
 	runCmd(t, "iptables", append([]string{"-I", "FORWARD", "1"}, blockDirectRule(a.n)...)...)
-	unblock = func() {
+	t.Cleanup(func() {
 		_ = exec.Command("iptables", append([]string{"-D", "FORWARD"}, blockDirectRule(a.n)...)...).Run()
-	}
-	t.Cleanup(unblock)
-	return unblock
+	})
 }
 
 // blockDirectRule leaves alone the UDP to and from the server, which the root namespace
@@ -211,16 +209,6 @@ func startCmd(t *testing.T, cmd *exec.Cmd) *syncBuffer {
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
 	return out
-}
-
-// ip is what the ip command prints in the pc.
-func (p *pc) ip(t *testing.T, args ...string) string {
-	t.Helper()
-	out, err := exec.Command("ip", append([]string{"-n", p.netns}, args...)...).CombinedOutput()
-	if err != nil {
-		t.Fatalf("ip %s in pc %d: %v\n%s", strings.Join(args, " "), p.n, err, out)
-	}
-	return string(out)
 }
 
 // reach checks that from reaches to's addr over TCP.
@@ -291,31 +279,4 @@ func (p *pc) click(t *testing.T, account *client, args ...string) *client {
 		t.Fatalf("%q exited %d:\n%s", args, code, c.out.String())
 	}
 	return c
-}
-
-// slowDown caps what reaches the pc, so a transfer lasts long enough to cut it midway.
-func (p *pc) slowDown(t *testing.T, rate string) {
-	t.Helper()
-	runCmd(t, "tc", "qdisc", "add", "dev", pcVeth(p.n), "root", "tbf", "rate", rate, "burst", "64kb", "latency", "1s")
-}
-
-// relayBytes is everything wg1 carried so far, both ways, for every peer.
-func relayBytes(t *testing.T) int64 {
-	t.Helper()
-	out, err := exec.Command("wg", "show", serverRoomsIface, "transfer").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var total int64
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		fields := strings.Fields(line)
-		for _, f := range fields[1:] {
-			n, err := strconv.ParseInt(f, 10, 64)
-			if err != nil {
-				t.Fatalf("wg show transfer: %q", line)
-			}
-			total += n
-		}
-	}
-	return total
 }

@@ -15,28 +15,21 @@ const link: ShareLink = {
   size: 850 * MB,
   sent: 0,
 }
+const folder: ShareLink = { ...link, name: 'fotos-da-viagem.zip', size: 1434 * MB, files: 312 }
 const done: ShareResult = {
   outcome: 'done', bytes: link.size, seconds: 38, connection: 'internet_ipv4', browser: 'Chrome 143, Windows', public_address: true, system: 'linux',
 }
-
-// The block sits under the drop zone, below the fold of a small window.
-const down = async () => document.querySelector('[aria-labelledby="share-link-title"]')?.scrollIntoView({ block: 'end' })
 
 function board(current: ShareLink | null, more: Partial<Board> = {}): Board {
   return {
     render: () => <App />,
     ...more,
     api: { reopenedScreen, currentShareLink: async () => current, ...more.api },
-    play: async (actor) => {
-      await new Promise((resolve) => setTimeout(resolve, 100))
-      await more.play?.(actor)
-      await down()
-    },
   }
 }
 
 /** Two seconds of progress, so the speed shows. */
-async function send(actor: Actor) {
+async function send(actor: Actor, link: ShareLink) {
   for (let i = 10; i >= 0; i--) {
     actor.emit('share_link', { ...link, stage: 'sending', sent: link.size * 0.42 - (i / 5) * 22 * MB })
     if (i > 0) await new Promise((resolve) => setTimeout(resolve, 200))
@@ -45,21 +38,27 @@ async function send(actor: Actor) {
 
 export default {
   idle: board(null),
+  collecting: board(null, {
+    api: { pickFiles: async () => ['/home/rafa/fotos-da-viagem'], startShareLink: () => new Promise(() => {}) },
+    play: (actor) => actor.click('Escolher arquivos'),
+  }),
   preparing: board({ ...link, stage: 'preparing', url: undefined, expires_at: undefined }),
   ready: board(link),
-  opened: board({ ...link, stage: 'opened' }),
-  sending: board({ ...link, stage: 'sending' }, { play: send }),
-  done: board({ ...link, last: done }),
+  folder: board(folder),
+  opened: board({ ...folder, stage: 'opened' }),
+  sending: board({ ...folder, stage: 'sending' }, { play: (actor) => send(actor, folder) }),
+  done: board({ ...folder, last: { ...done, bytes: folder.size } }),
   'no-path': board({ ...link, last: { ...done, outcome: 'no_path', bytes: 0, seconds: 0, connection: undefined, browser: undefined } }),
   dropped: board({ ...link, last: { ...done, outcome: 'dropped', bytes: 300 * MB } }),
+  changed: board({ ...folder, last: { ...done, outcome: 'file_changed', bytes: 300 * MB, changed: 'fotos-da-viagem/praia/IMG_0412.jpg' } }),
   cancelled: board({ ...link, stage: 'ended', url: undefined, last: { ...done, outcome: 'cancelled', bytes: 300 * MB } }),
   'too-large': board({ ...link, last: { ...done, outcome: 'too_large', bytes: 0, seconds: 0, browser: 'Firefox 146, Linux' } }),
   failed: board({ ...link, stage: 'failed', url: undefined, error: 'este link não vale mais; gere outro' }),
   refused: board(null, {
     api: {
-      pickFile: async () => '/home/rafa/fotos',
-      startShareLink: () => Promise.reject(new Error('por link vai um arquivo só: para pastas, use o código')),
+      pickFiles: async () => ['/home/rafa/fotos'],
+      startShareLink: () => Promise.reject(new Error('não consegui ler IMG_0412.jpg: permissão negada')),
     },
-    play: (actor) => actor.click('Escolher um arquivo'),
+    play: (actor) => actor.click('Escolher arquivos'),
   }),
 } satisfies Boards

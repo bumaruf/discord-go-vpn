@@ -31,7 +31,7 @@ export function onSegmentKey<T>(options: Segment<T>[], value: T, onChange: (valu
   }
 }
 
-/** The look of a row of options, which the app's tabs share: the track, and an option on it. */
+/** The look of a row of options, which the tabs of the app's bar share: the track, and an option on it. */
 export const segmentTrack = 'flex gap-0.5 rounded-[11px] border border-line-segment bg-surface-inset p-[3px]'
 export const segmentTab = (chosen: boolean) =>
   chosen

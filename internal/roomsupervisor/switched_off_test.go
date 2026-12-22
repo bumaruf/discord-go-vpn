@@ -82,11 +82,7 @@ func TestTurningARoomOffIsLocalFirst(t *testing.T) {
 	api.events <- event{name: apiclient.EventPeers, data: biaInBothRooms}
 	waitFor(t, func() bool { _, ok := peerOf(iface.last(), biaKey); return ok })
 	h.shakeHands(iface, biaKey)
-	h.sup.SetPair(pairFor(pairKey))
-	waitFor(t, func() bool { _, ok := peerOf(iface.last(), pairKey); return ok })
-	h.shakeHands(iface, biaKey, pairKey)
-	waitFor(t, func() bool { p, _ := peerOf(iface.last(), pairKey); return len(p.AllowedIPs) == 1 })
-	pairBefore, _ := peerOf(iface.last(), pairKey)
+	h.waitStatus(t, func(st Status) bool { return st.Paths["bia"].Direct() })
 
 	// A renewal the server is slow to answer doesn't hold the cut either.
 	gate := make(chan struct{})
@@ -107,10 +103,6 @@ func TestTurningARoomOffIsLocalFirst(t *testing.T) {
 	if !slices.Equal(relay.AllowedIPs, []netip.Prefix{netip.MustParsePrefix("10.20.9.0/24")}) ||
 		!slices.Equal(direct.AllowedIPs, []netip.Prefix{netip.MustParsePrefix("10.20.9.3/32")}) {
 		t.Errorf("the other room's peers = %+v and %+v", relay, direct)
-	}
-	if pair, _ := peerOf(cfg, pairKey); !slices.Equal(pair.AllowedIPs, pairBefore.AllowedIPs) || pair.Endpoint != pairBefore.Endpoint ||
-		!slices.Contains(cfg.Addresses, netip.MustParsePrefix("10.20.0.2/32")) {
-		t.Errorf("the transfer's pair changed: %+v in %v", pair, cfg.Addresses)
 	}
 	waitFor(t, func() bool {
 		d := iface.directory()
@@ -155,26 +147,6 @@ func TestARoomMateOnlyInTheRoomTurnedOffLosesItsPeer(t *testing.T) {
 	st := h.waitStatus(t, func(st Status) bool { return len(st.Addresses) == 1 })
 	if _, ok := peerOf(iface.last(), biaKey); ok || len(st.Paths) != 0 {
 		t.Errorf("bia is still a peer (%v) or direct (%v)", ok, st.Paths)
-	}
-}
-
-func TestAPairOutlivesTheRoomItSharesAPeerWith(t *testing.T) {
-	api := twoRooms()
-	h := start(t, api)
-	h.waitAddresses(t, "10.20.7.1/24", "10.20.9.1/24")
-	iface := <-h.ifaces
-	waitFor(t, func() bool { return len(iface.directory().Rooms) == 2 })
-	api.events <- event{name: apiclient.EventPeers, data: `{"peers":[{"account_id":"bia","pubkey":"` + biaKey + `","addresses":["10.20.7.3"],"endpoint":"198.51.100.7:40000"}]}`}
-	waitFor(t, func() bool { _, ok := peerOf(iface.last(), biaKey); return ok })
-	h.shakeHands(iface, biaKey)
-	h.sup.SetPair(pairFor(biaKey))
-	waitFor(t, func() bool { p, _ := peerOf(iface.last(), biaKey); return len(p.AllowedIPs) == 2 })
-
-	h.sup.SelectRooms([]string{"x"})
-	h.waitAddresses(t, "10.20.9.1/24")
-	p, _ := peerOf(iface.last(), biaKey)
-	if p.Endpoint != "198.51.100.7:40000" || !slices.Equal(p.AllowedIPs, []netip.Prefix{netip.MustParsePrefix("10.20.0.3/32")}) {
-		t.Errorf("the pair's peer = %+v", p)
 	}
 }
 
@@ -377,10 +349,6 @@ func TestTheLANKeepsItsBroadcastsUnlessARoomIsOn(t *testing.T) {
 		}
 	}
 	takes(false, "every room off")
-
-	h.sup.SetPair(pairFor(pairKey))
-	waitFor(t, func() bool { _, ok := peerOf(iface.last(), pairKey); return ok })
-	takes(false, "a transfer with every room off")
 
 	h.sup.SelectRooms([]string{"x"})
 	h.waitAddresses(t, "10.20.9.1/24")

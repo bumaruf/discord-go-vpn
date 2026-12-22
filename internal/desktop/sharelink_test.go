@@ -74,7 +74,7 @@ func (a *App) shareStage() string {
 
 func startedShare(t *testing.T, app *App) *ShareLink {
 	t.Helper()
-	if err := app.StartShareLink(aFile(t)); err != nil {
+	if err := app.StartShareLink([]string{aFile(t)}); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, func() bool { return app.shareStage() == ShareReady })
@@ -88,7 +88,7 @@ func TestAShareLinkWaitsUntilItIsClosed(t *testing.T) {
 	if !strings.HasPrefix(link.URL, "https://shade.bumaruf.dev/share#l1.") || link.Name != "trailer.mp4" || link.Size != 8 || link.ExpiresAt != "2099-12-23T18:00:00Z" {
 		t.Errorf("link = %+v", link)
 	}
-	if err := app.StartShareLink(aFile(t)); err != errOneShareLink {
+	if err := app.StartShareLink([]string{aFile(t)}); err != errOneShareLink {
 		t.Errorf("a second link = %v", err)
 	}
 	app.CloseShareLink()
@@ -99,6 +99,18 @@ func TestAShareLinkWaitsUntilItIsClosed(t *testing.T) {
 		t.Errorf("the window was told %+v, want no link", last)
 	}
 	startedShare(t, app)
+}
+
+func TestAFolderGoesInTheLinkAsAZip(t *testing.T) {
+	app, _ := shareApp(t, newShareServer())
+	first, second := aFile(t), aFile(t)
+	if err := app.StartShareLink([]string{first, second}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, func() bool { return app.shareStage() == ShareReady })
+	if link := app.CurrentShareLink(); link.Name != "arquivos.zip" || link.Files != 2 || link.Size <= 16 {
+		t.Errorf("link = %+v", link)
+	}
 }
 
 func TestTheWindowFollowsAShareLinksVisits(t *testing.T) {
@@ -156,7 +168,7 @@ func TestAShareLinkThatFailsSaysWhy(t *testing.T) {
 		srv := newShareServer()
 		srv.createErr = &apiclient.Error{Status: http.StatusNotFound, Message: "404 page not found"}
 		app, _ := shareApp(t, srv)
-		if err := app.StartShareLink(aFile(t)); err != nil {
+		if err := app.StartShareLink([]string{aFile(t)}); err != nil {
 			t.Fatal(err)
 		}
 		eventually(t, func() bool { return app.shareStage() == ShareFailed })
@@ -168,16 +180,16 @@ func TestAShareLinkThatFailsSaysWhy(t *testing.T) {
 	})
 	t.Run("before it starts", func(t *testing.T) {
 		app, _ := shareApp(t, newShareServer())
-		if err := app.StartShareLink(t.TempDir()); err == nil || !strings.Contains(err.Error(), "pastas") {
-			t.Errorf("a folder = %v", err)
+		if err := app.StartShareLink([]string{t.TempDir()}); err == nil || !strings.Contains(err.Error(), "não há arquivos") {
+			t.Errorf("an empty folder = %v", err)
 		}
-		if err := app.StartShareLink("/nao/existe"); err == nil || strings.Contains(err.Error(), "no such file") {
+		if err := app.StartShareLink([]string{"/nao/existe"}); err == nil || strings.Contains(err.Error(), "no such file") {
 			t.Errorf("a missing file = %v", err)
 		}
 		app.mu.Lock()
 		app.session.Server = "other.example"
 		app.mu.Unlock()
-		if err := app.StartShareLink(aFile(t)); err != errNoSharePage {
+		if err := app.StartShareLink([]string{aFile(t)}); err != errNoSharePage {
 			t.Errorf("another server = %v", err)
 		}
 	})
@@ -235,7 +247,7 @@ func TestAReopenWaitsForTheShareLink(t *testing.T) {
 }
 
 func TestSigningOutAndClosingTheAppEndTheShareLink(t *testing.T) {
-	for name, end := range map[string]func(*App){"signed out": (*App).forgetTransfers, "closed": (*App).Stop} {
+	for name, end := range map[string]func(*App){"signed out": (*App).signedOut, "closed": (*App).Stop} {
 		t.Run(name, func(t *testing.T) {
 			srv := newShareServer()
 			app, _ := shareApp(t, srv)

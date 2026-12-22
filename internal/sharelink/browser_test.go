@@ -260,7 +260,7 @@ type share struct {
 
 func startShare(t *testing.T, host transport.Net, path string, change ...func(*Link)) *share {
 	t.Helper()
-	file, err := OpenFile(path)
+	content, err := Collect([]string{path})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,7 +269,7 @@ func startShare(t *testing.T, host transport.Net, path string, change ...func(*L
 	}
 	ready := make(chan string, 1)
 	s.link = &Link{
-		API: s.server, File: file, Site: "https://site.example",
+		API: s.server, Content: content, Site: "https://site.example",
 		engine: appEngine(host), limits: limits{answer: 8 * time.Second, connect: 3 * time.Second, stall: 5 * time.Second},
 		Events: Events{
 			Ready:   func(url string, _ time.Time) { ready <- url },

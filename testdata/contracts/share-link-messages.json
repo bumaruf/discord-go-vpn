@@ -5,6 +5,13 @@
     "size": 891289600,
     "connection": "internet_ipv4"
   },
+  "zip": {
+    "type": "file",
+    "name": "fotos.zip",
+    "size": 1503238553,
+    "files": 312,
+    "connection": "lan_ipv4"
+  },
   "start": {
     "type": "start",
     "browser": "Chrome 143, Windows"
