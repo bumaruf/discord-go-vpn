@@ -137,6 +137,7 @@ describe('the step of a transfer', () => {
   })
 
   it('names the other side generically when the peer is unknown', () => {
+    expect(transferView(received({ peer: undefined }))).toMatchObject({ text: 'A outra pessoa quer te mandar', asker: '' })
     expect(transferView(received({ stage: 'connecting', peer: undefined })).text).toBe('Conectando direto com o PC da outra pessoa…')
   })
 })

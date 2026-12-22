@@ -144,8 +144,9 @@ comandos para o dia a dia: tudo fica no [app](#o-app).
 
 Para entrar, é preciso uma conta. Quem administra o servidor cria um **link de
 convite** no painel e te manda; ele abre o app (ou a página dele mostra o
-código) para você criar a conta com o seu e-mail e um apelido. Depois, o login
-é pelo e-mail: confira se o código do e-mail é o que o app mostra e clique em
+código) para você criar a conta com o seu e-mail. No primeiro
+login o app pergunta como você quer ser chamado; dá para deixar para depois, mas
+só cria ou entra em sala quem tem apelido. O login é sempre pelo e-mail: confira se o código do e-mail é o que o app mostra e clique em
 Autorizar. A sessão fica em `session.json`, na sua pasta de configuração
 (`%AppData%\shade` no Windows, `~/.config/shade` no Linux; uma pasta com nome
 antigo é movida na primeira vez), e o serviço só a pega emprestada para subir

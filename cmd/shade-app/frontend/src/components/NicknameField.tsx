@@ -6,66 +6,84 @@ import { Button } from './Button'
 import { TextField } from './TextField'
 import { toast } from './toast'
 
-/** This account's nickname, with the room name that what is typed would give. */
-export function NicknameField({ state, rooms }: { state: State; rooms: Room[] | null }) {
+/** This account's nickname being typed: what its TextField shows, and save, which says whether it saved. */
+export function useNickname(state: State, takenIn: string[] = []) {
   const saved = state.account.nickname
   // Null follows the saved nickname, which another device may change.
   const [draft, setDraft] = useState<string | null>(null)
-  const [roomName, setRoomName] = useState(state.host_name ?? '')
+  // Null while there is none to show: nothing typed, or not known yet.
+  const [roomName, setRoomName] = useState(state.host_name ?? null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const typed = draft ?? saved
   const nickname = typed.trim()
-  const takenIn = (rooms ?? []).filter((r) => nameTaken(r, state.account.id)).map((r) => r.name)
 
   useEffect(() => setDraft((d) => (d?.trim() === saved ? null : d)), [saved])
 
   useEffect(() => {
     let current = true
-    api.roomName(typed).then((name) => current && setRoomName(name))
+    api.roomName(typed).then((name) => current && setRoomName(typed.trim() ? name : null))
     return () => {
       current = false
     }
   }, [typed])
 
-  async function save(e: FormEvent) {
+  async function save(e: FormEvent): Promise<boolean> {
     e.preventDefault()
-    if (saving) return
+    if (saving) return false
     const wrong = nicknameError(nickname)
     setError(wrong)
-    if (wrong) return
+    if (wrong) return false
     setSaving(true)
     try {
       await api.updateNickname(nickname)
-      toast('Apelido salvo')
+      return true
     } catch (err) {
       setError(errorText(err))
+      return false
+    } finally {
+      setSaving(false)
     }
-    setSaving(false)
   }
 
+  const field = {
+    label: 'Apelido',
+    maxLength: 24,
+    autoComplete: 'off',
+    spellCheck: false,
+    value: typed,
+    onChange: (e: { target: { value: string } }) => {
+      setDraft(e.target.value)
+      setError('')
+    },
+    error: error || undefined,
+    hint: !error && nickname && roomName !== null && <RoomNameHint roomName={roomName} current={state.host_name} takenIn={takenIn} />,
+  }
+  return { nickname, saving, save, field }
+}
+
+/** The nickname in the settings, saved beside it. */
+export function NicknameField({ state, rooms }: { state: State; rooms: Room[] | null }) {
+  const takenIn = (rooms ?? []).filter((r) => nameTaken(r, state.account.id)).map((r) => r.name)
+  const { nickname, saving, save, field } = useNickname(state, takenIn)
+
   return (
-    <form onSubmit={save} className="px-3.5 py-3">
+    <form
+      onSubmit={async (e) => {
+        if (await save(e)) toast('Apelido salvo')
+      }}
+      className="px-3.5 py-3"
+    >
       <TextField
-        label="Apelido"
+        {...field}
         size="md"
-        maxLength={24}
-        autoComplete="off"
-        spellCheck={false}
-        value={typed}
-        onChange={(e) => {
-          setDraft(e.target.value)
-          setError('')
-        }}
-        error={error || undefined}
-        hint={!error && nickname && <RoomNameHint roomName={roomName} current={state.host_name} takenIn={takenIn} />}
         action={
           <Button
             type="submit"
             variant="outline"
             className="text-[13px]"
             busy={saving}
-            disabled={!nickname || nickname === saved}
+            disabled={!nickname || nickname === state.account.nickname}
           >
             Salvar
           </Button>

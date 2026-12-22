@@ -21,6 +21,7 @@ export type AccountRole = 'user' | 'admin'
 export interface Account {
   id: string
   email: string
+  /** Empty until the person chooses one in the app. */
   nickname: string
   role: AccountRole
   suspended: boolean

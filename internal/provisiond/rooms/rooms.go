@@ -44,6 +44,8 @@ var (
 	ErrOwnerCantLeave = errors.New("the owner must transfer or delete the room")
 	// ErrNotAllowed: only admins create rooms on this server.
 	ErrNotAllowed = errors.New("room creation is limited to admins")
+	// ErrNoNickname keeps every member named.
+	ErrNoNickname = errors.New("the account has no nickname")
 	// ErrConflict means a concurrent write took the index, host or code; the caller retries.
 	ErrConflict = errors.New("conflict")
 )
@@ -169,6 +171,9 @@ func (s *Service) Create(ctx context.Context, a Account, name string, maxMembers
 	if !ok {
 		return RoomWithMembers{}, ErrInvalidName
 	}
+	if a.Nickname == "" {
+		return RoomWithMembers{}, ErrNoNickname
+	}
 	policy := s.policy(ctx)
 	if policy.AdminsOnly && !a.Admin {
 		return RoomWithMembers{}, ErrNotAllowed
@@ -270,6 +275,9 @@ func (s *Service) Join(ctx context.Context, a Account, code string) (RoomWithMem
 		}
 		if slices.ContainsFunc(members, func(m Member) bool { return m.AccountID == a.ID }) {
 			return RoomWithMembers{Room: *room, Members: members}, nil
+		}
+		if a.Nickname == "" {
+			return RoomWithMembers{}, ErrNoNickname
 		}
 		if len(members) >= room.MaxMembers {
 			return RoomWithMembers{}, ErrFull

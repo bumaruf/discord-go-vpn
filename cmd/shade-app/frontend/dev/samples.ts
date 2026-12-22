@@ -34,6 +34,7 @@ export const signedIn: State = {
   logged_in: true,
   signing_out: false,
   account: me,
+  account_checked: true,
   server: 'https://shade.exemplo.com',
   server_host: 'shade.exemplo.com',
   default_server: 'https://shade.exemplo.com',
@@ -46,6 +47,9 @@ export const signedIn: State = {
   service_stopped: false,
   saved_connection_token: false,
 }
+
+/** Someone who hasn't chosen a nickname, as right after the first sign-in. */
+export const nameless: State = { ...signedIn, account: { ...me, nickname: '' }, host_name: undefined }
 
 export const signedOut: State = {
   ...signedIn,

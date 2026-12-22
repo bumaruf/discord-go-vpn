@@ -1,7 +1,8 @@
+import { User } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from './cn'
 
-/** Someone's initial in a circle, beside their name; children go over it. self is the account signed in here. */
+/** Someone's initial in a circle, or a figure while they have no name, beside it; children go over it. self is the account signed in here. */
 export function Avatar({
   nickname,
   self,
@@ -23,7 +24,7 @@ export function Avatar({
         className,
       )}
     >
-      {(nickname.trim()[0] ?? '?').toUpperCase()}
+      {nickname.trim()[0]?.toUpperCase() ?? <User className="size-[55%]" />}
       {children}
     </span>
   )

@@ -1,7 +1,7 @@
 // Command appdriver drives internal/desktop, everything the window does apart from drawing,
 // for the end-to-end tests: each command is what a person clicks in the window.
 //
-//	appdriver login -server URL [-invite CODE -nickname NAME] EMAIL
+//	appdriver login -server URL [-invite CODE] EMAIL
 //	appdriver logout
 //	appdriver rename NICKNAME
 //	appdriver create-room NAME
@@ -138,9 +138,8 @@ func login(app *desktop.App, ev *events, args []string) error {
 	fs := flag.NewFlagSet("login", flag.ExitOnError)
 	server := fs.String("server", "", "")
 	invite := fs.String("invite", "", "")
-	nickname := fs.String("nickname", "", "")
 	_ = fs.Parse(args)
-	started, err := app.StartLogin(desktop.LoginForm{Server: *server, Email: fs.Arg(0), InviteCode: *invite, Nickname: *nickname})
+	started, err := app.StartLogin(desktop.LoginForm{Server: *server, Email: fs.Arg(0), InviteCode: *invite})
 	if err != nil {
 		return err
 	}
@@ -148,7 +147,7 @@ func login(app *desktop.App, ev *events, args []string) error {
 	if res := <-ev.login; res.Error != "" {
 		return errors.New(res.Error)
 	}
-	fmt.Println("signed in as", app.State().Account.Nickname)
+	fmt.Printf("signed in as %s, nickname %q\n", app.State().Account.Email, app.State().Account.Nickname)
 	return nil
 }
 

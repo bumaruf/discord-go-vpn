@@ -23,6 +23,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { accountName } from '@/lib/account-name'
 import type { ActionResult } from '@/lib/action-result'
 import { toastResult } from '@/lib/toast-result'
 import { cn } from '@/lib/utils'
@@ -100,6 +101,7 @@ export function AccountList({ accounts, selfId }: { accounts: AccountRow[]; self
               {accounts.map((account) => {
                 const discord = tunnels.get(account.id) ?? 0
                 const isSelf = account.id === selfId
+                const name = accountName(account)
                 return (
                   <TableRow
                     key={account.id}
@@ -108,12 +110,12 @@ export function AccountList({ accounts, selfId }: { accounts: AccountRow[]; self
                     <TableCell>
                       <div className="flex min-w-0 flex-col">
                         <span className="flex items-center gap-2 truncate font-medium">
-                          {account.nickname}
+                          {name}
                           {account.admin ? <Badge variant="secondary">administrador</Badge> : null}
                           {account.suspended ? <Badge variant="destructive">suspensa</Badge> : null}
                         </span>
                         <span className="truncate text-sm text-muted-foreground">
-                          {account.email}
+                          {account.nickname ? account.email : 'Ainda sem apelido'}
                         </span>
                       </div>
                     </TableCell>
@@ -144,7 +146,7 @@ export function AccountList({ accounts, selfId }: { accounts: AccountRow[]; self
                             variant="ghost"
                             size="icon"
                             disabled={pending}
-                            aria-label={`Ações de ${account.nickname}`}
+                            aria-label={`Ações de ${name}`}
                           >
                             <Ellipsis />
                           </Button>

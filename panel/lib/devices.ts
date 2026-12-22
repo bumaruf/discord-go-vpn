@@ -6,7 +6,7 @@ import { readProvisiond } from './provisiond'
 /** From the database: the stream sends only the ids. */
 export interface OwnerLabels {
   invites: Record<string, string>
-  /** Nicknames by account id. */
+  /** By account id: the nickname, or the email of an account without one. */
   accounts: Record<string, string>
 }
 
@@ -26,7 +26,6 @@ export interface DevicesResponse {
     blocked_at?: string
   }[]
   invite_labels: Record<string, string>
-  /** Nicknames by account id. */
   account_labels: Record<string, string>
 }
 

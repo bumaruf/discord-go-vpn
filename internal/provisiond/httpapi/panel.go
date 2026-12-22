@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"log"
 	"net/http"
@@ -67,7 +68,7 @@ type deviceJSON struct {
 type devicesResponse struct {
 	Devices      []deviceJSON      `json:"devices"`
 	InviteLabels map[string]string `json:"invite_labels"`
-	// AccountLabels holds the nicknames of the accounts, by id.
+	// AccountLabels holds the nicknames of the accounts, or the email of one without, by id.
 	AccountLabels map[string]string `json:"account_labels"`
 }
 
@@ -196,13 +197,13 @@ func (s *server) handleListDevices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	nicknames, err := s.accountNicknames(r.Context())
+	accountLabels, err := s.accountLabels(r.Context())
 	if err != nil {
-		databaseFailed(w, "listing account nicknames", err)
+		databaseFailed(w, "listing account labels", err)
 		return
 	}
 
-	resp := devicesResponse{Devices: make([]deviceJSON, len(devices)), InviteLabels: labels, AccountLabels: nicknames}
+	resp := devicesResponse{Devices: make([]deviceJSON, len(devices)), InviteLabels: labels, AccountLabels: accountLabels}
 	for i, d := range devices {
 		resp.Devices[i] = deviceJSON{
 			ID:          d.ID,
@@ -368,8 +369,8 @@ func (s *server) handleAudit(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// accountNicknames is empty on a server without accounts.
-func (s *server) accountNicknames(ctx context.Context) (map[string]string, error) {
+// accountLabels is empty on a server without accounts.
+func (s *server) accountLabels(ctx context.Context) (map[string]string, error) {
 	out := map[string]string{}
 	if s.admin == nil {
 		return out, nil
@@ -379,7 +380,7 @@ func (s *server) accountNicknames(ctx context.Context) (map[string]string, error
 		return nil, err
 	}
 	for _, a := range accounts {
-		out[a.ID] = a.Nickname
+		out[a.ID] = cmp.Or(a.Nickname, a.Email)
 	}
 	return out, nil
 }

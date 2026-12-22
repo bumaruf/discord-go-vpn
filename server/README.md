@@ -554,7 +554,7 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `GET`, `DELETE` | `/admin/rooms`, `/admin/rooms/{id}` | `Bearer VPN_PANEL_SECRET` | todas as salas com membros; apagar qualquer sala, `404` se ela não existe mais |
 | `GET`, `PUT` | `/admin/settings` | `Bearer VPN_PANEL_SECRET` | quem cria salas (`everyone`, `admins`), salas por conta, limite padrão de pessoas e túneis do Discord por conta; vale em até 30 s |
 | `GET` | `/admin/overview` | `Bearer VPN_PANEL_SECRET` | contas, salas, conexões de sala, caminhos diretos e o `LEGACY_CUTOFF` (`null` sem data) |
-| `POST` | `/v2/auth/login` | nenhuma | começa um login: `{email, device_name, invite_code?, nickname?}` → `request_id`, `poll_secret` e o código de 4 dígitos; manda o e-mail. `404` sem conta e sem convite, `410` convite inválido, `429` mais de 5 pedidos por e-mail ou 20 por endereço em 15 min |
+| `POST` | `/v2/auth/login` | nenhuma | começa um login: `{email, device_name, invite_code?, nickname?}` → `request_id`, `poll_secret` e o código de 4 dígitos; manda o e-mail. Sem `nickname`, a conta nova fica sem apelido (`""`) até um `PATCH /v2/me`. `404` sem conta e sem convite, `410` convite inválido, `429` mais de 5 pedidos por e-mail ou 20 por endereço em 15 min |
 | `POST` | `/v2/auth/poll` | `poll_secret` no corpo | `pending` até o link ser confirmado; depois `approved` com o token `gvs_` da sessão, entregue uma vez só; `410` expirado ou já usado |
 | `POST` | `/v2/auth/link` | token do link no corpo | o que a página do botão Autorizar mostra (e-mail, PC, código); não muda nada |
 | `POST` | `/v2/auth/confirm` | token do link no corpo | aprova o pedido e cria a conta no cadastro |
@@ -565,7 +565,7 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `GET` | `/v2/signup-links/{código}` | — | o nome do convite, se ele ainda aceita cadastros; `404` se não (conta para o limite de códigos errados) |
 | `GET`, `POST` | `/v2/rooms` | `Bearer gvs_…` | lista as salas da conta, com membros, endereços e o status de cada um: `online` (conectado, com a sala ligada), `switched_off` (conectado, com a sala desligada) ou nenhum dos dois, e `name_taken` para quem o nome na sala é de outro membro, que entrou antes; cria uma sala `{name, max_members}` com a conta como dona no `.1` |
 | `GET` | `/v2/room-codes/{código}` | `Bearer gvs_…` | o que a tela de entrar mostra antes de entrar: nome, dono, membros e limite |
-| `POST` | `/v2/rooms/join` | `Bearer gvs_…` | entra pelo código `{code}` |
+| `POST` | `/v2/rooms/join` | `Bearer gvs_…` | entra pelo código `{code}`; aqui e ao criar, `409` para uma conta sem apelido |
 | `GET`, `PATCH`, `DELETE` | `/v2/rooms/{id}` | `Bearer gvs_…` | lê (só membros), renomeia ou muda o limite, apaga (só o dono) |
 | `POST` | `/v2/rooms/{id}/leave`, `/kick`, `/transfer`, `/code` | `Bearer gvs_…` | sair; expulsar e passar a sala `{account_id}` e trocar o código (só o dono) |
 | `POST` | `/v2/rooms/connection` | `Bearer gvs_…` | põe o peer do dispositivo na `wg1` `{pubkey, label, p2p, lan_endpoints, switched_off}` → endereços e rotas das salas ligadas, chave e endpoint da `wg1`; `switched_off` são os ids das salas desligadas naquele PC, e sem ele todas ficam ligadas; derruba a conexão anterior da conta; `409` para uma chave que outra conta ou a própria `wg1` usa; `423` para um dispositivo bloqueado da conta com o mesmo nome, qualquer que seja o usuário do sistema |
@@ -574,7 +574,7 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `GET` | `/v2/activity?limit=` | `Bearer gvs_…` | o feed de atividade das salas da conta, mais novo primeiro (30 por padrão, até 100) |
 | `GET` | `/v2/events` | `Bearer gvs_…` | SSE: `peers` (a lista acima, a cada mudança e no início), `rooms` (busque as salas de novo; vem também quando um membro conecta, desconecta, liga ou desliga uma sala, ou muda o apelido), `account` (busque a conta de novo) e `transfers` (busque as transferências de novo); fecha a cada 30 min com `end` |
 | `POST` | `/v2/transfers` | `Bearer gvs_…` | `{files, bytes}`: abre um envio e devolve o código de 4 dígitos; pede a conexão de sala com a conexão direta ligada (`409` sem ela, `429` com 3 envios abertos) |
-| `POST` | `/v2/transfers/claim` | `Bearer gvs_…` | `{code}`: quem recebe gasta o código e vê quem envia, quantos arquivos e o tamanho (`404` código errado ou vencido, `429` depois de 5 erros na hora) |
+| `POST` | `/v2/transfers/claim` | `Bearer gvs_…` | `{code}`: quem recebe gasta o código e vê quem envia (sem `peer_nickname` se a conta não tem apelido), quantos arquivos e o tamanho (`404` código errado ou vencido, `429` depois de 5 erros na hora) |
 | `GET` | `/v2/transfers`, `/v2/transfers/{id}` | `Bearer gvs_…` | as transferências da conta, abertas e terminadas há pouco; ler uma aceita a mantém viva |
 | `POST` | `/v2/transfers/{id}/accept` | `Bearer gvs_…` | quem pediu o código aceita; os dois lados passam a ver o par (`pairing`): chave e endpoints do outro, endereços de par e o segredo |
 | `POST` | `/v2/transfers/{id}/close` | `Bearer gvs_…` | `{outcome}`: `done`, `cancelled` (também recusar) ou `failed`, de qualquer lado |

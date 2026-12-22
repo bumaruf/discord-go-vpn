@@ -12,12 +12,10 @@ import { toast } from '../components/toast'
 import { useNow } from '../components/useNow'
 import { cn } from '../components/cn'
 import { sentence } from '../format'
-import { countdownText, emailError, loginIntro, loginRequestExpiry, nicknameError, requestExpired, serverLabel, v1Notice } from '../login'
+import { countdownText, emailError, loginIntro, loginRequestExpiry, requestExpired, serverLabel, v1Notice } from '../login'
 
 /** A login waiting for the email to be confirmed, and the form it asks again on a resend. */
 type LoginRequest = { form: LoginForm; email: string; code: string; expiry: number }
-
-const noErrors = { email: '', nickname: '' }
 
 /** Email login, or signup when an invite link opened the app. */
 export function Login({
@@ -32,13 +30,12 @@ export function Login({
   onDropInvite: () => void
 }) {
   const [email, setEmail] = useState('')
-  const [nickname, setNickname] = useState('')
   const [server, setServer] = useState(state.server)
   const [editServer, setEditServer] = useState(false)
   // Null until the server accepted the signup link.
   const [signupLabel, setSignupLabel] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [fieldErrors, setFieldErrors] = useState(noErrors)
+  const [wrongEmail, setWrongEmail] = useState('')
   // What the server refused, which no field of the form answers for.
   const [error, setError] = useState('')
   const [request, setRequest] = useState<LoginRequest | null>(null)
@@ -49,7 +46,7 @@ export function Login({
 
   useEffect(() => {
     setSignupLabel(null)
-    setFieldErrors(noErrors)
+    setWrongEmail('')
     setError('')
     if (!invite) return
     // A signup link opened while waiting starts over with it.
@@ -98,14 +95,14 @@ export function Login({
 
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    const found = { email: emailError(email), nickname: invite ? nicknameError(nickname) : '' }
-    setFieldErrors(found)
-    if (!found.email && !found.nickname) {
-      send({ server, email, invite_code: invite?.code ?? '', nickname: invite ? nickname : '' })
+    const wrong = emailError(email)
+    setWrongEmail(wrong)
+    if (!wrong) {
+      send({ server, email, invite_code: invite?.code ?? '' })
       return
     }
     setError('')
-    const field = e.currentTarget.elements.namedItem(found.email ? 'email' : 'nickname')
+    const field = e.currentTarget.elements.namedItem('email')
     if (field instanceof HTMLElement) field.focus()
   }
 
@@ -155,28 +152,11 @@ export function Login({
           value={email}
           onChange={(e) => {
             setEmail(e.target.value)
-            setFieldErrors((errors) => ({ ...errors, email: '' }))
+            setWrongEmail('')
           }}
           // The server's refusal takes the place of the line kept for this one.
-          error={error ? undefined : fieldErrors.email}
+          error={error ? undefined : wrongEmail}
         />
-        {invite && (
-          <div className="pb-2">
-            <TextField
-              label="Apelido nas salas"
-              name="nickname"
-              hint={fieldErrors.nickname ? undefined : 'Como os outros te veem nas salas.'}
-              autoComplete="nickname"
-              maxLength={24}
-              value={nickname}
-              onChange={(e) => {
-                setNickname(e.target.value)
-                setFieldErrors((errors) => ({ ...errors, nickname: '' }))
-              }}
-              error={fieldErrors.nickname || undefined}
-            />
-          </div>
-        )}
         {editServer && (
           <div className="animate-enter pb-2">
             <TextField

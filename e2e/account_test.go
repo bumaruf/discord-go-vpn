@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -19,12 +20,30 @@ func signUp(t *testing.T, email string) *client {
 	return signUpOn(t, publicAPI, email)
 }
 
-// signUpOn signs up against the front at api, which the account's later commands use too.
+// signUpOn signs up against the front at api, which the account's later commands use too, and
+// answers the nickname the window asks for next: the email's part before the @.
 func signUpOn(t *testing.T, api, email string) *client {
 	t.Helper()
-	code := createSignupLink(t)
+	login := newAccount(t, api, email)
 	nickname, _, _ := strings.Cut(email, "@")
-	login := startApp(t, t.TempDir(), "login", "-server", "https://"+api, "-invite", code, "-nickname", nickname, email)
+	rename := login.next(t, "rename", nickname)
+	if code := rename.exitCode(t); code != 0 {
+		t.Fatalf("choosing the nickname exited %d:\n%s", code, rename.out.String())
+	}
+	return login
+}
+
+// newAccount signs up and leaves the account without a nickname.
+func newAccount(t *testing.T, api, email string) *client {
+	t.Helper()
+	return logIn(t, api, email, "", "-invite", createSignupLink(t))
+}
+
+// logIn signs in on a PC of its own, and checks the nickname the account comes with.
+func logIn(t *testing.T, api, email, nickname string, args ...string) *client {
+	t.Helper()
+	args = append(append([]string{"login", "-server", "https://" + api}, args...), email)
+	login := startApp(t, t.TempDir(), args...)
 
 	login.waitOutput(t, "email sent to "+email)
 	sent := env.resend.waitEmail(t, email)
@@ -36,8 +55,8 @@ func signUpOn(t *testing.T, api, email string) *client {
 	if code := login.exitCode(t); code != 0 {
 		t.Fatalf("the login exited %d:\n%s", code, login.out.String())
 	}
-	if !strings.Contains(login.out.String(), "signed in as "+nickname) {
-		t.Fatalf("the login did not confirm the account:\n%s", login.out.String())
+	if want := fmt.Sprintf("signed in as %s, nickname %q", email, nickname); !strings.Contains(login.out.String(), want) {
+		t.Fatalf("the login did not print %q:\n%s", want, login.out.String())
 	}
 	return login
 }

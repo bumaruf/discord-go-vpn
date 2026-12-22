@@ -219,7 +219,7 @@ func TestLoginSavesTheSessionAndBringsRoomsUp(t *testing.T) {
 	if req.Op != control.OpRoomsUp || req.Rooms.Session != "gvs_ok" || req.Rooms.Server != srv.URL {
 		t.Fatalf("request = %+v", req)
 	}
-	if st := app.State(); !st.LoggedIn || st.Account.Nickname != "bia" {
+	if st := app.State(); !st.LoggedIn || !st.AccountChecked || st.Account.Nickname != "bia" {
 		t.Fatalf("state = %+v", st)
 	}
 }

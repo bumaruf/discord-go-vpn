@@ -11,7 +11,7 @@ export type TransferView = {
   /** Beside the text of a wait: how long it may take. */
   hint?: string
   code?: string
-  /** Who wants to send, while the person decides. */
+  /** Who wants to send, while the person decides; empty for someone without a nickname. */
   asker?: string
   /** What the transfer opens on the network, while it does. */
   notice?: string
@@ -52,6 +52,7 @@ function content(t: Transfer): Pick<TransferView, 'name' | 'detail' | 'folder'> 
 function stepView(t: Transfer, { networkUp, speed }: Around): Pick<TransferView, 'step' | 'text'> & Partial<TransferView> {
   const sending = t.role === 'sender'
   const peer = t.peer || 'a outra pessoa'
+  const Peer = t.peer || 'A outra pessoa'
   const peerPC = t.peer ? `o PC de ${t.peer}` : 'o PC da outra pessoa'
   const onPeerPC = t.peer ? `no PC de ${t.peer}` : 'no PC da outra pessoa'
   const notice = `A conexão com ${peer} abre só para esta transferência, com as salas ligadas ou não.`
@@ -72,8 +73,8 @@ function stepView(t: Transfer, { networkUp, speed }: Around): Pick<TransferView,
         cancellable: true,
       }
     case 'claimed':
-      if (!sending) return { step: 'answer', text: `${peer} quer te mandar`, asker: peer }
-      return { step: 'waiting', text: `${t.peer || 'A outra pessoa'} digitou o código. Esperando aceitar…`, cancellable: true }
+      if (!sending) return { step: 'answer', text: `${Peer} quer te mandar`, asker: t.peer ?? '' }
+      return { step: 'waiting', text: `${Peer} digitou o código. Esperando aceitar…`, cancellable: true }
     case 'connecting':
     case 'moving':
       if (t.stage === 'connecting' || !p)

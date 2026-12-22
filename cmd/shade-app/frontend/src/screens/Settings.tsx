@@ -27,9 +27,11 @@ export function Settings({ state, rooms }: { state: State; rooms: Room[] | null 
             <div className="flex items-center gap-3 py-3 pr-3 pl-3.5">
               <Avatar self nickname={nickname} className="size-9 text-sm" />
               <span className="flex min-w-0 flex-1 flex-col">
-                <span title={nickname} className="truncate font-medium">
-                  {nickname}
-                </span>
+                {nickname && (
+                  <span title={nickname} className="truncate font-medium">
+                    {nickname}
+                  </span>
+                )}
                 <span title={email} className="selectable truncate text-xs text-faint">
                   {email}
                 </span>

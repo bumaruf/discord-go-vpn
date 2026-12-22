@@ -62,6 +62,44 @@ func TestANewNicknameMovesTheRoomName(t *testing.T) {
 	}
 }
 
+// TestANewAccountChoosesItsNickname signs up, is kept out of rooms until it has a nickname, and
+// isn't asked for it again on another PC.
+func TestANewAccountChoosesItsNickname(t *testing.T) {
+	const email = "novata@e2e.test"
+	novata := newAccount(t, publicAPI, email)
+	stored := func() string {
+		t.Helper()
+		var panel struct {
+			Accounts []struct{ Email, Nickname string }
+		}
+		admin(t, http.MethodGet, "/admin/accounts", nil, &panel)
+		for _, a := range panel.Accounts {
+			if a.Email == email {
+				return a.Nickname
+			}
+		}
+		t.Fatalf("no account for %s", email)
+		return ""
+	}
+	if got := stored(); got != "" {
+		t.Errorf("the server made up the nickname %q", got)
+	}
+	create := novata.next(t, "create-room", "Cedo demais")
+	if code := create.exitCode(t); code == 0 || !strings.Contains(create.out.String(), "escolha um apelido") {
+		t.Errorf("creating a room without a nickname exited %d:\n%s", code, create.out.String())
+	}
+
+	rename := novata.next(t, "rename", "Nova Ata")
+	if code := rename.exitCode(t); code != 0 {
+		t.Fatalf("choosing the nickname exited %d:\n%s", code, rename.out.String())
+	}
+	if got := stored(); got != "Nova Ata" {
+		t.Errorf("stored nickname = %q", got)
+	}
+	joinRoom(t, novata)
+	logIn(t, publicAPI, email, "Nova Ata")
+}
+
 // waitName waits until the pc's rooms answer for name with address, or no longer at all when it
 // is empty.
 func (p *pc) waitName(t *testing.T, name, address string) {

@@ -22,6 +22,7 @@ const last = items[items.length - 1]
 /** The avatar in the app's bar, and the menu it opens. */
 export function AccountMenu({ state, go }: { state: State; go: (s: Screen) => void }) {
   const { nickname, email } = state.account
+  const name = nickname || email
   // The item the open menu starts on, or null while it is closed.
   const [start, setStart] = useState<Item | null>(null)
   const [phoneLogin, setPhoneLogin] = useState(false)
@@ -76,7 +77,7 @@ export function AccountMenu({ state, go }: { state: State; go: (s: Screen) => vo
       <button
         ref={button}
         type="button"
-        aria-label={`Conta de ${nickname}: celular, configurações e sair`}
+        aria-label={`Conta de ${name}: celular, configurações e sair`}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setStart(open ? null : first.value)}
@@ -93,8 +94,8 @@ export function AccountMenu({ state, go }: { state: State; go: (s: Screen) => vo
           className="absolute top-full right-0 mt-1 flex w-[248px] origin-top-right animate-pop flex-col rounded-[14px] border border-border bg-surface-overlay p-1.5 shadow-menu"
         >
           <div className="mb-1.5 flex flex-col border-b border-muted px-2.5 pt-2 pb-2.5">
-            <span className="truncate font-medium">{nickname}</span>
-            <span className="truncate text-xs text-muted-foreground">{email}</span>
+            <span className="truncate font-medium">{name}</span>
+            {nickname && <span className="truncate text-xs text-muted-foreground">{email}</span>}
           </div>
           <div role="menu" aria-label="Conta" className="flex flex-col gap-0.5">
             {items.map(({ value, label, Icon }) => (

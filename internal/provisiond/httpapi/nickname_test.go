@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account/accounttest"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/rooms"
 )
 
@@ -139,5 +140,85 @@ func TestEnteringARoomUsesTheNicknameOfNow(t *testing.T) {
 	as.handleCreateRoom(rec, req.WithContext(context.WithValue(req.Context(), identityKey{}, id)))
 	if room := decode[roomJSON](t, rec.Body.Bytes()); room.Members[0].Nickname != "Bia Souza" {
 		t.Errorf("entered as %q", room.Members[0].Nickname)
+	}
+}
+
+// An account whose nickname was cleared in the database is a new one again, its rooms included.
+func TestAnAccountWithoutANickname(t *testing.T) {
+	as := newAccountServer(t)
+	as.withRooms()
+	bia := as.store.AddAccount(account.Account{Email: "bia@exemplo.com", Nickname: "bia"})
+	as.store.AddAccount(account.Account{Email: "otavio@exemplo.com", Nickname: "otavio"})
+	token, mate := as.sessionFor(t, "bia@exemplo.com"), as.sessionFor(t, "otavio@exemplo.com")
+	create := func(token string) *httptest.ResponseRecorder {
+		return as.serve(as.authed(t, http.MethodPost, "/v2/rooms", token, createRoomRequest{Name: "Sexta"}))
+	}
+	join := func(token, code string) *httptest.ResponseRecorder {
+		return as.serve(as.authed(t, http.MethodPost, "/v2/rooms/join", token, joinRoomRequest{Code: code}))
+	}
+	seen := func() string {
+		list := decode[roomsResponse](t, as.serve(as.authed(t, http.MethodGet, "/v2/rooms", mate, nil)).Body.Bytes())
+		return list.Rooms[0].Members[0].Nickname
+	}
+	room := decode[roomJSON](t, create(token).Body.Bytes())
+	join(mate, room.Code)
+	other := decode[roomJSON](t, create(mate).Body.Bytes())
+
+	as.store.Accounts[bia.ID].Nickname = ""
+	as.accounts.InvalidateAccount(bia.ID)
+	for name, rec := range map[string]*httptest.ResponseRecorder{"creating": create(token), "joining": join(token, other.Code)} {
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "escolha um apelido") {
+			t.Errorf("%s a room = %d %q, want 409 asking for a nickname", name, rec.Code, rec.Body.String())
+		}
+	}
+	if rec := join(token, room.Code); rec.Code != http.StatusOK {
+		t.Errorf("joining a room it is already in = %d %q", rec.Code, rec.Body.String())
+	}
+	if got := seen(); got != "bia" {
+		t.Errorf("room-mates see %q until it chooses, want the nickname it had", got)
+	}
+
+	if rec := as.serve(as.authed(t, http.MethodPatch, "/v2/me", token, accountUpdateRequest{Nickname: "Bia Souza"})); rec.Code != http.StatusOK {
+		t.Fatalf("PATCH = %d %q", rec.Code, rec.Body.String())
+	}
+	if got := seen(); got != "Bia Souza" {
+		t.Errorf("room-mates see %q after it chose", got)
+	}
+	if rec := join(token, other.Code); rec.Code != http.StatusOK {
+		t.Errorf("joining with a nickname = %d %q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestSigningUpWithoutANickname(t *testing.T) {
+	as := newAccountServer(t)
+	as.store.AddInvite(accounttest.Invite{Code: "abc123"})
+	started := decode[loginResponse](t, as.post(t, "/v2/auth/login", loginRequest{Email: "bia@exemplo.com", InviteCode: "abc123"}).Body.Bytes())
+	as.post(t, "/v2/auth/confirm", linkRequest{Token: as.lastLink(t)})
+	got := decode[pollResponse](t, as.post(t, "/v2/auth/poll", pollRequest{RequestID: started.RequestID, PollSecret: started.PollSecret}).Body.Bytes())
+	if got.Status != pollApproved || got.Account == nil || got.Account.Nickname != "" {
+		t.Errorf("poll = %+v, want an account without a nickname", got)
+	}
+}
+
+func TestAnAccountWithoutANicknameSendsFiles(t *testing.T) {
+	w := newTransferWorld(t)
+	w.store.AddAccount(account.Account{Email: "nova@exemplo.com"})
+	nova, lucas := w.sessionFor(t, "nova@exemplo.com"), w.signIn(t, "lucas")
+	w.connect(t, nova, 1, "198.51.100.1:40001")
+	w.connect(t, lucas, 2, "198.51.100.2:40002")
+	status, claimed := w.claim(t, lucas, w.offer(t, nova).Code)
+	if status != http.StatusOK || claimed.State != "claimed" || claimed.PeerNickname != "" {
+		t.Errorf("claim = %d %+v", status, claimed)
+	}
+}
+
+func TestThePanelNamesAnAccountWithoutANicknameByItsEmail(t *testing.T) {
+	as := newAccountServer(t)
+	as.store.AddAccount(account.Account{ID: "a1", Email: "bia@exemplo.com", Nickname: "bia"})
+	as.store.AddAccount(account.Account{ID: "a2", Email: "nova@exemplo.com"})
+	as.admin = &fakeAdmin{accounts: as.store}
+	labels, err := as.accountLabels(context.Background())
+	if err != nil || labels["a1"] != "bia" || labels["a2"] != "nova@exemplo.com" {
+		t.Errorf("labels = %v, %v", labels, err)
 	}
 }

@@ -192,7 +192,7 @@ function TransferCard({
 }) {
   return (
     <section aria-label={v.name} className={cn(card, 'gap-[18px]')}>
-      {v.asker && (
+      {v.asker !== undefined && (
         <div className="flex items-center gap-2.5">
           <Avatar nickname={v.asker} />
           <span className="min-w-0 truncate text-base leading-[22px] font-medium">{v.text}</span>

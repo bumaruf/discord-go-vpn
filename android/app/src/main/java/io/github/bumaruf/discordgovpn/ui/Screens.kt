@@ -287,7 +287,7 @@ private fun StoppedScreen(
                 StatusDot(Tokens.mutedForeground.copy(alpha = 0.4f))
                 Text(Mobile.stateLabel(Mobile.StateStopped), style = Type.title, color = Tokens.foreground)
             }
-            if (account != null) InfoRow(stringResource(R.string.row_account), "${account.nickname} · ${account.email}")
+            if (account != null) InfoRow(stringResource(R.string.row_account), listOf(account.nickname, account.email).filter { it.isNotEmpty() }.joinToString(" · "))
             if (connectError != null) ErrorBox(connectError, at = 0, current = true)
         }
     }

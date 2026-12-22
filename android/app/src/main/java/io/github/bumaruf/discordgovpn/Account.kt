@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
+/** nickname is empty until the person chooses one. */
 data class AccountInfo(val email: String, val nickname: String)
 
 /**

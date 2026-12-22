@@ -4,7 +4,7 @@ import { sentence } from './format'
 // The Go side is internal/desktop (bound as main.service) and cmd/shade-app's
 // shell (main.shell); these types mirror their JSON.
 
-export type Account = { id: string; email: string; nickname: string; role: string }
+export type Account = { id: string; email: string; /** Empty until the person chooses one. */ nickname: string; role: string }
 
 export type NetworkState = 'no_service' | 'off' | 'connecting' | 'connected' | 'retrying' | 'unavailable'
 
@@ -36,6 +36,8 @@ export type State = {
   /** Signing out, which can take a while; nothing turns on meanwhile. */
   signing_out: boolean
   account: Account
+  /** An account without a nickname really has none; until then the server is being asked. */
+  account_checked: boolean
   server: string
   server_host?: string
   default_server: string
@@ -82,7 +84,7 @@ export type RoomPreview = {
   max_members: number
 }
 
-export type LoginForm = { server: string; email: string; invite_code: string; nickname: string }
+export type LoginForm = { server: string; email: string; invite_code: string }
 export type LoginStarted = { email: string; code: string; expires_at: string }
 export type LoginResult = { error?: string }
 export type LoginQR = { code: string; expires_at: string }
