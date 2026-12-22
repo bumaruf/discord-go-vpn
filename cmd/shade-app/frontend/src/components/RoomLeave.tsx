@@ -35,7 +35,7 @@ export function RoomLeave({ room, onLeft, onClose }: { room: Room; onLeft: () =>
           <Button variant="ghost" onClick={onClose}>
             Cancelar
           </Button>
-          <Button type="submit" variant="danger-solid" disabled={busy}>
+          <Button type="submit" variant="danger-solid" busy={busy}>
             Sair da sala
           </Button>
         </>

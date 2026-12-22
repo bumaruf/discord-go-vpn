@@ -2,12 +2,12 @@ import type { ComponentPropsWithRef } from 'react'
 import { cn } from './cn'
 
 const variants = {
-  primary: 'border-transparent bg-foreground text-black enabled:hover:bg-white disabled:bg-muted',
+  primary: 'border-transparent bg-foreground text-black enabled:hover:bg-white disabled:bg-muted aria-disabled:bg-muted!',
   outline: 'border-line-control bg-black text-foreground enabled:hover:border-line-hover enabled:hover:bg-surface-hover',
   ghost: 'border-transparent bg-transparent text-foreground enabled:hover:bg-surface-hover',
   danger: 'border-transparent bg-transparent text-danger enabled:hover:bg-destructive/12',
   'danger-outline': 'border-danger-line bg-transparent text-danger enabled:hover:bg-destructive/12',
-  'danger-solid': 'border-transparent bg-destructive text-danger-ink enabled:hover:bg-danger-hover disabled:bg-muted',
+  'danger-solid': 'border-transparent bg-destructive text-danger-ink enabled:hover:bg-danger-hover disabled:bg-muted aria-disabled:bg-muted!',
 }
 
 const sizes = {
@@ -18,15 +18,26 @@ const sizes = {
 }
 
 const base =
-  'inline-flex shrink-0 items-center justify-center gap-2 border font-medium whitespace-nowrap press disabled:text-disabled'
+  'inline-flex shrink-0 items-center justify-center gap-2 border font-medium whitespace-nowrap press disabled:text-disabled aria-disabled:text-disabled'
 
+/** busy refuses the clicks while what it did is on its way, and keeps the focus, which disabling it would lose. */
 export function Button({
   variant = 'primary',
   size = 'md',
+  busy = false,
+  onClick,
   className,
   ...props
-}: ComponentPropsWithRef<'button'> & { variant?: keyof typeof variants; size?: keyof typeof sizes }) {
-  return <button type="button" className={cn(base, variants[variant], sizes[size], className)} {...props} />
+}: ComponentPropsWithRef<'button'> & { variant?: keyof typeof variants; size?: keyof typeof sizes; busy?: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-disabled={busy || undefined}
+      onClick={busy ? (e) => e.preventDefault() : onClick}
+      className={cn(base, variants[variant], sizes[size], className)}
+      {...props}
+    />
+  )
 }
 
 const iconVariants = {

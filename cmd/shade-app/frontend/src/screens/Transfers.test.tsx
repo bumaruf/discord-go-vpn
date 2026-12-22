@@ -61,6 +61,24 @@ it('sends and receives with the room interface off without asking', async () => 
   expect(claimTransfer.mock.calls).toEqual([['4821']])
 })
 
+it('keeps the keyboard on the button that failed, to try again', async () => {
+  const { acceptTransfer } = requests
+  await act(() => actor.click('Receber'))
+  await transfers(receiving)
+  let fail = (_: Error) => {}
+  acceptTransfer.mockImplementation(() => new Promise((_, reject) => (fail = reject)))
+  const accept = [...document.querySelectorAll<HTMLButtonElement>('section button')].find((b) => b.textContent === 'Receber')!
+  await act(async () => accept.click())
+  // A browser takes the focus from a disabled button.
+  expect([accept.disabled, accept.getAttribute('aria-disabled')]).toEqual([false, 'true'])
+  await act(async () => accept.click())
+  expect(acceptTransfer).toHaveBeenCalledOnce()
+  await act(async () => fail(new Error('o serviço do Shade não está respondendo')))
+  expect(text()).toContain('O serviço do Shade não está respondendo.')
+  await act(async () => accept.click())
+  expect(acceptTransfer).toHaveBeenCalledTimes(2)
+})
+
 it('takes a drop only on the sending side, while it is free', async () => {
   await act(() => actor.click('Receber'))
   await drop()

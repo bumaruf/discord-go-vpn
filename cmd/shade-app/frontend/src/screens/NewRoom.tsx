@@ -73,7 +73,7 @@ function Create({ state, onEntered, onClose }: Dialog) {
           <Button variant="ghost" className="px-3.5" onClick={onClose}>
             Cancelar
           </Button>
-          <Button type="submit" disabled={busy || !name.trim()}>
+          <Button type="submit" busy={busy} disabled={!name.trim()}>
             Criar e copiar convite
           </Button>
         </>
@@ -198,7 +198,7 @@ function Join({ rooms, link, onEntered, onClose }: Dialog & { link?: Link }) {
           <Button variant="ghost" className="px-3.5" onClick={onClose}>
             Cancelar
           </Button>
-          <Button type="submit" disabled={busy || (status.kind !== 'found' && !mine)}>
+          <Button type="submit" busy={busy} disabled={status.kind !== 'found' && !mine}>
             {mine ? 'Abrir a sala' : 'Entrar na sala'}
           </Button>
         </>

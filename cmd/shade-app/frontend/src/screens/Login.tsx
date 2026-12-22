@@ -195,7 +195,7 @@ export function Login({
           </div>
         )}
         <Refusal>{error}</Refusal>
-        <Button type="submit" size="lg" disabled={busy}>
+        <Button type="submit" size="lg" busy={busy}>
           {busy ? <Spinner /> : <Mail />}
           Enviar link de entrada
         </Button>
@@ -288,11 +288,11 @@ function Waiting({
       </div>
       <Refusal>{error}</Refusal>
       <div className="flex gap-2">
-        <Button variant="outline" onClick={onResend} disabled={busy}>
+        <Button variant="outline" onClick={onResend} busy={busy}>
           {busy ? <Spinner /> : <RotateCw />}
           Reenviar
         </Button>
-        <Button variant="ghost" onClick={onBack} disabled={busy}>
+        <Button variant="ghost" onClick={onBack} busy={busy}>
           <ArrowLeft />
           Trocar e-mail
         </Button>

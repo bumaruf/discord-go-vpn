@@ -89,7 +89,7 @@ type registration interface {
 }
 
 var (
-	errNoService  = errors.New("o serviço do Shade não está rodando; reinstale o app")
+	errNoService  = errors.New("o serviço do Shade não está respondendo; tente de novo em instantes")
 	errSignedOut  = errors.New("entre na sua conta primeiro")
 	errSigningOut = errors.New("a sua conta está saindo deste PC")
 	errNotStopped = errors.New("o serviço não está parado")

@@ -120,7 +120,7 @@ function DropZone({ transfers, blocked }: { transfers: Sides; blocked: boolean }
             Sem limite de tamanho. Você recebe um código para passar a quem vai receber.
           </span>
         </div>
-        <Button variant="outline" disabled={!free} onClick={transfers.pick}>
+        <Button variant="outline" busy={!free} disabled={blocked} onClick={transfers.pick}>
           Escolher arquivos
         </Button>
       </div>
@@ -168,7 +168,7 @@ function CodeForm({
         </span>
         <div className="flex gap-2">
           {starting && <CancelButton transfer={starting} size="md" />}
-          <Button type="submit" disabled={busy || blocked || code.length !== codeLength}>
+          <Button type="submit" busy={busy} disabled={blocked || code.length !== codeLength}>
             {busy ? 'Buscando…' : 'Continuar'}
           </Button>
         </div>
@@ -247,7 +247,7 @@ function CancelButton({ transfer, size = 'sm' }: { transfer: Transfer; size?: 's
     })
   }
   return (
-    <Button variant="ghost" size={size} disabled={asked} onClick={cancel} className="text-muted-foreground">
+    <Button variant="ghost" size={size} busy={asked} onClick={cancel} className="text-muted-foreground">
       {asked ? 'Cancelando…' : 'Cancelar'}
     </Button>
   )
@@ -307,12 +307,12 @@ function Answer({ transfer: t }: { transfer: Transfer }) {
         <div className="flex gap-2">
           <Button
             variant="ghost"
-            disabled={busy}
+            busy={busy}
             onClick={() => act(() => api.declineTransfer(t.id), () => toast('Pedido recusado'))}
           >
             Recusar
           </Button>
-          <Button disabled={busy} onClick={() => act(() => api.acceptTransfer(t.id))}>
+          <Button busy={busy} onClick={() => act(() => api.acceptTransfer(t.id))}>
             <Download />
             Receber
           </Button>
@@ -397,10 +397,10 @@ function Failed({ transfer: t, view: v, transfers }: { transfer: Transfer; view:
       <div className="flex justify-end gap-2">
         {t.role === 'sender' ? (
           <>
-            <Button variant="ghost" disabled={busy.send} onClick={close}>
+            <Button variant="ghost" busy={busy.send} onClick={close}>
               Fechar
             </Button>
-            <Button disabled={busy.send} onClick={() => resend(t.id)}>
+            <Button busy={busy.send} onClick={() => resend(t.id)}>
               <RotateCw />
               Gerar outro código
             </Button>

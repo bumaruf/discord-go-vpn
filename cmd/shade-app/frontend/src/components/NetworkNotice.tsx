@@ -37,7 +37,7 @@ export function NetworkNotice({ state, settled }: { state: State; settled: boole
           tone="danger"
           title="O serviço do Shade está parado neste PC"
           action={
-            <Button size="sm" disabled={busy} onClick={() => act(api.restartService)}>
+            <Button size="sm" busy={busy} onClick={() => act(api.restartService)}>
               <RotateCw />
               {busy ? 'Reiniciando…' : 'Reiniciar serviço'}
             </Button>
@@ -53,7 +53,7 @@ export function NetworkNotice({ state, settled }: { state: State; settled: boole
           tone="warning"
           title="A rede das salas está desligada neste PC"
           action={
-            <Button size="sm" disabled={busy} onClick={() => act(api.networkUp)}>
+            <Button size="sm" busy={busy} onClick={() => act(api.networkUp)}>
               Ligar
             </Button>
           }
