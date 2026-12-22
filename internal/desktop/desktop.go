@@ -67,11 +67,13 @@ type App struct {
 	loggedIn    bool
 	cancelLogin context.CancelFunc
 	cancelFeed  context.CancelFunc
-	service     *control.Conn
-	network     Network
-	discord     Discord
-	settings    Settings
-	link        *Link
+	// feedOpened says the events opened and no retryUnavailable used it yet.
+	feedOpened bool
+	service    *control.Conn
+	network    Network
+	discord    Discord
+	settings   Settings
+	link       *Link
 	// discordRestored says this run already put the account's tunnel back as it was left.
 	discordRestored bool
 	// lentSession is the last session token the service took with the room network.

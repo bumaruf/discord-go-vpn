@@ -123,40 +123,6 @@ export function Alert({
   )
 }
 
-export function Toggle({
-  checked,
-  onChange,
-  label,
-  disabled,
-}: {
-  checked: boolean
-  onChange: (on: boolean) => void
-  label: string
-  disabled?: boolean
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        'relative h-5 w-9 shrink-0 rounded-full border transition-colors disabled:opacity-50',
-        checked ? 'border-foreground bg-foreground' : 'border-input bg-muted',
-      )}
-    >
-      <span
-        className={cn(
-          'absolute left-0.5 top-0.5 size-3.5 rounded-full transition-[translate,background-color]',
-          checked ? 'translate-x-4 bg-background' : 'bg-muted-foreground',
-        )}
-      />
-    </button>
-  )
-}
-
 export function ErrorText({ children }: { children: ReactNode }) {
   if (!children) return null
   return (

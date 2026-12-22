@@ -1,110 +1,180 @@
-import { LogOut, QrCode } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { LogOut, Smartphone } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { api, errorText, type State } from '../api'
-import { PageHeader } from '../components/PageHeader'
+import { Button } from '../components/Button'
+import { cn } from '../components/cn'
 import { LoginQRDialog } from '../components/LoginQRDialog'
-import { Button, Card, ErrorText, Toggle } from '../components/ui'
+import { Switch } from '../components/Switch'
 
 export function Settings({ state }: { state: State }) {
-  const [autostart, setAutostart] = useState<boolean | null>(null)
-  const [error, setError] = useState('')
-  const [loginQR, setLoginQR] = useState(false)
-
-  useEffect(() => {
-    api.autostart().then(setAutostart)
-  }, [])
-
-  async function toggleAutostart(on: boolean) {
-    setError('')
-    try {
-      await api.setAutostart(on)
-      setAutostart(on)
-    } catch (err) {
-      setError(errorText(err))
-    }
-  }
+  const { nickname, email } = state.account
+  const [phoneLogin, setPhoneLogin] = useState(false)
+  const [leaving, setLeaving] = useState(false)
 
   return (
-    <>
-      <PageHeader title="Configurações" />
-      <ErrorText>{error}</ErrorText>
+    <div className="flex flex-col gap-[18px] pt-1.5">
+      <div className="flex flex-col gap-0.5">
+        <h1 className="text-[22px] leading-7 font-semibold tracking-[-0.025em]">Configurações</h1>
+        <p className="text-[13px] leading-[18px] text-muted-foreground">
+          O Discord e as salas ligam pelo Início, e cada interruptor lembra como você deixou.
+        </p>
+      </div>
 
       <div className="grid grid-cols-2 items-start gap-4">
         <div className="flex min-w-0 flex-col gap-4">
           <Group title="Conta">
-            <Row
-              label={`${state.account.nickname} · ${state.account.email}`}
-              hint={state.account.role === 'admin' ? 'Administrador' : 'Conectado neste PC'}
-            >
-              <Button variant="destructive" onClick={() => api.logout()}>
+            <div className="flex items-center gap-3 py-3 pr-3 pl-3.5">
+              <span
+                aria-hidden
+                className="flex size-9 shrink-0 items-center justify-center rounded-full bg-foreground text-sm font-semibold text-black"
+              >
+                {(nickname.trim()[0] ?? '?').toUpperCase()}
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span title={nickname} className="truncate font-medium">
+                  {nickname}
+                </span>
+                <span title={email} className="selectable truncate text-xs text-faint">
+                  {email}
+                </span>
+              </span>
+              <Button
+                variant="danger"
+                size="sm"
+                disabled={leaving}
+                // It waits for the tunnel and the rooms to come down; the sign-in screen follows.
+                onClick={() => {
+                  setLeaving(true)
+                  api.logout().catch(() => setLeaving(false))
+                }}
+              >
                 <LogOut />
-                Sair da conta
+                {leaving ? 'Saindo…' : 'Sair da conta'}
               </Button>
-            </Row>
-          </Group>
-
-          <Group title="Salas">
-            <Row label="Rede das salas" hint="Sobe sozinha com a sua conta; desligue para sair de todas as salas neste PC">
-              <Toggle
-                label="Rede das salas"
-                checked={!['off', 'no_service', 'unavailable'].includes(state.network.state)}
-                disabled={state.network.state === 'no_service'}
-                onChange={(on) => (on ? api.networkUp() : api.networkDown()).catch((err: unknown) => setError(errorText(err)))}
-              />
-            </Row>
-          </Group>
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-4">
-          <Group title="Sistema">
-            <Row label="Iniciar com o sistema" hint="Abre na bandeja ao fazer login">
-              {autostart !== null && (
-                <Toggle label="Iniciar com o sistema" checked={autostart} onChange={toggleAutostart} />
-              )}
-            </Row>
-            <Row label="Servidor" hint="Vem do convite">
-              <span className="font-mono text-xs text-muted-foreground">{state.server_host}</span>
-            </Row>
-            <Row label="Versão" hint="Atualização automática assinada">
-              <span className="font-mono text-xs text-muted-foreground">{state.version}</span>
-            </Row>
+            </div>
           </Group>
 
           <Group title="Celular">
-            <Row label="App Android" hint="Lê um QR e entra nesta conta, sem e-mail">
-              <Button variant="outline" onClick={() => setLoginQR(true)}>
-                <QrCode />
+            <div className="flex items-center gap-3 py-3 pr-3 pl-3.5">
+              <Text label="App Android" hint="Lê um QR e entra nesta conta, sem e-mail." />
+              <Button variant="outline" size="sm" onClick={() => setPhoneLogin(true)}>
+                <Smartphone />
                 Entrar no celular
               </Button>
-            </Row>
+            </div>
           </Group>
         </div>
+
+        <Group title="Este PC">
+          <AutostartRow />
+          <Row label="Servidor" hint="Vem do convite">
+            <Value>{state.server_host}</Value>
+          </Row>
+          <Row label="Versão" hint="Atualiza sozinho, com assinatura conferida">
+            <Value>{state.version}</Value>
+          </Row>
+        </Group>
       </div>
 
-      {loginQR && <LoginQRDialog server={state.server} onClose={() => setLoginQR(false)} />}
-    </>
+      {phoneLogin && <LoginQRDialog server={state.server} onClose={() => setPhoneLogin(false)} />}
+    </div>
+  )
+}
+
+function AutostartRow() {
+  const label = useId()
+  // Null until the system answers.
+  const [on, setOn] = useState<boolean | null>(null)
+  const [refused, setRefused] = useState<{ on: boolean; why: string } | null>(null)
+  // Only the latest answer counts.
+  const latest = useRef(0)
+  const changing = useRef(false)
+
+  async function read() {
+    const id = ++latest.current
+    const now = await api.autostart()
+    if (id === latest.current) setOn(now)
+  }
+
+  useEffect(() => {
+    read()
+    // The system's own settings change it too.
+    window.addEventListener('focus', read)
+    return () => window.removeEventListener('focus', read)
+  }, [])
+
+  async function change(next: boolean) {
+    if (changing.current) return
+    changing.current = true
+    setRefused(null)
+    try {
+      await api.setAutostart(next)
+    } catch (err) {
+      setRefused({ on: next, why: errorText(err) })
+    }
+    await read()
+    changing.current = false
+  }
+
+  // Done since in the system's own settings, it is no longer an error.
+  const error = refused && refused.on !== on ? refused.why : ''
+
+  return (
+    <Row
+      id={label}
+      label="Iniciar com o sistema"
+      hint={error ? `Não deu para mudar: ${error}` : 'Abre na bandeja ao entrar no PC'}
+      failed={error !== ''}
+    >
+      {on !== null && (
+        <span className="-mr-1.5">
+          <Switch labelledBy={label} state={on ? 'on' : error ? 'error' : 'off'} onChange={change} />
+        </span>
+      )}
+    </Row>
   )
 }
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
+  const id = useId()
   return (
-    <section className="flex min-w-0 flex-col gap-2">
-      <h2 className="text-xs leading-4 font-medium tracking-[0.06em] text-muted-foreground uppercase">{title}</h2>
-      <Card className="divide-y divide-border">{children}</Card>
+    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-1.5">
+      <h2 id={id} className="pl-1 text-[13px] leading-5 font-medium text-muted-foreground">
+        {title}
+      </h2>
+      <div className="flex flex-col divide-y divide-line-faint rounded-[14px] border border-line bg-card shadow-raised">
+        {children}
+      </div>
     </section>
   )
 }
 
-function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+function Row({ children, ...text }: Parameters<typeof Text>[0] & { children: ReactNode }) {
   return (
-    <div className="flex items-center gap-3 px-4 py-3">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate" title={label}>
-          {label}
-        </span>
-        {hint && <span className="text-[13px] leading-[18px] text-muted-foreground">{hint}</span>}
-      </div>
+    <div className="flex min-h-15 items-center gap-3 px-3.5 py-2">
+      <Text {...text} />
       {children}
     </div>
+  )
+}
+
+function Text({ id, label, hint, failed }: { id?: string; label: string; hint: string; failed?: boolean }) {
+  return (
+    <span className="flex min-w-0 flex-1 flex-col">
+      <span id={id} className="font-medium">
+        {label}
+      </span>
+      <span role={failed ? 'alert' : undefined} className={cn('text-xs wrap-anywhere', failed ? 'text-danger' : 'text-faint')}>
+        {hint}
+      </span>
+    </span>
+  )
+}
+
+function Value({ children }: { children?: string }) {
+  return (
+    <span title={children} className="selectable max-w-[60%] truncate font-mono text-xs text-muted-foreground">
+      {children}
+    </span>
   )
 }

@@ -750,7 +750,8 @@ install.sh             o script de instalação do Linux: baixa a release e a en
 - **A rede das salas fica com os broadcasts.** Com ela ligada, o que vai para
   `255.255.255.255` vai para as salas e não para a rede física da casa: a
   descoberta entre dois PCs da mesma casa (Steam In-Home Streaming, por exemplo)
-  só volta desligando a rede das salas no app.
+  só volta saindo da conta no app. Desligar as salas não basta: a rede continua
+  de pé, vazia.
 - **A qualidade depende da saída.** IPs de VPN pública gratuita costumam ser
   compartilhados e saturados; um servidor próprio dá banda dedicada (veja
   [`server/`](server/README.md)).

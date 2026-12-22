@@ -26,7 +26,7 @@ const (
 	NetworkConnecting = "connecting"
 	NetworkConnected  = "connected"
 	NetworkRetrying   = "retrying"
-	// NetworkUnavailable: the server has the rooms off, so the app doesn't ask again.
+	// NetworkUnavailable: the server has the rooms off; see retryUnavailable.
 	NetworkUnavailable = "unavailable"
 )
 
@@ -148,7 +148,7 @@ func (a *App) listen(conn *control.Conn) {
 	var m meter
 	// The service replays the last room status right after Hello, so the first one may be
 	// from a run that ended before a new login. Only the first Hello brings the rooms up:
-	// later ones come with every Discord start and stop, and would undo rooms turned off.
+	// later ones come with every Discord start and stop, and would undo a logout under way.
 	roomsSeen, greeted := false, false
 	for {
 		var ev control.Event
@@ -200,6 +200,7 @@ func (a *App) listen(conn *control.Conn) {
 			a.mu.Lock()
 			a.network = networkFrom(*ev.Rooms)
 			a.mu.Unlock()
+			a.retryUnavailable()
 		default:
 			continue
 		}
@@ -327,7 +328,21 @@ func (a *App) NetworkUp() error {
 	return err
 }
 
-func (a *App) NetworkDown() error { return a.send(control.Request{Op: control.OpRoomsDown}) }
+func (a *App) networkDown() error { return a.send(control.Request{Op: control.OpRoomsDown}) }
+
+// retryUnavailable asks again for rooms the server had off, once each time its events open: it
+// has them only with the rooms on.
+func (a *App) retryUnavailable() {
+	a.mu.Lock()
+	due := a.feedOpened && a.network.State == NetworkUnavailable
+	if due {
+		a.feedOpened = false
+	}
+	a.mu.Unlock()
+	if due {
+		_ = a.NetworkUp()
+	}
+}
 
 func (a *App) refreshNetwork() { _ = a.send(control.Request{Op: control.OpRoomsRefresh}) }
 
