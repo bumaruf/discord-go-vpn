@@ -587,12 +587,7 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `POST` | `/v2/rooms/connection/renew`, `/close` | `Bearer gvs_…` | `{id, direct, switched_off}`; a renovação devolve os endereços atuais das salas ligadas, então salas novas aparecem sem reconectar; `switched_off` troca as salas desligadas (ausente mantém, vazio liga todas, id que não é de uma sala da conta é ignorado), e `direct` conta para o painel com quem o app fala direto |
 | `GET` | `/v2/rooms/peers` | `Bearer gvs_…` | quem a conta alcança nas suas salas, com os endereços das salas ligadas dos dois lados e, se os dois lados deixam, endpoints para a conexão direta |
 | `GET` | `/v2/activity?limit=` | `Bearer gvs_…` | o feed de atividade das salas da conta, mais novo primeiro (30 por padrão, até 100) |
-| `GET` | `/v2/events` | `Bearer gvs_…` | SSE: `peers` (a lista acima, a cada mudança e no início), `rooms` (busque as salas de novo; vem também quando um membro conecta, desconecta, liga ou desliga uma sala, ou muda o apelido), `account` (busque a conta de novo) e `transfers` (busque as transferências de novo); fecha a cada 30 min com `end` |
-| `POST` | `/v2/transfers` | `Bearer gvs_…` | `{files, bytes}`: abre um envio e devolve o código de 4 dígitos; pede a conexão de sala com a conexão direta ligada (`409` sem ela, `429` com 3 envios abertos) |
-| `POST` | `/v2/transfers/claim` | `Bearer gvs_…` | `{code}`: quem recebe gasta o código e vê quem envia (sem `peer_nickname` se a conta não tem apelido), quantos arquivos e o tamanho (`404` código errado ou vencido, `429` depois de 5 erros na hora) |
-| `GET` | `/v2/transfers`, `/v2/transfers/{id}` | `Bearer gvs_…` | as transferências da conta, abertas e terminadas há pouco; ler uma aceita a mantém viva |
-| `POST` | `/v2/transfers/{id}/accept` | `Bearer gvs_…` | quem pediu o código aceita; os dois lados passam a ver o par (`pairing`): chave e endpoints do outro, endereços de par e o segredo |
-| `POST` | `/v2/transfers/{id}/close` | `Bearer gvs_…` | `{outcome}`: `done`, `cancelled` (também recusar) ou `failed`, de qualquer lado |
+| `GET` | `/v2/events` | `Bearer gvs_…` | SSE: `peers` (a lista acima, a cada mudança e no início), `rooms` (busque as salas de novo; vem também quando um membro conecta, desconecta, liga ou desliga uma sala, ou muda o apelido) e `account` (busque a conta de novo); fecha a cada 30 min com `end` |
 | `POST` | `/v2/links` | `Bearer gvs_…` | cria um envio por link (experimental): → `id` e `expires_at`; `429` com 3 links da conta em uso |
 | `DELETE` | `/v2/links/{id}` | `Bearer gvs_…` | encerra o link |
 | `GET` | `/v2/links/{id}/offer` | `Bearer gvs_…` | espera até 10 s alguém abrir o link: `{visit, sdp, mac}`, ou `204` se ninguém abriu |
@@ -613,9 +608,7 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 
 **Conexão direta.** O servidor só apresenta os PCs: a cada 2 s ele lê na `wg1` de onde ouve cada um (o mapeamento do NAT dele) e manda esse endereço, mais os IPs da rede local que o app informou, para os colegas de sala conectados pelo `/v2/events`. Os apps então abrem o caminho direto entre si; enquanto ele não sai, o tráfego vai pela `wg1`. Quem desliga a conexão direta no app não tem os endereços mostrados nem recebe os dos outros.
 
-**Transferência de arquivos.** O servidor só faz o encontro, em memória: o código de 4 dígitos, quem envia e quem recebe, e o par. Nenhum arquivo passa por ele. Cada lado recebe um endereço de par em `10.20.0.0/24`, que nenhuma sala usa (o `10.20.0.1` é da própria `wg1` e fica de fora), e liga um peer direto ao outro PC só com esse endereço. Nenhum caminho pela `wg1` chega lá: o peer do relay no app só leva as `/24` das salas, os allowed IPs de cada peer na `wg1` não têm `10.20.0.0/24`, e o `rooms-firewall.sh` não encaminha essa faixa. Sem conexão direta, a transferência falha.
-
-**Envio por link (experimental).** O servidor também só faz o encontro, em memória: guarda a oferta WebRTC do navegador pelos segundos que o app leva para responder. Ele não recebe o arquivo nem o nome dele. As duas mensagens vão assinadas com o segredo que fica depois do `#` do link, que nunca chega ao servidor, então nem ele consegue abrir o link ou se pôr no meio. Um restart do `provisiond` apaga os links: o app avisa e a pessoa gera outro. Esse encontro não usa a `wg1`, e funciona num servidor sem salas.
+**Envio por link (experimental).** O servidor só faz o encontro, em memória: guarda a oferta WebRTC do navegador pelos segundos que o app leva para responder. Ele não recebe os arquivos nem os nomes deles. As duas mensagens vão assinadas com o segredo que fica depois do `#` do link, que nunca chega ao servidor, então nem ele consegue abrir o link ou se pôr no meio. Um restart do `provisiond` apaga os links: o app avisa e a pessoa gera outro. Esse encontro não usa a `wg1`, e funciona num servidor sem salas.
 
 ### Tempos e limites
 
@@ -624,10 +617,6 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 | Duração de uma conexão de sala | 180 s, renovada pelo app a cada 60 s |
 | Salas por conta (como dona) | 10 |
 | Pessoas por sala | 8 por padrão, de 2 a 253 |
-| Código de transferência | 4 dígitos, 10 min, uso único |
-| Envios abertos por conta | 3 |
-| Códigos errados | 5 por conta por hora; um código aberto é anulado depois de 20 erros de quaisquer contas |
-| Transferência aceita sem ninguém ler | expira em 3 min (os apps leem a cada minuto enquanto ela corre) |
 | Envio por link | até 24 h, com o app aberto; 3 links por conta (no limite, o novo toma o lugar de um cujo app fechou); o app conta como offline depois de 30 s sem consultar |
 | Quem abre um link, sem conta | em cada link, por rede (o IPv4, ou o `/64` do IPv6): 30 ofertas por minuto e 2 visitas esperando; cada oferta tem até 32 KiB, cada link até 8 visitas esperando, e o servidor todo até 256. Um link que não existe recebe `404` antes de o pedido ser lido e não gasta o limite de ninguém; o id tem 128 bits aleatórios |
 | Leitura dos endpoints na `wg1` | a cada 2 s |

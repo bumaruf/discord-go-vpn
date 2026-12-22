@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -48,7 +47,7 @@ const (
 	OutcomeTooLarge    Outcome = "too_large"
 )
 
-// Result is how a visit went, with nothing that names a person, a file or an address.
+// Result is how a visit went. Only Changed names anything of who or what, and it stays in the window.
 type Result struct {
 	Outcome    Outcome
 	Bytes      int64
@@ -58,6 +57,8 @@ type Result struct {
 	Browser string
 	// PublicAddress says this PC learned its public address, without which only a LAN connects.
 	PublicAddress bool
+	// Changed is the file of an OutcomeFileChanged.
+	Changed string
 }
 
 var (
@@ -72,9 +73,9 @@ var (
 
 // visit is one browser on the link, from its offer to its end.
 type visit struct {
-	file   File
-	limits limits
-	pc     *webrtc.PeerConnection
+	content Content
+	limits  limits
+	pc      *webrtc.PeerConnection
 
 	opened chan *webrtc.DataChannel
 	// inbox and lost carry what the connection says to run.
@@ -105,7 +106,7 @@ type limits struct {
 
 var defaultLimits = limits{answer: 8 * time.Second, connect: 20 * time.Second, stall: time.Minute}
 
-func newVisit(file File, l limits, engine webrtc.SettingEngine, stun []string) (*visit, error) {
+func newVisit(content Content, l limits, engine webrtc.SettingEngine, stun []string) (*visit, error) {
 	config := webrtc.Configuration{}
 	if len(stun) > 0 {
 		config.ICEServers = []webrtc.ICEServer{{URLs: stun}}
@@ -115,7 +116,7 @@ func newVisit(file File, l limits, engine webrtc.SettingEngine, stun []string) (
 		return nil, err
 	}
 	v := &visit{
-		file: file, limits: l, pc: pc,
+		content: content, limits: l, pc: pc,
 		opened: make(chan *webrtc.DataChannel, 1), inbox: make(chan message, 16),
 		lost: make(chan struct{}), ended: make(chan struct{}),
 		onOpened: func() {}, onStarted: func() {}, onProgress: func(int64) {},
@@ -189,6 +190,10 @@ func (v *visit) run(ctx context.Context) Result {
 		v.result.Duration = time.Since(v.started)
 	}
 	v.result.Outcome = v.outcome(err)
+	var changed changedError
+	if errors.As(err, &changed) {
+		v.result.Changed = changed.name
+	}
 	if dc != nil {
 		sayStop(dc, err)
 	}
@@ -216,7 +221,7 @@ func (v *visit) outcome(err error) Outcome {
 		return OutcomeDone
 	case errors.Is(err, errNoPath):
 		return OutcomeNoPath
-	case errors.Is(err, errFileChanged):
+	case errors.As(err, new(changedError)):
 		return OutcomeFileChanged
 	case errors.Is(err, context.Canceled):
 		return OutcomeCancelled
@@ -240,7 +245,7 @@ func sayStop(dc *webrtc.DataChannel, err error) {
 		reason = stopCancelled
 	case errors.Is(err, errReplaced):
 		reason = stopReplaced
-	case errors.Is(err, errFileChanged):
+	case errors.As(err, new(changedError)):
 		reason = stopFileChanged
 	default:
 		return
@@ -262,7 +267,9 @@ func say(dc *webrtc.DataChannel, m message) error {
 }
 
 func (v *visit) serve(ctx context.Context, dc *webrtc.DataChannel) error {
-	if err := say(dc, message{Type: msgFile, Name: v.file.Name, Size: &v.file.Size, Connection: v.result.Connection}); err != nil {
+	if err := say(dc, message{
+		Type: msgFile, Name: v.content.Name, Size: &v.content.Size, Files: v.content.Files, Connection: v.result.Connection,
+	}); err != nil {
 		return errDropped
 	}
 	v.onOpened()
@@ -274,14 +281,14 @@ func (v *visit) serve(ctx context.Context, dc *webrtc.DataChannel) error {
 	if start.Type != msgStart {
 		return errBadMessage
 	}
-	file, err := v.file.open()
+	data, err := v.content.open()
 	if err != nil {
 		return err
 	}
-	defer file.Close()
+	defer data.Close()
 	v.started = time.Now()
 	v.onStarted()
-	return v.send(ctx, dc, file)
+	return v.send(ctx, dc, data)
 }
 
 // next waits for a message of the page, as long as the page stays.
@@ -318,15 +325,15 @@ func stopError(m message) error {
 	return errRefused
 }
 
-func (v *visit) send(ctx context.Context, dc *webrtc.DataChannel, file *os.File) error {
+func (v *visit) send(ctx context.Context, dc *webrtc.DataChannel, data io.Reader) error {
 	d := newDelivery(v, dc)
 	defer d.tick.Stop()
 	hash := sha256.New()
 	chunk := make([]byte, chunkSize)
-	for d.sent < v.file.Size {
-		n, err := io.ReadFull(file, chunk[:min(chunkSize, v.file.Size-d.sent)])
+	for d.sent < v.content.Size {
+		n, err := io.ReadFull(data, chunk[:min(chunkSize, v.content.Size-d.sent)])
 		if err != nil {
-			return errFileChanged
+			return err
 		}
 		for d.sent+int64(n)-d.written > window || dc.BufferedAmount() > sendBuffer {
 			if err := d.wait(ctx); err != nil {
@@ -339,8 +346,8 @@ func (v *visit) send(ctx context.Context, dc *webrtc.DataChannel, file *os.File)
 		}
 		d.sent += int64(n)
 	}
-	// Written to while it was being read, what went is neither the old file nor the new one.
-	if err := v.file.unchanged(file); err != nil {
+	// The end is where a file that changed while it was being read shows.
+	if _, err := io.Copy(io.Discard, data); err != nil {
 		return err
 	}
 	if err := say(dc, message{Type: msgEnd, SHA256: hex.EncodeToString(hash.Sum(nil))}); err != nil {

@@ -214,8 +214,5 @@ it('opens the files and the phone login from its shortcuts', async () => {
   await click('Fechar')
   await click('Enviar arquivo')
   expect(title()).toBe('Arquivos')
-  await click('Receber')
-  await click('Início')
-  await click('Enviar arquivo')
   expect(document.body.textContent).toContain('Solte arquivos ou pastas aqui')
 })

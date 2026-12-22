@@ -1,6 +1,6 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { ShareLink, ShareResult } from './api'
-import { shareReport, validUntil } from './shareLink'
+import { contentText, resultText, shareReport, speed, validUntil, withSample, type Sample } from './shareLink'
 
 const MB = 1024 * 1024
 const link: ShareLink = {
@@ -40,4 +40,47 @@ it('says until when a link works', () => {
   const now = new Date('2026-12-22T18:00:00')
   expect(validUntil('2026-12-22T23:10:00', now)).toBe('hoje às 23:10')
   expect(validUntil('2026-12-23T17:59:00', now)).toBe('amanhã às 17:59')
+})
+
+it('says what is in a .zip', () => {
+  const zip = { ...link, name: 'fotos.zip', files: 312 }
+  expect(contentText(link)).toBe('100 MB')
+  expect(contentText(zip)).toBe('.zip com 312 arquivos · 100 MB')
+  expect(shareReport(zip, done, 'v2.0.0')).toContain('Conteúdo: .zip com 312 arquivos')
+})
+
+it('names on the screen, and only there, the file of a .zip that changed', () => {
+  const zip = { ...link, name: 'fotos.zip', files: 312 }
+  const changed: ShareResult = { ...done, outcome: 'file_changed', changed: 'fotos/Lia/praia.jpg' }
+  expect(resultText(changed, zip)).toMatch(/^fotos\/Lia\/praia\.jpg não é mais o mesmo/)
+  expect(shareReport(zip, changed, 'v2.0.0')).not.toMatch(/Lia|praia|fotos/)
+})
+
+describe('speed', () => {
+  // Bursts of 1 MB and 3 MB every 200 ms: 10 MB/s.
+  const bursts = (count: number): Sample[] => {
+    let samples: Sample[] = []
+    for (let i = 0, sent = 0; i < count; i++, sent += (i % 2 ? 1 : 3) * MB) samples = withSample(samples, { at: i * 200, sent })
+    return samples
+  }
+
+  it('is even over uneven bursts', () => {
+    for (const at of [4000, 5000, 6000]) expect(speed(bursts(at / 200 + 1), at)! / MB).toBeCloseTo(10, 0)
+  })
+
+  it('waits for a second of progress before saying anything', () => {
+    expect(speed([], 1000)).toBeNull()
+    expect(speed(bursts(4), 600)).toBeNull()
+  })
+
+  it('falls to zero when the bytes stop', () => {
+    const samples = bursts(26)
+    expect(speed(samples, 6500)! / MB).toBeLessThan(8)
+    expect(speed(samples, 9000)).toBe(0)
+  })
+
+  it('goes on after a long pause', () => {
+    const resumed = withSample(bursts(26), { at: 25_000, sent: 53 * MB })
+    expect(speed(resumed, 25_000)).toBeGreaterThan(0)
+  })
 })

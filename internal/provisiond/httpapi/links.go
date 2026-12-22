@@ -50,6 +50,8 @@ type linkAnswerRequest struct {
 	Refused string `json:"refused,omitempty"`
 }
 
+func accountID(r *http.Request) string { return identityFrom(r.Context()).Account.ID }
+
 func (s *server) linkRoutes() map[string]http.Handler {
 	session := func(h http.HandlerFunc) http.Handler { return s.requireSession(h) }
 	return map[string]http.Handler{

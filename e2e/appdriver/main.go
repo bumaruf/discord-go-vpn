@@ -10,15 +10,11 @@
 //	appdriver room-off ID
 //	appdriver rooms
 //	appdriver open
-//	appdriver send PATH...
-//	appdriver send-again PATH...
-//	appdriver receive CODE
 //	appdriver discord
 //	appdriver saved-token
 //
 // open stays open until killed, as the window does. rooms prints one line per member of each room:
-// room id, nickname, status. send-again, once its send fails, asks for another code for the same
-// files and follows that one.
+// room id, nickname, status.
 //
 // It reads and saves the account where the app does, under XDG_CONFIG_HOME, and reaches the
 // service on its socket. It prints what happens and exits nonzero when the click fails.
@@ -44,28 +40,21 @@ const waitTimeout = 30 * time.Second
 
 // events keeps what the app emits for the commands that wait on it.
 type events struct {
-	login     chan desktop.LoginResult
-	transfers chan []desktop.Transfer
+	login chan desktop.LoginResult
 }
 
 func (e *events) Emit(name string, data any) {
-	switch name {
-	case desktop.EventLogin:
+	if name == desktop.EventLogin {
 		e.login <- data.(desktop.LoginResult)
-	case desktop.EventTransfers:
-		select {
-		case e.transfers <- data.([]desktop.Transfer):
-		default:
-		}
 	}
 }
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: appdriver login|logout|rename|create-room|join-room|room-on|room-off|rooms|open|send|send-again|receive|discord|saved-token ...")
+		fmt.Fprintln(os.Stderr, "usage: appdriver login|logout|rename|create-room|join-room|room-on|room-off|rooms|open|discord|saved-token ...")
 		os.Exit(2)
 	}
-	ev := &events{login: make(chan desktop.LoginResult, 1), transfers: make(chan []desktop.Transfer, 1024)}
+	ev := &events{login: make(chan desktop.LoginResult, 1)}
 	app := desktop.New(ev, nil)
 	if err := run(app, ev, os.Args[1], os.Args[2:]); err != nil {
 		fmt.Println("failed:", err)
@@ -115,13 +104,6 @@ func run(app *desktop.App, ev *events, cmd string, args []string) error {
 		}
 		fmt.Println("open")
 		select {}
-	case "send":
-		_, err := send(app, ev, args)
-		return err
-	case "send-again":
-		return sendAgain(app, ev, args)
-	case "receive":
-		return receive(app, ev, args[0])
 	case "discord":
 		return discord(app)
 	case "saved-token":
@@ -204,71 +186,6 @@ func listRooms(app *desktop.App) error {
 	return nil
 }
 
-// send returns the transfer also when it stops.
-func send(app *desktop.App, ev *events, paths []string) (desktop.Transfer, error) {
-	if err := greet(app); err != nil {
-		return desktop.Transfer{}, err
-	}
-	t, err := app.SendFiles(paths)
-	if err != nil {
-		return t, err
-	}
-	return t, followSend(ev, t)
-}
-
-func sendAgain(app *desktop.App, ev *events, paths []string) error {
-	stopped, err := send(app, ev, paths)
-	if err == nil {
-		return nil
-	}
-	fmt.Println("stopped:", err)
-	t, err := app.ResendFiles(stopped.ID)
-	if err != nil {
-		return err
-	}
-	return followSend(ev, t)
-}
-
-func followSend(ev *events, t desktop.Transfer) error {
-	fmt.Println("code", t.Code)
-	claimed := false
-	t, err := follow(ev, t.ID, func(t desktop.Transfer) {
-		if !claimed && t.Peer != "" {
-			claimed = true
-			fmt.Println("claimed by", t.Peer)
-		}
-	})
-	if err != nil {
-		return err
-	}
-	fmt.Printf("sent %d files to %s\n", t.Files, t.Peer)
-	return nil
-}
-
-func receive(app *desktop.App, ev *events, code string) error {
-	if err := greet(app); err != nil {
-		return err
-	}
-	t, err := app.ClaimTransfer(code)
-	if err != nil {
-		return err
-	}
-	fmt.Printf("offer from %s: %d files\n", t.Peer, t.Files)
-	if err := app.AcceptTransfer(t.ID); err != nil {
-		return err
-	}
-	t, err = follow(ev, t.ID, func(t desktop.Transfer) {
-		if p := t.Progress; p != nil && p.Total > 0 {
-			fmt.Printf("progress %d%%\n", p.Done*100/p.Total)
-		}
-	})
-	if err != nil {
-		return err
-	}
-	fmt.Println("saved in", t.Dir)
-	return nil
-}
-
 // greet follows the service until it says hello.
 func greet(app *desktop.App) error {
 	app.Start(context.Background())
@@ -318,25 +235,4 @@ func until(app *desktop.App, what string, done func(desktop.State) (bool, error)
 			return fmt.Errorf("never saw %s: %+v", what, app.State())
 		}
 	}
-}
-
-// follow reports each change of the transfer id until it ends, which it returns.
-func follow(ev *events, id string, change func(desktop.Transfer)) (desktop.Transfer, error) {
-	for list := range ev.transfers {
-		for _, t := range list {
-			if t.ID != id {
-				continue
-			}
-			change(t)
-			switch t.Stage {
-			case desktop.StageDone:
-				return t, nil
-			case desktop.StageFailed:
-				return t, errors.New(t.Error)
-			case desktop.StageCancelled:
-				return t, errors.New("cancelled")
-			}
-		}
-	}
-	return desktop.Transfer{}, errors.New("the app stopped reporting")
 }

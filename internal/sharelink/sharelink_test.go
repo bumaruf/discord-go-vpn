@@ -404,7 +404,7 @@ func TestTunnelInterfacesAreNeverCandidates(t *testing.T) {
 	n := newNetwork(t)
 	app, browser := tunnels{n.host(t, "10.1.0.2", "10.77.0.2", "10.9.0.7")}, n.host(t, "10.1.0.3")
 	n.start(t)
-	v, err := newVisit(File{}, defaultLimits, *appEngine(app), nil)
+	v, err := newVisit(Content{}, defaultLimits, *appEngine(app), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -420,7 +420,7 @@ func TestTunnelInterfacesAreNeverCandidates(t *testing.T) {
 
 // On a PC with the rooms on, this is the check against the real interfaces.
 func TestThisPCOffersNoRoomAddress(t *testing.T) {
-	v, err := newVisit(File{}, defaultLimits, settings(), nil)
+	v, err := newVisit(Content{}, defaultLimits, settings(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -463,15 +463,6 @@ func TestClassify(t *testing.T) {
 		if got := classify(c.local, c.remote); got != c.want {
 			t.Errorf("%s to %s = %s, want %s", c.local, c.remote, got, c.want)
 		}
-	}
-}
-
-func TestOnlyAReadableFileIsShared(t *testing.T) {
-	if _, err := OpenFile(t.TempDir()); !errors.Is(err, errNotAFile) {
-		t.Errorf("a folder = %v", err)
-	}
-	if _, err := OpenFile(filepath.Join(t.TempDir(), "missing")); err == nil {
-		t.Error("a missing file was taken")
 	}
 }
 

@@ -137,17 +137,25 @@ test('speaks the messages of the contract', () => {
   assert.deepEqual(share.say.start(messages.start.browser), messages.start)
   assert.deepEqual(share.say.ack(messages.ack.bytes), messages.ack)
   assert.deepEqual(share.say.stop('too_large', messages.page_stop.browser), messages.page_stop)
-  for (const m of [messages.file, messages.end, messages.stop]) assert.deepEqual(share.readMessage(JSON.stringify(m)), m)
+  for (const m of [messages.file, messages.zip, messages.end, messages.stop]) assert.deepEqual(share.readMessage(JSON.stringify(m)), m)
 })
 
 test('refuses what the app would never say', () => {
   for (const m of [
     null, [], 'x', { type: 'toString' }, { type: 'file', name: 'a' }, { type: 'file', name: 'a', size: 'x' },
-    { type: 'file', name: 'a', size: -1 }, { type: 'file', name: '', size: 1 }, { type: 'stop', reason: 'done' },
+    { type: 'file', name: 'a', size: -1 }, { type: 'file', name: '', size: 1 }, { type: 'file', name: 'a', size: 1, files: 0 },
+    { type: 'file', name: 'a', size: 1, files: '<b>' }, { type: 'stop', reason: 'done' },
     { type: 'end', sha256: 'x\ny' },
   ])
     assert.equal(share.readMessage(JSON.stringify(m)), null, JSON.stringify(m))
   assert.equal(share.readMessage('{'), null)
+})
+
+test('says what is in a .zip', () => {
+  assert.equal(share.contentText({ size: 100 * MB }), '100 MB')
+  assert.equal(share.contentText({ size: 100 * MB, files: 1 }), 'Um .zip com 1 arquivo, 100 MB')
+  assert.equal(share.contentText({ size: 100 * MB, files: 1312 }), 'Um .zip com 1.312 arquivos, 100 MB')
+  assert.match(share.report({ outcome: 'x', size: 1, files: 312, browser: '' }), /Conteúdo: \.zip com 312 arquivos/)
 })
 
 test('names the browser', () => {

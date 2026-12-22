@@ -16,7 +16,7 @@ import (
 // lives until it exits, and a new window finding it would only hand its arguments over.
 const previousEnv = "SHADE_PREVIOUS_WINDOW"
 
-// previousTimeout covers the old window's shutdown, which waits for its transfers.
+// previousTimeout covers the old window's shutdown, which waits for its share link.
 const previousTimeout = 15 * time.Second
 
 func (r reopener) Reopen(hidden bool, env []string) error {

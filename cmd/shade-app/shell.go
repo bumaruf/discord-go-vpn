@@ -4,6 +4,7 @@ package main
 
 import (
 	"errors"
+	"runtime"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -11,8 +12,8 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/window"
 )
 
-// shell is what the frontend asks of the system: the clipboard, the file
-// dialog and starting with the session.
+// shell is what the frontend asks of the system: the window, the clipboard, the
+// file dialog and starting with the session.
 type shell struct {
 	app       *application.App
 	window    *application.WebviewWindow
@@ -27,40 +28,64 @@ type autostart interface {
 
 func (s *shell) show() {
 	if s.window != nil {
+		hidden := !s.window.IsVisible()
+		// Minimised, it is on no screen to be placed on.
+		if s.window.IsMinimised() {
+			s.window.UnMinimise()
+		}
+		if hidden {
+			s.place()
+		}
 		s.window.Show()
 		s.window.Focus()
 	}
+}
+
+// frameless is on Windows, where the app's bar takes the place of the system's title bar.
+// On Linux a tiling desktop shows no buttons, and a frameless GTK window in Wails has no title,
+// shadow or rounded corners.
+const frameless = runtime.GOOS == "windows"
+
+// Frameless tells the frontend to draw the window's buttons and the area that drags it.
+func (s *shell) Frameless() bool { return frameless }
+
+func (s *shell) MinimiseWindow() { s.window.Minimise() }
+
+// CloseWindow goes through the WindowClosing hook, like Alt+F4.
+func (s *shell) CloseWindow() { s.window.Close() }
+
+// place gives the window its size, in the middle of its screen; a Wayland compositor chooses where.
+func (s *shell) place() {
+	screen, err := s.window.GetScreen()
+	if err != nil || screen == nil {
+		screen = s.app.Screen.GetPrimary()
+	}
+	if screen == nil {
+		return
+	}
+	width, height := window.Fit(screen.WorkArea.Width, screen.WorkArea.Height)
+	// GTK takes a fixed window's size from its minimum.
+	s.window.SetMinSize(width, height).SetSize(width, height)
+	s.window.Center()
 }
 
 func (s *shell) CopyText(text string) bool { return s.app.Clipboard.SetText(text) }
 
 // PickFiles asks for the files to send in the system's dialog; none when the person cancels.
 func (s *shell) PickFiles() ([]string, error) {
-	return picked(s.openFile("Escolher arquivos para enviar").PromptForMultipleSelection())
-}
-
-// PickFile asks for one file, with an empty answer when the person cancels.
-func (s *shell) PickFile() (string, error) {
-	return picked(s.openFile("Escolher um arquivo para o link").PromptForSingleSelection())
-}
-
-func (s *shell) openFile(title string) *application.OpenFileDialogStruct {
-	return s.app.Dialog.OpenFile().
-		SetTitle(title).
+	paths, err := s.app.Dialog.OpenFile().
+		SetTitle("Escolher arquivos para enviar").
 		SetButtonText("Escolher").
 		AddFilter("Todos os arquivos", "*").
-		AttachToWindow(s.window)
-}
-
-func picked[T any](choice T, err error) (T, error) {
-	var none T
+		AttachToWindow(s.window).
+		PromptForMultipleSelection()
 	switch {
 	case err == nil:
-		return choice, nil
+		return paths, nil
 	case err.Error() == windowsPickCancelled:
-		return none, nil
+		return nil, nil
 	}
-	return none, errors.New(errtext.Translate(err))
+	return nil, errors.New(errtext.Translate(err))
 }
 
 // windowsPickCancelled is how Wails says on Windows that the person cancelled, with an error in
