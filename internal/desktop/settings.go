@@ -4,12 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
 	"slices"
 
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/platform/appdir"
 )
+
+const settingsFile = "app.json"
 
 // Settings are this PC's choices, saved beside the session.
 type Settings struct {
@@ -53,7 +54,7 @@ func (s *Settings) setRoomsOff(account string, ids []string) {
 
 func loadSettings() Settings {
 	var s Settings
-	if path, err := appdir.Path("app.json"); err == nil {
+	if path, err := appdir.Path(settingsFile); err == nil {
 		if data, err := os.ReadFile(path); err == nil {
 			_ = json.Unmarshal(data, &s)
 		}
@@ -71,27 +72,13 @@ func (a *App) changeSettings(change func(*Settings)) error {
 	data, err := json.MarshalIndent(a.settings, "", "  ")
 	a.mu.Unlock()
 	if err == nil {
-		err = writeSettings(data)
+		// Cut short, it would read as every room turned on.
+		err = appdir.WriteFile(settingsFile, data)
 	}
 	if err != nil {
 		return errors.New("não consegui guardar a escolha: " + errtext.Translate(err))
 	}
 	return nil
-}
-
-// writeSettings replaces the file whole: one cut short would read as every room turned on.
-func writeSettings(data []byte) error {
-	path, err := appdir.Path("app.json")
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	if err := os.WriteFile(path+".tmp", data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(path+".tmp", path)
 }
 
 func (a *App) AutostartSet() bool {

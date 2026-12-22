@@ -501,6 +501,10 @@ salas de quem envia desligadas, e elas continuam assim; sem caminho direto,
 falha em 30 segundos; com o caminho cortado no meio, cancela depois de 60
 segundos sem deixar arquivo pela metade.
 
+Um serviço no canal Beta recebe a versão beta de uma release servida pelo
+próprio teste, e continua nela ao voltar para o Estável; um no Estável não a
+recebe.
+
 Com `E2E_UPGRADE=1`, numa máquina com systemd (o CI liga; fora dele o teste é
 pulado, porque ele instala e depois apaga com `--purge` qualquer instalação da
 máquina), o upgrade também roda: a última release com o nome antigo
@@ -617,6 +621,39 @@ clientes: para isso precisaria da chave privada, que existe só como secret do C
 Um binário compilado sem `VERSION` (o `make` comum, ou `go build`) nunca se
 atualiza. Uma release publicada sem `update.json`, como todas as anteriores ao
 auto-update, é tratada como "nada a fazer", sem aviso.
+
+### Canais Estável e Beta
+
+Todo PC começa no **Estável**. Em *Configurações → Este PC*, a pessoa pode mudar
+para o **Beta** e passa a receber também as versões de teste, como a
+`v2.1.0-beta.1`: vale a mais nova entre a beta e a estável. A escolha é do PC,
+para todos que o usam, e quem a guarda é o serviço: em
+`/var/lib/shade/shade/update-channel` no Linux e na pasta de configuração do
+SYSTEM no Windows. Ela continua depois de atualizar, reiniciar e reinstalar; só o
+`--uninstall --purge` do Linux a apaga.
+
+Trocar de canal não atualiza nada na hora: a versão chega na próxima vez que o
+túnel do Discord for ligado, como qualquer outra. Quem volta ao Estável fica na
+versão que tem até sair uma estável maior.
+
+- **Onde cada canal olha.** O Estável, como a v1, lê o `update.json` de
+  `releases/latest`, e o GitHub nunca aponta `latest` para uma *prerelease*, o que
+  toda beta tem de ser. O Beta lê também uma prerelease fixa, de tag `beta`, só com
+  o `update.json` e a assinatura da beta mais nova; o executável vem da release da
+  própria beta. Nenhum dos dois usa a API do GitHub, que limita as consultas.
+- **O que é conferido.** A beta é assinada com a mesma chave. No Estável, o
+  cliente recusa uma versão de teste mesmo que ela apareça em `latest` com
+  assinatura válida. Um manifesto antigo servido de novo não rebaixa ninguém, mas
+  pode esconder a versão nova enquanto estiver no lugar.
+- **Publicar uma beta** ainda não é possível: o `release.yml` recusa a tag. O
+  `build/release.sh` faz a parte da release e do canal, mas falta o workflow
+  chamá-lo.
+- **Se um dos dois falhar**, ou a publicação parar no meio e a assinatura não
+  bater, vale o que o outro oferecer.
+- **Builds `v2.0.0-rc.N`**, feitos à mão para teste, ficam entre a
+  `v2.0.0-beta.N` e a `v2.0.0`: nos dois canais recebem a `v2.0.0` quando ela
+  sair; no Beta, também uma beta de versão maior, como a `v2.0.1-beta.1`, mas
+  nunca uma `v2.0.0-beta.N`.
 
 ### Arquivos da release
 

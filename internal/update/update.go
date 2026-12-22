@@ -2,6 +2,7 @@ package update
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -25,6 +26,14 @@ var publicKey = "UmfK2XPQGeVCI6k2aF9feMhN32NCnFQ4ogeQqtZ+xL4="
 
 var releasesURL = "https://github.com/bumaruf/discord-go-vpn/releases"
 
+// Where each channel's manifest is, without the API's rate limit: GitHub redirects latest to the
+// newest release that isn't a prerelease, and build/release.sh keeps the newest beta's signed
+// manifest in a prerelease of its own, tagged beta.
+const (
+	stableManifest = "/latest/download/"
+	betaManifest   = "/download/beta/"
+)
+
 // relaunchedEnv marks the process Relaunch started, so a release whose binary still
 // reports the old version cannot loop.
 const relaunchedEnv = "VPN_UPDATE_RELAUNCHED"
@@ -38,8 +47,8 @@ const (
 
 var errNotFound = errors.New("o GitHub respondeu HTTP 404")
 
-// errNoManifest is a latest release without update.json, as every release
-// published before the updater was.
+// errNoManifest is a release without update.json, as every release published before the
+// updater was, or no release at all, as before the first beta.
 var errNoManifest = errors.New("release sem " + ManifestName)
 
 type updater struct {
@@ -48,6 +57,7 @@ type updater struct {
 	version     string
 	publicKey   string
 	platform    string
+	channel     Channel
 }
 
 // Progress receives the download of a newer release as it goes; total is the
@@ -60,11 +70,11 @@ type Installed struct {
 	exe     string
 }
 
-// Install writes a newer release over the running executable; the caller then
+// Install writes channel's newer release over the running executable; the caller then
 // runs it with Relaunch or, on Windows, exits for the SCM to start it. Without a
 // newer release, in a dev build, or in the process a relaunch started, it returns
 // nil. progress may be nil.
-func Install(ctx context.Context, progress Progress) (*Installed, error) {
+func Install(ctx context.Context, channel Channel, progress Progress) (*Installed, error) {
 	if os.Getenv(relaunchedEnv) != "" {
 		_ = os.Unsetenv(relaunchedEnv)
 		return nil, nil
@@ -75,6 +85,7 @@ func Install(ctx context.Context, progress Progress) (*Installed, error) {
 		version:     Version,
 		publicKey:   publicKey,
 		platform:    Platform(runtime.GOOS, runtime.GOARCH),
+		channel:     channel,
 	}
 	if !u.enabled() {
 		return nil, nil
@@ -93,9 +104,6 @@ func (u updater) installOver(ctx context.Context, exe string, progress Progress)
 	removeLeftovers(exe)
 
 	m, asset, err := u.check(ctx)
-	if errors.Is(err, errNoManifest) {
-		return nil, nil
-	}
 	if err != nil || asset == nil {
 		return nil, err
 	}
@@ -122,8 +130,9 @@ func (u updater) enabled() bool {
 	return u.publicKey != "" && semver.IsValid(u.version)
 }
 
-// check returns the latest manifest and this platform's asset, or a nil asset
-// when the release is not newer or has no build for this platform.
+// check returns the newest manifest u.channel offers and this platform's asset, or a nil asset
+// when none is newer than this version with a build for this platform. One place failing
+// doesn't hide what the other offers.
 func (u updater) check(ctx context.Context) (Manifest, *Asset, error) {
 	key, err := parsePublicKey(u.publicKey)
 	if err != nil {
@@ -132,30 +141,49 @@ func (u updater) check(ctx context.Context) (Manifest, *Asset, error) {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
 
-	// latest/download redirects to the newest release without the API's rate limit.
-	manifest, err := u.fetch(ctx, u.releasesURL+"/latest/download/"+ManifestName)
+	places := []string{stableManifest}
+	if u.channel == Beta {
+		places = append(places, betaManifest)
+	}
+	newest := Manifest{Version: u.version}
+	var found *Asset
+	var errs []error
+	for _, place := range places {
+		m, err := u.manifest(ctx, place, key)
+		if err != nil {
+			if !errors.Is(err, errNoManifest) {
+				errs = append(errs, err)
+			}
+			continue
+		}
+		// A beta's manifest is signed too: served as the latest release, it still isn't stable.
+		if u.channel != Beta && semver.Prerelease(m.Version) != "" {
+			continue
+		}
+		asset, ok := m.Assets[u.platform]
+		if ok && semver.Compare(m.Version, newest.Version) > 0 {
+			newest, found = m, &asset
+		}
+	}
+	if found == nil {
+		return Manifest{}, nil, errors.Join(errs...)
+	}
+	return newest, found, nil
+}
+
+func (u updater) manifest(ctx context.Context, place string, key ed25519.PublicKey) (Manifest, error) {
+	manifest, err := u.fetch(ctx, u.releasesURL+place+ManifestName)
 	if errors.Is(err, errNotFound) {
-		return Manifest{}, nil, errNoManifest
+		return Manifest{}, errNoManifest
 	}
 	if err != nil {
-		return Manifest{}, nil, err
+		return Manifest{}, err
 	}
-	signature, err := u.fetch(ctx, u.releasesURL+"/latest/download/"+SignatureName)
+	signature, err := u.fetch(ctx, u.releasesURL+place+SignatureName)
 	if err != nil {
-		return Manifest{}, nil, err
+		return Manifest{}, err
 	}
-	m, err := Verify(manifest, signature, key)
-	if err != nil {
-		return Manifest{}, nil, err
-	}
-	if semver.Compare(m.Version, u.version) <= 0 {
-		return m, nil, nil
-	}
-	asset, ok := m.Assets[u.platform]
-	if !ok {
-		return m, nil, nil
-	}
-	return m, &asset, nil
+	return Verify(manifest, signature, key)
 }
 
 func (u updater) fetch(ctx context.Context, url string) ([]byte, error) {

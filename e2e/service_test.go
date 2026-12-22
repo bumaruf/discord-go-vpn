@@ -30,6 +30,11 @@ type service struct {
 
 func startService(t *testing.T) *service {
 	t.Helper()
+	return startServiceFrom(t, filepath.Join(env.bin, "shade"))
+}
+
+func startServiceFrom(t *testing.T, bin string) *service {
+	t.Helper()
 	// systemd creates it as the unit's RuntimeDirectory.
 	if err := os.MkdirAll(filepath.Dir(control.SocketPath), 0o755); err != nil {
 		t.Fatal(err)
@@ -37,7 +42,7 @@ func startService(t *testing.T) *service {
 
 	home := t.TempDir()
 	s := &service{home: home, out: &syncBuffer{}, discord: newDiscordStub(t, home), exited: make(chan struct{})}
-	s.cmd = exec.Command(filepath.Join(env.bin, "shade"), "service", "-user", "root", "-discord", s.discord.path)
+	s.cmd = exec.Command(bin, "service", "-user", "root", "-discord", s.discord.path)
 	s.cmd.Env = append(withoutSudo(os.Environ()),
 		"HOME="+home,
 		"XDG_CONFIG_HOME="+configHome(home),

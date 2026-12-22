@@ -52,7 +52,11 @@ export type State = {
   /** The service is installed but stopped: restartService starts it. */
   service_stopped: boolean
   saved_connection_token: boolean
+  /** Empty while the service, which keeps it, isn't there. */
+  update_channel: UpdateChannel | ''
 }
+
+export type UpdateChannel = 'stable' | 'beta'
 
 export type Member = {
   account_id: string
@@ -171,6 +175,8 @@ export const api = {
   networkUp: (): Promise<void> => core('NetworkUp'),
   discordConnect: (): Promise<void> => core('DiscordConnect'),
   discordDisconnect: (): Promise<void> => core('DiscordDisconnect'),
+  /** Resolves once the service saved it. */
+  setUpdateChannel: (channel: UpdateChannel): Promise<void> => core('SetUpdateChannel', channel),
   restartService: (): Promise<void> => core('RestartService'),
   transfers: async (): Promise<Transfer[]> => (await core('Transfers')) ?? [],
   sendFiles: (paths: string[]): Promise<Transfer> => core('SendFiles', paths),
