@@ -127,8 +127,8 @@ jobs:
       - run: npm test
       # The runner's own Chrome, against the real Go sender.
       - run: CHROMIUM="$(command -v google-chrome)" npm run e2e
-      # Large enough to show in the tab's memory if the page held on to it.
-      - run: CHROMIUM="$(command -v google-chrome)" SHARE_SIZE=1073741824 node --test --test-name-pattern=whole share.e2e.mjs
+      # Large enough to show in the memory of a side that held on to it.
+      - run: CHROMIUM="$(command -v google-chrome)" SHARE_SIZE=1073741824 node --test --test-name-pattern='whole|folder' share.e2e.mjs
 
   # Required by the main ruleset, where a skipped job counts as passed, so it runs unless
   # panel-changed succeeded and saw no change. A push to main always runs it: deploy.yml wants

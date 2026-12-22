@@ -22,14 +22,11 @@ export function Home({
   list,
   settled,
   go,
-  sendFiles,
 }: {
   state: State
   list: RoomList
   settled: boolean
   go: (s: Screen) => void
-  /** Opens the files on the side that sends. */
-  sendFiles: () => void
 }) {
   const { rooms, error, reload } = list
   const { tunnel, turn } = useTunnel(state)
@@ -52,7 +49,7 @@ export function Home({
           <span className="truncate">{text}</span>
         </h1>
         <div className="flex flex-none gap-2">
-          <Button variant="outline" size="sm" onClick={sendFiles}>
+          <Button variant="outline" size="sm" onClick={() => go({ name: 'transfers' })}>
             <Upload />
             Enviar arquivo
           </Button>

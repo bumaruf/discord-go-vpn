@@ -16,13 +16,20 @@ const (
 	SharePreparing = "preparing"
 	// ShareReady: the link waits for someone to open it.
 	ShareReady = "ready"
-	// ShareOpened: someone sees the file's name and hasn't asked for it.
+	// ShareOpened: someone sees the content's name and hasn't asked for it.
 	ShareOpened  = "opened"
 	ShareSending = "sending"
 	// ShareFailed: the link is over without the person asking, and Error says why.
 	ShareFailed = "failed"
 	// ShareEnded: the person cancelled a download, whose result stays for them to report.
 	ShareEnded = "ended"
+)
+
+const (
+	// progressEvery keeps the progress from flooding the window.
+	progressEvery = 200 * time.Millisecond
+	// stopTimeout bounds how long closing the app waits for the server to hear the link end.
+	stopTimeout = 5 * time.Second
 )
 
 var (
@@ -37,7 +44,9 @@ type ShareLink struct {
 	ExpiresAt string `json:"expires_at,omitempty"`
 	Name      string `json:"name"`
 	Size      int64  `json:"size"`
-	Sent      int64  `json:"sent"`
+	// Files is how many files the .zip holds, or zero for a file sent as it is.
+	Files int   `json:"files,omitempty"`
+	Sent  int64 `json:"sent"`
 	// Last is how the last visit ended, until the next download starts.
 	Last  *ShareResult `json:"last,omitempty"`
 	Error string       `json:"error,omitempty"`
@@ -52,6 +61,8 @@ type ShareResult struct {
 	Browser       string               `json:"browser,omitempty"`
 	PublicAddress bool                 `json:"public_address"`
 	System        string               `json:"system"`
+	// Changed is the file that changed, for the screen and never for the report.
+	Changed string `json:"changed,omitempty"`
 }
 
 type shareRun struct {
@@ -86,10 +97,10 @@ func (a *App) publishShareLink() {
 	a.emit.Emit(EventShareLink, link)
 }
 
-// StartShareLink makes a link that sends one file to a browser, reporting with EventShareLink. It
-// needs neither the room interface nor the service.
-func (a *App) StartShareLink(path string) error {
-	file, err := sharelink.OpenFile(path)
+// StartShareLink makes a link that sends the dragged or picked files and folders to a browser,
+// reporting with EventShareLink. It needs neither the room interface nor the service.
+func (a *App) StartShareLink(paths []string) error {
+	content, err := sharelink.Collect(paths)
 	if err != nil {
 		return errors.New(errtext.Translate(err))
 	}
@@ -109,19 +120,19 @@ func (a *App) StartShareLink(path string) error {
 		return errNoSharePage
 	}
 	ctx, cancel := context.WithCancel(a.ctx)
-	r := &shareRun{ShareLink: ShareLink{Stage: SharePreparing, Name: file.Name, Size: file.Size}, cancel: cancel}
+	r := &shareRun{ShareLink: ShareLink{Stage: SharePreparing, Name: content.Name, Size: content.Size, Files: content.Files}, cancel: cancel}
 	a.share = r
 	link := a.shareLink
 	if link.API == nil {
 		link.API = a.session.Client()
 	}
-	a.flows.Add(1)
+	a.sharing.Add(1)
 	a.mu.Unlock()
 	a.publishShareLink()
 
-	link.File, link.Site, link.Events = file, site, a.shareEvents(r)
+	link.Content, link.Site, link.Events = content, site, a.shareEvents(r)
 	go func() {
-		defer a.flows.Done()
+		defer a.sharing.Done()
 		defer cancel()
 		err := link.Run(ctx)
 		if ctx.Err() != nil {
@@ -169,7 +180,7 @@ func (a *App) shareEvents(r *shareRun) sharelink.Events {
 				r.Last = &ShareResult{
 					Outcome: result.Outcome, Bytes: result.Bytes, Seconds: result.Duration.Seconds(),
 					Connection: result.Connection, Browser: result.Browser,
-					PublicAddress: result.PublicAddress, System: runtime.GOOS,
+					PublicAddress: result.PublicAddress, System: runtime.GOOS, Changed: result.Changed,
 				}
 			})
 		},
@@ -224,4 +235,18 @@ func (a *App) dropShareLink() {
 		r.cancel()
 	}
 	a.publishShareLink()
+}
+
+// Stop ends the link as the app closes, so whoever has it hears now that it is over.
+func (a *App) Stop() {
+	a.dropShareLink()
+	done := make(chan struct{})
+	go func() {
+		a.sharing.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(stopTimeout):
+	}
 }

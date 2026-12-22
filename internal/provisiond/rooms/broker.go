@@ -10,8 +10,6 @@ const (
 	SignalRooms Signal = 1 << iota
 	// SignalPeers: who the account reaches in its rooms, or at which endpoint, changed.
 	SignalPeers
-	// SignalTransfers: one of the account's file transfers changed.
-	SignalTransfers
 	// SignalAccount: the account itself changed, such as its nickname.
 	SignalAccount
 )
