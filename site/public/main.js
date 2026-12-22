@@ -92,8 +92,6 @@ function setUpDemo() {
     const inRooms = ['nenhuma sala ligada', '1 sala ligada', '2 salas ligadas'][rooms]
     summary.textContent = state.discord === 'off' && rooms === 0 ? 'Tudo desligado' : `${discord} · ${inRooms}`
     summary.dataset.tone = state.discord === 'off' && rooms > 0 ? 'on' : state.discord
-    document.querySelector('[data-tile="discord"]').toggleAttribute('data-lit', state.discord === 'on')
-    document.querySelector('[data-tile="rooms"]').toggleAttribute('data-lit', rooms > 0)
   }
 
   const stop = () => {
