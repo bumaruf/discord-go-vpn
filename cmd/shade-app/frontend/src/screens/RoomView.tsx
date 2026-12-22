@@ -1,16 +1,19 @@
-import { Check, Copy, Link2, LogOut, Pencil, Settings2 } from 'lucide-react'
+import { Check, Copy, Link2, LogOut, Settings2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { Member, Room, State } from '../api'
 import { Avatar } from '../components/Avatar'
 import { Button, IconButton } from '../components/Button'
 import { cn } from '../components/cn'
 import { ErrorLine } from '../components/ErrorLine'
+import { MyAddress } from '../components/MyAddress'
 import { RoomLeave } from '../components/RoomLeave'
 import { RoomManage } from '../components/RoomManage'
 import { RoomSwitch, switchTextColor } from '../components/RoomSwitch'
 import { toast } from '../components/toast'
 import { useCopy } from '../components/useCopy'
-import { invitationText, memberStatuses, myAddress, nameTaken, roomConnection, roomHeading, serviceDown, type MemberStatus } from '../rooms'
+import { useCopyAddress } from '../components/useCopyAddress'
+import { useRoomName } from '../components/useRoomName'
+import { invitationText, memberStatuses, roomConnection, roomHeading, type MemberStatus } from '../rooms'
 
 /** A room: this PC's address in it, and who is there and how this PC reaches them. */
 export function RoomView({
@@ -18,15 +21,12 @@ export function RoomView({
   room,
   onChanged,
   onGone,
-  onRename,
 }: {
   state: State
   room: Room
   onChanged: (room: Room) => void
   /** The person left the room or deleted it. */
   onGone: () => void
-  /** Goes to where the person changes their nickname. */
-  onRename: () => void
 }) {
   const [dialog, setDialog] = useState<'' | 'manage' | 'leave'>('')
   const [switchError, setSwitchError] = useState('')
@@ -36,7 +36,6 @@ export function RoomView({
 
   const me = state.account.id
   const owner = room.owner_id === me
-  const address = myAddress(room, me)
   const connection = roomConnection(room, state)
   const statuses = memberStatuses(room, state)
   const close = () => setDialog('')
@@ -83,7 +82,7 @@ export function RoomView({
 
       <ErrorLine>{switchError}</ErrorLine>
 
-      {address && <MyAddress address={address} state={state} connection={connection} taken={nameTaken(room, me)} onRename={onRename} />}
+      <MyAddress state={state} room={room} />
 
       <div className="flex min-h-0 flex-col gap-1">
         <h2 className="mb-0.5 flex-none text-[13px] leading-5 font-medium text-muted-foreground">Quem está aqui</h2>
@@ -100,100 +99,6 @@ export function RoomView({
   )
 }
 
-/** Copies an address in the room and says whose it is: someone's, or this person's own. */
-function useCopyAddress() {
-  const { copied, copy } = useCopy()
-  async function copyAddress(address: string, nickname?: string) {
-    if (await copy('address', address)) toast(nickname ? `IP de ${nickname} copiado: ${address}` : `Seu IP copiado: ${address}`)
-  }
-  return { copied: copied !== '', copyAddress }
-}
-
-type Connection = ReturnType<typeof roomConnection>
-
-function MyAddress({
-  address,
-  state,
-  connection,
-  taken,
-  onRename,
-}: {
-  address: string
-  state: State
-  connection: Connection
-  taken: boolean
-  onRename: () => void
-}) {
-  const { copied, copyAddress } = useCopyAddress()
-  const live = connection.state === 'on'
-
-  return (
-    <div
-      className={cn(
-        'flex flex-none items-center justify-between gap-4 rounded-[14px] border py-3.5 pr-3.5 pl-[18px] shadow-raised transition-colors duration-300',
-        live ? 'border-success-line bg-surface-live' : 'border-line bg-card',
-      )}
-    >
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-xs text-muted-foreground">Seu IP nesta sala</span>
-        <span
-          className={cn(
-            'selectable font-mono text-2xl font-medium tracking-[-0.01em] transition-colors duration-300',
-            !live && 'text-faint',
-          )}
-        >
-          {address}
-        </span>
-        <span className="text-xs text-faint">
-          <AddressHint state={state} connection={connection} hostName={taken ? undefined : state.host_name} />
-          {state.host_name && !taken && (
-            <button
-              type="button"
-              aria-label="Mudar meu apelido"
-              title="Mudar meu apelido"
-              onClick={onRename}
-              className="-my-1 ml-0.5 inline-flex rounded-md p-1 align-middle press hover:bg-surface-hover hover:text-foreground"
-            >
-              <Pencil className="size-3" />
-            </button>
-          )}
-        </span>
-        {taken && (
-          <span className="text-xs text-warning">
-            <span className="font-mono wrap-anywhere">{state.host_name}</span> é de quem chegou antes nesta sala.{' '}
-            <button type="button" onClick={onRename} className="rounded-sm underline underline-offset-2 hover:text-foreground">
-              Mudar meu apelido
-            </button>
-          </span>
-        )}
-      </div>
-      <Button
-        variant="outline"
-        className="px-3.5"
-        onClick={() => copyAddress(address)}
-      >
-        {copied ? <Check /> : <Copy />}
-        {copied ? 'Copiado' : 'Copiar IP'}
-      </Button>
-    </div>
-  )
-}
-
-function AddressHint({ state, connection, hostName }: { state: State; connection: Connection; hostName?: string }) {
-  const name = hostName && <span className="selectable font-mono wrap-anywhere text-muted-foreground">{hostName}</span>
-  const networkOff = state.network.state === 'off' && connection.state === 'connecting'
-  if (serviceDown(state) || networkOff)
-    return <>Sem a rede das salas, ninguém alcança este IP{name && <> nem {name}</>}.</>
-  switch (connection.state) {
-    case 'off':
-      return <>Ligue a sala para alcançarem você neste IP{name && <> ou em {name}</>}.</>
-    case 'connecting':
-      return <>{connection.detail}{name && <> · {name}</>}</>
-    case 'on':
-      return <>Passe este IP{name && <>, ou {name},</>} para entrarem no seu jogo.</>
-  }
-}
-
 const statusLook: Record<MemberStatus['kind'], { dot: string; text: string }> = {
   self: { dot: 'bg-disabled', text: 'text-faint' },
   online: { dot: 'bg-success', text: 'text-success' },
@@ -207,9 +112,13 @@ function MemberRow({ member, self, status }: { member: Member; self: boolean; st
   const { copied, copyAddress } = useCopyAddress()
   const look = statusLook[status.kind]
   const { nickname, address } = member
+  const roomName = useRoomName(nickname)
+  const name = member.name_taken ? '' : roomName
+  const whose = (what: string) => (self ? `o seu ${what}` : `o ${what} de ${nickname}`)
+  const copyIP = () => copyAddress(address, self ? 'Seu IP' : `IP de ${nickname}`)
 
   return (
-    <li className="flex h-[46px] flex-none items-center gap-3 rounded-[10px] pr-1.5 pl-2 hover:bg-card">
+    <li className="flex h-10 flex-none items-center gap-3 rounded-[10px] pr-1.5 pl-2 hover:bg-card">
       <Avatar nickname={nickname} self={self} className={cn('size-[30px] text-xs', !self && !status.online && 'text-faint')}>
         <span
           className={cn(
@@ -226,17 +135,30 @@ function MemberRow({ member, self, status }: { member: Member; self: boolean; st
           {[self && 'você', member.owner && 'dono'].filter(Boolean).join(' · ')}
         </span>
       </span>
-      <span className="selectable w-[104px] flex-none font-mono text-xs text-muted-foreground">{address}</span>
+      <span className="w-[104px] flex-none">
+        <button
+          type="button"
+          aria-label={`Copiar ${whose('IP')}, ${address}`}
+          title="Copiar IP"
+          onClick={copyIP}
+          className={cn(
+            '-mx-1.5 rounded-md px-1.5 py-1 font-mono text-xs press hover:bg-surface-hover hover:text-foreground',
+            copied === address ? 'text-success' : 'text-muted-foreground',
+          )}
+        >
+          {address}
+        </button>
+      </span>
       <span className={cn('flex w-[92px] flex-none items-center gap-1.5 text-xs', look.text)}>
         <span aria-hidden className={cn('size-[7px] flex-none rounded-full', look.dot)} />
         {status.text}
       </span>
       <IconButton
-        label={self ? `Copiar o seu IP, ${address}` : `Copiar o IP de ${nickname}, ${address}`}
-        title="Copiar IP"
-        onClick={() => copyAddress(address, self ? undefined : nickname)}
+        label={name ? `Copiar ${whose('nome')}, ${name}` : `Copiar ${whose('IP')}, ${address}`}
+        title={`Copiar ${name || 'IP'}`}
+        onClick={() => (name ? copyAddress(name, self ? 'Seu nome' : `Nome de ${nickname}`) : copyIP())}
       >
-        {copied ? <Check className="text-success" /> : <Copy />}
+        {copied === (name || address) ? <Check className="text-success" /> : <Copy />}
       </IconButton>
     </li>
   )

@@ -113,7 +113,6 @@ export function Rooms({
                 state={state}
                 room={room}
                 onChanged={list.update}
-                onRename={() => go({ name: 'settings' })}
                 onGone={() => {
                   onShown(null)
                   list.remove(room.id)

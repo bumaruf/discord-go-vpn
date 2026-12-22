@@ -1,32 +1,24 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, errorText, type Room, type State } from '../api'
 import { nicknameError } from '../login'
 import { nameTaken } from '../rooms'
 import { Button } from './Button'
 import { TextField } from './TextField'
 import { toast } from './toast'
+import { useRoomName } from './useRoomName'
 
 /** This account's nickname being typed: what its TextField shows, and save, which says whether it saved. */
 export function useNickname(state: State, takenIn: string[] = []) {
   const saved = state.account.nickname
   // Null follows the saved nickname, which another device may change.
   const [draft, setDraft] = useState<string | null>(null)
-  // Null while there is none to show: nothing typed, or not known yet.
-  const [roomName, setRoomName] = useState(state.host_name ?? null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const typed = draft ?? saved
   const nickname = typed.trim()
+  const roomName = useRoomName(typed, state.host_name)
 
   useEffect(() => setDraft((d) => (d?.trim() === saved ? null : d)), [saved])
-
-  useEffect(() => {
-    let current = true
-    api.roomName(typed).then((name) => current && setRoomName(typed.trim() ? name : null))
-    return () => {
-      current = false
-    }
-  }, [typed])
 
   async function save(e: FormEvent): Promise<boolean> {
     e.preventDefault()
@@ -87,6 +79,61 @@ export function NicknameField({ state, rooms }: { state: State; rooms: Room[] | 
           >
             Salvar
           </Button>
+        }
+      />
+    </form>
+  )
+}
+
+/**
+ * The nickname edited where its room name shows. The field holds the nickname as written, capitals
+ * and spaces included, since that is what is saved; the hint has the address it gives.
+ */
+export function NicknameEditor({ state, takenIn, onClose }: { state: State; takenIn: string[]; onClose: () => void }) {
+  const { nickname, saving, save, field } = useNickname(state, takenIn)
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    input.current?.focus()
+    input.current?.select()
+  }, [])
+
+  return (
+    <form
+      noValidate
+      onSubmit={async (e) => {
+        if (nickname && nickname === state.account.nickname) {
+          e.preventDefault()
+          onClose()
+        } else if (await save(e)) {
+          toast('Apelido salvo')
+          onClose()
+        }
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return
+        e.preventDefault()
+        if (!saving) onClose()
+      }}
+    >
+      <TextField
+        {...field}
+        ref={input}
+        size="name"
+        suffix=".shade"
+        label={
+          <>
+            Seu apelido<span className="text-xs text-faint"> · Muda em todas as salas</span>
+          </>
+        }
+        action={
+          <>
+            <Button type="submit" className="text-[13px]" busy={saving}>
+              Salvar
+            </Button>
+            <Button variant="outline" className="text-[13px]" busy={saving} onClick={onClose}>
+              Cancelar
+            </Button>
+          </>
         }
       />
     </form>

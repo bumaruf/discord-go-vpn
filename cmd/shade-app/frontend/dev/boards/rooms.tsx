@@ -1,7 +1,8 @@
 import type { Network, State } from '../../src/api'
 import { App } from '../../src/App'
+import type { Actor } from '../actor'
 import type { Api, Board, Boards } from '../board'
-import { member, room, rooms, roomsUp, signedIn } from '../samples'
+import { me, member, room, rooms, roomsUp, signedIn } from '../samples'
 
 const at = (screen: object) => ({ reopenedScreen: async () => JSON.stringify(screen) })
 
@@ -25,6 +26,24 @@ const many = [crowd, ...rooms, ...Array.from({ length: 9 }, (_, i) => room(`Sala
   member('Rafa', `10.20.4${i}.1`, { owner: true }),
 ]))]
 
+const full = { ...valheim, members: [...valheim.members, ...['Téo', 'Bia', 'Nico', 'Gui'].map((n, i) => member(n, `10.20.3.${i + 5}`, { online: i % 2 === 0 }))] }
+const named = (nickname: string, host_name?: string) => withState({ account: { ...me, nickname }, host_name })
+const takenName: Partial<Api> = {
+  rooms: async () => [{ ...valheim, members: valheim.members.map((m) => ({ ...m, name_taken: m.account_id === 'rafa' })) }, cs],
+}
+const refusal = (why: string): Partial<Api> => ({ updateNickname: () => Promise.reject(new Error(why)) })
+
+const edit = (actor: Actor) => actor.click('Editar meu nome')
+const type = (nickname: string) => async (actor: Actor) => {
+  await edit(actor)
+  await actor.fill('Seu apelido', nickname)
+  await new Promise((painted) => requestAnimationFrame(painted))
+}
+const submit = (nickname: string) => async (actor: Actor) => {
+  await type(nickname)(actor)
+  await actor.click('Salvar')
+}
+
 export default {
   list: roomsBoard(),
   room: roomsBoard(at({ name: 'room', id: cs.id })),
@@ -33,7 +52,7 @@ export default {
     ...at({ name: 'room', id: minecraft.id }),
     ...withState({ rooms_off: [], network: { ...roomsUp, addresses: [...roomsUp.addresses!, '10.20.12.3/24'] } }),
   }),
-  copied: roomsBoard({}, (actor) => actor.click('Copiar o IP de Lia, 10.20.3.1')),
+  copied: roomsBoard({}, (actor) => actor.click('Copiar o nome de Lia, lia.shade')),
   crowded: roomsBoard({ rooms: async () => many, ...network({ addresses: ['10.20.30.200/24'], direct: ['lia', 'caio'] }) }),
   gone: (() => {
     let list = rooms
@@ -45,9 +64,41 @@ export default {
       await actor.click('Fechar')
     })
   })(),
-  'name-taken': roomsBoard({
-    rooms: async () => [{ ...valheim, members: valheim.members.map((m) => ({ ...m, name_taken: m.account_id === 'rafa' })) }, cs],
+  'my-name-copied': roomsBoard({}, (actor) => actor.click('Copiar rafa.shade')),
+  'my-ip-copied': roomsBoard({}, (actor) => actor.click('Copiar IP')),
+  'my-name-long': roomsBoard(named('Maximiliano Albuquerques', 'maximiliano-albuquerques.shade')),
+  'my-name-spaces': roomsBoard(named('Rafa Lima', 'rafa-lima.shade')),
+  'name-taken': roomsBoard(takenName),
+  'name-taken-long': roomsBoard({ ...takenName, ...named('Maximiliano Albuquerques', 'maximiliano-albuquerques.shade') }),
+  'name-taken-off': roomsBoard({ ...takenName, ...withState({ rooms_off: [valheim.id] }) }),
+  nameless: roomsBoard(named(''), (actor) => actor.click('Agora não')),
+  'nameless-editing': roomsBoard(named(''), async (actor) => {
+    await actor.click('Agora não')
+    await actor.click('Escolher apelido')
   }),
+  eight: roomsBoard({ rooms: async () => [full, cs] }),
+  'eight-name-refused': roomsBoard(
+    { rooms: async () => [full, cs], ...refusal('o endereço lia.shade já é de outra pessoa na sala Sexta do Valheim; escolha outro apelido') },
+    submit('Lia'),
+  ),
+  'no-address': roomsBoard({ rooms: async () => [{ ...valheim, members: valheim.members.slice(1) }, cs] }),
+  'edit-name': roomsBoard({}, edit),
+  'edit-name-spaces': roomsBoard(named('Rafa Lima', 'rafa-lima.shade'), edit),
+  'edit-name-typed': roomsBoard({}, type('Ráfa Lima')),
+  'edit-name-long': roomsBoard({}, type('Maximiliano Albuquerques')),
+  'edit-name-taken': roomsBoard(takenName, (actor) => actor.click('Mudar meu apelido')),
+  'edit-name-off': roomsBoard(withState({ rooms_off: [valheim.id] }), edit),
+  'edit-name-invalid': roomsBoard({}, submit('L')),
+  'edit-name-no-address': roomsBoard({}, type('!!')),
+  'edit-name-refused': roomsBoard(
+    refusal('o endereço lia.shade já é de outra pessoa na sala Sexta do Valheim; escolha outro apelido'),
+    submit('Lia'),
+  ),
+  'edit-name-refused-long': roomsBoard(
+    refusal('o endereço maximiliano-albuquerques.shade já é de outra pessoa na sala Campeonato de sexta à noite da galera; escolha outro apelido'),
+    submit('Maximiliano Albuquerques'),
+  ),
+  'edit-name-server-down': roomsBoard(refusal('não consegui falar com o servidor: a conexão foi recusada'), submit('Rafael')),
   'room-off': roomsBoard({ ...at({ name: 'room', id: cs.id }), ...withState({ rooms_off: [cs.id] }) }),
   'room-off-member': roomsBoard(withState({ rooms_off: [valheim.id] })),
   'room-off-alone': roomsBoard(at({ name: 'room', id: minecraft.id })),
