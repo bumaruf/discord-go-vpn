@@ -16,6 +16,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/profile"
+	"github.com/bumaruf/discord-go-vpn/internal/rooms"
 	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/update"
@@ -182,8 +183,8 @@ func StatusFrom(s supervisor.Status) Status {
 type RoomsStatus struct {
 	State     roomsupervisor.State `json:"state"`
 	Addresses []string             `json:"addresses,omitempty"`
-	// Direct lists the accounts reached without the relay.
-	Direct []string `json:"direct,omitempty"`
+	// Paths is how each account is reached; one missing, through the server.
+	Paths map[string]rooms.PathKind `json:"paths,omitempty"`
 	// SwitchedOff lists the ids of the rooms the service holds off. Nil comes only from a
 	// service that can't turn a room off.
 	SwitchedOff []string  `json:"switched_off,omitzero"`
@@ -193,7 +194,7 @@ type RoomsStatus struct {
 }
 
 func RoomsStatusFrom(s roomsupervisor.Status) RoomsStatus {
-	out := RoomsStatus{State: s.State, Direct: s.Direct, SwitchedOff: s.SwitchedOff, Since: s.Since, Attempt: s.Attempt}
+	out := RoomsStatus{State: s.State, Paths: s.Paths, SwitchedOff: s.SwitchedOff, Since: s.Since, Attempt: s.Attempt}
 	for _, a := range s.Addresses {
 		out.Addresses = append(out.Addresses, a.String())
 	}

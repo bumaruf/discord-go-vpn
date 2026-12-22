@@ -28,7 +28,7 @@ export const discordOn: Discord = {
   up: 42_500,
 }
 
-export const roomsUp: Network = { state: 'connected', addresses: ['10.20.3.4/24', '10.20.8.2/24'], direct: ['lia', 'duda'] }
+export const roomsUp: Network = { state: 'connected', addresses: ['10.20.3.4/24', '10.20.8.2/24'], paths: { lia: 'lan', duda: 'internet' } }
 
 export const signedIn: State = {
   logged_in: true,
@@ -78,6 +78,12 @@ export function room(name: string, code: string, subnet: string, members: Member
     ...more,
   }
 }
+
+/** The room with the member's room name being someone else's. */
+export const withNameTaken = (r: Room, nickname: string): Room => ({
+  ...r,
+  members: r.members.map((m) => ({ ...m, name_taken: m.nickname === nickname })),
+})
 
 export const rooms: Room[] = [
   room('Sexta do Valheim', 'K7Q4MX', '10.20.3.0/24', [

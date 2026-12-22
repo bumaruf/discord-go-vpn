@@ -200,11 +200,32 @@ minuto antes de tomá-la de volta, a não ser que a pessoa mexa nas salas nele.
 
 Para cada membro online, o cliente cria também um peer direto e tenta os
 endereços dele, 5 s cada: primeiro os da rede local, depois o IP:porta público
-que o servidor vê. Os dois lados tentam ao mesmo tempo, o que abre o NAT. Quando
-o handshake direto acontece, o `/32` do membro passa para esse peer e ganha do
-`/24` do servidor; se o handshake fica com mais de 3 minutos, o `/32` volta e o
-tráfego segue pelo servidor sozinho. O app mostra com quais membros a conexão é
-direta.
+que o servidor vê. Os dois lados tentam ao mesmo tempo, o que abre o NAT. Depois
+do handshake, o cliente manda uma sonda por esse peer (29 bytes, por dentro do
+WireGuard), e a resposta do outro cliente prova que o caminho vai e volta: só
+então o tráfego passa por ele. As sondas seguem, uma por segundo com tráfego e
+uma a cada 5 s sem, e só para quem tem ou já teve um caminho direto. Com 2 s sem resposta,
+repetindo a sonda a cada meio segundo, o tráfego vai pelo servidor: um jogo fica
+parado uns 3 a 4 segundos. Quem nunca responde mas continua mandando tráfego
+não é dado como perdido. Um PC com a v1, que não conhece as sondas, é reconhecido
+por isso e segue como antes: direto depois do handshake, com até 3 minutos para
+notar uma queda.
+
+Para voltar ao direto, o caminho tem de responder por 5 s seguidos; a espera
+dobra a cada queda, até 5 minutos, e recomeça depois que o direto dura 5
+minutos. Cada lado escolhe por onde manda e recebe pelos dois: o WireGuard só
+aceita um endereço de cada peer, então no peer direto os pacotes levam outros
+endereços (`10.21.x.y` na origem e `10.19.x.y` no destino), que nunca chegam ao
+sistema. Assim nada se perde enquanto os dois lados estão em caminhos
+diferentes.
+
+Ao lado de cada membro o app mostra o caminho: **rede local**, **direto (P2P)**
+pela internet ou **pelo servidor** (nos primeiros 30 segundos sem o direto,
+**tentando direto…**), com a explicação do que isso faz com o ping. O que decide é o
+endereço que respondeu, não a cara dele: só é rede local o endereço que o outro
+PC anunciou como seu e que está numa rede em que este PC também está. Uma VPN
+(menos as que imitam uma placa de rede, com adaptador TAP), o CGNAT da operadora ou dois PCs da mesma casa que se encontram pelo endereço
+público do roteador aparecem como direto (P2P).
 
 Jogos que procuram partidas na rede local também funcionam: um broadcast que o
 PC manda para a sala (`10.20.n.255`), para `255.255.255.255` ou para um grupo
@@ -212,8 +233,8 @@ multicast vira uma cópia por membro, que chega a ele como pacote comum no
 endereço dele (o socket do jogo, ouvindo em `0.0.0.0`, recebe igual). E cada
 membro tem nome: `apelido.shade` (minúsculo, sem acento, espaço vira hífen)
 responde com o IP dele em cada sala em comum, por um DNS que roda dentro do
-próprio cliente em `10.20.255.53`. O apelido muda em **Configurações**, que
-mostra o endereço antes de salvar. Se dois apelidos de uma sala dão o mesmo
+próprio cliente em `10.20.255.53`. O apelido muda na própria sala ou em
+**Configurações**, que mostram o endereço antes de salvar. Se dois apelidos de uma sala dão o mesmo
 nome, ele é de quem entrou primeiro nela: quem entrou depois continua com o IP e
 vê o aviso na sala, e ninguém consegue trocar para um apelido cujo nome já é de
 outra pessoa numa das suas salas. No Linux o domínio é configurado no
@@ -259,9 +280,9 @@ O Shade é um app de janela, feito com o Wails: o mesmo Go do cliente por baixo
 e uma interface web por cima, no visual do painel. Ele
 mostra, no Início, um interruptor para o túnel do Discord (com RTT, download e
 upload) e um para cada sala. As outras telas mostram as salas, com o mesmo
-interruptor, quem está online, o IP de cada um e se a conexão é direta ou via
-servidor, a criação e a entrada por código, o envio de arquivos por link e as
-configurações. Fica na bandeja ao fechar a janela.
+interruptor, quem está online, o IP de cada um e o caminho até ele (rede local,
+direto ou pelo servidor), a criação e a entrada por código, o envio de arquivos
+por link e as configurações. Fica na bandeja ao fechar a janela.
 
 Quem segura a rede é sempre o serviço (Linux ou Windows): o app só conversa com
 ele e empresta a sessão da conta para o túnel e a rede das salas subirem. O app
@@ -483,7 +504,10 @@ token. As salas também sobem
 (uma segunda interface no lugar da `wg1`, com o `rooms-firewall.sh`): dois
 "computadores", cada um num namespace de rede com o próprio serviço, entram na
 mesma sala, se alcançam direto, sem o relay, e trocam uma conexão TCP; com o
-UDP entre eles bloqueado, como num NAT restrito, a sala continua pelo relay. Com
+UDP entre eles bloqueado, como num NAT restrito, a sala continua pelo relay, e
+ligados por um cabo o caminho aparece como rede local. Com o caminho direto
+cortado no meio de um jogo, o tráfego volta pelo relay em até 5 segundos, e pelo
+direto quando ele abre. Com
 duas salas em comum, um dos PCs desliga uma pelo app: ninguém se alcança por
 ela, a outra segue de pé e o outro o vê como "desligado". Continua assim depois
 que o app fecha e abre e que o serviço reinicia, e tudo volta quando ele a

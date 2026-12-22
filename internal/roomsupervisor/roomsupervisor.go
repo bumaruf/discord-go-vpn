@@ -38,8 +38,8 @@ type Status struct {
 	State State
 	// Addresses are this device's addresses in its rooms, while connected.
 	Addresses []netip.Prefix
-	// Direct lists the accounts whose device is reached without the relay.
-	Direct []string
+	// Paths is how each account with a direct peer is reached, while connected.
+	Paths map[string]rooms.PathKind
 	// SwitchedOff lists the ids of the rooms turned off on this device; never nil from Updates.
 	SwitchedOff []string
 	Since       time.Time
@@ -60,7 +60,9 @@ type API interface {
 type Interface interface {
 	Apply(rooms.Config) error
 	SetDirectory(rooms.Directory)
-	Handshakes() map[string]time.Time
+	Handshakes() map[string]rooms.Handshake
+	Probe(from netip.Addr, p rooms.Probe)
+	Heard() map[netip.Addr]rooms.Heard
 	ListenPort() int
 	Closed() <-chan struct{}
 	Close()
@@ -76,6 +78,8 @@ type Options struct {
 	SwitchedOff []string
 	// LANEndpoints nil means rooms.LANEndpoints.
 	LANEndpoints func(port int) []string
+	// OnLAN nil means rooms.OnLAN.
+	OnLAN func(netip.Addr) bool
 }
 
 var (
@@ -97,15 +101,15 @@ const (
 	// so without it two accounts with two devices each would trade connections nonstop.
 	takenOverWait = time.Minute
 	eventsRetry   = 5 * time.Second
-	// pathEvery is how often handshakes are read to promote or demote direct paths.
-	pathEvery      = 2 * time.Second
+	// pathEvery is how often the direct paths are probed and judged.
+	pathEvery      = 500 * time.Millisecond
 	closeTimeout   = 5 * time.Second
 	requestTimeout = 20 * time.Second
 )
 
 // dropConnection clears what only a connected session has.
 func (st *Status) dropConnection() {
-	st.Addresses, st.Direct = nil, nil
+	st.Addresses, st.Paths = nil, nil
 }
 
 type Supervisor struct {
@@ -290,7 +294,7 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 	}()
 
 	relay := rooms.Peer{PublicKey: conn.ServerPubKey, Endpoint: conn.Endpoint}
-	paths := rooms.NewPaths()
+	paths := rooms.NewPaths(s.opts.OnLAN)
 	accounts := map[string]string{} // public key → account id
 	// received are the addresses the server gave; addresses, those in the rooms turned on.
 	received, err := rooms.Addresses(conn.Addresses, conn.Routes)
@@ -304,7 +308,12 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 		var mates []rooms.Member
 		clear(accounts)
 		for _, p := range roomMates {
-			if m := member(p, on); len(m.Addresses) > 0 {
+			// A room without an address of ours has nowhere to answer from, nor a route.
+			here := func(a netip.Addr) bool {
+				_, ok := ownAddressFor(a, addresses)
+				return ok && on(a)
+			}
+			if m := member(p, here); len(m.Addresses) > 0 {
 				mates = append(mates, m)
 				accounts[p.PubKey] = p.AccountID
 			}
@@ -317,15 +326,15 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 		if err := iface.Apply(rooms.Config{PrivateKey: priv, Addresses: addresses, Peers: peers}); err != nil {
 			return err
 		}
-		var direct []string
-		for _, key := range paths.Direct() {
-			direct = append(direct, accounts[key])
+		kinds := map[string]rooms.PathKind{}
+		for key, kind := range paths.Kinds() {
+			kinds[accounts[key]] = kind
 		}
 		s.publish(func(st *Status) {
 			if st.State != StateConnected {
 				st.Since = s.now()
 			}
-			st.State, st.Addresses, st.Direct, st.LastError = StateConnected, addresses, direct, nil
+			st.State, st.Addresses, st.Paths, st.LastError = StateConnected, addresses, kinds, nil
 		})
 		return nil
 	}
@@ -402,9 +411,14 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 				return true, err
 			}
 		case <-ticks:
-			if paths.Update(iface.Handshakes(), s.now()) {
+			if paths.Update(iface.Handshakes(), iface.Heard(), s.now()) {
 				if err := apply(); err != nil {
 					return true, err
+				}
+			}
+			for _, p := range paths.Probes(s.now()) {
+				if from, ok := ownAddressFor(p.To, addresses); ok {
+					iface.Probe(from, p)
 				}
 			}
 		case <-s.selected:
@@ -576,17 +590,28 @@ func turnedOn(list []apiclient.Room, switchedOff []string) func(netip.Addr) bool
 // member turns one of the server's peers into a direct-path candidate, with its addresses in
 // the rooms turned on: LAN endpoints first, which work behind the same router, then the public one.
 func member(p apiclient.Peer, on func(netip.Addr) bool) rooms.Member {
-	m := rooms.Member{PublicKey: p.PubKey, Endpoints: append(slices.Clone(p.LANEndpoints), p.Endpoint)}
+	m := rooms.Member{PublicKey: p.PubKey, LANEndpoints: p.LANEndpoints, Endpoints: append(slices.Clone(p.LANEndpoints), p.Endpoint)}
 	if p.Endpoint == "" {
 		// Without a public address the member has no direct path turned on.
 		m.Endpoints = nil
 	}
 	for _, a := range p.Addresses {
-		if addr, err := netip.ParseAddr(a); err == nil && on(addr) {
+		if addr, err := netip.ParseAddr(a); err == nil && addr.Is4() && on(addr) {
 			m.Addresses = append(m.Addresses, addr)
 		}
 	}
 	return m
+}
+
+// ownAddressFor is this device's address in the room of a member's address. It has none in a room
+// just joined, until the server's renewal.
+func ownAddressFor(member netip.Addr, addresses []netip.Prefix) (netip.Addr, bool) {
+	for _, a := range addresses {
+		if a.Contains(member) {
+			return a.Addr(), true
+		}
+	}
+	return netip.Addr{}, false
 }
 
 // directory lists the members of the rooms this device is connected to.

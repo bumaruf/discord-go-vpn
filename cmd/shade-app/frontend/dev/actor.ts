@@ -25,6 +25,13 @@ export const actor = {
     el.focus()
     el.click()
   },
+  /** Puts the keyboard on what can be focused without being a control. */
+  async focus(text: string) {
+    const el = await until(`"${text}" to focus`, () =>
+      [...document.querySelectorAll<HTMLElement>('[tabindex="0"]')].find((e) => e.textContent?.trim() === text),
+    )
+    el.focus()
+  },
   async fill(label: string, text: string) {
     const input = await until(`field "${label}"`, () =>
       [...document.querySelectorAll('input')].find((i) =>

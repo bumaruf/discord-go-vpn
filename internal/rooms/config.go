@@ -24,6 +24,12 @@ type Peer struct {
 	PublicKey  string // base64
 	Endpoint   string // host:port, resolved when applied
 	AllowedIPs []netip.Prefix
+	// Members are the room addresses behind a direct peer, and Direct whether their traffic goes
+	// to it instead of the relay.
+	Members []netip.Addr
+	Direct  bool
+	// Plain has the direct peer carry the room addresses themselves, for a v1 client.
+	Plain bool
 }
 
 type Config struct {

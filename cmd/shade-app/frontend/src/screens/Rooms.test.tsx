@@ -3,8 +3,8 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { actor } from '../../dev/actor'
-import { room as sampleRoom, rooms, sampleApi, signedIn, signedOut } from '../../dev/samples'
-import { api, type Network, type Room, type State } from '../api'
+import { room as sampleRoom, rooms, sampleApi, signedIn, signedOut, withNameTaken } from '../../dev/samples'
+import { api, type Network, type PathKind, type Room, type State } from '../api'
 import { App } from '../App'
 import { shownToast, toast } from '../components/toast'
 
@@ -103,6 +103,9 @@ it('copies my address, a member’s and the invitation, and confirms each', asyn
   await click('Copiar o IP de Lia, 10.20.3.1')
   expect(copyText).toHaveBeenLastCalledWith('10.20.3.1')
   expect(shownToast()?.text).toBe('IP de Lia copiado: 10.20.3.1')
+  await click('Copiar o nome de Lia, lia.shade')
+  expect(copyText).toHaveBeenLastCalledWith('lia.shade')
+  expect(shownToast()?.text).toBe('Nome de Lia copiado: lia.shade')
   await click('Convidar')
   expect(copyText).toHaveBeenLastCalledWith(expect.stringContaining('/s/K7Q4MX'))
   expect(shownToast()?.text).toMatch(/^Convite copiado/)
@@ -219,22 +222,109 @@ it('shows only why there are no rooms on a server without them', async () => {
   expect(document.querySelector('nav[aria-label="Suas salas"]')).toBeNull()
 })
 
-it('keeps the name this PC answers to under its address', async () => {
+const nickname = () => document.querySelector<HTMLInputElement>('section form input')
+const press = (key: string) =>
+  act(async () => nickname()!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })))
+const submit = () => act(async () => nickname()!.form!.requestSubmit())
+const refused = () => document.querySelector('section form [role="alert"]')?.textContent
+
+it('gives my name in the room to pass on, and says when it reaches nobody', async () => {
   await open({ name: 'rooms' })
-  expect(document.body.textContent).toContain('Passe este IP, ou rafa.shade, para entrarem no seu jogo.')
+  expect(text()).toContain('Seu nome nesta sala · Passe aos amigos para entrarem no seu jogo')
+  await click('Copiar rafa.shade')
+  expect(copyText).toHaveBeenLastCalledWith('rafa.shade')
+  expect(shownToast()?.text).toBe('Seu nome copiado: rafa.shade')
   await act(async () => actor.emit('state', { ...signedIn, network: { state: 'off' } }))
-  expect(document.body.textContent).toContain('ninguém alcança este IP nem rafa.shade.')
-  await click('Mudar meu apelido')
-  expect(shown()).toBe('Configurações')
+  expect(text()).toContain('Sem a rede das salas, ninguém alcança você')
 })
 
-it('says whose the name is when someone with it arrived first, and leads to changing it', async () => {
-  list = [{ ...valheim, members: valheim.members.map((m) => ({ ...m, name_taken: m.nickname === 'Rafa' })) }]
+it('changes my nickname in the room, which stays on screen', async () => {
+  await open({ name: 'room', id: valheim.id })
+  await click('Editar meu nome')
+  expect([nickname()!.value, document.activeElement]).toEqual(['Rafa', nickname()])
+  expect(text()).toContain('Muda em todas as salas')
+  await act(() => actor.fill('Seu apelido', 'Ráfa Lima'))
+  expect(text()).toContain('Seu endereço nas salas vai ser rafa-lima.shade')
+
+  api.updateNickname = vi.fn(async (nickname) =>
+    actor.emit('state', { ...signedIn, account: { ...signedIn.account, nickname }, host_name: 'rafa-lima.shade' }),
+  )
+  await submit()
+  expect(api.updateNickname).toHaveBeenCalledExactlyOnceWith('Ráfa Lima')
+  expect([shown(), nickname()]).toEqual([valheim.name, null])
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Editar meu nome')
+  await click('Copiar rafa-lima.shade')
+})
+
+it('drops the edit on Esc, and saves nothing when nothing changed', async () => {
+  await open({ name: 'room', id: valheim.id })
+  api.updateNickname = vi.fn(async () => {})
+  await click('Editar meu nome')
+  await act(() => actor.fill('Seu apelido', 'Rafael'))
+  await press('Escape')
+  expect(nickname()).toBeNull()
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Editar meu nome')
+  await click('Editar meu nome')
+  expect(nickname()!.value).toBe('Rafa')
+  await submit()
+  expect(nickname()).toBeNull()
+  expect(api.updateNickname).not.toHaveBeenCalled()
+})
+
+it('says in the card why the nickname is refused, and keeps what was typed', async () => {
+  await open({ name: 'room', id: valheim.id })
+  api.updateNickname = () => Promise.reject(new Error('o endereço lia.shade já é de outra pessoa na sala Sexta; escolha outro apelido'))
+  await click('Editar meu nome')
+  await act(() => actor.fill('Seu apelido', 'L'))
+  await submit()
+  expect(refused()).toBe('O apelido precisa ter pelo menos 2 caracteres.')
+  await act(() => actor.fill('Seu apelido', 'Lia'))
+  expect(refused()).toBeUndefined()
+  await submit()
+  expect(refused()).toBe('O endereço lia.shade já é de outra pessoa na sala Sexta; escolha outro apelido.')
+  expect(nickname()!.value).toBe('Lia')
+})
+
+it('gives only the IP where someone with my name arrived first, and invites to change it', async () => {
+  list = [withNameTaken(valheim, 'Rafa')]
   await open({ name: 'rooms' })
-  expect(text()).toContain('Passe este IP para entrarem no seu jogo.')
-  expect(text()).toContain('rafa.shade é de quem chegou antes nesta sala.')
+  expect(text()).toContain('Seu IP nesta sala')
+  expect(text()).toContain('Nesta sala, rafa.shade é de quem chegou antes: só o IP leva até você.')
+  expect(document.querySelector('[aria-label="Copiar rafa.shade"]')).toBeNull()
+  await click('Copiar IP')
+  expect(copyText).toHaveBeenLastCalledWith('10.20.3.4')
   await click('Mudar meu apelido')
-  expect(shown()).toBe('Configurações')
+  expect(nickname()!.value).toBe('Rafa')
+
+  // The room, not read again yet, still says it of the old name.
+  api.updateNickname = async (nickname) =>
+    actor.emit('state', { ...signedIn, account: { ...signedIn.account, nickname }, host_name: 'rafael.shade' })
+  await act(() => actor.fill('Seu apelido', 'Rafael'))
+  await submit()
+  expect(document.querySelector('[aria-label="Copiar rafael.shade"]')).not.toBeNull()
+})
+
+it('invites someone without a nickname to choose one', async () => {
+  await open({ name: 'rooms' }, { account: { ...signedIn.account, nickname: '' }, host_name: undefined })
+  await click('Agora não')
+  expect(text()).toContain('Seu IP nesta sala')
+  await click('Escolher apelido')
+  expect(nickname()!.value).toBe('')
+})
+
+it('shows my name even before the room has an address for me', async () => {
+  list = [{ ...valheim, members: valheim.members.slice(1) }]
+  await open({ name: 'rooms' })
+  expect(text()).toContain('Você ainda não tem um IP nesta sala.')
+  expect(document.querySelector('[aria-label="Copiar rafa.shade"]')).not.toBeNull()
+})
+
+it('copies the IP of a member whose name is someone else’s', async () => {
+  list = [withNameTaken(valheim, 'Lia')]
+  await open({ name: 'rooms' })
+  expect(document.querySelector('[aria-label^="Copiar o nome de Lia"]')).toBeNull()
+  await click('Copiar o IP de Lia, 10.20.3.1')
+  expect(copyText).toHaveBeenLastCalledWith('10.20.3.1')
 })
 
 const text = () => document.body.textContent
@@ -244,14 +334,14 @@ const member = (name: string) =>
 
 it('turns the room off from its own screen, which follows', async () => {
   await open({ name: 'room', id: valheim.id })
-  expect(member('Lia')).toContain('direto')
-  expect(member('Caio')).toContain('via servidor')
+  expect(member('Lia')).toContain('rede local')
+  expect(member('Caio')).toContain('pelo servidor')
   api.switchRoom = vi.fn(async () => actor.emit('state', { ...signedIn, rooms_off: [valheim.id] }))
   await act(async () => roomSwitch().click())
   expect(api.switchRoom).toHaveBeenCalledExactlyOnceWith(valheim.id, false)
   expect(roomSwitch().getAttribute('aria-checked')).toBe('false')
   expect(document.querySelector('section [aria-live]')!.textContent).toBe('Desligada')
-  expect(text()).toContain('Ligue a sala para alcançarem você neste IP ou em rafa.shade.')
+  expect(text()).toContain('Ligue a sala para alcançarem você')
   expect(member('Rafa')).toContain('desligado')
   for (const name of ['Lia', 'Caio']) expect(member(name)).toMatch(/online$/)
   expect(document.querySelector(`button[title="${valheim.name}"]`)!.textContent).toBe(
@@ -286,5 +376,35 @@ it('says why the switch failed, until the next click', async () => {
 it('says why the room is taking long to turn on', async () => {
   await open({ name: 'room', id: valheim.id }, network({ state: 'connected', addresses: [], error: 'sem resposta' }))
   expect(document.querySelector('section [aria-live]')!.textContent).toBe('Conectando…')
-  expect(text()).toContain('Tentando de novo: sem resposta')
+  expect(text()).toContain('Seu nome nesta sala · Tentando de novo: sem resposta')
+})
+
+it('tells the paths apart and explains each one, by focus and by pointer', async () => {
+  await open({ name: 'room', id: valheim.id })
+  expect(text()).toContain('1 na rede local · 1 pelo servidor')
+  const tip = () => document.querySelector('[role="tooltip"]')?.textContent
+  await act(() => actor.focus('rede local'))
+  expect(tip()).toContain('mesma rede')
+  expect(document.activeElement!.getAttribute('aria-describedby')).toBe(document.querySelector('[role="tooltip"]')!.id)
+  await act(() => actor.focus('pelo servidor'))
+  expect(tip()).toContain('ping fica maior')
+  await act(async () => (document.activeElement as HTMLElement).blur())
+  expect(tip()).toBeUndefined()
+  const lan = [...document.querySelectorAll('[tabindex="0"]')].find((e) => e.textContent === 'rede local')!
+  await act(async () => lan.dispatchEvent(new MouseEvent('pointerover', { bubbles: true })))
+  expect(tip()).toContain('mesma rede')
+  await act(async () => lan.dispatchEvent(new MouseEvent('pointerout', { bubbles: true })))
+  expect(tip()).toBeUndefined()
+
+  await act(async () => actor.emit('state', { ...signedIn, network: { ...signedIn.network, paths: { lia: 'internet', caio: 'trying' } } }))
+  expect(member('Lia')).toContain('direto (P2P)')
+  expect(member('Caio')).toContain('tentando direto…')
+
+  // Not by colour alone.
+  const icons = async (kind: PathKind) => {
+    await act(async () => actor.emit('state', { ...signedIn, network: { ...signedIn.network, paths: { lia: kind } } }))
+    return document.querySelector('li [tabindex="0"] svg')!.innerHTML
+  }
+  const shapes = [await icons('lan'), await icons('internet'), await icons('trying'), await icons('server')]
+  expect(new Set(shapes).size).toBe(4)
 })

@@ -45,7 +45,12 @@ func touches(cfg rooms.Config, network string) bool {
 	prefix := netip.MustParsePrefix(network)
 	all := slices.Clone(cfg.Addresses)
 	for _, p := range cfg.Peers {
-		all = append(all, p.AllowedIPs...)
+		if p.PublicKey == serverKey {
+			all = append(all, p.AllowedIPs...)
+		}
+		for _, a := range p.Members {
+			all = append(all, netip.PrefixFrom(a, a.BitLen()))
+		}
 	}
 	return slices.ContainsFunc(all, prefix.Overlaps)
 }
@@ -65,12 +70,19 @@ func (i *fakeIface) directory() rooms.Directory {
 
 func (h *harness) shakeHands(iface *fakeIface, keys ...string) {
 	iface.mu.Lock()
-	iface.handshakes = map[string]time.Time{}
+	iface.handshakes = map[string]rooms.Handshake{}
 	for _, key := range keys {
-		iface.handshakes[key] = time.Now()
+		iface.handshakes[key] = rooms.Handshake{At: time.Now()}
 	}
 	iface.mu.Unlock()
-	h.ticks <- time.Now()
+	h.tick(2)
+}
+
+// tick has the paths looked at that many times. Reading a member's answer takes two: the first asks.
+func (h *harness) tick(times int) {
+	for range times {
+		h.ticks <- time.Time{}
+	}
 }
 
 func TestTurningARoomOffIsLocalFirst(t *testing.T) {
@@ -82,7 +94,7 @@ func TestTurningARoomOffIsLocalFirst(t *testing.T) {
 	api.events <- event{name: apiclient.EventPeers, data: biaInBothRooms}
 	waitFor(t, func() bool { _, ok := peerOf(iface.last(), biaKey); return ok })
 	h.shakeHands(iface, biaKey)
-	h.waitStatus(t, func(st Status) bool { return slices.Equal(st.Direct, []string{"bia"}) })
+	h.waitStatus(t, func(st Status) bool { return st.Paths["bia"].Direct() })
 
 	// A renewal the server is slow to answer doesn't hold the cut either.
 	gate := make(chan struct{})
@@ -101,7 +113,7 @@ func TestTurningARoomOffIsLocalFirst(t *testing.T) {
 	relay, _ := peerOf(cfg, serverKey)
 	direct, _ := peerOf(cfg, biaKey)
 	if !slices.Equal(relay.AllowedIPs, []netip.Prefix{netip.MustParsePrefix("10.20.9.0/24")}) ||
-		!slices.Equal(direct.AllowedIPs, []netip.Prefix{netip.MustParsePrefix("10.20.9.3/32")}) {
+		!direct.Direct || !slices.Equal(direct.Members, []netip.Addr{netip.MustParseAddr("10.20.9.3")}) {
 		t.Errorf("the other room's peers = %+v and %+v", relay, direct)
 	}
 	waitFor(t, func() bool {
@@ -126,7 +138,7 @@ func TestTurningARoomOffIsLocalFirst(t *testing.T) {
 		t.Errorf("turning every room on sent %#v, want an empty list", req.SwitchedOff)
 	}
 	h.waitAddresses(t, "10.20.7.1/24", "10.20.9.1/24")
-	h.waitStatus(t, func(st Status) bool { return slices.Equal(st.Direct, []string{"bia"}) })
+	h.waitStatus(t, func(st Status) bool { return st.Paths["bia"].Direct() })
 	if len(h.ifaces) != 0 || api.connects != 1 {
 		t.Errorf("%d interfaces more and %d connections, want the same ones", len(h.ifaces), api.connects)
 	}
@@ -141,12 +153,12 @@ func TestARoomMateOnlyInTheRoomTurnedOffLosesItsPeer(t *testing.T) {
 	api.events <- event{name: apiclient.EventPeers, data: `{"peers":[{"account_id":"bia","pubkey":"` + biaKey + `","addresses":["10.20.7.3"],"endpoint":"198.51.100.7:40000"}]}`}
 	waitFor(t, func() bool { _, ok := peerOf(iface.last(), biaKey); return ok })
 	h.shakeHands(iface, biaKey)
-	h.waitStatus(t, func(st Status) bool { return slices.Equal(st.Direct, []string{"bia"}) })
+	h.waitStatus(t, func(st Status) bool { return st.Paths["bia"].Direct() })
 
 	h.sup.SelectRooms([]string{"x"})
 	st := h.waitStatus(t, func(st Status) bool { return len(st.Addresses) == 1 })
-	if _, ok := peerOf(iface.last(), biaKey); ok || len(st.Direct) != 0 {
-		t.Errorf("bia is still a peer (%v) or direct (%v)", ok, st.Direct)
+	if _, ok := peerOf(iface.last(), biaKey); ok || len(st.Paths) != 0 {
+		t.Errorf("bia is still a peer (%v) or direct (%v)", ok, st.Paths)
 	}
 }
 
@@ -265,7 +277,7 @@ func TestAServerThatIgnoresTheSelectionNeverPutsTheRoomOn(t *testing.T) {
 	api.events <- event{name: apiclient.EventPeers, data: biaInBothRooms}
 	waitFor(t, func() bool { _, ok := peerOf(iface.last(), biaKey); return ok })
 	h.shakeHands(iface, biaKey)
-	h.waitStatus(t, func(st Status) bool { return slices.Equal(st.Direct, []string{"bia"}) })
+	h.waitStatus(t, func(st Status) bool { return st.Paths["bia"].Direct() })
 	h.elapse(t, renewEvery)
 	<-api.renewSeen
 	h.sup.SelectRooms([]string{"x", "y"})

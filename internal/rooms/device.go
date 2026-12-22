@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,7 +26,7 @@ import (
 type Device struct {
 	mu      sync.Mutex
 	tun     tun.Device
-	lan     *lan
+	hooks   *hookedTUN
 	dev     *device.Device
 	name    string
 	port    int
@@ -50,7 +51,7 @@ func Open() (*Device, error) {
 		tunDev.Close()
 		return nil, err
 	}
-	hooked := &hookedTUN{Device: tunDev, lan: &lan{}}
+	hooked := newHookedTUN(tunDev)
 	dev := device.NewDevice(hooked, conn.NewDefaultBind(), device.NewLogger(device.LogLevelSilent, ""))
 	// A port left at 0 is drawn again each time the link goes down and up, and
 	// members aim at the one the server last saw.
@@ -74,7 +75,7 @@ func Open() (*Device, error) {
 	// the firewall rule, the person can still allow a game when Windows asks.
 	_ = setDNS(name)
 	_ = allowMembers(name)
-	return &Device{tun: tunDev, lan: hooked.lan, dev: dev, name: name, port: port}, nil
+	return &Device{tun: tunDev, hooks: hooked, dev: dev, name: name, port: port}, nil
 }
 
 // Apply moves the device to cfg, leaving what didn't change alone.
@@ -103,15 +104,25 @@ func (d *Device) Apply(cfg Config) error {
 			return err
 		}
 	}
+	d.hooks.direct.set(cfg.Peers)
 	d.applied = cfg
 	return nil
 }
 
-// SetDirectory updates who is in each room, for broadcasts and .shade names.
-func (d *Device) SetDirectory(dir Directory) { d.lan.set(dir) }
+// Probe asks the member at p.To, inside its direct peer, to answer from there to from, this
+// device's address in a room of theirs.
+func (d *Device) Probe(from netip.Addr, p Probe) {
+	d.hooks.queueProbe(buildProbe(probeAsk, directSource(from), directDestination(p.To), p.ID))
+}
 
-// Handshakes returns each peer's last handshake, by base64 public key.
-func (d *Device) Handshakes() map[string]time.Time {
+// Heard counts what passed with each member, by address.
+func (d *Device) Heard() map[netip.Addr]Heard { return d.hooks.direct.heard() }
+
+// SetDirectory updates who is in each room, for broadcasts and .shade names.
+func (d *Device) SetDirectory(dir Directory) { d.hooks.lan.set(dir) }
+
+// Handshakes returns each peer that ever shook hands, by base64 public key.
+func (d *Device) Handshakes() map[string]Handshake {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.dev == nil {
@@ -175,9 +186,10 @@ func resolveEndpoint(endpoint string) (string, error) {
 }
 
 // parseHandshakes reads IpcGet's peers, where public_key opens each one.
-func parseHandshakes(uapi string) map[string]time.Time {
-	out := map[string]time.Time{}
+func parseHandshakes(uapi string) map[string]Handshake {
+	out := map[string]Handshake{}
 	var current string
+	var h Handshake
 	for line := range strings.SplitSeq(uapi, "\n") {
 		k, v, ok := strings.Cut(line, "=")
 		if !ok {
@@ -185,10 +197,18 @@ func parseHandshakes(uapi string) map[string]time.Time {
 		}
 		switch k {
 		case "public_key":
-			current = base64FromHex(v)
+			current, h = base64FromHex(v), Handshake{}
+		case "endpoint":
+			h.Endpoint = v
 		case "last_handshake_time_sec":
 			if sec, err := strconv.ParseInt(v, 10, 64); err == nil && sec > 0 && current != "" {
-				out[current] = time.Unix(sec, 0)
+				h.At = time.Unix(sec, 0)
+				out[current] = h
+			}
+		case "rx_bytes":
+			if n, err := strconv.ParseUint(v, 10, 64); err == nil && !h.At.IsZero() {
+				h.Received = n
+				out[current] = h
 			}
 		}
 	}

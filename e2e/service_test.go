@@ -160,7 +160,15 @@ func (c *controlClient) waitEvent(t *testing.T, what string, match func(control.
 func (c *controlClient) waitDirect(t *testing.T, n int) control.RoomsStatus {
 	t.Helper()
 	e := c.waitEvent(t, "members reached directly", func(e control.Event) bool {
-		return e.Rooms != nil && len(e.Rooms.Direct) == n
+		direct := 0
+		if e.Rooms != nil {
+			for _, kind := range e.Rooms.Paths {
+				if kind.Direct() {
+					direct++
+				}
+			}
+		}
+		return e.Rooms != nil && direct == n
 	})
 	return *e.Rooms
 }

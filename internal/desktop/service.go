@@ -8,6 +8,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
+	"github.com/bumaruf/discord-go-vpn/internal/rooms"
 	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/statustext"
 	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
@@ -33,9 +34,9 @@ const (
 type Network struct {
 	State     string   `json:"state"`
 	Addresses []string `json:"addresses,omitempty"`
-	// Direct lists the accounts reached without the relay.
-	Direct []string `json:"direct,omitempty"`
-	Error  string   `json:"error,omitempty"`
+	// Paths is control.RoomsStatus's.
+	Paths map[string]rooms.PathKind `json:"paths,omitempty"`
+	Error string                    `json:"error,omitempty"`
 }
 
 // Discord is the service's Discord tunnel.
@@ -293,7 +294,7 @@ func (n Network) down() bool {
 func (d Discord) idle() bool { return d.Phase == control.PhaseIdle || d.Phase == "" }
 
 func networkFrom(st control.RoomsStatus) Network {
-	n := Network{Addresses: st.Addresses, Direct: st.Direct, Error: st.LastError}
+	n := Network{Addresses: st.Addresses, Paths: st.Paths, Error: st.LastError}
 	switch st.State {
 	case roomsupervisor.StateConnecting:
 		n.State = NetworkConnecting
@@ -302,9 +303,9 @@ func networkFrom(st control.RoomsStatus) Network {
 	case roomsupervisor.StateRetrying:
 		n.State = NetworkRetrying
 	case roomsupervisor.StateUnavailable:
-		n.State, n.Addresses, n.Direct = NetworkUnavailable, nil, nil
+		n.State, n.Addresses, n.Paths = NetworkUnavailable, nil, nil
 	default:
-		n.State, n.Addresses, n.Direct = NetworkOff, nil, nil
+		n.State, n.Addresses, n.Paths = NetworkOff, nil, nil
 	}
 	return n
 }
