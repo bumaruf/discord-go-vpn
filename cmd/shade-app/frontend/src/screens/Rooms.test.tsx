@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { actor } from '../../dev/actor'
 import { room as sampleRoom, rooms, sampleApi, signedIn, signedOut, withNameTaken } from '../../dev/samples'
-import { api, type Network, type Room, type State } from '../api'
+import { api, type Network, type PathKind, type Room, type State } from '../api'
 import { App } from '../App'
 import { shownToast, toast } from '../components/toast'
 
@@ -390,8 +390,21 @@ it('tells the paths apart and explains each one, by focus and by pointer', async
   expect(tip()).toContain('ping fica maior')
   await act(async () => (document.activeElement as HTMLElement).blur())
   expect(tip()).toBeUndefined()
+  const lan = [...document.querySelectorAll('[tabindex="0"]')].find((e) => e.textContent === 'rede local')!
+  await act(async () => lan.dispatchEvent(new MouseEvent('pointerover', { bubbles: true })))
+  expect(tip()).toContain('mesma rede')
+  await act(async () => lan.dispatchEvent(new MouseEvent('pointerout', { bubbles: true })))
+  expect(tip()).toBeUndefined()
 
   await act(async () => actor.emit('state', { ...signedIn, network: { ...signedIn.network, paths: { lia: 'internet', caio: 'trying' } } }))
   expect(member('Lia')).toContain('direto (P2P)')
   expect(member('Caio')).toContain('tentando direto…')
+
+  // Not by colour alone.
+  const icons = async (kind: PathKind) => {
+    await act(async () => actor.emit('state', { ...signedIn, network: { ...signedIn.network, paths: { lia: kind } } }))
+    return document.querySelector('li [tabindex="0"] svg')!.innerHTML
+  }
+  const shapes = [await icons('lan'), await icons('internet'), await icons('trying'), await icons('server')]
+  expect(new Set(shapes).size).toBe(4)
 })

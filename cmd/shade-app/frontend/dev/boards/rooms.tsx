@@ -31,7 +31,7 @@ const everyPath: Partial<Api> = {
   rooms: async () => [{ ...full, members: full.members.map((m) => (m.nickname === 'Bia' ? { ...m, online: true } : m)) }, cs],
   ...withState({ network: { ...roomsUp, paths: { lia: 'lan', caio: 'internet', téo: 'trying', bia: 'internet', nico: 'server' } } }),
 }
-const hover = (text: string) => (actor: Actor) => actor.focus(text)
+const explain = (text: string) => (actor: Actor) => actor.focus(text)
 const longName = 'Maximiliano Albuquerques'
 const named = (nickname: string, host_name?: string) => withState({ account: { ...me, nickname }, host_name })
 const takenName: Partial<Api> = {
@@ -90,10 +90,10 @@ export default {
   }),
   eight: roomsBoard({ rooms: async () => [full, cs] }),
   paths: roomsBoard(everyPath),
-  'path-lan-help': roomsBoard(everyPath, hover('rede local')),
-  'path-internet-help': roomsBoard(everyPath, hover('direto (P2P)')),
-  'path-trying-help': roomsBoard(everyPath, hover('tentando direto…')),
-  'path-server-help': roomsBoard(everyPath, hover('pelo servidor')),
+  'path-lan-help': roomsBoard(everyPath, explain('rede local')),
+  'path-internet-help': roomsBoard(everyPath, explain('direto (P2P)')),
+  'path-trying-help': roomsBoard(everyPath, explain('tentando direto…')),
+  'path-server-help': roomsBoard(everyPath, explain('pelo servidor')),
   'eight-name-refused': roomsBoard(
     { rooms: async () => [full, cs], ...refusal('o endereço lia.shade já é de outra pessoa na sala Sexta do Valheim; escolha outro apelido') },
     submit('Lia'),

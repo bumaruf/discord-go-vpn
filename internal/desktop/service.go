@@ -35,7 +35,7 @@ const (
 type Network struct {
 	State     string   `json:"state"`
 	Addresses []string `json:"addresses,omitempty"`
-	// Paths is how each account is reached. One missing is reached through the server.
+	// Paths is control.RoomsStatus's.
 	Paths map[string]rooms.PathKind `json:"paths,omitempty"`
 	Error string                    `json:"error,omitempty"`
 }

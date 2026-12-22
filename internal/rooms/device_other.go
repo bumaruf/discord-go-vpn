@@ -4,7 +4,6 @@ package rooms
 
 import (
 	"errors"
-	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/wg"
 )

@@ -39,8 +39,7 @@ type Status struct {
 	State State
 	// Addresses are this device's addresses in its rooms, while connected.
 	Addresses []netip.Prefix
-	// Paths is how each account's device is reached, while connected. One missing is reached
-	// through the server.
+	// Paths is how each account with a direct peer is reached, while connected.
 	Paths map[string]rooms.PathKind
 	// DirectPairs lists the transfers whose pair is reached directly, the only way it can be.
 	DirectPairs []string

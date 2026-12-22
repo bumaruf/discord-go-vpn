@@ -38,6 +38,18 @@ func TestAnAddressIsOnTheNetworkThatHoldsIt(t *testing.T) {
 			t.Errorf("holds(%s) = %v, want %v", addr, got, want)
 		}
 	}
+	for name, c := range map[string]struct {
+		flags net.Flags
+		want  bool
+	}{
+		"Ethernet":          {net.FlagUp | net.FlagBroadcast | net.FlagMulticast, true},
+		"a tun on Linux":    {net.FlagUp | net.FlagPointToPoint | net.FlagMulticast, false},
+		"Wintun on Windows": {net.FlagUp, false},
+	} {
+		if got := isCard(c.flags); got != c.want {
+			t.Errorf("isCard(%s) = %v, want %v", name, got, c.want)
+		}
+	}
 	if OnLAN(netip.MustParseAddr("127.0.0.1")) {
 		t.Error("this PC itself counts as its network")
 	}

@@ -30,13 +30,19 @@ func LANEndpoints(port int) []string {
 	return out
 }
 
-// OnLAN says whether addr is on a network this PC has a card on. A point-to-point link is a VPN's.
+// OnLAN says whether addr is on a network this PC has a card on.
 func OnLAN(addr netip.Addr) bool {
 	found := false
 	eachAddress(func(iface net.Interface, a net.Addr) {
-		found = found || iface.Flags&net.FlagPointToPoint == 0 && holds(a, addr)
+		found = found || isCard(iface.Flags) && holds(a, addr)
 	})
 	return found
+}
+
+// isCard tells Ethernet and Wi-Fi from a VPN's link, whatever its name. A TAP adapter passes as
+// Ethernet.
+func isCard(flags net.Flags) bool {
+	return flags&net.FlagBroadcast != 0 && flags&net.FlagPointToPoint == 0
 }
 
 func holds(network net.Addr, addr netip.Addr) bool {

@@ -25,7 +25,7 @@ type PathKind string
 const (
 	// PathLAN is direct, without leaving a network this PC is on.
 	PathLAN PathKind = "lan"
-	// PathInternet is direct, between the two routers.
+	// PathInternet is direct any other way.
 	PathInternet PathKind = "internet"
 	// PathTrying goes through the relay while a direct path is young enough to be expected.
 	PathTrying PathKind = "trying"
@@ -76,8 +76,6 @@ type path struct {
 	// since is when the member last lost the direct path, or appeared without one.
 	since time.Time
 	kind  PathKind
-	// endpoint is the one kind was told from.
-	endpoint string
 }
 
 // NewPaths takes what says whether an address is on a network this PC is on: nil means OnLAN.
@@ -97,16 +95,13 @@ func (p *Paths) SetMembers(members []Member, now time.Time) {
 			continue
 		}
 		if old, ok := p.members[m.PublicKey]; ok {
-			switch {
-			case slices.Equal(old.Endpoints, m.Endpoints):
-			case old.direct:
+			current := old.Endpoints[old.candidate]
+			if old.direct && !slices.Contains(m.Endpoints, current) {
 				// The endpoint that answered stays, even off the list: traffic is on it.
-				current := old.Endpoints[old.candidate]
-				if !slices.Contains(m.Endpoints, current) {
-					m.Endpoints = append(slices.Clone(m.Endpoints), current)
-				}
-				old.candidate = slices.Index(m.Endpoints, current)
-			default:
+				m.Endpoints = append(slices.Clone(m.Endpoints), current)
+			}
+			// One still listed stays too: its answer may have just come.
+			if old.candidate = slices.Index(m.Endpoints, current); old.candidate < 0 {
 				old.candidate, old.tried = 0, now
 			}
 			old.Member = m
@@ -127,7 +122,7 @@ func (p *Paths) Update(handshakes map[string]Handshake, now time.Time) bool {
 		fresh := ok && now.Sub(last.At) < directFor
 		if fresh != m.direct {
 			m.direct, changed = fresh, true
-			m.tried, m.since, m.endpoint = now, now, ""
+			m.tried, m.since = now, now
 		}
 		if kind := p.kindOf(m, last.Endpoint, now); kind != m.kind {
 			m.kind, changed = kind, true
@@ -143,13 +138,9 @@ func (p *Paths) Update(handshakes map[string]Handshake, now time.Time) bool {
 
 func (p *Paths) kindOf(m *path, endpoint string, now time.Time) PathKind {
 	switch {
-	case m.direct && m.kind.Direct() && endpoint == m.endpoint:
-		return m.kind
+	case m.direct && p.lan(m, endpoint):
+		return PathLAN
 	case m.direct:
-		m.endpoint = endpoint
-		if p.lan(m, endpoint) {
-			return PathLAN
-		}
 		return PathInternet
 	case now.Sub(m.since) < tryingFor:
 		return PathTrying

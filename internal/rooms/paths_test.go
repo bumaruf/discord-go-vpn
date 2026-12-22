@@ -83,6 +83,24 @@ func TestADirectMemberKeepsItsEndpointWhenTheCandidatesChange(t *testing.T) {
 	}
 }
 
+func TestACandidateStillListedKeepsItsTurnWhenTheOthersChange(t *testing.T) {
+	p := NewPaths(atHome)
+	m := bia()
+	p.SetMembers([]Member{m}, t0)
+	p.Update(nil, t0.Add(candidateTime))
+	now := t0.Add(candidateTime)
+	m.Endpoints = []string{"192.168.0.99:40000", "198.51.100.7:40000"}
+	p.SetMembers([]Member{m}, now)
+	if got := p.Peers()[0].Endpoint; got != "198.51.100.7:40000" {
+		t.Errorf("moved to %s before the public address had its time", got)
+	}
+	m.Endpoints = []string{"192.168.0.99:40000", "198.51.100.8:40000"}
+	p.SetMembers([]Member{m}, now)
+	if got := p.Peers()[0].Endpoint; got != "192.168.0.99:40000" {
+		t.Errorf("with its candidate gone, tries %s, want the first of the new ones", got)
+	}
+}
+
 func TestMembersWithoutEndpointsGetNoPeer(t *testing.T) {
 	p := NewPaths(atHome)
 	m := bia()

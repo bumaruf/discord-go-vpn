@@ -196,11 +196,11 @@ o handshake direto acontece, o `/32` do membro passa para esse peer e ganha do
 tráfego segue pelo servidor sozinho.
 
 Ao lado de cada membro o app mostra o caminho: **rede local**, **direto (P2P)**
-pela internet ou **pelo servidor** (nos primeiros 30 segundos, **tentando
-direto…**), com a explicação do que isso faz com o ping. O que decide é o
+pela internet ou **pelo servidor** (nos primeiros 30 segundos sem o direto,
+**tentando direto…**), com a explicação do que isso faz com o ping. O que decide é o
 endereço que respondeu, não a cara dele: só é rede local o endereço que o outro
-PC anunciou como seu e que está numa rede em que este PC também está. Uma VPN,
-o CGNAT da operadora ou dois PCs da mesma casa que se encontram pelo endereço
+PC anunciou como seu e que está numa rede em que este PC também está. Uma VPN
+(menos as que imitam uma placa de rede, com adaptador TAP), o CGNAT da operadora ou dois PCs da mesma casa que se encontram pelo endereço
 público do roteador aparecem como direto (P2P).
 
 Jogos que procuram partidas na rede local também funcionam: um broadcast que o
@@ -270,8 +270,8 @@ O Shade é um app de janela, feito com o Wails: o mesmo Go do cliente por baixo
 e uma interface web por cima, no visual do painel. Ele
 mostra, no Início, um interruptor para o túnel do Discord (com RTT, download e
 upload) e um para cada sala. As outras telas mostram as salas, com o mesmo
-interruptor, quem está online, o IP de cada um e se a conexão é direta ou via
-servidor, a criação e a entrada por código, as transferências de arquivos e as
+interruptor, quem está online, o IP de cada um e o caminho até ele (rede local,
+direto ou pelo servidor), a criação e a entrada por código, as transferências de arquivos e as
 configurações. Fica na bandeja ao fechar a janela.
 
 Quem segura a rede é sempre o serviço (Linux ou Windows): o app só conversa com

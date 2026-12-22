@@ -176,7 +176,7 @@ func StatusFrom(s supervisor.Status) Status {
 type RoomsStatus struct {
 	State     roomsupervisor.State `json:"state"`
 	Addresses []string             `json:"addresses,omitempty"`
-	// Paths is how each account is reached. One missing is reached through the server.
+	// Paths is how each account is reached; one missing, through the server.
 	Paths map[string]rooms.PathKind `json:"paths,omitempty"`
 	// DirectPairs lists the transfers whose pair is reached directly.
 	DirectPairs []string `json:"direct_pairs,omitempty"`
