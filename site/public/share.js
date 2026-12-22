@@ -1,6 +1,7 @@
 import {
   answerMAC,
   browserName,
+  contentText,
   diskSink,
   Download,
   formatBytes,
@@ -36,7 +37,7 @@ const endings = {
   cancelled: { title: 'Download cancelado', text: 'O que já tinha baixado foi apagado.', retry: true, outcome: 'cancelado por quem baixa' },
   sender_cancelled: { title: 'Quem enviou encerrou o link', text: 'Peça outro link para baixar o arquivo.', outcome: 'cancelado por quem envia' },
   replaced: { title: 'O link foi aberto em outro lugar', text: 'Só uma página por vez recebe o arquivo.', retry: true, outcome: 'aberto em outro lugar' },
-  file_changed: { title: 'O arquivo mudou no PC de quem enviou', text: 'Peça outro link: este era para o arquivo de antes.', outcome: 'o arquivo mudou' },
+  file_changed: { title: 'O arquivo mudou no PC de quem enviou', text: 'Peça outro link: este era para o que havia antes.', outcome: 'o arquivo mudou' },
   no_path: {
     title: 'Não deu para conectar direto',
     text: 'A sua rede ou a de quem enviou não deixa os dois se conectarem. Outra rede pode resolver, como o Wi-Fi no lugar dos dados do celular.',
@@ -177,12 +178,12 @@ class Visit {
     else this.end('failed')
   }
 
-  #ready({ name, size, connection }) {
+  #ready({ name, size, files, connection }) {
     clearTimeout(this.#timeout)
-    this.#file = { name, size }
-    Object.assign(this.details, { size, connection })
+    this.#file = { name, size, files }
+    Object.assign(this.details, { size, files, connection })
     if (!canWriteToDisk && size > memoryLimit) return this.end('too_large')
-    show('ready', name, `${formatBytes(size)}. Confira se é o que você esperava antes de baixar.`, ['download-button'])
+    show('ready', name, `${contentText(this.#file)}. Confira se é o que você esperava antes de baixar.`, ['download-button'])
   }
 
   /** Runs inside the click, which the picker requires. */
@@ -265,7 +266,7 @@ class Visit {
     this.details.outcome = ending.outcome
     const text =
       how === 'done'
-        ? `${this.#file.name} chegou inteiro${canWriteToDisk ? ' na pasta que você escolheu' : ' e está nos downloads do navegador'}.`
+        ? `${this.#file.name} chegou inteiro${canWriteToDisk ? ' na pasta que você escolheu' : ' e está nos downloads do navegador'}.${this.#file.files ? ' Abra o .zip para tirar os arquivos dele.' : ''}`
         : ending.text
     show(how === 'done' ? 'done' : 'ended', ending.title, text, [...(ending.retry ? ['retry'] : []), 'copy-report'])
     $('hash').querySelector('code').textContent = this.#sha256 ?? ''

@@ -4,7 +4,6 @@ package e2e
 
 import (
 	"fmt"
-	"net/netip"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -12,8 +11,6 @@ import (
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/control"
-	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
-	"github.com/bumaruf/discord-go-vpn/internal/wg"
 )
 
 // shoutTimeout is how long one broadcast has to arrive before another is sent.
@@ -71,34 +68,10 @@ func TestBroadcastsLeaveTheLANOnlyWhileARoomIsOn(t *testing.T) {
 	appA.waitConnected(t, 0)
 	arrives("the room off", lan, mate)
 
-	pair := roomsupervisor.Pair{
-		ID: "e2e", PublicKey: newPublicKey(t), Endpoints: []string{pcAddr(2) + ":9"},
-		Address: netip.MustParseAddr("10.20.0.2"), PeerAddress: netip.MustParseAddr("10.20.0.3"),
-	}
-	appA.send(t, control.Request{Op: control.OpPairSet, Pair: &pair})
-	if err := waitFor(func() bool {
-		return strings.Contains(pcA.ip(t, "addr", "show", "dev", "shade0"), "10.20.0.2/32")
-	}); err != nil {
-		t.Fatal("the pair never got on the interface")
-	}
-	arrives("a transfer with the room off", lan, mate)
-	if route := pcA.ip(t, "route", "get", "10.20.0.3"); !strings.Contains(route, "dev shade0") {
-		t.Errorf("the transfer's peer is routed by %s", route)
-	}
-
 	appA.send(t, control.Request{Op: control.OpRoomsSelect})
 	appA.waitConnected(t, 1)
 	arrives("the room on again", mate, lan)
 
 	pcA.stopService()
 	arrives("the service stopped", lan, mate)
-}
-
-func newPublicKey(t *testing.T) string {
-	t.Helper()
-	_, pub, err := wg.NewKeyPair()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return pub
 }

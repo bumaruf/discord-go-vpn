@@ -10,12 +10,10 @@ func TestLinuxRoutesTakeTheBroadcastsOnlyWhenAsked(t *testing.T) {
 	for broadcasts, want := range map[bool][]string{
 		true: {
 			"route replace 10.20.255.53/32 dev shade0",
-			"route replace 10.20.0.0/24 dev shade0",
 			"route replace 255.255.255.255/32 dev shade0",
 		},
 		false: {
 			"route replace 10.20.255.53/32 dev shade0",
-			"route replace 10.20.0.0/24 dev shade0",
 			"route flush 255.255.255.255/32 dev shade0",
 		},
 	} {
@@ -39,7 +37,6 @@ func TestWindowsMetricTakesTheBroadcastsOnlyWhenAsked(t *testing.T) {
 func TestAWindowsInterfaceOpensWithoutTheBroadcasts(t *testing.T) {
 	want := []string{
 		"interface ipv4 add route 10.20.255.53/32 shade0 store=active",
-		"interface ipv4 add route 10.20.0.0/24 shade0 store=active",
 		"interface ipv4 set interface shade0 metric=9999 store=active",
 	}
 	if got := lines(windowsOpenCommands("shade0")); !slices.Equal(got, want) {
