@@ -68,7 +68,12 @@ const emailLogin = Credentials({
 
     await logoutSession(token)
     if (account.role !== 'admin') throw new NotAnAdmin()
-    return { id: account.id, role: 'admin' as const, name: accountName(account), email: account.email }
+    return {
+      id: account.id,
+      role: 'admin' as const,
+      name: accountName(account),
+      email: account.email,
+    }
   },
 })
 
