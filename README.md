@@ -457,7 +457,8 @@ UDP entre eles bloqueado, como num NAT restrito, a sala continua pelo relay. Com
 duas salas em comum, um dos PCs desliga uma pelo app: ninguém se alcança por
 ela, a outra segue de pé e o outro o vê como "desligado". Continua assim depois
 que o app fecha e abre e que o serviço reinicia, e tudo volta quando ele a
-religa. A
+religa. Um broadcast do PC chega à rede local dele com nenhuma sala ligada, e ao
+outro membro com uma ligada. A
 transferência de arquivos roda entre os apps deles:
 uma pasta chega igual sem que a `wg1` carregue os bytes, também com todas as
 salas de quem envia desligadas, e elas continuam assim; sem caminho direto,
@@ -748,11 +749,11 @@ install.sh             o script de instalação do Linux: baixa a release e a en
 
 ## Limites conhecidos
 
-- **A rede das salas fica com os broadcasts.** Com ela ligada, o que vai para
-  `255.255.255.255` vai para as salas e não para a rede física da casa: a
-  descoberta entre dois PCs da mesma casa (Steam In-Home Streaming, por exemplo)
-  só volta saindo da conta no app. Desligar as salas não basta: a rede continua
-  de pé, vazia.
+- **Uma sala ligada fica com os broadcasts.** Com pelo menos uma sala ligada, o
+  que vai para `255.255.255.255` vai para as salas e não para a rede física da
+  casa: a descoberta entre dois PCs da mesma casa (Steam In-Home Streaming, por
+  exemplo) para. Ela volta quando a pessoa desliga todas as salas, mesmo durante
+  uma transferência de arquivos, e não é afetada numa conta sem salas.
 - **A qualidade depende da saída.** IPs de VPN pública gratuita costumam ser
   compartilhados e saturados; um servidor próprio dá banda dedicada (veja
   [`server/`](server/README.md)).
