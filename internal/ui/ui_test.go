@@ -380,24 +380,26 @@ func TestQuitKeepsTheScreenUntilTheTunnelIsDown(t *testing.T) {
 	}
 }
 
-func pressKey(m Model, key string) Model {
-	var msg tea.KeyPressMsg
+func keyPress(key string) tea.KeyPressMsg {
 	switch key {
 	case "left":
-		msg = tea.KeyPressMsg{Code: tea.KeyLeft}
+		return tea.KeyPressMsg{Code: tea.KeyLeft}
 	case "esc":
-		msg = tea.KeyPressMsg{Code: tea.KeyEscape}
+		return tea.KeyPressMsg{Code: tea.KeyEscape}
 	case "tab":
-		msg = tea.KeyPressMsg{Code: tea.KeyTab}
+		return tea.KeyPressMsg{Code: tea.KeyTab}
 	case "enter":
-		msg = tea.KeyPressMsg{Code: tea.KeyEnter}
+		return tea.KeyPressMsg{Code: tea.KeyEnter}
 	case "backspace":
-		msg = tea.KeyPressMsg{Code: tea.KeyBackspace}
-	default:
-		r := []rune(key)[0]
-		msg = tea.KeyPressMsg{Code: r, Text: key}
+		return tea.KeyPressMsg{Code: tea.KeyBackspace}
+	case "ctrl+c":
+		return tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
 	}
-	next, _ := m.Update(msg)
+	return tea.KeyPressMsg{Code: []rune(key)[0], Text: key}
+}
+
+func pressKey(m Model, key string) Model {
+	next, _ := m.Update(keyPress(key))
 	return next.(Model)
 }
 

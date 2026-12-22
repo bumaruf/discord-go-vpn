@@ -58,6 +58,8 @@ type Options struct {
 	// Detached is a screen on the service's tunnel: quitting closes only the
 	// screen, and the tunnel stays up.
 	Detached bool
+	// Ad announces Shade on the screen; nil says nothing about it.
+	Ad AdMemory
 }
 
 type phase int
@@ -91,6 +93,7 @@ type Model struct {
 
 	frame int
 	theme theme
+	ad    adState
 
 	// asking is set while startup waits for a typed token; tell is why.
 	asking bool
@@ -115,6 +118,7 @@ func New(ctx context.Context, opts Options) Model {
 		answers: make(chan string, 1),
 		theme:   newTheme(true),
 		chart:   chartState{back: -1},
+		ad:      newAdState(opts.Ad),
 	}
 	for i := range m.steps {
 		m.steps[i].state = stepPending
@@ -204,7 +208,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.BackgroundColorMsg:
 		m.theme = newTheme(msg.IsDark())
+		m.ad.back, m.ad.dark = msg.Color, msg.IsDark()
+		m.ad.repaint()
 		return m, nil
+
+	case tea.ColorProfileMsg:
+		m.ad.profile = msg.Profile
+		m.ad.repaint()
+		return m, nil
+
+	case adFrameMsg:
+		cmd := m.advanceAd(msg)
+		return m, cmd
 
 	case frameMsg:
 		m.frame++
@@ -215,7 +230,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.phase = phaseDashboard
 		}
-		return m, frameTick()
+		ad := m.startAdWhenReady()
+		return m, tea.Batch(frameTick(), ad)
 
 	case sampleMsg:
 		if m.sess.Tunnel != nil {
@@ -257,7 +273,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.MouseWheelMsg:
-		if m.phase == phaseDashboard {
+		if m.phase == phaseDashboard && !m.adOnScreen() {
 			m.zoom(msg.Button == tea.MouseWheelUp)
 		}
 		return m, nil
@@ -340,6 +356,10 @@ func (m Model) press(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	if cmd, taken := m.pressAd(key); taken {
+		return m, cmd
+	}
+
 	if m.phase == phaseBoot {
 		switch {
 		case key == "q" || key == "esc":
@@ -396,6 +416,9 @@ func (m *Model) zoom(wider bool) {
 // quit takes the tunnel down with the screen still up: putting Discord back on
 // the normal network takes a moment, and an empty terminal meanwhile looks hung.
 func (m Model) quit() (tea.Model, tea.Cmd) {
+	if m.adOnScreen() {
+		m.opts.Ad.Remember()
+	}
 	if m.opts.Stop != nil {
 		m.opts.Stop()
 	}

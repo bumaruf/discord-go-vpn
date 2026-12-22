@@ -317,6 +317,13 @@ No Windows o WireSock não informa tráfego, então o painel mostra só o RTT.
 | `Tab` | alterna o gráfico entre tráfego e RTT |
 | `←` `→` | percorre o gráfico; `End` volta para agora |
 | `z` | troca a janela do gráfico |
+| `a` / `x` | repete o anúncio do Shade / fecha a faixa dele até a próxima abertura |
+
+A `v1.1.4` anuncia o Shade, a v2: uma animação que passa uma vez, por cima da
+conexão subindo (qualquer tecla pula; `q` sai), e depois uma faixa acima do
+painel. O arquivo `shade-ad-seen`, na pasta de configuração, lembra que ela já
+passou. Numa janela menor que 80×17 e no Linux arm64, que não recebe a v2, nada
+disso aparece.
 
 Como a tela usa o mouse, selecionar texto pede `Shift` enquanto arrasta, na
 maioria dos terminais.
@@ -482,7 +489,10 @@ clientes: para isso precisaria da chave privada, que existe só como secret do C
   serviço e se reabre nela.
 - **Windows:** um `.exe` em execução não pode ser sobrescrito, mas pode ser
   renomeado: o antigo vira `govpn.exe.old`, que a próxima abertura
-  apaga. A versão nova roda como processo filho na mesma janela.
+  apaga. A versão nova roda como processo filho na mesma janela. Já o serviço
+  sai com erro e o Windows o reinicia no arquivo novo em segundos, esperando mais
+  a cada falha. Isso vale da `v1.1.4` em diante: ao se atualizar para ela, o
+  serviço da `v1.1.3` ainda fica parado até o próximo boot.
 - **Android:** fica de fora por enquanto; o APK sai em cada release, mas se
   instala à mão.
 
