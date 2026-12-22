@@ -1,5 +1,6 @@
-// Package sharelink sends a file, or several as one .zip, from this PC to a browser that opens a link, straight from one
-// to the other over WebRTC, which provisiond only introduces. A link serves one download at a time, for as long as Run runs.
+// Package sharelink sends a file, or several as one .zip, from this PC to a browser that opens a
+// link, straight from one to the other over WebRTC, which provisiond only introduces. A link serves
+// one download at a time, for as long as Run runs.
 package sharelink
 
 import (

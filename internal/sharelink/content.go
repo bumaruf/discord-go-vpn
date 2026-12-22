@@ -14,8 +14,8 @@ import (
 )
 
 var (
-	errNothing    = errors.New("não há arquivos para enviar")
-	errNotSharing = errors.New("só dá para enviar arquivos e pastas")
+	errNothing  = errors.New("não há arquivos para enviar")
+	errNotAFile = errors.New("só dá para enviar arquivos e pastas")
 )
 
 // changedError says a file is not the one the link offers anymore.
@@ -65,7 +65,7 @@ func Collect(paths []string) (Content, error) {
 			asItIs = len(paths) == 1
 			err = add(p, name, &sources)
 		default:
-			err = errNotSharing
+			err = errNotAFile
 		}
 		if err != nil {
 			return Content{}, err
@@ -141,7 +141,7 @@ func (c Content) open() (io.ReadCloser, error) {
 		if c.Files == 0 {
 			err = c.sources[0].copyTo(w)
 		} else {
-			err = writeZip(w, c.sources, zipFile)
+			_, err = writeZip(w, c.sources, zipFile)
 		}
 		_ = w.CloseWithError(err)
 	}()

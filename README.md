@@ -185,8 +185,7 @@ A escolha vale nas reconexões e também contra um servidor que ainda não a
 conhece.
 
 A conta tem uma conexão de sala por vez: o PC que a perde para outro espera um
-minuto antes de tomá-la de volta, a não ser que a pessoa mexa nas salas ou
-transfira um arquivo nele.
+minuto antes de tomá-la de volta, a não ser que a pessoa mexa nas salas nele.
 
 Para cada membro online, o cliente cria também um peer direto e tenta os
 endereços dele, 5 s cada: primeiro os da rede local, depois o IP:porta público

@@ -13,6 +13,7 @@ import { Rooms } from './screens/Rooms'
 import { Settings } from './screens/Settings'
 import { restoredScreen, sectionOf } from './screen'
 import { useAppState, useRooms } from './store'
+import { useShareLink } from './useShareLink'
 
 export type Screen =
   | { name: 'home' }
@@ -28,6 +29,8 @@ export function App() {
   const loggedIn = state?.logged_in ?? false
   const roomList = useRooms(loggedIn)
   const { rooms } = roomList
+  // It lives with the app, so leaving the screen loses nothing of it.
+  const shareLink = useShareLink()
   const settled = useSettled(state)
   const [screen, setScreen] = useState<Screen>({ name: 'home' })
   // Outlives the rooms screen, which comes back from another tab on the same room.
@@ -88,7 +91,7 @@ export function App() {
       {section === 'rooms' && (
         <Rooms state={state} list={roomList} settled={settled} screen={screen} last={lastRoom} onShown={setLastRoom} go={setScreen} />
       )}
-      {screen.name === 'transfers' && <Files />}
+      {screen.name === 'transfers' && <Files shareLink={shareLink} />}
       {screen.name === 'settings' && <Settings state={state} rooms={rooms} />}
     </Shell>
   )

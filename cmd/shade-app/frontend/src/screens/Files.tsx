@@ -12,11 +12,11 @@ import { useNow } from '../components/useNow'
 import { formatBytes, sentence } from '../format'
 import { contentText, resultText, resultTitle, shareReport, speed, validUntil, type Sample } from '../shareLink'
 import { useAppState } from '../store'
-import { useShareLink } from '../useShareLink'
+import type { useShareLink } from '../useShareLink'
 
 /** Send files by a link, which whoever receives opens in a browser: drop them, then follow the link. */
-export function Files() {
-  const { link, samples, busy, collecting, error, share, pick, close } = useShareLink()
+export function Files({ shareLink }: { shareLink: ReturnType<typeof useShareLink> }) {
+  const { link, samples, busy, collecting, error, share, pick, close } = shareLink
 
   const body = useRef<HTMLDivElement>(null)
   // The button just pressed goes away with its step: the keyboard stays where the next one is.

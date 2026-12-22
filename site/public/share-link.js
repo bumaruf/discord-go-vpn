@@ -224,9 +224,11 @@ export function formatBytes(bytes) {
   return `${n.toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${units[unit]}`
 }
 
+const fileCount = (n) => `${n.toLocaleString('pt-BR')} ${n === 1 ? 'arquivo' : 'arquivos'}`
+
 /** Under the name: "1,40 GB", or what is in the .zip the app makes of a folder or several files. */
 export const contentText = ({ size, files }) =>
-  files ? `Um .zip com ${files.toLocaleString('pt-BR')} ${files === 1 ? 'arquivo' : 'arquivos'}, ${formatBytes(size)}` : formatBytes(size)
+  files ? `Um .zip com ${fileCount(files)}, ${formatBytes(size)}` : formatBytes(size)
 
 export function formatDuration(seconds) {
   if (seconds < 60) return `${Math.max(1, Math.round(seconds))} s`
@@ -245,7 +247,7 @@ const connections = {
 export function report({ outcome, size, files, received, seconds, connection, browser, publicAddress }) {
   const lines = [['Resultado', outcome]]
   if (size !== undefined) lines.push(['Tamanho', formatBytes(size)])
-  if (files) lines.push(['Conteúdo', `.zip com ${files} ${files === 1 ? 'arquivo' : 'arquivos'}`])
+  if (files) lines.push(['Conteúdo', `.zip com ${fileCount(files)}`])
   if (received && received !== size) lines.push(['Chegou', formatBytes(received)])
   if (received && seconds) lines.push(['Velocidade média', `${formatBytes(received / seconds)}/s`])
   lines.push(['Conexão', Object.hasOwn(connections, connection) ? connections[connection] : 'nenhuma'])

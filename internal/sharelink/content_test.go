@@ -151,7 +151,9 @@ func TestWhatCantBeReadIsSaidBeforeTheLink(t *testing.T) {
 	}
 }
 
-// sparse is a .zip in memory without the large blocks of zeros in it.
+var zeros = make([]byte, 1<<20)
+
+// sparse is a .zip in memory without the blocks of zeros in it.
 type sparse struct {
 	size  int64
 	parts []part
@@ -163,7 +165,7 @@ type part struct {
 }
 
 func (s *sparse) Write(p []byte) (int, error) {
-	if len(p) < 1<<19 {
+	if len(p) < len(zeros) || !bytes.Equal(p, zeros) {
 		s.parts = append(s.parts, part{s.size, bytes.Clone(p)})
 	}
 	s.size += int64(len(p))
@@ -198,8 +200,7 @@ func TestZip64(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var out sparse
-			zeros := make([]byte, 1<<20)
-			err := writeZip(&out, sources, func(w io.Writer, s source) (uint32, error) {
+			_, err := writeZip(&out, sources, func(w io.Writer, s source) (uint32, error) {
 				for left := s.size; left > 0; left -= int64(len(zeros)) {
 					if _, err := w.Write(zeros[:min(left, int64(len(zeros)))]); err != nil {
 						return 0, err
@@ -225,9 +226,18 @@ func TestZip64(t *testing.T) {
 					t.Fatalf("file %d = %s with %d bytes, want %+v", i, f.Name, f.UncompressedSize64, sources[i])
 				}
 			}
-			last := len(sources) - 1
-			if at, err := z.File[last].DataOffset(); err != nil || at >= out.size {
-				t.Errorf("the last file is at %d, %v", at, err)
+			// A reader that takes the bytes in order finds each record as long as the directory says:
+			// past 4 GB, 20 bytes more before a file and 8 more after it.
+			var at int64
+			for i, f := range z.File {
+				local, descriptor := int64(30+len(f.Name)), int64(16)
+				if at >= 1<<32-1 || sources[i].size >= 1<<32-1 {
+					local, descriptor = local+20, descriptor+8
+				}
+				if data, err := f.DataOffset(); err != nil || data != at+local {
+					t.Fatalf("file %d is at %d, %v, want %d", i, data, err, at+local)
+				}
+				at += local + sources[i].size + descriptor
 			}
 		})
 	}

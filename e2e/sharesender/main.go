@@ -70,6 +70,7 @@ func run(first []string) error {
 	client := server.Client()
 	client.Timeout = 20 * time.Second
 	stdin := bufio.NewScanner(os.Stdin)
+	stdin.Buffer(nil, 16<<20) // thousands of paths go in a line
 	paths := first
 	for {
 		linkCtx, cancel := context.WithCancel(ctx)
