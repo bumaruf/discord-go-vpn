@@ -283,6 +283,49 @@ func TestChangesAtOnceKeepEachOther(t *testing.T) {
 	}
 }
 
+// lateStore holds Members once, between a join finding the room and adding the member.
+type lateStore struct {
+	*roomstest.Store
+	mu   sync.Mutex
+	hold func()
+}
+
+func (s *lateStore) Members(ctx context.Context, roomIDs ...string) ([]rooms.Member, error) {
+	s.mu.Lock()
+	hold := s.hold
+	s.hold = nil
+	s.mu.Unlock()
+	if hold != nil {
+		hold()
+	}
+	return s.Store.Members(ctx, roomIDs...)
+}
+
+func TestAJoinUnderWayDoesNotOutliveAKick(t *testing.T) {
+	ctx := context.Background()
+	store := &lateStore{Store: roomstest.New()}
+	svc := rooms.New(rooms.Options{Store: store, Now: time.Now, Random: rand.Reader})
+	x, err := svc.Create(ctx, otavio, "X", 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Join(ctx, lucas, x.Code); err != nil {
+		t.Fatal(err)
+	}
+	kicked := make(chan error, 1)
+	store.hold = func() {
+		go func() { kicked <- svc.Kick(ctx, otavio.ID, x.ID, lucas.ID) }()
+		time.Sleep(50 * time.Millisecond)
+	}
+	_, _ = svc.Join(ctx, lucas, x.Code)
+	if err := <-kicked; err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := svc.Get(ctx, otavio.ID, x.ID); len(got.Members) != 1 {
+		t.Errorf("members after the kick = %+v, want only the owner", got.Members)
+	}
+}
+
 func TestRoomLimitHoldsForCreationsAtOnce(t *testing.T) {
 	ctx := context.Background()
 	svc := newSlowService()

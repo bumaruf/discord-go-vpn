@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
@@ -99,11 +100,29 @@ func (m *Mongo) RoomNameHolder(ctx context.Context, roomName string) (string, er
 	return a.ID, nil
 }
 
+// noNickname is what an account whose nickname was cleared shows as in its rooms, so the name there
+// is its new holder's.
+const noNickname = "Sem apelido"
+
+var errNoRoomNameIndex = errors.New("no unique index on accounts.roomName: run the database setup")
+
 // ClaimRoomNames gives the accounts from before room names were unique theirs, the oldest first.
 // One whose name is taken loses its nickname, so the app asks for another; it returns how many.
+// Without the index it does nothing: it would give two accounts one name, and then the index
+// couldn't be created.
 func (m *Mongo) ClaimRoomNames(ctx context.Context) (cleared int, err error) {
 	ctx, cancel := context.WithTimeout(ctx, claimTimeout)
 	defer cancel()
+	indexes, err := m.db.Collection(accountsCollection).Indexes().ListSpecifications(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if !slices.ContainsFunc(indexes, func(i mongo.IndexSpecification) bool {
+		_, err := i.KeysDocument.LookupErr(fieldRoomName)
+		return err == nil && i.Unique != nil && *i.Unique
+	}) {
+		return 0, errNoRoomNameIndex
+	}
 	cursor, err := m.db.Collection(accountsCollection).Find(ctx,
 		bson.M{fieldRoomName: bson.M{"$exists": false}, fieldNickname: bson.M{"$gt": ""}},
 		options.Find().SetSort(bson.D{{Key: fieldCreatedAt, Value: 1}}))
@@ -118,7 +137,10 @@ func (m *Mongo) ClaimRoomNames(ctx context.Context) (cleared int, err error) {
 		err := m.SetNickname(ctx, d.ID.Hex(), d.Nickname)
 		if errors.Is(err, account.ErrNicknameTaken) {
 			cleared++
-			err = m.updateExisting(ctx, accountsCollection, bson.M{"_id": d.ID}, bson.M{"$set": bson.M{fieldNickname: ""}})
+			// The rooms first: once the account is cleared, a next start doesn't look at it.
+			if err = m.RenameMember(ctx, d.ID.Hex(), noNickname); err == nil {
+				err = m.updateExisting(ctx, accountsCollection, bson.M{"_id": d.ID}, bson.M{"$set": bson.M{fieldNickname: ""}})
+			}
 		}
 		if err != nil {
 			return cleared, err

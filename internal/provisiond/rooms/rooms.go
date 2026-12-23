@@ -274,6 +274,9 @@ func (s *Service) Preview(ctx context.Context, code string) (Preview, error) {
 // Join adds a to the room with this code, at the lowest free host. Joining a room a is
 // already in just returns it.
 func (s *Service) Join(ctx context.Context, a Account, code string) (RoomWithMembers, error) {
+	// A kick changes the code: found by the old one before it, the room would let them back after.
+	s.changing.Lock()
+	defer s.changing.Unlock()
 	room, err := s.store.FindRoomByCode(ctx, NormalizeCode(code))
 	if err != nil {
 		return RoomWithMembers{}, err

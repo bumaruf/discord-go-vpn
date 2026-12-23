@@ -99,6 +99,12 @@ func TestRoomNamesAreClaimedOnceWithDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	accounts := m.db.Collection(accountsCollection)
+	if _, err := accounts.InsertOne(ctx, bson.M{fieldEmail: "z@exemplo.com", fieldNickname: "Zeca", fieldCreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.ClaimRoomNames(ctx); !errors.Is(err, errNoRoomNameIndex) {
+		t.Fatalf("claiming without the index = %v, want errNoRoomNameIndex", err)
+	}
 	// As panel/lib/indexes.ts creates it.
 	if _, err := accounts.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys:    bson.D{{Key: fieldRoomName, Value: 1}},
@@ -112,6 +118,10 @@ func TestRoomNamesAreClaimedOnceWithDatabase(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	rafa, _ := m.FindAccountByEmail(ctx, "b@exemplo.com")
+	if err := m.InsertMember(ctx, rooms.Member{RoomID: "r1", AccountID: rafa.ID, Nickname: "ráfa", Host: 1, JoinedAt: now}); err != nil {
+		t.Fatal(err)
+	}
 	for range 2 {
 		if _, err := m.ClaimRoomNames(ctx); err != nil {
 			t.Fatal(err)
@@ -121,6 +131,9 @@ func TestRoomNamesAreClaimedOnceWithDatabase(t *testing.T) {
 	second, _ := m.FindAccountByEmail(ctx, "b@exemplo.com")
 	if first.Nickname != "Rafa" || second.Nickname != "" {
 		t.Errorf("nicknames %q and %q, want the older account's kept and the other's cleared", first.Nickname, second.Nickname)
+	}
+	if members, err := m.Members(ctx, "r1"); err != nil || len(members) != 1 || members[0].Nickname != noNickname {
+		t.Errorf("the cleared account shows in its room as %+v, %v", members, err)
 	}
 	if err := m.SetNickname(ctx, second.ID, "RAFA"); !errors.Is(err, account.ErrNicknameTaken) {
 		t.Errorf("taking the name again = %v, want ErrNicknameTaken", err)
