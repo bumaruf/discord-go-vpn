@@ -30,6 +30,10 @@ type Peer struct {
 	Direct  bool
 	// Plain has the direct peer carry the room addresses themselves, for a v1 client.
 	Plain bool
+	// Turn changes to have the peer start over, with a handshake to Endpoint right away.
+	// wireguard-go doesn't do it for a new endpoint, and goes quiet when it answered the member's
+	// handshake in the last 5 s, even if the answer was lost on a way that only works from there.
+	Turn int
 }
 
 type Config struct {
@@ -104,6 +108,10 @@ func uapiDelta(prev, next Config, resolve func(string) (string, error)) (string,
 		if err != nil {
 			return "", fmt.Errorf("chave do peer: %w", err)
 		}
+		if existed && was.Turn != p.Turn {
+			fmt.Fprintf(&b, "public_key=%s\nremove=true\n", key)
+			existed = false
+		}
 		fmt.Fprintf(&b, "public_key=%s\n", key)
 		if p.Endpoint != "" && (!existed || was.Endpoint != p.Endpoint) {
 			endpoint, err := resolve(p.Endpoint)
@@ -139,7 +147,7 @@ func uapiDelta(prev, next Config, resolve func(string) (string, error)) (string,
 }
 
 func samePeer(a, b Peer) bool {
-	return a.Endpoint == b.Endpoint && slices.Equal(a.AllowedIPs, b.AllowedIPs)
+	return a.Endpoint == b.Endpoint && a.Turn == b.Turn && slices.Equal(a.AllowedIPs, b.AllowedIPs)
 }
 
 // addressDelta says which addresses to add and remove to go from prev to next.

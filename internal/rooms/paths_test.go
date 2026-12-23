@@ -44,6 +44,7 @@ const tick = 500 * time.Millisecond
 
 func meet(t *testing.T) *friend {
 	f := &friend{t: t, p: NewPaths(atHome), now: t0}
+	f.p.spread = func() time.Duration { return 0 }
 	f.p.SetMembers([]Member{bia()}, t0)
 	return f
 }
@@ -130,6 +131,63 @@ func TestUndecidedMembersCycleTheirCandidates(t *testing.T) {
 	}
 	if f.probes != 0 {
 		t.Errorf("%d probes to a member with no session", f.probes)
+	}
+}
+
+func TestATurnWithoutASessionStartsTheHandshakeOver(t *testing.T) {
+	turn := func(f *friend) int { return f.p.Peers()[0].Turn }
+	f := meet(t)
+	f.run(3*candidateTime + tick)
+	if got := turn(f); got != 3 {
+		t.Errorf("%d handshakes started over in 3 turns", got)
+	}
+
+	// An only candidate has turns too: its handshakes may have crossed the member's.
+	only := meet(t)
+	alone := bia()
+	alone.Endpoints = alone.Endpoints[1:]
+	only.p.SetMembers([]Member{alone}, t0)
+	only.run(3*candidateTime + tick)
+	if got := turn(only); got != 3 {
+		t.Errorf("%d handshakes started over in 3 turns of an only candidate", got)
+	}
+
+	// The member may not have the session this device sees; a v1 client takes a while to show.
+	f = meet(t)
+	f.mute = true
+	f.shake("198.51.100.7:40000")
+	f.run(unprovenAfter)
+	if got := turn(f); got != 0 {
+		t.Errorf("a session of %s started over %d times", unprovenAfter, got)
+	}
+	f.run(candidateTime + tick)
+	if turn(f) == 0 {
+		t.Error("a session that never brought an answer was kept")
+	}
+}
+
+func TestALostPathKeepsItsSession(t *testing.T) {
+	f := meetDirect(t)
+	f.mute = true
+	f.until(false, 10*time.Second)
+	f.run(time.Minute)
+	if got := f.p.Peers()[0].Turn; got != 0 {
+		t.Errorf("the handshake started over %d times on a path that comes back by itself", got)
+	}
+}
+
+func TestEachTurnLastsSomethingElse(t *testing.T) {
+	p := NewPaths(atHome)
+	drawn := map[time.Duration]bool{}
+	for range 100 {
+		d := p.spread()
+		if d < 0 || d >= candidateSpread {
+			t.Fatalf("a turn lasts %s more", d)
+		}
+		drawn[d] = true
+	}
+	if len(drawn) < 2 {
+		t.Error("every turn lasts the same")
 	}
 }
 
