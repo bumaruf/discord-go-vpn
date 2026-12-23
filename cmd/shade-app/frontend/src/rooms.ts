@@ -136,6 +136,10 @@ export function roomConnection(room: Room, state: State): { state: RoomSwitchSta
       return { state: 'on', text: 'Conectada', detail: mix || 'Ninguém mais online agora' }
     }
     case 'off': {
+      if (serviceDown(state))
+        return turnedOff(room, state)
+          ? { state: 'off', text: 'Desligada', detail: 'Só liga com o serviço do Shade' }
+          : { state: 'off', text: 'Fora do ar', detail: 'Volta junto com o serviço do Shade' }
       const online = others.map((m) => m.nickname)
       return {
         state: 'off',

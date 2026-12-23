@@ -37,6 +37,12 @@ export default {
   'error-long': home(discord({ error: reason })),
   service: home({ discord: discordOff, network: { state: 'no_service' }, service_stopped: true }),
   'service-missing': home({ discord: discordOff, network: { state: 'no_service' } }),
+  'left-in-tunnel': home(discord({ left_in_tunnel: true })),
+  'left-in-tunnel-failed': home(discord({ left_in_tunnel: true, error: reason })),
+  'service-lost': home({ discord: { ...discordOff, left_in_tunnel: true }, network: { state: 'no_service' } }, {}, () =>
+    // The notice about the service waits to see whether it comes back.
+    new Promise((shown) => setTimeout(shown, 5000)),
+  ),
   connecting: home(discord(starting)),
   'connecting-step': home(discord({ ...starting, progress: 'Instalando o WireSock…' })),
   reconnecting: home(discord({ phase: 'running', label: 'reconectando', tunneled: true, error: reason })),

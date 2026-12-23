@@ -54,6 +54,10 @@ const lines = {
   off: 'Desligado. O Discord está na rede normal.',
   stopping: 'Desligando… o Discord volta para a rede normal.',
   connecting: 'Conectando… abrindo o túnel e reabrindo o Discord dentro dele.',
+  noService: 'Sem o serviço do Shade, o túnel do Discord não liga.',
+  leftInTunnel:
+    'O Discord estava no túnel e pode estar sem internet. Se o serviço não voltar, feche o Discord por completo, também na bandeja, e abra de novo.',
+  reopen: 'O Discord pode estar sem internet: feche-o por completo, também na bandeja, e abra de novo.',
 }
 
 /** The tunnel as the card shows it; callError is why the last click failed. */
@@ -62,11 +66,13 @@ export function tunnelStatus(
   { ask = null, callError = '', now = Date.now() }: { ask?: TunnelAsk | null; callError?: string; now?: number } = {},
 ): TunnelStatus {
   const at = (kind: TunnelKind, line: string, failed = false) => ({ kind, line, failed })
-  if (serviceDown(state)) return at('off', lines.off)
+  if (serviceDown(state)) return at('off', state.discord.left_in_tunnel ? lines.leftInTunnel : lines.noService)
   if (ask) return ask.on ? at('connecting', lines.connecting) : at('stopping', lines.stopping)
   if (phaseOf(state) === 'idle') {
     const why = callError || state.discord.error
-    return why ? at('failed', `Não ligou: ${withFullStop(why)}`, true) : at('off', lines.off)
+    const left = state.discord.left_in_tunnel
+    if (why) return at('failed', [`Não ligou: ${withFullStop(why)}`, left && lines.reopen].filter(Boolean).join(' '), true)
+    return at('off', left ? `Desligado. ${lines.reopen}` : lines.off)
   }
   const running = runningStatus(state.discord, now)
   return callError ? at(running.kind, `Não deu certo: ${withFullStop(callError)}`, true) : at(running.kind, running.line)
@@ -86,6 +92,8 @@ function runningStatus(d: Discord, now: number): { kind: TunnelKind; line: strin
   if (d.label === 'desligado') return { kind: 'stopping', line: lines.stopping }
   // The error of the last attempt outlives it, so the line stays put while the service tries again.
   if (d.error && d.tunneled) return { kind: 'reconnecting', line: `Reconectando… ${sentence(d.error)}` }
+  if (d.error && d.left_in_tunnel)
+    return { kind: 'outside', line: `O app segue tentando. ${lines.reopen} Motivo: ${withFullStop(d.error)}` }
   if (d.error)
     return { kind: 'outside', line: `O Discord está na rede normal, e o app segue tentando. Motivo: ${withFullStop(d.error)}` }
   return { kind: 'connecting', line: d.progress || lines.connecting }

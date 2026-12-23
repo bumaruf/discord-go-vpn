@@ -35,7 +35,8 @@ export function DiscordCard({ state, tunnel, turn }: { state: State; tunnel: Tun
       className={cn(
         'relative flex min-h-[108px] shrink-0 items-center gap-4 rounded-2xl border bg-card py-1.5 pr-3 pl-[18px] transition-[border-color,box-shadow,opacity] duration-320 ease-out-soft',
         looks[look],
-        locked && 'locked',
+        // Dimmed, what to do about a Discord without internet would be hard to read.
+        locked && !state.discord.left_in_tunnel && 'locked',
       )}
     >
       {/* Its own layer, since a gradient doesn't fade in. */}

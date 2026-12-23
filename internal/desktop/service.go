@@ -57,6 +57,12 @@ type Discord struct {
 	Metered bool    `json:"metered"`
 	Down    float64 `json:"down"`
 	Up      float64 `json:"up"`
+
+	// LeftInTunnel says the service went away with Discord in its tunnel and hasn't reopened it
+	// since. Nobody knows whether Discord has a network: on Linux its namespace outlives the
+	// service without one, while on Windows WireSock's filter goes with the service.
+	LeftInTunnel   bool `json:"left_in_tunnel"`
+	openingDiscord bool
 }
 
 // meter turns the service's counters into rates.
@@ -114,7 +120,9 @@ func (a *App) followService(ctx context.Context) {
 		a.serviceStopped = stopped && stoppedBefore
 		stoppedBefore = stopped
 		a.network = Network{State: NetworkNoService}
-		a.discord = Discord{Phase: control.PhaseIdle, Label: statustext.StateLabel(supervisor.StateStopped)}
+		left := a.discord.LeftInTunnel || a.discord.Tunneled || a.discord.openingDiscord
+		a.discord = idleDiscord("")
+		a.discord.LeftInTunnel = left
 		a.connectSent, a.discordRestored = false, false
 		a.updateChannel = control.UpdateChannel{}
 		a.mu.Unlock()
@@ -166,7 +174,11 @@ func (a *App) listen(conn *control.Conn) {
 				// was turned off had dropped.
 				reason = a.discord.Error
 			}
+			// A tunnel that ran and ended reopened Discord outside, and one still running says where
+			// it is; a start that failed before the tunnel never touched it.
+			left := a.discord.LeftInTunnel && a.discord.Phase != control.PhaseRunning && ev.Hello.Phase != control.PhaseRunning
 			a.discord = idleDiscord(reason)
+			a.discord.LeftInTunnel = left
 			a.discord.Phase, a.discord.Label = ev.Hello.Phase, phaseLabel(ev.Hello.Phase)
 			a.tokenInService = ev.Hello.SavedConnectionToken
 			a.updateChannel.Channel = ev.Hello.UpdateChannel
@@ -185,9 +197,11 @@ func (a *App) listen(conn *control.Conn) {
 		case ev.Session != nil:
 			a.mu.Lock()
 			if ev.Session.Error != "" {
+				left := a.discord.LeftInTunnel
 				a.discord = idleDiscord(ev.Session.Error)
+				a.discord.LeftInTunnel = left
 				a.connectSent = false
-			} else {
+			} else if ev.Session.Restart == "" {
 				a.discord.Phase = control.PhaseRunning
 			}
 			a.mu.Unlock()
@@ -276,7 +290,8 @@ func discordFrom(prev Discord, st control.Status) Discord {
 		d.Phase = control.PhaseRunning
 	}
 	d.Label, d.Healthy = statustext.StateLabel(st.State), st.State == supervisor.StateHealthy
-	d.Tunneled, d.Progress = st.DiscordTunneled, st.Progress
+	d.Tunneled, d.openingDiscord, d.Progress = st.DiscordTunneled, st.OpeningDiscord, st.Progress
+	d.LeftInTunnel = d.LeftInTunnel && !d.Tunneled
 	d.Error, d.Warning = st.LastError, st.Warning
 	d.Since = ""
 	if !st.Since.IsZero() {
