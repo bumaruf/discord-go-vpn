@@ -135,15 +135,15 @@ func TestAnUpdateWaitsForDiscordInTheTunnel(t *testing.T) {
 // A game between two pcs holds one's update; when it ends the pc updates, and its app brings the
 // rooms back.
 func TestAnUpdateWaitsForTheGameBetweenPCs(t *testing.T) {
-	iris, nina := signUp(t, "iris@e2e.test"), signUp(t, "nina@e2e.test")
-	joinRoom(t, iris, nina)
+	olivia, otto := signUpOn(t, roomsAPI, "olivia@e2e.test"), signUpOn(t, roomsAPI, "otto@e2e.test")
+	joinRoom(t, olivia, otto)
 	release := fastRelease(t)
 	bin := buildRelease(t, release, "v9.5.0")
 	next := buildRelease(t, release, "v9.5.1")
 	release.publish(t, "latest", "v9.5.0", bin)
 
 	pcA, pcB := startPCFrom(t, 1, bin), startPC(t, 2)
-	appA, appB := pcA.app(t, iris, "open"), pcB.app(t, nina, "open")
+	appA, appB := pcA.app(t, olivia, "open"), pcB.app(t, otto, "open")
 	appA.waitOutput(t, "open")
 	appB.waitOutput(t, "open")
 	service := pcA.dial(t)
