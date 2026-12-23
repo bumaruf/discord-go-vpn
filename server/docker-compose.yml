@@ -67,6 +67,8 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       MAIL_FROM: ${MAIL_FROM:-}
       LEGACY_CUTOFF: ${LEGACY_CUTOFF:-}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      PROVISIOND_TAG: ${PROVISIOND_TAG:-}
 
     volumes:
       - wg-data:/etc/wireguard

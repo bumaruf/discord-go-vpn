@@ -37,6 +37,8 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       MAIL_FROM: ${MAIL_FROM:-}
       LEGACY_CUTOFF: ${LEGACY_CUTOFF:-}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      PROVISIOND_TAG: ${PROVISIOND_TAG:-}
       # Must match the address of the host's wg0.
       WG_SUBNET: ${WG_SUBNET:-}
 

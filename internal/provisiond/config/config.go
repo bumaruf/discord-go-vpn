@@ -37,6 +37,13 @@ type Config struct {
 	// LegacyCutoff is when dgv1_ connection tokens stop connecting, as a date or an RFC 3339 time;
 	// empty keeps them connecting.
 	LegacyCutoff string
+
+	// SentryDSN is where the error reports go; empty sends none.
+	SentryDSN string
+	// SentryEnvironment tells the preview server from production, the default.
+	SentryEnvironment string
+	// Release is the commit deployed.
+	Release string
 }
 
 // Load is the only reader of the environment.
@@ -54,6 +61,10 @@ func Load() Config {
 		AppURL:        os.Getenv("APP_URL"),
 		AdminEmails:   splitList(os.Getenv("ADMIN_EMAILS")),
 		LegacyCutoff:  os.Getenv("LEGACY_CUTOFF"),
+
+		SentryDSN:         os.Getenv("SENTRY_DSN"),
+		SentryEnvironment: os.Getenv("SENTRY_ENVIRONMENT"),
+		Release:           os.Getenv("PROVISIOND_TAG"),
 	}
 }
 

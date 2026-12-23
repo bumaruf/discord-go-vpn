@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bumaruf/discord-go-vpn/internal/errorreport"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/auth"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/config"
@@ -107,6 +108,7 @@ type Options struct {
 	Endpoint        string
 	DNS             string
 	PublicKey       string
+	Reports         *errorreport.Reporter // nil reports nothing
 }
 
 // New returns the handler of every provisiond route.
@@ -146,7 +148,7 @@ func New(o Options) http.Handler {
 		links:      o.Links,
 		linkOffers: windowLimiter{max: linkOffersPerVisitor, window: linkOfferWindow},
 	}
-	return s.routes()
+	return reportPanics(o.Reports, s.routes())
 }
 
 func (s *server) routes() http.Handler {
@@ -155,6 +157,8 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("POST /renew", s.handleRenew)
 	mux.HandleFunc("POST /release", s.handleRelease)
 	mux.HandleFunc("GET /health", s.handleHealth)
+	// Caddy publishes only /v2 and /admin; this is what the uptime monitor asks.
+	mux.HandleFunc("GET /v2/health", s.handleHealth)
 	stream := live.NewHandler(s.config.LiveSecret, s.config.PanelOrigin, s.now, s.collector, s.hub)
 	requireLiveSecret := requireSecret(s.config.LiveSecret, "o stream não está habilitado neste servidor")
 	handleGroup(mux, func(next http.Handler) http.Handler { return requireLiveSecret(stream.AllowPanelOrigin(next)) }, map[string]http.Handler{

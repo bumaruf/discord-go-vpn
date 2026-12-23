@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/tls"
@@ -16,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/bumaruf/discord-go-vpn/internal/errorreport"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/auth"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/config"
@@ -36,6 +38,8 @@ import (
 const (
 	shutdownTimeout = 10 * time.Second // for the requests in flight
 	closeTimeout    = 10 * time.Second // for the queued metric writes and the database
+	// fatalReportTimeout is how long a start that failed waits to tell why.
+	fatalReportTimeout = 5 * time.Second
 )
 
 func main() {
@@ -49,6 +53,8 @@ func main() {
 		maxActive = flag.Int("max", 50, "maximum simultaneous leases")
 		leases    = flag.String("leases", "/etc/wireguard/leases.json", "file that carries the leases across a restart")
 
+		reportsDir = flag.String("error-reports", "/etc/wireguard/error-reports", "folder that keeps the error reports until they are sent")
+
 		roomsIface    = flag.String("rooms-interface", "wg1", "WireGuard interface of the rooms; rooms are off when it is empty or missing")
 		roomsEndpoint = flag.String("rooms-endpoint", "", "public address (ip:port) of the rooms interface")
 		roomsFile     = flag.String("rooms-connections", "/etc/wireguard/rooms.json", "file that carries the room connections across a restart")
@@ -56,6 +62,18 @@ func main() {
 	flag.Parse()
 
 	cfg := config.Load()
+	reports := errorreport.New(errorreport.Options{
+		DSN: cfg.SentryDSN, Environment: cmp.Or(cfg.SentryEnvironment, "production"), Release: cmp.Or(cfg.Release, "unknown"),
+		Process: "provisiond", Dir: *reportsDir,
+	})
+	reports.CatchCrashes()
+	fatal := func(step string, err error, format string, args ...any) {
+		reports.Report(errorreport.ServerStart, step, err)
+		ctx, cancel := context.WithTimeout(context.Background(), fatalReportTimeout)
+		reports.Flush(ctx)
+		cancel()
+		log.Fatalf(format, args...)
+	}
 	if cfg.MongoURI == "" {
 		log.Fatal("set MONGODB_URI: the invites that authorize the clients live in the database")
 	}
@@ -65,28 +83,28 @@ func main() {
 
 	subnet, err := cfg.WGSubnetPrefix()
 	if err != nil {
-		log.Fatal(err)
+		fatal("settings", err, "%v", err)
 	}
 	legacyCutoff, err := cfg.LegacyCutoffTime()
 	if err != nil {
-		log.Fatal(err)
+		fatal("settings", err, "%v", err)
 	}
 
 	wg := wireguard.NewCLI(*iface)
 	pub, err := wg.PublicKey()
 	if err != nil {
-		log.Fatalf("reading the public key of %s: %v", *iface, err)
+		fatal("wireguard", err, "reading the public key of %s: %v", *iface, err)
 	}
 
 	registry := lease.NewRegistry(wg, subnet, time.Now, *maxActive)
 	registry.EndInvitesAt(legacyCutoff)
 
 	if err := tlscert.Ensure(*certFile, *keyFile); err != nil {
-		log.Fatalf("preparing the certificate: %v", err)
+		fatal("certificate", err, "preparing the certificate: %v", err)
 	}
 	fingerprint, err := tlscert.Fingerprint(*certFile)
 	if err != nil {
-		log.Fatalf("reading the certificate: %v", err)
+		fatal("certificate", err, "reading the certificate: %v", err)
 	}
 
 	// Before the reaper and the routes, so no renewal meets a registry still empty.
@@ -105,16 +123,18 @@ func main() {
 	// saved token; exiting lets Compose retry while clients only see the server down.
 	db, err := store.Open(ctx, cfg)
 	if err != nil {
-		log.Fatalf("opening the database: %v", err)
+		fatal("database", err, "opening the database: %v", err)
 	}
 	writer := store.NewWriter(db)
+	writer.ReportTo(reports)
 	hub := live.NewHub()
 	collector := metrics.NewCollector(wg, registry, writer, time.Now, hub.Publish)
 	collector.Resume(restored)
+	collector.ReportTo(reports)
 	authenticator := auth.NewAuthenticator(db, time.Now)
 	accounts := account.New(account.Options{
 		Store:       db,
-		Mail:        mailSender(cfg),
+		Mail:        mail.Reported{Sender: mailSender(cfg), Reports: reports},
 		Now:         time.Now,
 		Random:      rand.Reader,
 		AppURL:      cfg.AppURL,
@@ -130,7 +150,7 @@ func main() {
 	limits := settings.New(adminData(db), time.Now)
 	roomEvents := rooms.NewBroker()
 	roomsService, roomConns, roomsPub := openRooms(db, limits, roomEvents, *roomsIface, *roomsEndpoint, *roomsFile)
-	background := []func(context.Context){collector.Run}
+	background := []func(context.Context){collector.Run, reports.Run}
 	saveLeases := func() error { return registry.Save(*leases) }
 	if roomConns != nil {
 		background = append(background, roomConns.Run)
@@ -168,6 +188,7 @@ func main() {
 			Endpoint:        *endpoint,
 			DNS:             *dns,
 			PublicKey:       pub,
+			Reports:         reports,
 		}),
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 15 * time.Second,
@@ -186,7 +207,7 @@ func main() {
 		db:              db,
 	}
 	if err := svc.run(ctx); err != nil {
-		log.Fatal(err)
+		fatal("serve", err, "%v", err)
 	}
 	log.Print("provisiond stopped")
 }

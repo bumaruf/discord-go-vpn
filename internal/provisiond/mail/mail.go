@@ -10,6 +10,8 @@ import (
 	"log"
 	"net/http"
 	"time"
+
+	"github.com/bumaruf/discord-go-vpn/internal/errorreport"
 )
 
 type Message struct {
@@ -72,9 +74,33 @@ func (r Resend) Send(ctx context.Context, m Message) error {
 	defer res.Body.Close()
 	if res.StatusCode/100 != 2 {
 		detail, _ := io.ReadAll(io.LimitReader(res.Body, 512))
-		return fmt.Errorf("resend answered %d: %s", res.StatusCode, bytes.TrimSpace(detail))
+		return &refusal{status: res.StatusCode, detail: string(bytes.TrimSpace(detail))}
 	}
 	return nil
+}
+
+type refusal struct {
+	status int
+	detail string
+}
+
+func (r *refusal) Error() string { return fmt.Sprintf("resend answered %d: %s", r.status, r.detail) }
+
+func (r *refusal) ReportCause() string { return fmt.Sprintf("http %d", r.status) }
+
+// Reported reports the emails that don't leave: without them nobody signs in.
+type Reported struct {
+	Sender
+	Reports *errorreport.Reporter
+}
+
+func (s Reported) Send(ctx context.Context, m Message) error {
+	err := s.Sender.Send(ctx, m)
+	// A request that ended is a person who gave up waiting.
+	if err != nil && ctx.Err() == nil {
+		s.Reports.Report(errorreport.LoginEmail, "send", err)
+	}
+	return err
 }
 
 // Log writes the message to the log instead of sending it, for a server without RESEND_API_KEY.
