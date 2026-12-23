@@ -27,13 +27,27 @@ var sessionFile sync.Mutex
 func saveSession(s apiclient.Session) error {
 	sessionFile.Lock()
 	defer sessionFile.Unlock()
-	return apiclient.SaveSession(s)
+	if err := apiclient.SaveSession(s); err != nil {
+		return err
+	}
+	clearRefusal()
+	return nil
 }
 
 func forgetSession() {
 	sessionFile.Lock()
 	defer sessionFile.Unlock()
 	apiclient.ForgetSession()
+}
+
+// forgetRefusedSession forgets the session the server refused, unless another replaced it.
+func forgetRefusedSession(token, why string) {
+	sessionFile.Lock()
+	defer sessionFile.Unlock()
+	if now, ok := apiclient.LoadSession(); ok && now.Token == token {
+		apiclient.ForgetSession()
+		saveRefusal(why)
+	}
 }
 
 func translated(err error) error {
@@ -180,21 +194,21 @@ func Logout() {
 	forgetSession()
 }
 
-// ConnectAccount runs Discord's tunnel with the signed-in account instead of a
+// connectAccount runs Discord's tunnel with the signed-in account instead of a
 // connection token. A session the server refused is forgotten.
-func ConnectAccount(label string, host Host) (*Session, error) {
+func connectAccount(label string, host Host) (*Session, error) {
 	sess, ok := apiclient.LoadSession()
 	if !ok {
-		return nil, errors.New("entre na sua conta primeiro")
+		return nil, errNoAccess
 	}
 	prov := profile.Provisioning{Server: sess.Server, Session: sess.Token, Label: label}
 	source, err := profile.Open("", prov)
 	if why := profile.SessionRefusal(err); why != nil {
-		forgetSession()
+		forgetRefusedSession(sess.Token, why.Error())
 		return nil, why
 	}
 	// Any other failure leaves the supervisor retrying, as with a token.
-	s := &Session{label: label, server: hostOf(sess.Server)}
+	s := &Session{label: label, server: hostOf(sess.Server), account: sess.Token}
 	s.start(supervisor.Options{Provision: prov, Source: source}, host, profile.LeaseOrigin)
 	return s, nil
 }

@@ -25,9 +25,12 @@ type fakeHost struct {
 	established []string
 	updates     []*Status
 	changed     chan struct{}
+	refused     chan string
 }
 
-func newFakeHost() *fakeHost { return &fakeHost{changed: make(chan struct{}, 64)} }
+func newFakeHost() *fakeHost {
+	return &fakeHost{changed: make(chan struct{}, 64), refused: make(chan string, 4)}
+}
 
 func (h *fakeHost) Establish(addresses, routes, dns string, mtu int) (int, error) {
 	h.mu.Lock()
@@ -37,6 +40,8 @@ func (h *fakeHost) Establish(addresses, routes, dns string, mtu int) (int, error
 }
 
 func (h *fakeHost) OpenDiscord() {}
+
+func (h *fakeHost) Refused(reason string) { h.refused <- reason }
 
 func (h *fakeHost) Update(s *Status) {
 	h.mu.Lock()
@@ -99,9 +104,9 @@ func TestConnectRefusedForgetsToken(t *testing.T) {
 	}
 	p.LeaseStatus = http.StatusUnauthorized
 
-	s, err := Connect(token, "Pixel 8", newFakeHost())
+	s, err := connectToken(token, "Pixel 8", newFakeHost())
 	if s != nil || err == nil || err.Error() != connectiontoken.RefusedHelp {
-		t.Fatalf("Connect = (%v, %v), want RefusedHelp", s, err)
+		t.Fatalf("connectToken = (%v, %v), want RefusedHelp", s, err)
 	}
 	if SavedToken() != "" {
 		t.Error("a refused token stayed saved")
@@ -113,9 +118,9 @@ func TestConnectRunsSupervisorOnValidationLease(t *testing.T) {
 	token := tokenFor(p)
 	host := newFakeHost()
 
-	s, err := Connect(token, "Pixel 8", host)
+	s, err := connectToken(token, "Pixel 8", host)
 	if err != nil {
-		t.Fatalf("Connect: %v", err)
+		t.Fatalf("connectToken: %v", err)
 	}
 	if SavedToken() != token {
 		t.Error("an accepted token was not saved")
@@ -156,23 +161,12 @@ func TestHostAdapterJoinsLists(t *testing.T) {
 
 func TestConnectFile(t *testing.T) {
 	setup(t)
-	path := filepath.Join(t.TempDir(), "casa.conf")
-	conf := `[Interface]
-PrivateKey = yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=
-Address = 10.2.0.2/32
-
-[Peer]
-PublicKey = xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=
-Endpoint = 127.0.0.1:51820
-`
-	if err := os.WriteFile(path, []byte(conf), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	path := writeConf(t)
 	host := newFakeHost()
 
-	s, err := ConnectFile(path, host)
+	s, err := connectFile(path, host)
 	if err != nil {
-		t.Fatalf("ConnectFile: %v", err)
+		t.Fatalf("connectFile: %v", err)
 	}
 	st := host.waitFor(t, func(s *Status) bool { return s.State == StateDegraded })
 	s.Stop()
@@ -183,8 +177,8 @@ Endpoint = 127.0.0.1:51820
 
 func TestConnectFileReportsBrokenConf(t *testing.T) {
 	setup(t)
-	if _, err := ConnectFile(filepath.Join(t.TempDir(), "missing.conf"), newFakeHost()); err == nil {
-		t.Error("ConnectFile succeeded without a file")
+	if _, err := connectFile(filepath.Join(t.TempDir(), "missing.conf"), newFakeHost()); err == nil {
+		t.Error("connectFile succeeded without a file")
 	}
 }
 
@@ -213,7 +207,7 @@ func TestConnectAccountSaysWhyTheSessionWasRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err := ConnectAccount("Pixel", newFakeHost())
+	_, err := connectAccount("Pixel", newFakeHost())
 	if err == nil || err.Error() != "esta conta está suspensa" {
 		t.Errorf("err = %v, want the server's reason", err)
 	}

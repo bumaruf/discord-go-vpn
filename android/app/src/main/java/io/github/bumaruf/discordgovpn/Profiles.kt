@@ -8,17 +8,14 @@ import android.provider.Settings
 import io.github.bumaruf.discordgovpn.mobile.Mobile
 import java.io.File
 
-/**
- * Where access comes from, as on the desktop: a .conf wins when there is one, otherwise
- * the saved connection token, which the Go side keeps in the app's files.
- */
+/** The imported .conf and the phone's name. Go keeps the account and the token, and chooses among the three. */
 object Profiles {
     private fun dir(context: Context) = File(context.filesDir, "profiles")
 
     fun conf(context: Context): File? =
         dir(context).listFiles { f -> f.name.endsWith(".conf") }?.firstOrNull()
 
-    fun hasAny(context: Context) = conf(context) != null || Mobile.savedToken().isNotEmpty()
+    fun hasAny(context: Context) = Mobile.hasAccess(conf(context)?.path.orEmpty())
 
     /** Copies a picked .conf in, replacing any other; false when it can't be read. */
     fun importConf(context: Context, uri: Uri): Boolean {

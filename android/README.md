@@ -85,7 +85,7 @@ O app precisa do Android 8 ou mais novo e do Discord instalado.
 | **conectado** | o Discord está dentro do túnel |
 | **reconectando** | a conexão caiu e o app está tentando de novo; **Tentar agora** pula a espera |
 | **sem túnel** | 3 falhas seguidas: o Discord voltou para a rede normal enquanto o app continua tentando |
-| **parado** | desconectado; **Conectar** usa o token ou o `.conf` salvo |
+| **parado** | desconectado; **Conectar** usa o `.conf`, a conta ou o token salvo, nessa ordem |
 
 Se o servidor recusar o token ou parar de responder, a tela pede um token novo,
 como a tela do desktop.
@@ -110,10 +110,15 @@ traz os botões **Tentar agora** e **Desconectar**.
 
 **Bloco rápido:** o bloco **Shade**, que você adiciona nas configurações
 rápidas, liga e desliga o túnel sem abrir o app. Quando o Android exige a tela
-(permissão de VPN, token faltando), o bloco abre o app.
+(permissão de VPN, nenhuma conta, token ou `.conf`), o bloco abre o app. Se o
+servidor recusar a conta (sessão vencida, conta suspensa), o app para de tentar,
+e o bloco o abre com o motivo: na hora, se a recusa vier logo depois do toque e
+com as configurações rápidas abertas, ou no toque seguinte.
 
 **VPN sempre ativa:** dá para ativar o app em *Configurações › Rede › VPN* como
-VPN sempre ativa; o Android então sobe o túnel sozinho.
+VPN sempre ativa; o Android então sobe o túnel sozinho, também depois de
+reiniciar e desbloquear o celular, com a mesma conta, token ou `.conf` do botão
+**Conectar**. Sem isso ativado, nada sobe sozinho ao reiniciar.
 
 ## Compilando
 

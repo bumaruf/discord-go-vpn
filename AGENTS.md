@@ -58,8 +58,8 @@ The client has no terminal screen: one executable is the window and, through `se
 
 ## Android
 
-- `mobile/` is the gomobile-bound API: `Connect`/`ConnectFile` start the desktop's `supervisor` with `internal/transport/vpnservice` and a no-op `RestartDiscord`. gomobile binds only basic types: lists cross as comma-separated strings, errors carry already-translated text. `gobind -lang=java ./mobile` checks a signature change without the NDK.
-- `android/` only draws and owns the VPN: `TunnelService` implements the Go `Host` and is the only writer of `Tunnel`. The VPN allows only `com.discord`, so the app's own sockets stay outside it. The owner decided the phone gets no rooms: only Discord's tunnel, leased with a token, a `.conf` or the account. The theme copies `panel/app/globals.css` tokens; keep them in step.
+- `mobile/` is the gomobile-bound API: `Connect` chooses the access (`chooseAccess`: `.conf`, typed token, account, saved token; `HasAccess` tells the tile and the screen) and starts the desktop's `supervisor` with `internal/transport/vpnservice` and a no-op `RestartDiscord`. gomobile binds only basic types: lists cross as comma-separated strings, errors carry already-translated text. `gobind -lang=java ./mobile` checks a signature change without the NDK.
+- `android/` only draws and owns the VPN: `TunnelService` implements the Go `Host` and is the only writer of `Tunnel`'s status and session. The VPN allows only `com.discord`, so the app's own sockets stay outside it. The owner decided the phone gets no rooms: only Discord's tunnel, leased with a token, a `.conf` or the account. The theme copies `panel/app/globals.css` tokens; keep them in step.
 - `android` satisfies the `linux` build tag: a `_linux.go` file that must stay off Android needs `&& !android`.
 
 ## Panel

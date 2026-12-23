@@ -61,6 +61,9 @@ type Host interface {
 	OpenDiscord()
 	// Update receives every status change, from a Go thread.
 	Update(status *Status)
+	// Refused receives why the server stopped taking the account, from a Go thread. The
+	// session is ending by itself then.
+	Refused(reason string)
 }
 
 // Status is a snapshot of supervisor.Status in the words the screen shows. Times
@@ -89,7 +92,10 @@ func Init(filesDir string) error {
 
 func SavedToken() string { return connectiontoken.Saved() }
 
-func ForgetToken() { connectiontoken.Forget() }
+func ForgetToken() {
+	connectiontoken.Forget()
+	clearRefusal()
+}
 
 // CheckToken rejects a malformed token before anything leaves the phone.
 func CheckToken(typed string) error {
@@ -110,16 +116,17 @@ type Session struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 	label  string
+	// account is the account's session token, empty without one.
+	account string
 
 	mu     sync.Mutex
 	server string
 }
 
-// Connect validates the token by leasing, as the desktop prompt does, and starts
+// connectToken validates the token by leasing, as the desktop prompt does, and starts
 // the supervisor on that lease. A refusal forgets the saved token and returns
 // connectiontoken.RefusedHelp; no answer keeps it and starts anyway, retrying.
-// It blocks on the network, so the app calls it off the main thread.
-func Connect(typed, label string, host Host) (*Session, error) {
+func connectToken(typed, label string, host Host) (*Session, error) {
 	token, err := connectiontoken.Parse(typed)
 	if err != nil {
 		return nil, errMalformed
@@ -130,6 +137,7 @@ func Connect(typed, label string, host Host) (*Session, error) {
 	result, source := connectiontoken.Validate(prov)
 	if result == connectiontoken.Refused {
 		connectiontoken.Forget()
+		saveRefusal(errRefused.Error())
 		return nil, errRefused
 	}
 	connectiontoken.Save(token)
@@ -139,8 +147,8 @@ func Connect(typed, label string, host Host) (*Session, error) {
 	return s, nil
 }
 
-// ConnectFile runs on a .conf profile, which takes no token.
-func ConnectFile(path string, host Host) (*Session, error) {
+// connectFile runs on a .conf profile, which takes no token.
+func connectFile(path string, host Host) (*Session, error) {
 	source, err := profile.Open(path, profile.Provisioning{})
 	if err != nil {
 		return nil, errors.New(errtext.Translate(err))
@@ -167,10 +175,30 @@ func (s *Session) start(opts supervisor.Options, host Host, origin string) {
 	go s.sup.Run(ctx)
 	go func() {
 		defer close(s.done)
+		refused := false
 		for st := range s.sup.Updates() {
 			host.Update(s.status(st, origin))
+			if why := s.accountRefusal(st.LastError); why != nil && !refused {
+				refused = true
+				forgetRefusedSession(s.account, why.Error())
+				cancel()
+				host.Refused(why.Error())
+			}
 		}
 	}()
+}
+
+// accountRefusal is nil unless err says the server no longer takes the account. The
+// supervisor reports a refused attempt as ErrSignedOut, and a refused renewal as it came.
+func (s *Session) accountRefusal(err error) error {
+	switch {
+	case s.account == "":
+		return nil
+	case errors.Is(err, profile.ErrSignedOut):
+		return err
+	default:
+		return profile.SessionRefusal(err)
+	}
 }
 
 // Reconnect tries now instead of waiting out the backoff.
