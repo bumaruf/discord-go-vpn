@@ -20,6 +20,7 @@ No celular, o app Android faz só a parte do Discord.
 - [Visão geral](#visão-geral)
 - [Arquitetura](#arquitetura)
 - [Começando](#começando)
+  - [Relatórios de erro](#relatórios-de-erro)
 - [Linux e Windows](#linux-e-windows)
   - [Instalando no Linux](#instalando-no-linux)
 - [Android](#android)
@@ -314,6 +315,32 @@ pessoa ligar ou entrar de novo.
 - **Atualização:** a janela é o próprio executável, que o serviço atualiza
   (veja [Atualização automática](#atualização-automática)).
 
+### Relatórios de erro
+
+Quando algo crítico falha, o app avisa o dono pelo [Sentry](https://sentry.io):
+
+| Código | Quando |
+|---|---|
+| `crash` | o serviço, a janela ou o app Android morreu; quem envia é a execução seguinte |
+| `tunnel_gave_up` | o túnel do Discord falhou 3 vezes seguidas com a internet funcionando (o Sentry respondeu); conta recusada, dispositivo bloqueado e limite atingido não contam |
+| `discord_not_opened` | o Discord está instalado, mas não abriu no túnel |
+| `update_failing` | a atualização falhou 5 vezes seguidas, cerca de meia hora, com a internet funcionando |
+| `rooms_down` | a interface das salas falhou 3 vezes seguidas |
+
+O relatório leva o código, a etapa, o tipo da causa, a versão, o sistema e o ID
+da conta; num crash, também a pilha de chamadas. O texto do erro nunca vai. O
+envio começa ligado, mas nada sai antes de a pessoa responder ao aviso, e se
+desliga nas Configurações, para o PC inteiro (no Android, na tela inicial). O
+que a pessoa lê sobre isso está em
+[shade.bumaruf.dev/privacidade](https://shade.bumaruf.dev/privacidade).
+
+O mesmo erro vai no máximo uma vez por dia por aparelho. Sem internet, até 20
+relatórios esperam na pasta `error-reports`, ao lado da sessão ou, no serviço,
+do canal de atualização. Só uma release envia: o endereço do Sentry entra no
+build (`SENTRY_DSN` no `make`), e um build `dev` não envia nada. Os erros do
+servidor estão em
+[`server/README.md`](server/README.md#relatórios-de-erro).
+
 ### Quando a conexão cai
 
 O supervisor tenta reconectar sozinho, esperando de 3 s a 30 s entre as
@@ -518,6 +545,10 @@ que o app fecha e abre e que o serviço reinicia, e tudo volta quando ele a
 religa. Um broadcast do PC chega à rede local dele com nenhuma sala ligada, e ao
 outro membro com uma ligada. O envio por link tem o próprio teste, com o Chrome
 (`npm run e2e` em `site/`).
+
+Com um Sentry falso, um `Discord` que não abre, um crash do serviço e um
+`provisiond` que não sobe viram relatórios de erro sem nada da pessoa; antes do
+aviso e com o envio desligado, nada sai.
 
 Um serviço no canal Beta recebe a versão beta de uma release servida pelo
 próprio teste, e continua nela ao voltar para o Estável; um no Estável não a
@@ -874,6 +905,7 @@ internal/contracttest/ confere os formatos de rede de testdata/contracts/ contra
 internal/control/      o socket (Linux) ou pipe (Windows) local entre o serviço e o app
 internal/desktop/      o que o app mostra e faz, fora da janela: conta, salas e o serviço
 internal/discord/      encontra, fecha e reabre o cliente do Discord
+internal/errorreport/  os relatórios de erro: a fila em disco, o crash e o envio ao Sentry, iguais no app e no servidor
 internal/errtext/      traduz para pt-BR os erros mostrados a quem usa
 internal/connectiontoken/ lê, valida e guarda o token de conexão da v1
 internal/platform/     console e elevação do Windows, pasta de configuração, usuário do sistema

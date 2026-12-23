@@ -179,7 +179,7 @@ func TestOnlyProductionClaimsTheDomain(t *testing.T) {
 
 // The policy in public/_headers has no 'unsafe-inline', so the browser would drop these silently.
 func TestThePageHasNothingInline(t *testing.T) {
-	for _, name := range []string{"public/index.html", "public/share.html"} {
+	for _, name := range []string{"public/index.html", "public/share.html", "public/privacidade.html"} {
 		page, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
@@ -227,5 +227,37 @@ func TestThePoliciesLetInOnlyWhatEachPageNeeds(t *testing.T) {
 	}
 	if !regexp.MustCompile(`(?m)^/share\r?\n  ! Content-Security-Policy\r?$`).Match(headers) {
 		t.Error("the share page keeps the site's policy too, which blocks its requests")
+	}
+}
+
+// The app's notice sends people to this page, and these lists have to agree with what it says.
+func TestThePrivacyPageIsWhereTheAppsSay(t *testing.T) {
+	page, err := os.ReadFile("public/privacidade.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, said := range []string{"Relatórios de erro", "Sentry", "número interno da sua conta"} {
+		if !bytes.Contains(page, []byte(said)) {
+			t.Errorf("the privacy page doesn't say %q", said)
+		}
+	}
+	for _, name := range []string{
+		"../cmd/shade-app/frontend/src/components/ErrorReportsNotice.tsx",
+		"../android/app/src/main/res/values/strings.xml",
+	} {
+		notice, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Contains(notice, []byte("shade.bumaruf.dev/privacidade")) {
+			t.Errorf("%s doesn't point at the privacy page", name)
+		}
+	}
+	index, err := os.ReadFile("public/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(index, []byte(`href="/privacidade"`)) {
+		t.Error("the landing page doesn't link to the privacy page")
 	}
 }

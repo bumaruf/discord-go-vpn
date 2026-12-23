@@ -1,0 +1,32 @@
+/* The privacy page, over style.css's tokens. */
+.privacy {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 56px 20px 88px;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.privacy h1 {
+  margin-bottom: 16px;
+  font-size: clamp(32px, 7vw, 44px);
+  color: var(--text);
+}
+.privacy h2 {
+  margin: 36px 0 10px;
+  font-size: 20px;
+  line-height: 28px;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+.privacy ul {
+  padding-left: 20px;
+  list-style: disc;
+}
+.privacy li + li {
+  margin-top: 6px;
+}
+.privacy strong,
+.privacy a {
+  font-weight: 500;
+  color: var(--text);
+}
