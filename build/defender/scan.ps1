@@ -13,7 +13,16 @@ $mp = (Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpC
   Sort-Object FullName | Select-Object -Last 1).FullName
 if (-not $mp) { $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
 & $mp -SignatureUpdate | Out-Host
-& $mp -ValidateMapsConnection | Out-Host
+# Most machine-learning verdicts come from the cloud, so a scan without it proves little.
+Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender\*', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender' -ErrorAction SilentlyContinue | Out-Host
+Get-MpPreference | Format-List MAPSReporting, SubmitSamplesConsent, CloudBlockLevel, CloudExtendedTimeout, DisableBlockAtFirstSeen | Out-Host
+$cloud = 'no'
+foreach ($try in 1..6) {
+  $text = & $mp -ValidateMapsConnection | Out-String
+  $text | Out-Host
+  if ($LASTEXITCODE -eq 0) { $cloud = 'yes'; break }
+  Start-Sleep -Seconds 20
+}
 $status = Get-MpComputerStatus
 $status | Format-List AMRunningMode, AMProductVersion, AntivirusSignatureVersion, AntivirusEnabled, RealTimeProtectionEnabled, IoavProtectionEnabled | Out-Host
 
@@ -37,7 +46,7 @@ function Test-File([string]$name, [scriptblock]$write) {
     [IO.File]::OpenRead($target).Close()
     Start-Sleep -Seconds 20
     [IO.File]::OpenRead($target).Close()
-  } catch { $download = 'REMOVED' }
+  } catch { $download = 'REMOVED'; "${name}: $_" | Out-Host }
   $names = Get-Names $since $name
 
   $scan = 'gone'
@@ -45,12 +54,15 @@ function Test-File([string]$name, [scriptblock]$write) {
     $text = & $mp -Scan -ScanType 3 -File $target -DisableRemediation | Out-String
     $scan = if ($LASTEXITCODE -eq 0) { 'clean' } elseif ($text -match 'Threat\s+:\s*(\S+)') { $Matches[1] } else { "exit $LASTEXITCODE" }
   }
+  Get-Item $target -ErrorAction SilentlyContinue | Select-Object Name, Length | Out-Host
   "| $name | $download | $names | $scan |"
 }
 
-$lines = @("Defender $($status.AMProductVersion), signatures $($status.AntivirusSignatureVersion), real time $($status.RealTimeProtectionEnabled)", '',
+$lines = @("Defender $($status.AMProductVersion), signatures $($status.AntivirusSignatureVersion), real time $($status.RealTimeProtectionEnabled), cloud $cloud", '',
   '| File | As a download | Named | On demand |', '| --- | --- | --- | --- |')
 $lines += Test-File 'eicar.com' { param($to) [IO.File]::WriteAllText($to, $eicar) }
+# Microsoft's own test of the cloud: only its answer blocks this file.
+$lines += Test-File 'cloud-test.exe' { param($to) Invoke-WebRequest 'https://aka.ms/ioavtest1' -OutFile $to }
 foreach ($file in Get-ChildItem $Folder -File | Sort-Object Name) {
   $lines += Test-File $file.Name { param($to) Copy-Item $file.FullName $to }
 }
