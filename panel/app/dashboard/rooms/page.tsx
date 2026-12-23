@@ -1,6 +1,7 @@
 import { CircleAlert } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { PageHeader } from '@/components/ui/page-header'
+import { requireAdminPage } from '@/lib/require-admin'
 import { listRooms } from '@/lib/rooms'
 import { ROUTES } from '../routes'
 import { memberStatus } from './member-status'
@@ -11,6 +12,7 @@ export const dynamic = 'force-dynamic'
 const shortDate = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' })
 
 export default async function RoomsPage() {
+  await requireAdminPage()
   const rooms = await loadRooms()
 
   if (!rooms) {

@@ -41,7 +41,7 @@ func (s *server) handleRedeemLoginQR(w http.ResponseWriter, r *http.Request) {
 	if !decodeRequest(w, r, &p) {
 		return
 	}
-	addr := s.visitorAddr(r)
+	addr := s.visitorNetwork(r)
 	if s.guesses.loginQRs.blocked(addr, s.now()) {
 		http.Error(w, "tentativas demais com um QR de entrada inválido; tente de novo em um minuto", http.StatusTooManyRequests)
 		return

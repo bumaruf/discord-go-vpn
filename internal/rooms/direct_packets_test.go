@@ -13,16 +13,17 @@ var (
 	biaAddr  = netip.MustParseAddr("10.20.7.3")
 )
 
-func peersOf(direct ...netip.Addr) []Peer {
-	return []Peer{
+// configOf has both devices' addresses, so one config serves the tests as either.
+func configOf(direct ...netip.Addr) Config {
+	return Config{Addresses: []netip.Prefix{netip.PrefixFrom(rafaAddr, roomBits), netip.PrefixFrom(biaAddr, roomBits)}, Peers: []Peer{
 		{PublicKey: key(1), Members: []netip.Addr{rafaAddr}, Direct: slices.Contains(direct, rafaAddr)},
 		{PublicKey: key(2), Members: []netip.Addr{biaAddr}, Direct: slices.Contains(direct, biaAddr)},
-	}
+	}}
 }
 
 func linked(send ...netip.Addr) *directLinks {
 	l := &directLinks{}
-	l.set(peersOf(send...))
+	l.set(configOf(send...))
 	return l
 }
 
@@ -120,13 +121,13 @@ func TestStrangeProbesGetNoAnswer(t *testing.T) {
 func TestAnAddressThatPassesToAnotherDeviceStartsItsOwnCount(t *testing.T) {
 	l := linked()
 	l.incoming(buildProbe(probeAnswer, directSource(biaAddr), directDestination(rafaAddr), 3600))
-	l.set(peersOf(biaAddr))
+	l.set(configOf(biaAddr))
 	if got := l.heard()[biaAddr].Answered; got != 3600 {
 		t.Errorf("the same device's answers = %d", got)
 	}
-	peers := peersOf()
-	peers[1].PublicKey = key(3)
-	l.set(peers)
+	cfg := configOf()
+	cfg.Peers[1].PublicKey = key(3)
+	l.set(cfg)
 	if got := l.heard()[biaAddr]; got != (Heard{}) {
 		t.Errorf("the new device starts at %+v", got)
 	}
@@ -147,5 +148,48 @@ func TestAFloodOfProbesGetsFewAnswers(t *testing.T) {
 			t.Errorf("%d answers, want %d", got, maxAnswers)
 		}
 		l.heard()
+	}
+}
+
+func TestAMemberReachesOnlyThisDeviceInTheirRoom(t *testing.T) {
+	l := &directLinks{}
+	other := netip.MustParseAddr("10.20.9.4")
+	l.set(Config{
+		Addresses: []netip.Prefix{netip.PrefixFrom(rafaAddr, roomBits), netip.PrefixFrom(other, roomBits)},
+		Peers:     []Peer{{PublicKey: key(2), Members: []netip.Addr{biaAddr}}},
+	})
+	docker := netip.MustParseAddr("172.17.0.1")
+	for name, c := range map[string]struct {
+		src, dst netip.Addr
+		keep     bool
+	}{
+		"to this device":                      {directSource(biaAddr), directDestination(rafaAddr), true},
+		"to this device in another room":      {directSource(biaAddr), directDestination(other), false},
+		"to someone else":                     {directSource(biaAddr), directDestination(netip.MustParseAddr("10.20.7.9")), false},
+		"v1, to this device":                  {biaAddr, rafaAddr, true},
+		"v1, to this device in another room":  {biaAddr, other, false},
+		"v1, to a network only this PC is on": {biaAddr, docker, false},
+	} {
+		if keep, _ := l.incoming(tcpSegment(c.src, c.dst)); keep != c.keep {
+			t.Errorf("%s: kept %v, want %v", name, keep, c.keep)
+		}
+	}
+}
+
+func TestTheTunnelNeverGoesThroughItself(t *testing.T) {
+	const port = 51900
+	l := linked(biaAddr)
+	l.port = port
+	mine := buildUDP(netip.AddrPortFrom(rafaAddr, port), netip.AddrPortFrom(biaAddr, 40000), make([]byte, 148))
+	if l.outgoing(mine) {
+		t.Error("the tunnel's own datagram was sent into the tunnel")
+	}
+	theirs := buildUDP(netip.AddrPortFrom(biaAddr, 40000), netip.AddrPortFrom(rafaAddr, port), make([]byte, 148))
+	if keep, _ := l.incoming(theirs); keep {
+		t.Error("a datagram for the tunnel's port arrived from inside it, and would move the peer's endpoint there")
+	}
+	game := buildUDP(netip.AddrPortFrom(rafaAddr, 27015), netip.AddrPortFrom(biaAddr, 27015), make([]byte, 148))
+	if !l.outgoing(game) {
+		t.Error("a game's packet was dropped")
 	}
 }

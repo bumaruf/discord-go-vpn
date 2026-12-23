@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { deniedResponse, requireAdmin } from './require-admin'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { deniedResponse, requireAdmin, requireAdminPage } from './require-admin'
 
 const auth = vi.hoisted(() => vi.fn())
 vi.mock('@/auth', () => ({ auth }))
@@ -26,6 +28,32 @@ describe('requireAdmin', () => {
     const user = { id: 'admin', role: 'admin', name: 'Admin' }
     auth.mockResolvedValue({ user })
     expect(await requireAdmin()).toEqual({ ok: true, user })
+  })
+})
+
+describe('requireAdminPage', () => {
+  it('sends anyone else to the login', async () => {
+    auth.mockResolvedValue({ user: { id: 'someone', role: 'user' } })
+    await expect(requireAdminPage()).rejects.toThrow('NEXT_REDIRECT')
+  })
+
+  it('returns the admin', async () => {
+    const user = { id: 'admin', role: 'admin' }
+    auth.mockResolvedValue({ user })
+    expect(await requireAdminPage()).toEqual(user)
+  })
+
+  const dashboard = join(import.meta.dirname, '../app/dashboard')
+  const pages = readdirSync(dashboard, { recursive: true, encoding: 'utf8' }).filter((f) =>
+    /(^|\/)page\.tsx$/.test(f),
+  )
+  it.each(pages)('is checked by %s', (page) => {
+    const source = readFileSync(join(dashboard, page), 'utf8')
+    // The two device pages only render DevicesPage, which checks.
+    const checked = source.includes('<DevicesPage')
+      ? readFileSync(join(dashboard, 'peers/devices-page.tsx'), 'utf8')
+      : source
+    expect(checked).toContain('await requireAdminPage()')
   })
 })
 

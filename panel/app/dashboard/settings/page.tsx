@@ -1,6 +1,7 @@
 import { CircleAlert } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { PageHeader } from '@/components/ui/page-header'
+import { requireAdminPage } from '@/lib/require-admin'
 import { readSettings, type ServerSettings } from '@/lib/settings'
 import { ROUTES } from '../routes'
 import { SettingsForm } from './settings-form'
@@ -8,6 +9,7 @@ import { SettingsForm } from './settings-form'
 export const dynamic = 'force-dynamic'
 
 export default async function SettingsPage() {
+  await requireAdminPage()
   const settings = await load()
   return (
     <>

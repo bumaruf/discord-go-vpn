@@ -46,6 +46,7 @@ const STORED_NAMES = {
     onlineSeconds: 'onlineSeconds',
     at: 'at',
     email: 'email',
+    roomName: 'roomName',
     code: 'code',
     expiresAt: 'expiresAt',
     linkHash: 'linkHash',

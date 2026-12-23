@@ -55,6 +55,8 @@ const (
 var (
 	ErrInvalidEmail    = errors.New("invalid email")
 	ErrInvalidNickname = errors.New("invalid nickname")
+	// ErrNicknameTaken refuses a nickname whose room name (internal/roomname) is another account's.
+	ErrNicknameTaken = errors.New("nickname taken")
 	// ErrNoAccount answers a login for an email without account and without access key.
 	ErrNoAccount = errors.New("no account for this email")
 	ErrSuspended = errors.New("account suspended")
@@ -142,7 +144,11 @@ type Store interface {
 	// ErrInvalidInvite when the invite has no signup left and ErrEmailTaken when the email
 	// already has an account, giving the signup back.
 	CreateAccount(ctx context.Context, a NewAccount) (Account, error)
+	// SetNickname and CreateAccount return ErrNicknameTaken when the nickname's room name is
+	// another account's.
 	SetNickname(ctx context.Context, accountID, nickname string) error
+	// RoomNameHolder returns the id of the account with this room name, or empty.
+	RoomNameHolder(ctx context.Context, roomName string) (string, error)
 
 	InsertRequest(ctx context.Context, r Request) error
 	// FindRequest and FindRequestByLink return nil, nil when nothing matches.
@@ -464,13 +470,19 @@ func (s *Service) createAccount(ctx context.Context, r *Request) (string, error)
 	if s.isAdmin(r.Email) {
 		role = RoleAdmin
 	}
-	a, err := s.store.CreateAccount(ctx, NewAccount{
+	signup := NewAccount{
 		Email:     r.Email,
 		Nickname:  r.Signup.Nickname,
 		Role:      role,
 		InviteID:  r.Signup.InviteID,
 		CreatedAt: s.now(),
-	})
+	}
+	a, err := s.store.CreateAccount(ctx, signup)
+	if errors.Is(err, ErrNicknameTaken) {
+		// The app asks an account without one to choose.
+		signup.Nickname = ""
+		a, err = s.store.CreateAccount(ctx, signup)
+	}
 	if errors.Is(err, ErrEmailTaken) {
 		// Two signups for the same email: the second just logs into the first.
 		return s.activeAccountID(ctx, r.Email)
@@ -636,6 +648,18 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 	delete(s.cache, hash)
 	s.mu.Unlock()
 	return s.store.RevokeSession(ctx, hash, s.now())
+}
+
+// CheckNickname returns ErrNicknameTaken when the nickname's room name is another account's.
+func (s *Service) CheckNickname(ctx context.Context, accountID, nickname string) error {
+	holder, err := s.store.RoomNameHolder(ctx, roomname.Label(nickname))
+	if err != nil {
+		return err
+	}
+	if holder != "" && holder != accountID {
+		return ErrNicknameTaken
+	}
+	return nil
 }
 
 // SetNickname gives the account a new nickname, under CleanNickname's rules, and returns the

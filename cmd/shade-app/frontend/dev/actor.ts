@@ -1,3 +1,4 @@
+import { hover } from './hover'
 import { emit } from './runtime'
 
 const patienceMs = 2000
@@ -30,7 +31,13 @@ export const actor = {
     const el = await until(`"${text}" to focus`, () =>
       [...document.querySelectorAll<HTMLElement>('[tabindex="0"]')].find((e) => e.textContent?.trim() === text),
     )
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }))
     el.focus()
+  },
+  /** Moves the pointer over the first thing with this name or text. */
+  async hover(name: string) {
+    const named = (el: Element) => nameOf(el) === name
+    hover(await until(`"${name}" to point at`, () => [...document.querySelectorAll('#root *')].find((el) => named(el) && ![...el.children].some(named))))
   },
   async fill(label: string, text: string) {
     const input = await until(`field "${label}"`, () =>

@@ -9,6 +9,7 @@ import { Drawer } from './Drawer'
 import { ErrorLine } from './ErrorLine'
 import { Limits } from './Limits'
 import { TextField } from './TextField'
+import { CutText } from './Tip'
 import { toast } from './toast'
 
 /** An action that asks first: deleting the room, or something done to one person. */
@@ -113,7 +114,7 @@ export function RoomManage({
     run(`kick:${account_id}`, async () => {
       onChanged(await api.kickMember(room.id, account_id))
       setQuestion(null)
-      toast(`${nickname} saiu da sala`)
+      toast(`${nickname} saiu da sala, e o código agora é outro`)
     })
 
   const transfer = ({ account_id, nickname }: Member) =>
@@ -285,7 +286,7 @@ function PersonRow({
         // Keyed, so the buttons are new ones, which take the focus as they come.
         <div key="question" ref={bringIntoView} className="flex items-center gap-2.5">
           <span role="alert" className="min-w-0 flex-1 animate-enter text-[13px] leading-[18px] wrap-anywhere">
-            {asking === kick ? `Tirar ${nickname} da sala?` : `Passar a sala para ${nickname}? Você deixa de ser o dono.`}
+            {asking === kick ? `Tirar ${nickname} da sala? O código muda, e os convites antigos param de funcionar.` : `Passar a sala para ${nickname}? Você deixa de ser o dono.`}
           </span>
           <Button
             variant="ghost"
@@ -316,9 +317,7 @@ function PersonRow({
         <div key="person" className="flex items-center gap-2.5">
           <Avatar nickname={nickname} className="size-7 text-[11px]" />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span title={nickname} className="truncate leading-[18px] font-medium">
-              {nickname}
-            </span>
+            <CutText className="leading-[18px] font-medium">{nickname}</CutText>
             <span className="text-xs leading-4 text-faint">{status.text}</span>
           </span>
           <Button

@@ -437,7 +437,7 @@ func TestAMemberOnV1IsReachedAsItExpects(t *testing.T) {
 }
 
 func TestOnlyHandshakes(t *testing.T) {
-	for n, want := range map[uint64]bool{92: true, 148: true, 240: true, 332: true, 32: false, 124: false, 180: false, 1452: false} {
+	for n, want := range map[uint64]bool{92: true, 148: true, 240: true, 332: true, 32: false, 124: false, 180: false, 1452: false, 92 * 400: false} {
 		if got := onlyHandshakes(n); got != want {
 			t.Errorf("onlyHandshakes(%d) = %v", n, got)
 		}
@@ -593,4 +593,18 @@ func TestThePathKindFollowsThePath(t *testing.T) {
 	is("it stopped answering", PathTrying)
 	f.run(tryingFor)
 	is("for long", PathServer)
+}
+
+func TestAnAnswerToAProbeNotSentProvesNothing(t *testing.T) {
+	now := time.Unix(1000, 0)
+	p := NewPaths(func(netip.Addr) bool { return false })
+	p.SetMembers([]Member{{PublicKey: "k", Addresses: []netip.Addr{biaAddr}, Endpoints: []string{"203.0.113.9:4000"}}}, now)
+	for range 20 {
+		now = now.Add(500 * time.Millisecond)
+		p.Update(map[string]Handshake{"k": {At: now}}, map[netip.Addr]Heard{biaAddr: {Answered: 1 << 40}}, now)
+		p.Probes(now)
+	}
+	if p.Peers()[0].Direct {
+		t.Error("an answer made up opened the direct path")
+	}
 }

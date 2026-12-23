@@ -120,6 +120,12 @@ func main() {
 		AdminEmails: cfg.AdminEmails,
 	})
 
+	if cleared, err := db.ClaimRoomNames(ctx); err != nil {
+		log.Printf("giving the accounts their room names: %v", err)
+	} else if cleared > 0 {
+		log.Printf("%d accounts had someone else's room name; the app asks them for another nickname", cleared)
+	}
+
 	limits := settings.New(adminData(db), time.Now)
 	roomEvents := rooms.NewBroker()
 	roomsService, roomConns, roomsPub := openRooms(db, limits, roomEvents, *roomsIface, *roomsEndpoint, *roomsFile)

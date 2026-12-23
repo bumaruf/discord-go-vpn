@@ -79,6 +79,7 @@ it.each([
   expect(title()).toBe(name)
   expect(dialog()!.contains(document.activeElement)).toBe(true)
   expect(document.activeElement?.tagName).toBe('INPUT')
+  expect(dialog()!.textContent).toContain('Quem está na sala recebe o IP da sua internet')
 })
 
 it('shows the room before joining it, and opens it after', async () => {
@@ -110,7 +111,7 @@ it('opens a room the person is already in, even a full one, instead of joining i
   await click('Abrir a sala')
   expect(dialog()).toBeNull()
   expect(document.querySelector('h1')!.textContent).toBe(rooms[1].name)
-  expect([...document.querySelectorAll('nav[aria-label="Suas salas"] li')].map((li) => li.querySelector('button')!.title)).toEqual(
+  expect([...document.querySelectorAll('nav[aria-label="Suas salas"] li')].map((li) => li.querySelector('button')!.firstChild!.textContent)).toEqual(
     rooms.map((r) => r.name),
   )
   expect(joinRoom).not.toHaveBeenCalled()
@@ -216,6 +217,7 @@ it('explains a link from another server and offers to sign out, onto that server
   )
   await click('Sair da conta')
   expect(logout).toHaveBeenCalled()
+  await click('Confio, continuar')
   expect(document.body.textContent).toContain('servidor: outro.exemplo.net')
   await send('state', { ...signedIn, server: foreign.server, server_host: foreign.server_host })
   expect(title()).toBe('Entrar com código')

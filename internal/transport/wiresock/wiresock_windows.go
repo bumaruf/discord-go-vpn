@@ -26,6 +26,8 @@ const wiresockPackage = "NTKERNEL.WireSockVPNClientCLI"
 type Tunnel struct {
 	cmd  *exec.Cmd
 	conf string
+	// exited closes once the process ended and cmd.ProcessState is set.
+	exited chan struct{}
 
 	// job holds wiresock-client; closing it kills the process.
 	job windows.Handle
@@ -88,12 +90,23 @@ func firstLine(text string) string {
 // writeConfig writes the file wiresock-client runs, which only reads its config
 // from a file. Close removes it.
 func writeConfig(cfg *wg.Config) (string, error) {
-	path := filepath.Join(os.TempDir(), "govpn.conf")
-	// 0600: the file holds the private key.
-	if err := os.WriteFile(path, []byte(renderConfig(cfg)), 0o600); err != nil {
-		return "", fmt.Errorf("gravando %s: %w", path, err)
+	// What a run that was killed left; the name before was fixed.
+	stale, _ := filepath.Glob(filepath.Join(os.TempDir(), "shade-*.conf"))
+	for _, path := range append(stale, filepath.Join(os.TempDir(), "govpn.conf")) {
+		_ = os.Remove(path)
 	}
-	return path, nil
+	// Created new under a name nobody can guess: whoever had the file first could read the private
+	// key in it, or change what runs as SYSTEM.
+	f, err := os.CreateTemp("", "shade-*.conf")
+	if err != nil {
+		return "", fmt.Errorf("criando a configuração do WireSock: %w", err)
+	}
+	_, err = f.WriteString(renderConfig(cfg))
+	if err = errors.Join(err, f.Close()); err != nil {
+		_ = os.Remove(f.Name())
+		return "", fmt.Errorf("gravando %s: %w", f.Name(), err)
+	}
+	return f.Name(), nil
 }
 
 // Start runs wiresock-client in the foreground rather than as a service, so the
@@ -134,10 +147,11 @@ func Start(cfg *wg.Config, progress, warn func(msg string)) (*Tunnel, error) {
 		_ = os.Remove(prepared)
 		return nil, fmt.Errorf("subindo o WireSock: %w", err)
 	}
-	// Alive needs ProcessState, which only Wait sets.
-	go func() { _ = cmd.Wait() }()
-
-	t := &Tunnel{cmd: cmd, conf: prepared}
+	t := &Tunnel{cmd: cmd, conf: prepared, exited: make(chan struct{})}
+	go func() {
+		_ = cmd.Wait()
+		close(t.exited)
+	}()
 
 	// Windows does not end a child with its parent. Closing the console window
 	// would leave the filter up with nobody renewing the lease, and Discord
@@ -158,8 +172,10 @@ func (t *Tunnel) Alive() error {
 		return errors.New("o processo não chegou a ser criado")
 	}
 
-	if t.cmd.ProcessState != nil {
+	select {
+	case <-t.exited:
 		return fmt.Errorf("encerrou logo após subir (%s)", t.cmd.ProcessState)
+	default:
 	}
 
 	// Windows has no signal 0 to probe a process with.
@@ -209,7 +225,7 @@ func bindToProcess(cmd *exec.Cmd) (windows.Handle, error) {
 func (t *Tunnel) Close() {
 	if t.cmd != nil && t.cmd.Process != nil {
 		_ = t.cmd.Process.Kill()
-		_ = t.cmd.Wait()
+		<-t.exited
 		t.cmd = nil
 	}
 	stopService()

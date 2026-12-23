@@ -42,7 +42,7 @@ func TestChangingTheNickname(t *testing.T) {
 	}{
 		"x":      {http.StatusBadRequest, "de 2 a 24 caracteres"},
 		"!!":     {http.StatusBadRequest, "pelo menos uma letra"},
-		"Otávio": {http.StatusConflict, "otavio.shade já é de outra pessoa na sala Sexta"},
+		"Otávio": {http.StatusConflict, "escolha outro"},
 	} {
 		if status, text, _ := patch(lucas, nickname); status != want.status || !strings.Contains(text, want.text) {
 			t.Errorf("PATCH %q = %d %q, want %d %q", nickname, status, text, want.status, want.text)
@@ -68,12 +68,27 @@ func TestChangingTheNickname(t *testing.T) {
 	if m := list.Rooms[0].Members[1]; m.Nickname != "Luke" || m.NameTaken {
 		t.Errorf("member = %+v", m)
 	}
+}
 
-	// Someone else named Luke joins after, and is told the name isn't theirs.
-	as.store.AddAccount(account.Account{Email: "luke@exemplo.com", Nickname: "luke"})
-	joined := decode[roomJSON](t, as.serve(as.authed(t, http.MethodPost, "/v2/rooms/join", as.sessionFor(t, "luke@exemplo.com"), joinRoomRequest{Code: room.Code})).Body.Bytes())
-	if joined.Members[1].NameTaken || !joined.Members[2].NameTaken {
-		t.Errorf("members = %+v, want only the newcomer without the name", joined.Members)
+// Whoever shares no room yet may share one later, or have a friend in common in two.
+func TestANicknameBelongsToOneAccount(t *testing.T) {
+	as := newAccountServer(t)
+	as.withRooms()
+	as.store.AddAccount(account.Account{Email: "rafa@exemplo.com", Nickname: "Rafa"})
+	as.store.AddAccount(account.Account{Email: "bia@exemplo.com", Nickname: "bia"})
+	token := as.sessionFor(t, "bia@exemplo.com")
+	for nickname, want := range map[string]int{"ráfa": http.StatusConflict, "Bia": http.StatusOK} {
+		if rec := as.serve(as.authed(t, http.MethodPatch, "/v2/me", token, accountUpdateRequest{Nickname: nickname})); rec.Code != want {
+			t.Errorf("PATCH %q = %d %q, want %d", nickname, rec.Code, rec.Body.String(), want)
+		}
+	}
+
+	as.store.AddInvite(accounttest.Invite{Key: testKey})
+	started := decode[loginResponse](t, as.post(t, "/v2/auth/login", loginRequest{Email: "novo@exemplo.com", AccessKey: testKey, Nickname: "rafa"}).Body.Bytes())
+	as.post(t, "/v2/auth/confirm", linkRequest{Token: as.lastLink(t)})
+	got := decode[pollResponse](t, as.post(t, "/v2/auth/poll", pollRequest{RequestID: started.RequestID, PollSecret: started.PollSecret}).Body.Bytes())
+	if got.Account == nil || got.Account.Nickname != "" {
+		t.Errorf("signed up with a taken nickname as %+v, want an account still to choose one", got.Account)
 	}
 }
 

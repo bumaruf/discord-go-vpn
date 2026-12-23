@@ -3,6 +3,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { PageHeader } from '@/components/ui/page-header'
 import { accessKeys } from '@/lib/access-keys'
 import { readInvites, type Invite } from '@/lib/invites'
+import { requireAdminPage } from '@/lib/require-admin'
 import { ROUTES } from '../routes'
 import { AccessKeyList, type AccessKeyRow, type AccessKeyState } from './access-key-list'
 
@@ -11,6 +12,7 @@ export const dynamic = 'force-dynamic'
 const shortDate = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' })
 
 export default async function InvitesPage() {
+  await requireAdminPage()
   const invites = await readInvites()
 
   if (!invites) {

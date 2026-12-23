@@ -222,6 +222,16 @@ describe('a room on this PC', () => {
       )
   })
 
+  it('without the service, says so and asks for no click', () => {
+    const down = { state: 'no_service' } as const
+    expect(roomConnection(mine, at(down))).toEqual({ state: 'off', text: 'Fora do ar', detail: 'Volta junto com o serviço do Shade' })
+    expect(roomConnection(mine, at(down, ['r1']))).toEqual({
+      state: 'off',
+      text: 'Desligada',
+      detail: 'Só liga com o serviço do Shade',
+    })
+  })
+
   it('off, says who is there to play with', () => {
     const off = at({ state: 'connected' }, ['r1'])
     expect(roomConnection(mine, off)).toEqual({ state: 'off', text: 'Desligada', detail: 'Ligue para jogar com caio e rafa' })

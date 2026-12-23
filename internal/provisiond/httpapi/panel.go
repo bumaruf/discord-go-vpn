@@ -16,10 +16,9 @@ import (
 
 // The panel's lists, as it showed them when it read the database itself.
 const (
-	invitesLimit      = 100
-	inviteLabelsLimit = 200
-	devicesLimit      = 500
-	inviteLabelMax    = 60
+	invitesLimit   = 100
+	devicesLimit   = 500
+	inviteLabelMax = 60
 )
 
 // usageCacheTTL matches how often the collector writes daily usage: a fresher answer can't differ.
@@ -191,7 +190,13 @@ func (s *server) handleListDevices(w http.ResponseWriter, r *http.Request) {
 		databaseFailed(w, "listing devices", err)
 		return
 	}
-	labels, err := data.InviteLabels(r.Context(), inviteLabelsLimit)
+	var inviteIDs []string
+	for _, d := range devices {
+		if d.InviteID != "" && !slices.Contains(inviteIDs, d.InviteID) {
+			inviteIDs = append(inviteIDs, d.InviteID)
+		}
+	}
+	labels, err := data.InviteLabels(r.Context(), inviteIDs)
 	if err != nil {
 		databaseFailed(w, "listing invite labels", err)
 		return

@@ -63,6 +63,7 @@ func Open() (*Device, error) {
 		dev.Close()
 		return nil, fmt.Errorf("abrindo a porta da interface das salas: %w", err)
 	}
+	hooked.direct.port = uint16(port)
 	if err := dev.Up(); err != nil {
 		dev.Close()
 		return nil, fmt.Errorf("subindo a interface das salas: %w", err)
@@ -104,7 +105,7 @@ func (d *Device) Apply(cfg Config) error {
 			return err
 		}
 	}
-	d.hooks.direct.set(cfg.Peers)
+	d.hooks.direct.set(cfg)
 	d.applied = cfg
 	return nil
 }

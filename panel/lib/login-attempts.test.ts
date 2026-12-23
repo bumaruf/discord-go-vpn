@@ -52,6 +52,17 @@ describe('loginBlocked', () => {
     expect(await loginBlocked('203.0.113.5')).toBe(false)
   })
 
+  it.each([
+    ['2001:db8:0:1::5', 'login:2001:db8:0:1::/64'],
+    ['2001:0db8:0:0001:ffff:1:2:3', 'login:2001:db8:0:1::/64'],
+    ['2001:db8::1', 'login:2001:db8:0:0::/64'],
+    ['::1', 'login:0:0:0:0::/64'],
+  ])('counts the network of the IPv6 address %s', async (address, key) => {
+    kv.get.mockResolvedValue(null)
+    await loginBlocked(address)
+    expect(kv.get).toHaveBeenCalledWith(key, 'json')
+  })
+
   it('fails open when KV does not answer', async () => {
     kv.get.mockRejectedValue(new Error('kv down'))
     expect(await loginBlocked('203.0.113.5')).toBe(false)

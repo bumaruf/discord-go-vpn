@@ -17,7 +17,14 @@ var legacyWindowsRuleNames = []string{"Go VPN salas"} // old name, docs/legacy.m
 
 func windowsRuleNames() []string { return append([]string{windowsRuleName}, legacyWindowsRuleNames...) }
 
-// allowMembersScript opens the firewall to the rooms, only through the
+// blockedPorts are the services of Windows that no game needs, and that a stranger in a room would
+// reach: file sharing (NetBIOS and SMB), remote desktop, and remote management (RPC and WinRM).
+var blockedPorts = []struct{ protocol, ports string }{
+	{"TCP", "135,139,445,3389,5985,5986"},
+	{"UDP", "137,138,3389"},
+}
+
+// allowMembersScript opens the firewall to the rooms but for blockedPorts, only through the
 // interface and only from the rooms' range, and calls the network Private:
 // Windows treats a new network as Public, where games' servers get no inbound
 // traffic and discovery is off.
@@ -25,6 +32,13 @@ func allowMembersScript(iface string) string {
 	var b strings.Builder
 	for _, rule := range windowsRuleNames() {
 		fmt.Fprintf(&b, "Get-NetFirewallRule -DisplayName '%s' -ErrorAction SilentlyContinue | Remove-NetFirewallRule; ", rule)
+	}
+	// Failing to block must not go on to let the rooms in.
+	b.WriteString("$ErrorActionPreference = 'Stop'; ")
+	// A rule that blocks wins over any that allows, Windows' own for these services included.
+	for _, blocked := range blockedPorts {
+		fmt.Fprintf(&b, "New-NetFirewallRule -DisplayName '%s' -Direction Inbound -Action Block -InterfaceAlias '%s' -RemoteAddress %s -Profile Any -Protocol %s -LocalPort %s | Out-Null; ",
+			windowsRuleName, iface, roomsRange, blocked.protocol, blocked.ports)
 	}
 	fmt.Fprintf(&b, "New-NetFirewallRule -DisplayName '%s' -Direction Inbound -Action Allow -InterfaceAlias '%s' -RemoteAddress %s -Profile Any | Out-Null; ", windowsRuleName, iface, roomsRange)
 	fmt.Fprintf(&b, "Set-NetConnectionProfile -InterfaceAlias '%s' -NetworkCategory Private -ErrorAction SilentlyContinue", iface)

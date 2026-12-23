@@ -8,6 +8,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -184,3 +185,30 @@ func TestServiceTurnsRoomsOffWithoutTakingTheInterfaceDown(t *testing.T) {
 		t.Errorf("connected with %v off", got)
 	}
 }
+
+func TestRoomsAskedForAtOnceLeaveOneInterface(t *testing.T) {
+	var open atomic.Int32
+	s := &Service{ctx: t.Context(), clients: map[*client]struct{}{}, opts: Options{
+		RoomsAPI: func(string, string) roomsupervisor.API { return &roomsAPI{} },
+		OpenRooms: func() (roomsupervisor.Interface, error) {
+			open.Add(1)
+			return countedIface{roomsIface{down: make(chan struct{})}, &open}, nil
+		},
+	}}
+	var asks sync.WaitGroup
+	for range 8 {
+		asks.Go(func() { s.roomsUp(&control.AccountSession{Server: "x", Session: "gvs_a"}, nil) })
+	}
+	asks.Wait()
+	s.roomsDown()
+	if n := open.Load(); n != 0 {
+		t.Errorf("%d interfaces left after the rooms went down", n)
+	}
+}
+
+type countedIface struct {
+	roomsIface
+	open *atomic.Int32
+}
+
+func (i countedIface) Close() { i.open.Add(-1) }

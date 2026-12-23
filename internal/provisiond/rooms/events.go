@@ -50,12 +50,10 @@ func (s *Service) Activity(ctx context.Context, accountID string, limit int) ([]
 		return []Event{}, nil
 	}
 	names := make(map[string]string, len(rooms))
-	ids := make([]string, len(rooms))
-	for i, r := range rooms {
+	for _, r := range rooms {
 		names[r.ID] = r.Name
-		ids[i] = r.ID
 	}
-	events, err := s.store.RecentEvents(ctx, ids, limit)
+	events, err := s.store.RecentEvents(ctx, roomIDs(rooms), limit)
 	if err != nil {
 		return nil, err
 	}

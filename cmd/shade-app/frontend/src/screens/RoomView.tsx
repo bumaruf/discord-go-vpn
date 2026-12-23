@@ -10,7 +10,7 @@ import { RoomLeave } from '../components/RoomLeave'
 import { RoomManage } from '../components/RoomManage'
 import { RoomSwitch, switchTextColor } from '../components/RoomSwitch'
 import { Spinner } from '../components/Spinner'
-import { Tip } from '../components/Tip'
+import { CutText, Tip, useTip } from '../components/Tip'
 import { toast } from '../components/toast'
 import { useCopy } from '../components/useCopy'
 import { useCopyAddress } from '../components/useCopyAddress'
@@ -50,10 +50,12 @@ export function RoomView({
     <section aria-labelledby="room-title" className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="flex flex-none items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <h1 id="room-title" title={room.name} className="truncate text-xl leading-[26px] font-semibold tracking-[-0.025em]">
-            {room.name}
+          <h1 id="room-title" className="text-xl leading-[26px] font-semibold tracking-[-0.025em]">
+            <CutText>{room.name}</CutText>
           </h1>
-          <p className="truncate text-[13px] leading-[18px] text-muted-foreground">{roomHeading(room, state)}</p>
+          <p className="text-[13px] leading-[18px] text-muted-foreground">
+            <CutText>{roomHeading(room, state)}</CutText>
+          </p>
         </div>
         <div className="flex flex-none items-center gap-1.5">
           <div className="flex items-center">
@@ -89,7 +91,9 @@ export function RoomView({
       <div className="flex min-h-0 flex-col gap-1">
         <div className="mb-0.5 flex flex-none items-baseline justify-between gap-3 leading-5">
           <h2 className="text-[13px] font-medium text-muted-foreground">Quem está aqui</h2>
-          <p className="truncate text-xs text-faint">{pathMix(statuses)}</p>
+          <p className="min-w-0 text-xs text-faint">
+            <CutText>{pathMix(statuses)}</CutText>
+          </p>
         </div>
         <ul className="-m-1 flex min-h-0 flex-col overflow-y-auto p-1 stagger">
           {room.members.map((m, i) => (
@@ -117,6 +121,7 @@ const statusLook: Record<MemberStatus['kind'], { dot: string; text: string; icon
 
 function MemberRow({ member, self, status }: { member: Member; self: boolean; status: MemberStatus }) {
   const { copied, copyAddress } = useCopyAddress()
+  const copyTip = useTip('Copiar IP')
   const look = statusLook[status.kind]
   const { nickname, address } = member
   const roomName = useRoomName(nickname)
@@ -135,9 +140,7 @@ function MemberRow({ member, self, status }: { member: Member; self: boolean; st
         />
       </Avatar>
       <span className="flex min-w-0 flex-1 items-baseline gap-2 whitespace-nowrap">
-        <span title={nickname} className={cn('truncate font-medium', !status.online && 'text-muted-foreground')}>
-          {nickname}
-        </span>
+        <CutText className={cn('font-medium', !status.online && 'text-muted-foreground')}>{nickname}</CutText>
         <span className="flex-none text-xs text-faint">
           {[self && 'você', member.owner && 'dono'].filter(Boolean).join(' · ')}
         </span>
@@ -147,14 +150,15 @@ function MemberRow({ member, self, status }: { member: Member; self: boolean; st
           <button
             type="button"
             aria-label={`Copiar ${whose('IP')}, ${address}`}
-            title="Copiar IP"
             onClick={copyIP}
+            {...copyTip.on}
             className={cn(
               '-mx-1.5 rounded-md px-1.5 py-1 press hover:bg-surface-hover hover:text-foreground',
               copied === address && 'text-success',
             )}
           >
             {address}
+            {copyTip.tip}
           </button>
         ) : (
           <span className="selectable">{address}</span>
@@ -175,7 +179,7 @@ function MemberRow({ member, self, status }: { member: Member; self: boolean; st
       </span>
       <IconButton
         label={name ? `Copiar ${whose('nome')}, ${name}` : `Copiar ${whose('IP')}, ${address}`}
-        title={`Copiar ${name || 'IP'}`}
+        tip={`Copiar ${name || 'IP'}`}
         onClick={() => (name ? copyAddress(name, self ? 'Seu nome' : `Nome de ${nickname}`) : copyIP())}
       >
         {copied === (name || address) ? <Check className="text-success" /> : <Copy />}

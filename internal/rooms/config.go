@@ -60,6 +60,10 @@ func Addresses(addresses, routes []string) ([]netip.Prefix, error) {
 		if err != nil {
 			return nil, fmt.Errorf("faixa de sala inválida do servidor: %w", err)
 		}
+		// Anything wider would take traffic that isn't the rooms' to the server.
+		if !roomsRange.Contains(route.Addr()) || route.Bits() < roomBits {
+			return nil, fmt.Errorf("a faixa %s, que o servidor mandou, não é de uma sala", route)
+		}
 		if !route.Contains(addr.Addr()) {
 			return nil, fmt.Errorf("o endereço %s não está na faixa %s", addr.Addr(), route)
 		}

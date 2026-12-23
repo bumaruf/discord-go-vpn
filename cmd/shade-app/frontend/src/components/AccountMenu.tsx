@@ -7,6 +7,7 @@ import { cn } from './cn'
 import { isTab } from './focus'
 import { LoginQRDialog } from './LoginQRDialog'
 import { segmentForKey } from './segments'
+import { CutText } from './Tip'
 
 const items = [
   { value: 'phone', label: 'Entrar no celular', Icon: Smartphone },
@@ -94,8 +95,8 @@ export function AccountMenu({ state, go }: { state: State; go: (s: Screen) => vo
           className="absolute top-full right-0 mt-1 flex w-[248px] origin-top-right animate-pop flex-col rounded-[14px] border border-border bg-surface-overlay p-1.5 shadow-menu"
         >
           <div className="mb-1.5 flex flex-col border-b border-muted px-2.5 pt-2 pb-2.5">
-            <span className="truncate font-medium">{name}</span>
-            {nickname && <span className="truncate text-xs text-muted-foreground">{email}</span>}
+            <CutText className="font-medium">{name}</CutText>
+            {nickname && <CutText className="text-xs text-muted-foreground">{email}</CutText>}
           </div>
           <div role="menu" aria-label="Conta" className="flex flex-col gap-0.5">
             {items.map(({ value, label, Icon }) => (

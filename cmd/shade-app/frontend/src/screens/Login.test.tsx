@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { actor } from '../../dev/actor'
+import { hover } from '../../dev/hover'
 import { sampleApi, signedIn, signedOut } from '../../dev/samples'
 import { api, type LoginForm, type State } from '../api'
 import { App } from '../App'
@@ -218,12 +219,33 @@ it('goes back to the email it had', async () => {
   expect(field('email')!.value).toBe(email)
 })
 
+it('asks about a link’s server only once, even if the server is edited after', async () => {
+  const link = { code: 'K7Q4MX', server: 'https://casa.exemplo.com', server_host: 'casa.exemplo.com' }
+  await open({ takeLink: async () => link })
+  await click('Confio, continuar')
+  await click('Trocar o servidor: casa.exemplo.com')
+  await fill('Servidor', 'https://casa.exemplo.co')
+  expect(title()).toBe('Entrar no Shade')
+})
+
+it('sends nothing to the server of a link the person doesn’t trust', async () => {
+  const link = { code: 'K7Q4MX', server: 'https://casa.exemplo.com', server_host: 'casa.exemplo.com' }
+  await open({ takeLink: async () => link })
+  await click('Não usar esse servidor')
+  expect(page()).toContain('servidor: shade.exemplo.com')
+  await ask()
+  expect(startLogin).toHaveBeenLastCalledWith({ server: signedOut.server, email, access_key: '' })
+})
+
 it('keeps a room link through signing up, on the room’s server', async () => {
   const link = { code: 'K7Q4MX', server: 'https://casa.exemplo.com', server_host: 'casa.exemplo.com' }
   let state = signedOut
   startLogin.mockImplementation(async (form) => unknown(form))
   await open({ state: async () => state, takeLink: async () => link })
+  expect(title()).toBe('Link de outro servidor')
   expect(page()).toContain('K7Q-4MX')
+  expect(field('email')).toBeNull()
+  await click('Confio, continuar')
   expect(page()).toContain('servidor: casa.exemplo.com')
   await ask()
   await fill('Chave de acesso', key)
@@ -235,4 +257,16 @@ it('keeps a room link through signing up, on the room’s server', async () => {
   await act(async () => actor.emit('state', state))
   expect(document.querySelector('[role=dialog] h2')!.textContent).toBe('Entrar com código')
   expect(document.querySelector<HTMLInputElement>('[role=dialog] input')!.value).toBe('K7Q4MX')
+})
+
+it('leaves no tooltip over the field that takes the place of the server', async () => {
+  await open()
+  const server = [...document.querySelectorAll('button')].find((b) => b.textContent === 'servidor: shade.exemplo.com')!
+  expect(document.querySelector('[title]')).toBeNull()
+  expect(server.getAttribute('aria-label')).toBe('Trocar o servidor: shade.exemplo.com')
+  await act(async () => hover(server))
+  expect(document.querySelector('[role="tooltip"]')!.textContent).toBe('Trocar o servidor: shade.exemplo.com')
+  await click('Trocar o servidor: shade.exemplo.com')
+  expect(document.activeElement).toBe(document.querySelector('input[placeholder="shade.exemplo.com"]'))
+  expect(document.querySelector('[role="tooltip"]')).toBeNull()
 })

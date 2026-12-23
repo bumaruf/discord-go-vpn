@@ -34,8 +34,12 @@ func (f *fakePanelData) ListInvites(context.Context, int) ([]store.InviteSummary
 	return f.invites, f.err
 }
 
-func (f *fakePanelData) InviteLabels(context.Context, int) (map[string]string, error) {
-	return f.labels, f.err
+func (f *fakePanelData) InviteLabels(_ context.Context, ids []string) (map[string]string, error) {
+	labels := map[string]string{}
+	for _, id := range ids {
+		labels[id] = f.labels[id]
+	}
+	return labels, f.err
 }
 
 func (f *fakePanelData) ListDevices(context.Context, int) ([]store.DeviceSummary, error) {
@@ -168,7 +172,7 @@ func TestListInvites(t *testing.T) {
 
 func TestListDevicesIncludesInviteLabels(t *testing.T) {
 	ts, data := newPanelTestServer(t)
-	data.devices = []store.DeviceSummary{{ID: "dev1", Name: "PC", AccessCount: 2}}
+	data.devices = []store.DeviceSummary{{ID: "dev1", InviteID: testInviteID, Name: "PC", AccessCount: 2}}
 	data.labels = map[string]string{testInviteID: "Família"}
 
 	rec := ts.serve(panelRequest(t, http.MethodGet, "/admin/devices", nil))
