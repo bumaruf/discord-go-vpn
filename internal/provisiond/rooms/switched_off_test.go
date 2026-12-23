@@ -69,7 +69,11 @@ func TestWg1AcceptsOnlyTheRoomsTurnedOn(t *testing.T) {
 	if err := f.svc.Kick(ctx, otavio.ID, x.ID, lucas.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Join(ctx, lucas, x.Code); err != nil {
+	kicked, err := f.svc.Get(ctx, otavio.ID, x.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Join(ctx, lucas, kicked.Code); err != nil {
 		t.Fatal(err)
 	}
 	f.assertAllowed(t, "joined x again after being kicked", key, "10.20.1.2/32", "10.20.3.1/32")

@@ -98,6 +98,27 @@ func TestKickClosesTheRoomWithTheDatabaseFailing(t *testing.T) {
 	}
 }
 
+func TestAKickedMemberCannotComeBackWithTheCodeTheyKnow(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	x, _ := f.svc.Create(ctx, otavio, "X", 5)
+	if _, err := f.svc.Join(ctx, lucas, x.Code); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.Kick(ctx, otavio.ID, x.ID, bia.ID); !errors.Is(err, rooms.ErrNotMember) {
+		t.Errorf("kicking a stranger = %v, want ErrNotMember", err)
+	}
+	if got, _ := f.svc.Get(ctx, otavio.ID, x.ID); got.Code != x.Code {
+		t.Error("kicking nobody changed the code")
+	}
+	if err := f.svc.Kick(ctx, otavio.ID, x.ID, lucas.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Join(ctx, lucas, x.Code); !errors.Is(err, rooms.ErrNotFound) {
+		t.Errorf("joining again with the old code = %v, want ErrNotFound", err)
+	}
+}
+
 func TestALateRefreshDoesNotUndoAKick(t *testing.T) {
 	ctx := context.Background()
 	f, source, x := connectedMember(t)

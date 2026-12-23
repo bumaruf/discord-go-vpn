@@ -385,7 +385,8 @@ func (s *Service) Leave(ctx context.Context, accountID, roomID string) error {
 	return nil
 }
 
-// Kick removes a member; only the owner can, and not themselves.
+// Kick removes a member and gives the room a new code, or they would come back with the one they
+// know; only the owner can, and not themselves.
 func (s *Service) Kick(ctx context.Context, ownerID, roomID, accountID string) error {
 	s.changing.Lock()
 	defer s.changing.Unlock()
@@ -395,6 +396,13 @@ func (s *Service) Kick(ctx context.Context, ownerID, roomID, accountID string) e
 	}
 	if accountID == room.OwnerID {
 		return ErrOwnerCantLeave
+	}
+	if !slices.ContainsFunc(members, func(m Member) bool { return m.AccountID == accountID }) {
+		return ErrNotMember
+	}
+	// Before the removal: failing here leaves the member in, to be kicked again.
+	if err := s.changeCode(ctx, room); err != nil {
+		return err
 	}
 	if err := s.removeMember(ctx, roomID, accountID); err != nil {
 		return err
@@ -427,16 +435,21 @@ func (s *Service) RotateCode(ctx context.Context, ownerID, roomID string) (Room,
 	if err != nil {
 		return Room{}, err
 	}
-	code, err := s.newCode()
-	if err != nil {
-		return Room{}, err
-	}
-	room.Code = code
-	if err := s.store.UpdateRoom(ctx, *room); err != nil {
+	if err := s.changeCode(ctx, room); err != nil {
 		return Room{}, err
 	}
 	s.record(ctx, Event{RoomID: roomID, Kind: EventCodeRotated, ActorID: ownerID, ActorNickname: nicknameOf(members, ownerID)}, members)
 	return *room, nil
+}
+
+// changeCode needs s.changing held.
+func (s *Service) changeCode(ctx context.Context, room *Room) error {
+	code, err := s.newCode()
+	if err != nil {
+		return err
+	}
+	room.Code = code
+	return s.store.UpdateRoom(ctx, *room)
 }
 
 // Update renames the room or changes its limit; a zero or empty value keeps the current one.

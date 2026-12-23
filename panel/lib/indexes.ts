@@ -62,7 +62,16 @@ export async function ensureIndexes(db: Db): Promise<string[]> {
   await db
     .collection(accounts)
     .createIndex({ [FIELD.email]: 1 }, { unique: true, collation: ACCOUNT_COLLATION })
-  done.push(`${accounts}.${FIELD.email} (unique, case-insensitive)`)
+  // Unique so nickname.shade leads to one person whatever rooms they share.
+  await db
+    .collection(accounts)
+    .createIndex(
+      { [FIELD.roomName]: 1 },
+      { unique: true, partialFilterExpression: { [FIELD.roomName]: { $exists: true } } },
+    )
+  done.push(
+    `${accounts}.${FIELD.email} (unique, case-insensitive), ${accounts}.${FIELD.roomName} (unique where present)`,
+  )
 
   // Expired login requests go away on their own; a link is looked up by its hash.
   await db

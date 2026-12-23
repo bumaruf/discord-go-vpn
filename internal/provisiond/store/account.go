@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
+	"github.com/bumaruf/discord-go-vpn/internal/roomname"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -14,14 +15,20 @@ import (
 
 var _ account.Store = (*Mongo)(nil)
 
+// claimTimeout bounds ClaimRoomNames, which provisiond waits for at its start.
+const claimTimeout = 30 * time.Second
+
 // accountCollation matches emails ignoring case, as the accounts' unique index the panel
 // creates (panel/lib/indexes.ts). Emails are stored lowercase too; this guards older rows.
 var accountCollation = &options.Collation{Locale: "en", Strength: 2}
 
 type accountDoc struct {
-	ID        bson.ObjectID  `bson:"_id"`
-	Email     string         `bson:"email"`
-	Nickname  string         `bson:"nickname"`
+	ID       bson.ObjectID `bson:"_id"`
+	Email    string        `bson:"email"`
+	Nickname string        `bson:"nickname"`
+	// RoomName is the nickname's roomname.Label, which a unique index keeps to one account;
+	// missing without a nickname.
+	RoomName  string         `bson:"roomName,omitempty"`
 	Role      string         `bson:"role"`
 	Status    string         `bson:"status"`
 	InviteID  *bson.ObjectID `bson:"inviteId"`
@@ -75,7 +82,49 @@ func (m *Mongo) SetNickname(ctx context.Context, accountID, nickname string) err
 	if err != nil {
 		return err
 	}
-	return m.updateExisting(ctx, accountsCollection, bson.M{"_id": oid}, bson.M{"$set": bson.M{fieldNickname: nickname}})
+	err = m.updateExisting(ctx, accountsCollection, bson.M{"_id": oid}, bson.M{"$set": bson.M{
+		fieldNickname: nickname, fieldRoomName: roomname.Label(nickname),
+	}})
+	if mongo.IsDuplicateKeyError(err) {
+		return account.ErrNicknameTaken
+	}
+	return err
+}
+
+func (m *Mongo) RoomNameHolder(ctx context.Context, roomName string) (string, error) {
+	a, err := m.findAccount(ctx, bson.M{fieldRoomName: roomName})
+	if a == nil || err != nil {
+		return "", err
+	}
+	return a.ID, nil
+}
+
+// ClaimRoomNames gives the accounts from before room names were unique theirs, the oldest first.
+// One whose name is taken loses its nickname, so the app asks for another; it returns how many.
+func (m *Mongo) ClaimRoomNames(ctx context.Context) (cleared int, err error) {
+	ctx, cancel := context.WithTimeout(ctx, claimTimeout)
+	defer cancel()
+	cursor, err := m.db.Collection(accountsCollection).Find(ctx,
+		bson.M{fieldRoomName: bson.M{"$exists": false}, fieldNickname: bson.M{"$gt": ""}},
+		options.Find().SetSort(bson.D{{Key: fieldCreatedAt, Value: 1}}))
+	if err != nil {
+		return 0, err
+	}
+	var docs []accountDoc
+	if err := cursor.All(ctx, &docs); err != nil {
+		return 0, err
+	}
+	for _, d := range docs {
+		err := m.SetNickname(ctx, d.ID.Hex(), d.Nickname)
+		if errors.Is(err, account.ErrNicknameTaken) {
+			cleared++
+			err = m.updateExisting(ctx, accountsCollection, bson.M{"_id": d.ID}, bson.M{"$set": bson.M{fieldNickname: ""}})
+		}
+		if err != nil {
+			return cleared, err
+		}
+	}
+	return cleared, nil
 }
 
 // openInvite matches an active invite that hasn't expired.
@@ -208,6 +257,7 @@ func (m *Mongo) CreateAccount(ctx context.Context, n account.NewAccount) (accoun
 		ID:        bson.NewObjectID(),
 		Email:     n.Email,
 		Nickname:  n.Nickname,
+		RoomName:  roomname.Label(n.Nickname),
 		Role:      n.Role,
 		Status:    account.StatusActive,
 		InviteID:  inviteID,
@@ -219,7 +269,10 @@ func (m *Mongo) CreateAccount(ctx context.Context, n account.NewAccount) (accoun
 			_, _ = m.db.Collection(invitesCollection).UpdateOne(ctx, bson.M{"_id": *inviteID}, bson.M{"$inc": bson.M{fieldSignupCount: -1}})
 		}
 		if mongo.IsDuplicateKeyError(err) {
-			return account.Account{}, account.ErrEmailTaken
+			if a, findErr := m.FindAccountByEmail(ctx, n.Email); findErr != nil || a != nil {
+				return account.Account{}, errors.Join(findErr, account.ErrEmailTaken)
+			}
+			return account.Account{}, account.ErrNicknameTaken
 		}
 		return account.Account{}, err
 	}

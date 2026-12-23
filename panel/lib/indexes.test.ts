@@ -52,7 +52,7 @@ describe('ensureIndexes', () => {
       'sessions.deviceId+startedAt',
       'daily_usage.identity+day, daily_usage.day',
       'audit_log.at',
-      'accounts.email (unique, case-insensitive)',
+      'accounts.email (unique, case-insensitive), accounts.roomName (unique where present)',
       'login_requests.expiresAt (TTL), login_requests.linkHash (unique)',
       'account_sessions.accountId',
       'login_qrs.expiresAt (TTL)',
@@ -76,6 +76,7 @@ describe('ensureIndexes', () => {
     ])
     expect(indexes('accounts')).toEqual([
       [{ email: 1 }, { unique: true, collation: { locale: 'en', strength: 2 } }],
+      [{ roomName: 1 }, { unique: true, partialFilterExpression: { roomName: { $exists: true } } }],
     ])
     expect(indexes('login_requests')).toEqual([
       [{ expiresAt: 1 }, { expireAfterSeconds: 0 }],

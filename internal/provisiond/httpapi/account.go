@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"log"
 	"maps"
 	"net"
@@ -377,10 +376,11 @@ func (s *server) handleUpdateAccount(w http.ResponseWriter, r *http.Request) {
 	ctx := context.WithoutCancel(r.Context())
 	s.nicknames.Lock()
 	defer s.nicknames.Unlock()
-	if s.rooms != nil {
-		if s.nicknameFailed(w, s.rooms.CheckNickname(ctx, a.ID, nickname)) || s.nicknameFailed(w, s.rooms.Rename(ctx, a.ID, nickname)) {
-			return
-		}
+	if s.nicknameFailed(w, s.accounts.CheckNickname(ctx, a.ID, nickname)) {
+		return
+	}
+	if s.rooms != nil && s.nicknameFailed(w, s.rooms.Rename(ctx, a.ID, nickname)) {
+		return
 	}
 	a, err := s.accounts.SetNickname(ctx, a, nickname)
 	if s.nicknameFailed(w, err) {
@@ -391,14 +391,13 @@ func (s *server) handleUpdateAccount(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) nicknameFailed(w http.ResponseWriter, err error) bool {
-	var taken *rooms.NameTakenError
 	switch {
 	case err == nil:
 		return false
 	case errors.Is(err, account.ErrInvalidNickname):
 		http.Error(w, invalidNicknameMessage, http.StatusBadRequest)
-	case errors.As(err, &taken):
-		http.Error(w, fmt.Sprintf("o endereço %s já é de outra pessoa na sala %s; escolha outro apelido", taken.Name, taken.Room), http.StatusConflict)
+	case errors.Is(err, account.ErrNicknameTaken):
+		http.Error(w, "outra pessoa já usa esse apelido ou um igual no endereço; escolha outro", http.StatusConflict)
 	default:
 		log.Printf("changing a nickname: %v", err)
 		http.Error(w, "não consegui salvar o apelido agora; tente de novo em instantes", http.StatusServiceUnavailable)

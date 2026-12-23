@@ -3,7 +3,6 @@ package rooms_test
 import (
 	"context"
 	"crypto/rand"
-	"errors"
 	"maps"
 	"slices"
 	"testing"
@@ -56,31 +55,6 @@ func TestARoomNameIsWhoseArrivedFirst(t *testing.T) {
 	}
 }
 
-func TestNobodyRenamesIntoANameInTheirRooms(t *testing.T) {
-	ctx := context.Background()
-	f := newFixture(t)
-	room, err := f.svc.Create(ctx, otavio, "Sexta", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.svc.Join(ctx, lucas, room.Code); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.svc.Create(ctx, bia, "Outra", 0); err != nil {
-		t.Fatal(err)
-	}
-
-	var taken *rooms.NameTakenError
-	if err := f.svc.CheckNickname(ctx, lucas.ID, "Otávio"); !errors.As(err, &taken) || taken.Room != "Sexta" || taken.Name != "otavio.shade" {
-		t.Errorf("a room-mate's name = %v, want it refused, naming the room", err)
-	}
-	for _, free := range []string{"Bia", "Lucas!", "novo"} {
-		if err := f.svc.CheckNickname(ctx, lucas.ID, free); err != nil {
-			t.Errorf("CheckNickname(%q) = %v, want it free", free, err)
-		}
-	}
-}
-
 func TestRenameReachesEveryRoomAndItsActivity(t *testing.T) {
 	ctx := context.Background()
 	broker := rooms.NewBroker()
@@ -94,6 +68,9 @@ func TestRenameReachesEveryRoomAndItsActivity(t *testing.T) {
 			t.Fatal(err)
 		}
 		if err := svc.Kick(ctx, otavio.ID, room.ID, lucas.ID); err != nil {
+			t.Fatal(err)
+		}
+		if room, err = svc.Get(ctx, otavio.ID, room.ID); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := svc.Join(ctx, lucas, room.Code); err != nil {
