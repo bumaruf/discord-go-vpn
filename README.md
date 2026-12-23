@@ -448,7 +448,8 @@ antigo quando o novo responde; se algo falhar, o antigo segue rodando. Rodar o
 - **A rede das salas** usa o Wintun: o `.exe` oficial traz o `wintun.dll`
   embutido e o grava ao lado dele na primeira vez. A interface entra como rede
   Privada, com regras de firewall que liberam só a faixa das salas, menos o
-  compartilhamento de arquivos, a área de trabalho remota e o WinRM do Windows.
+  compartilhamento de arquivos, a área de trabalho remota e a administração remota
+  (RPC e WinRM) do Windows.
 - **Ícone na bandeja:** o do app mostra se o túnel do Discord está de pé.
 - O Discord é aberto direto pelo `Discord.exe` da versão mais recente, sem
   passar pelo `Update.exe` — essa execução não busca atualização.
