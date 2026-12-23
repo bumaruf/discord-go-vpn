@@ -22,7 +22,21 @@ function namespace(): KVNamespace {
 }
 
 function key(address: string): string {
-  return `login:${address}`
+  return `login:${visitorNetwork(address)}`
+}
+
+/** An IPv6 visitor has a whole /64 of addresses, so its first four groups are what counts. */
+function visitorNetwork(address: string): string {
+  if (!address.includes(':') || address.includes('.')) return address
+  const [head = '', tail] = address.toLowerCase().split('::')
+  const start = head.split(':').filter(Boolean)
+  const end = tail?.split(':').filter(Boolean) ?? []
+  const zeros = tail === undefined ? 0 : Math.max(0, 8 - start.length - end.length)
+  const groups = [...start, ...Array<string>(zeros).fill('0'), ...end]
+  return `${groups
+    .slice(0, 4)
+    .map((g) => g.replace(/^0+(?=.)/, ''))
+    .join(':')}::/64`
 }
 
 async function read(address: string): Promise<LoginAttempts | null> {
