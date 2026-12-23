@@ -110,7 +110,7 @@ it('opens a room the person is already in, even a full one, instead of joining i
   await click('Abrir a sala')
   expect(dialog()).toBeNull()
   expect(document.querySelector('h1')!.textContent).toBe(rooms[1].name)
-  expect([...document.querySelectorAll('nav[aria-label="Suas salas"] li')].map((li) => li.querySelector('button')!.title)).toEqual(
+  expect([...document.querySelectorAll('nav[aria-label="Suas salas"] li')].map((li) => li.querySelector('button')!.firstChild!.textContent)).toEqual(
     rooms.map((r) => r.name),
   )
   expect(joinRoom).not.toHaveBeenCalled()

@@ -10,6 +10,7 @@ import { Modal } from '../components/Modal'
 import { Spinner } from '../components/Spinner'
 import { useNickname } from '../components/NicknameField'
 import { TextField } from '../components/TextField'
+import { CutText } from '../components/Tip'
 import { toast } from '../components/toast'
 import { cleanCode, showCode } from '../format'
 import { codeChar, roomCodeLength, codeStatus, foreignLink, pastedCode, wholeCode, type CodeStatus, type Lookup } from '../joinRoom'
@@ -293,17 +294,13 @@ function Status({ status, error, onRetry }: { status: CodeStatus; error: string;
         >
           <Avatar nickname={status.owner} className="size-8 text-xs" />
           <span className="flex min-w-0 flex-col">
-            <span title={status.name} className="truncate font-medium">
-              {status.name}
-            </span>
+            <CutText className="font-medium">{status.name}</CutText>
             {error ? (
-              <span role="alert" title={error} className="truncate text-xs leading-4 text-danger">
+              <CutText role="alert" className="text-xs leading-4 text-danger">
                 {error}
-              </span>
+              </CutText>
             ) : (
-              <span title={status.text} className={cn('truncate text-xs leading-4', full ? 'text-warning' : 'text-faint')}>
-                {status.text}
-              </span>
+              <CutText className={cn('text-xs leading-4', full ? 'text-warning' : 'text-faint')}>{status.text}</CutText>
             )}
           </span>
         </div>
@@ -331,7 +328,7 @@ function Foreign({ link, state, onClose }: Dialog & { link: Link }) {
       }
     >
       <div className="flex flex-col gap-0.5 rounded-xl border border-line bg-surface-inset px-3.5 py-3">
-        <span className="selectable truncate font-mono text-lg leading-6 tracking-[0.12em]">{showCode(link.code)}</span>
+        <CutText className="selectable font-mono text-lg leading-6 tracking-[0.12em]">{showCode(link.code)}</CutText>
         <span className="text-xs leading-4 wrap-anywhere text-faint">sala em {link.server_host}</span>
       </div>
       <div

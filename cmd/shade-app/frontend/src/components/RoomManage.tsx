@@ -9,6 +9,7 @@ import { Drawer } from './Drawer'
 import { ErrorLine } from './ErrorLine'
 import { Limits } from './Limits'
 import { TextField } from './TextField'
+import { CutText } from './Tip'
 import { toast } from './toast'
 
 /** An action that asks first: deleting the room, or something done to one person. */
@@ -316,9 +317,7 @@ function PersonRow({
         <div key="person" className="flex items-center gap-2.5">
           <Avatar nickname={nickname} className="size-7 text-[11px]" />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span title={nickname} className="truncate leading-[18px] font-medium">
-              {nickname}
-            </span>
+            <CutText className="leading-[18px] font-medium">{nickname}</CutText>
             <span className="text-xs leading-4 text-faint">{status.text}</span>
           </span>
           <Button

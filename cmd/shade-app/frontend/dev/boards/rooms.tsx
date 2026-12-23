@@ -1,5 +1,6 @@
 import type { Network, State } from '../../src/api'
 import { App } from '../../src/App'
+import { roomSummary } from '../../src/rooms'
 import type { Actor } from '../actor'
 import type { Api, Board, Boards } from '../board'
 import { me, member, room, rooms, roomsUp, signedIn, withNameTaken } from '../samples'
@@ -25,6 +26,13 @@ const crowd = room('Campeonato de sexta à noite com todo mundo da firma', 'C4M9
 const many = [crowd, ...rooms, ...Array.from({ length: 9 }, (_, i) => room(`Sala ${i + 1}`, `SAL00${i}`, `10.20.4${i}.0/24`, [
   member('Rafa', `10.20.4${i}.1`, { owner: true }),
 ]))]
+
+const partyNames = Array.from({ length: 15 }, (_, i) => `Maximiliano Albuquer ${i + 1}`)
+const party = room('Festa', 'F3S7AA', '10.20.31.0/24', [
+  member('Rafa', '10.20.31.200'),
+  ...partyNames.map((n, i) => member(n, `10.20.31.${i + 1}`)),
+], { max_members: 16 })
+const partySummary = roomSummary(party, me.id).text
 
 const full = { ...valheim, members: [...valheim.members, ...['Téo', 'Bia', 'Nico', 'Gui'].map((n, i) => member(n, `10.20.3.${i + 5}`, { online: i % 2 === 0 }))] }
 const everyPath: Partial<Api> = {
@@ -94,6 +102,11 @@ export default {
   'path-internet-help': roomsBoard(everyPath, explain('direto (P2P)')),
   'path-trying-help': roomsBoard(everyPath, explain('tentando direto…')),
   'path-server-help': roomsBoard(everyPath, explain('pelo servidor')),
+  'tip-manage': roomsBoard(at({ name: 'room', id: cs.id }), (actor) => actor.hover('Gerenciar a sala')),
+  'tip-create': roomsBoard({}, (actor) => actor.hover('Criar sala')),
+  'tip-copy-last': roomsBoard(everyPath, (actor) => actor.hover('Copiar o nome de Gui, gui.shade')),
+  'tip-cut-name': roomsBoard({ rooms: async () => many }, (actor) => actor.hover(crowd.name)),
+  'tip-cut-crowd': roomsBoard({ rooms: async () => [...rooms, party] }, (actor) => actor.hover(partySummary)),
   'eight-name-refused': roomsBoard(
     { rooms: async () => [full, cs], ...refusal('o endereço lia.shade já é de outra pessoa na sala Sexta do Valheim; escolha outro apelido') },
     submit('Lia'),

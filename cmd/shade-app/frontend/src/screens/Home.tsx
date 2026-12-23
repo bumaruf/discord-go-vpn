@@ -9,6 +9,7 @@ import { LoginQRDialog } from '../components/LoginQRDialog'
 import { NetworkNotice } from '../components/NetworkNotice'
 import { RoomsError } from '../components/RoomsError'
 import { RoomSwitch, switchTextColor } from '../components/RoomSwitch'
+import { CutText } from '../components/Tip'
 import { toast } from '../components/toast'
 import { useCopy } from '../components/useCopy'
 import { useTunnel } from '../components/useTunnel'
@@ -157,15 +158,14 @@ function RoomRow({ room, state, open }: { room: Room; state: State; open: () => 
       <div className="flex w-[220px] flex-none flex-col items-start">
         <button
           type="button"
-          title={room.name}
           onClick={open}
-          className="max-w-full truncate rounded-sm leading-[18px] font-medium decoration-disabled underline-offset-3 press hover:underline"
+          className="max-w-full rounded-sm leading-[18px] font-medium decoration-disabled underline-offset-3 press hover:underline"
         >
-          {room.name}
+          <CutText>{room.name}</CutText>
         </button>
-        <span title={people.text} className="flex max-w-full items-center gap-1.5 text-xs leading-4 text-faint">
+        <span className="flex max-w-full items-center gap-1.5 text-xs leading-4 text-faint">
           <span aria-hidden className={cn('size-1.5 flex-none rounded-full', people.online ? 'bg-success' : 'bg-idle')} />
-          <span className="truncate">{people.text}</span>
+          <CutText>{people.text}</CutText>
         </span>
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -180,13 +180,9 @@ function RoomRow({ room, state, open }: { room: Room; state: State; open: () => 
           <LiveDot color={look.dot} live={connection.state === 'connecting'} className="size-[7px]" />
           {connection.text}
         </span>
-        <span
-          role={error ? 'alert' : undefined}
-          title={detail}
-          className={cn('truncate text-xs leading-4', error ? 'text-danger' : 'text-faint')}
-        >
+        <CutText role={error ? 'alert' : undefined} className={cn('text-xs leading-4', error ? 'text-danger' : 'text-faint')}>
           {detail}
-        </span>
+        </CutText>
       </div>
       {connection.state === 'on' && address && (
         <div className="flex flex-none animate-enter items-center gap-1">
@@ -194,7 +190,7 @@ function RoomRow({ room, state, open }: { room: Room; state: State; open: () => 
             <span className="text-[11px] leading-[14px] text-faint">seu IP</span>
             <span className="selectable font-mono text-[13px] leading-[18px]">{address}</span>
           </div>
-          <IconButton label={`Copiar seu IP em ${room.name}, ${address}`} title="Copiar IP" onClick={() => copyAddress(address)}>
+          <IconButton label={`Copiar seu IP em ${room.name}, ${address}`} tip="Copiar IP" onClick={() => copyAddress(address)}>
             {copied ? <Check className="text-success" /> : <Copy />}
           </IconButton>
         </div>

@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { actor } from '../../dev/actor'
+import { hover, unhover } from '../../dev/hover'
 import { room as sampleRoom, rooms, sampleApi, signedIn, signedOut, withNameTaken } from '../../dev/samples'
 import { api, type Network, type PathKind, type Room, type State } from '../api'
 import { App } from '../App'
@@ -41,8 +42,9 @@ async function open(screen: object, more: Partial<State> = {}) {
   await act(async () => root.render(<App />))
 }
 const click = (name: string) => act(() => actor.click(name))
-const pick = (room: Room) =>
-  act(async () => document.querySelector<HTMLElement>(`button[title="${room.name}"]`)!.click())
+const card = (room: Room) =>
+  [...document.querySelectorAll<HTMLElement>('nav[aria-label="Suas salas"] li button')].find((b) => b.firstChild?.textContent === room.name)!
+const pick = (room: Room) => act(async () => card(room).click())
 /** The server says the rooms changed, and now answers with these. */
 const change = (next: Room[]) =>
   act(async () => {
@@ -330,7 +332,7 @@ it('copies the IP of a member whose name is someone else’s', async () => {
 const text = () => document.body.textContent
 const roomSwitch = () => document.querySelector<HTMLElement>(`[role="switch"][aria-label="Conexão com a sala ${valheim.name}"]`)!
 const member = (name: string) =>
-  [...document.querySelectorAll('section li')].find((li) => li.querySelector(`[title="${name}"]`))!.textContent
+  [...document.querySelectorAll('section li')].find((li) => [...li.querySelectorAll('span')].some((s) => s.textContent === name))!.textContent
 
 it('turns the room off from its own screen, which follows', async () => {
   await open({ name: 'room', id: valheim.id })
@@ -344,7 +346,7 @@ it('turns the room off from its own screen, which follows', async () => {
   expect(text()).toContain('Ligue a sala para alcançarem você')
   expect(member('Rafa')).toContain('desligado')
   for (const name of ['Lia', 'Caio']) expect(member(name)).toMatch(/online$/)
-  expect(document.querySelector(`button[title="${valheim.name}"]`)!.textContent).toBe(
+  expect(card(valheim).textContent).toBe(
     `${valheim.name}desligada · Lia, Caio online · 1 desligado`,
   )
 })
@@ -391,9 +393,9 @@ it('tells the paths apart and explains each one, by focus and by pointer', async
   await act(async () => (document.activeElement as HTMLElement).blur())
   expect(tip()).toBeUndefined()
   const lan = [...document.querySelectorAll('[tabindex="0"]')].find((e) => e.textContent === 'rede local')!
-  await act(async () => lan.dispatchEvent(new MouseEvent('pointerover', { bubbles: true })))
+  await act(async () => void hover(lan))
   expect(tip()).toContain('mesma rede')
-  await act(async () => lan.dispatchEvent(new MouseEvent('pointerout', { bubbles: true })))
+  await act(async () => void unhover(lan))
   expect(tip()).toBeUndefined()
 
   await act(async () => actor.emit('state', { ...signedIn, network: { ...signedIn.network, paths: { lia: 'internet', caio: 'trying' } } }))
@@ -407,4 +409,16 @@ it('tells the paths apart and explains each one, by focus and by pointer', async
   }
   const shapes = [await icons('lan'), await icons('internet'), await icons('trying'), await icons('server')]
   expect(new Set(shapes).size).toBe(4)
+})
+
+it('leaves no tooltip over what a button opened', async () => {
+  await open({ name: 'room', id: cs.id })
+  expect(document.querySelector('[title]')).toBeNull()
+  const manage = document.querySelector('[aria-label="Gerenciar a sala"]')!
+  await act(async () => hover(manage))
+  expect(document.querySelector('[role="tooltip"]')!.textContent).toBe('Gerenciar a sala')
+  await click('Gerenciar a sala')
+  expect(document.querySelector('[title]')).toBeNull()
+  expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+  expect(document.querySelector('[role="tooltip"]')).toBeNull()
 })

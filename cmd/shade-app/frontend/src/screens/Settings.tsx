@@ -8,6 +8,7 @@ import { LoginQRDialog } from '../components/LoginQRDialog'
 import { NicknameField } from '../components/NicknameField'
 import { Segmented } from '../components/Segmented'
 import { Switch } from '../components/Switch'
+import { CutText } from '../components/Tip'
 
 export function Settings({ state, rooms }: { state: State; rooms: Room[] | null }) {
   const { nickname, email } = state.account
@@ -28,14 +29,8 @@ export function Settings({ state, rooms }: { state: State; rooms: Room[] | null 
             <div className="flex items-center gap-3 py-3 pr-3 pl-3.5">
               <Avatar self nickname={nickname} className="size-9 text-sm" />
               <span className="flex min-w-0 flex-1 flex-col">
-                {nickname && (
-                  <span title={nickname} className="truncate font-medium">
-                    {nickname}
-                  </span>
-                )}
-                <span title={email} className="selectable truncate text-xs text-faint">
-                  {email}
-                </span>
+                {nickname && <CutText className="font-medium">{nickname}</CutText>}
+                <CutText className="selectable text-xs text-faint">{email}</CutText>
               </span>
               <Button variant="danger" size="sm" onClick={() => api.logout()}>
                 <LogOut />
@@ -223,9 +218,5 @@ function Text({ id, label, hint, failed }: { id?: string; label: string; hint: s
 }
 
 function Value({ children }: { children?: string }) {
-  return (
-    <span title={children} className="selectable max-w-[60%] truncate font-mono text-xs text-muted-foreground">
-      {children}
-    </span>
-  )
+  return <CutText className="selectable max-w-[60%] font-mono text-xs text-muted-foreground">{children}</CutText>
 }

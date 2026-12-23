@@ -7,6 +7,7 @@ import { CodeInput } from '../components/CodeInput'
 import { EclipseSign } from '../components/Eclipse'
 import { Spinner } from '../components/Spinner'
 import { TextField } from '../components/TextField'
+import { useTip } from '../components/Tip'
 import { toast } from '../components/toast'
 import { useNow } from '../components/useNow'
 import { cn } from '../components/cn'
@@ -44,6 +45,8 @@ export function Login({ state, roomLink }: { state: State; roomLink?: Link }) {
   const [error, setError] = useState('')
   const [sent, setSent] = useState<Sent | null>(null)
   const roomServer = roomLink?.server
+  const changeServer = `Trocar o servidor: ${serverLabel(server, state.default_server)}`
+  const serverTip = useTip(changeServer)
   const keyAsked = keyFor !== '' && email.trim() === keyFor
   // Counts the asks, so an answer that comes after the person went back is dropped.
   const asks = useRef(0)
@@ -192,11 +195,13 @@ export function Login({ state, roomLink }: { state: State; roomLink?: Link }) {
         {!editServer && (
           <button
             type="button"
-            title="Trocar o servidor"
+            aria-label={changeServer}
+            {...serverTip.on}
             onClick={() => setEditServer(true)}
             className="h-7 max-w-full press truncate rounded-lg px-2 font-mono text-xs text-faint hover:bg-surface-hover hover:text-foreground"
           >
             servidor: {serverLabel(server, state.default_server)}
+            {serverTip.tip}
           </button>
         )}
       </div>

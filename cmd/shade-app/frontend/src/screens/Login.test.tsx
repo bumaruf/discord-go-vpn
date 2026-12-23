@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { actor } from '../../dev/actor'
+import { hover } from '../../dev/hover'
 import { sampleApi, signedIn, signedOut } from '../../dev/samples'
 import { api, type LoginForm, type State } from '../api'
 import { App } from '../App'
@@ -235,4 +236,16 @@ it('keeps a room link through signing up, on the room’s server', async () => {
   await act(async () => actor.emit('state', state))
   expect(document.querySelector('[role=dialog] h2')!.textContent).toBe('Entrar com código')
   expect(document.querySelector<HTMLInputElement>('[role=dialog] input')!.value).toBe('K7Q4MX')
+})
+
+it('leaves no tooltip over the field that takes the place of the server', async () => {
+  await open()
+  const server = [...document.querySelectorAll('button')].find((b) => b.textContent === 'servidor: shade.exemplo.com')!
+  expect(document.querySelector('[title]')).toBeNull()
+  expect(server.getAttribute('aria-label')).toBe('Trocar o servidor: shade.exemplo.com')
+  await act(async () => hover(server))
+  expect(document.querySelector('[role="tooltip"]')!.textContent).toBe('Trocar o servidor: shade.exemplo.com')
+  await click('Trocar o servidor: shade.exemplo.com')
+  expect(document.activeElement).toBe(document.querySelector('input[placeholder="shade.exemplo.com"]'))
+  expect(document.querySelector('[role="tooltip"]')).toBeNull()
 })

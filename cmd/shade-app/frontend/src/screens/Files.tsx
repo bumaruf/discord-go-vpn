@@ -6,6 +6,7 @@ import { cn } from '../components/cn'
 import { ErrorLine } from '../components/ErrorLine'
 import { ProgressBar } from '../components/ProgressBar'
 import { Spinner } from '../components/Spinner'
+import { CutText } from '../components/Tip'
 import { toast } from '../components/toast'
 import { useCopy } from '../components/useCopy'
 import { useNow } from '../components/useNow'
@@ -165,9 +166,7 @@ function LinkCard({ link, samples, busy, close }: { link: ShareLink; samples: Sa
           {link.files ? <FolderArchive strokeWidth={1.8} /> : <File strokeWidth={1.8} />}
         </span>
         <div className="flex min-w-0 flex-1 flex-col">
-          <span title={link.name} className="truncate font-medium">
-            {link.name}
-          </span>
+          <CutText className="font-medium">{link.name}</CutText>
           <span className="text-xs leading-4 text-faint">{contentText(link)}</span>
         </div>
         {over ? (
@@ -217,7 +216,7 @@ function Address({ link }: { link: ShareLink }) {
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2.5 rounded-[14px] border border-line-control bg-black py-2 pr-2 pl-3.5">
         <Globe aria-hidden className="size-4 flex-none text-faint" />
-        <span className="selectable min-w-0 flex-1 truncate font-mono text-[13px]">{link.url}</span>
+        <CutText className="selectable min-w-0 flex-1 font-mono text-[13px]">{link.url}</CutText>
         <Button onClick={copyLink}>
           <Copy />
           Copiar link

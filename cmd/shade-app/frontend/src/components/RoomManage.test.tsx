@@ -214,7 +214,7 @@ it('does not bring back a room gone while a change was on its way', async () => 
   await act(async () => actor.emit('rooms', null))
   api.rooms = lateList
   await act(async () => answer())
-  expect(document.querySelector(`button[title="${mine.name}"]`)).toBeNull()
+  expect(document.querySelector('nav[aria-label="Suas salas"]')!.textContent).not.toContain(mine.name)
 })
 
 it('shows the name, the limit, who left and the new owner while the list is late', async () => {
