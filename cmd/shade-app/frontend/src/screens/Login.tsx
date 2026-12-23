@@ -7,6 +7,7 @@ import { CodeInput } from '../components/CodeInput'
 import { EclipseSign } from '../components/Eclipse'
 import { Spinner } from '../components/Spinner'
 import { TextField } from '../components/TextField'
+import { useTip } from '../components/Tip'
 import { toast } from '../components/toast'
 import { useNow } from '../components/useNow'
 import { cn } from '../components/cn'
@@ -47,6 +48,8 @@ export function Login({ state, roomLink }: { state: State; roomLink?: Link }) {
   // The last server of a link the person decided about.
   const [answeredServer, setAnsweredServer] = useState('')
   const roomServer = roomLink?.server
+  const changeServer = `Trocar o servidor: ${serverLabel(server, state.default_server)}`
+  const serverTip = useTip(changeServer)
   // Anyone can write a link, and its server would get the code that opens the account.
   const unknownServer = roomLink && ![state.server, state.default_server, answeredServer].some((s) => sameServer(s, roomLink.server))
   const keyAsked = keyFor !== '' && email.trim() === keyFor
@@ -224,11 +227,13 @@ export function Login({ state, roomLink }: { state: State; roomLink?: Link }) {
         {!editServer && (
           <button
             type="button"
-            title="Trocar o servidor"
+            aria-label={changeServer}
+            {...serverTip.on}
             onClick={() => setEditServer(true)}
             className="h-7 max-w-full press truncate rounded-lg px-2 font-mono text-xs text-faint hover:bg-surface-hover hover:text-foreground"
           >
             servidor: {serverLabel(server, state.default_server)}
+            {serverTip.tip}
           </button>
         )}
       </div>

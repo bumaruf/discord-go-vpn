@@ -6,6 +6,7 @@ import { myAddress, nameTaken, roomConnection, serviceDown } from '../rooms'
 import { Button } from './Button'
 import { cn } from './cn'
 import { NicknameEditor } from './NicknameField'
+import { CutText } from './Tip'
 import { useCopyAddress } from './useCopyAddress'
 
 /** How friends reach this person in the room: by name, which they edit right here, or by IP. */
@@ -121,7 +122,7 @@ function Addresses({
             <>
               IP
               <span className="selectable font-mono text-sm text-muted-foreground">{address}</span>
-              <span className="truncate">para jogos que só aceitam números</span>
+              <CutText>para jogos que só aceitam números</CutText>
             </>
           ) : (
             'Você ainda não tem um IP nesta sala.'

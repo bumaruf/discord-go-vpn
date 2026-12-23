@@ -1,5 +1,6 @@
 import type { ComponentPropsWithRef } from 'react'
 import { cn } from './cn'
+import { useTip } from './Tip'
 
 const variants = {
   primary: 'border-transparent bg-foreground text-black enabled:hover:bg-white disabled:bg-muted aria-disabled:bg-muted!',
@@ -50,25 +51,32 @@ const iconSizes = {
   md: 'size-10 rounded-[10px] [&_svg]:size-4',
 }
 
-/** A button that is only its icon: label is what a screen reader says and the tooltip shows. */
+/** A button that is only its icon: label is what a screen reader says and the tip shows, unless tip says it shorter. */
 export function IconButton({
   label,
+  tip = label,
   variant = 'ghost',
   size = 'sm',
   className,
+  children,
   ...props
 }: ComponentPropsWithRef<'button'> & {
   label: string
+  tip?: string
   variant?: keyof typeof iconVariants
   size?: keyof typeof iconSizes
 }) {
+  const named = useTip(tip)
   return (
     <button
       type="button"
       aria-label={label}
-      title={label}
       className={cn(base, iconVariants[variant], iconSizes[size], className)}
+      {...named.on}
       {...props}
-    />
+    >
+      {children}
+      {named.tip}
+    </button>
   )
 }

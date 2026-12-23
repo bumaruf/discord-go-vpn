@@ -45,7 +45,8 @@ export default {
   v1: board(v1),
   room: board({ takeLink: async () => ({ code: 'K7Q4MX', server: signedOut.default_server, server_host: 'shade.exemplo.com' }) }),
   'room-elsewhere': board({ takeLink: async () => ({ code: 'K7Q4MX', server: 'https://casa.exemplo.com', server_host: 'casa.exemplo.com' }) }),
-  server: board({}, (actor) => actor.click('servidor: shade.exemplo.com')),
+  server: board({}, (actor) => actor.click('Trocar o servidor: shade.exemplo.com')),
+  'tip-server': board({}, (actor) => actor.hover('Trocar o servidor: shade.exemplo.com')),
   key: board({ startLogin: newEmail() }, ask),
   'key-empty': board({ startLogin: newEmail() }, (actor) => giveKey(actor, '')),
   'key-refused': board(

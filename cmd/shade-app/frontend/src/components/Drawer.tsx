@@ -2,6 +2,7 @@ import { X } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { IconButton } from './Button'
 import { Overlay } from './Overlay'
+import { CutText } from './Tip'
 
 /** A panel on the right edge, for what is done to the thing on screen. Its body scrolls; footer stays. */
 export function Drawer({
@@ -25,8 +26,8 @@ export function Drawer({
       {(titleId) => (
         <>
           <div className="flex h-14 flex-none items-center justify-between gap-3 border-b border-line-faint pr-3 pl-5">
-            <h2 id={titleId} className="truncate text-base leading-[22px] font-semibold tracking-[-0.01em]">
-              {title}
+            <h2 id={titleId} className="min-w-0 text-base leading-[22px] font-semibold tracking-[-0.01em]">
+              <CutText>{title}</CutText>
             </h2>
             <IconButton label="Fechar" onClick={onClose}>
               <X />
