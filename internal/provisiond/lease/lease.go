@@ -72,6 +72,9 @@ type Registry struct {
 	maxActive int
 	wg        wireguard.Interface
 	now       func() time.Time
+
+	// invitesEndAt is when invite leases stop; zero keeps them.
+	invitesEndAt time.Time
 }
 
 // NewRegistry hands out addresses from subnet, which must be an IPv4 /24.
@@ -84,6 +87,14 @@ func NewRegistry(wg wireguard.Interface, subnet netip.Prefix, now func() time.Ti
 		wg:          wg,
 		now:         now,
 	}
+}
+
+// EndInvitesAt drops every invite lease from t on, whatever its TTL; account leases stay. Call it
+// before Restore and Reaper.
+func (r *Registry) EndInvitesAt(t time.Time) { r.invitesEndAt = t }
+
+func (r *Registry) ended(l *Lease, now time.Time) bool {
+	return l.AccountID == "" && !r.invitesEndAt.IsZero() && !now.Before(r.invitesEndAt)
 }
 
 // Reserve reserves an address for a lease of owner (an invite id, or AccountOwner) and adds its
@@ -308,10 +319,10 @@ func (r *Registry) freeIP(onInterface map[string]bool) (string, error) {
 }
 
 // ExpireStale removes the leases past their expiry, so a client that vanished leaves no peer
-// behind.
+// behind, and the invite leases once they ended.
 func (r *Registry) ExpireStale() {
 	now := r.now()
-	for _, l := range r.removeWhere(func(_ string, l *Lease) bool { return now.After(l.ExpiresAt) }) {
+	for _, l := range r.removeWhere(func(_ string, l *Lease) bool { return now.After(l.ExpiresAt) || r.ended(l, now) }) {
 		log.Printf("lease expired: %s at %s", wireguard.ShortKey(l.PubKey), l.IP)
 	}
 }

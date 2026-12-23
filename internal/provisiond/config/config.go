@@ -34,8 +34,8 @@ type Config struct {
 	AppURL string
 	// AdminEmails may sign up without access key and always hold the admin role.
 	AdminEmails []string
-	// LegacyCutoff is when dgv1_ connection tokens stop working, as a date or an RFC 3339 time;
-	// empty keeps them working.
+	// LegacyCutoff is when dgv1_ connection tokens stop connecting, as a date or an RFC 3339 time;
+	// empty keeps them connecting.
 	LegacyCutoff string
 }
 

@@ -79,6 +79,7 @@ func main() {
 	}
 
 	registry := lease.NewRegistry(wg, subnet, time.Now, *maxActive)
+	registry.EndInvitesAt(legacyCutoff)
 
 	if err := tlscert.Ensure(*certFile, *keyFile); err != nil {
 		log.Fatalf("preparing the certificate: %v", err)
