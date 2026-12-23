@@ -36,7 +36,6 @@ func (s *Service) roomsUp(req *control.AccountSession, switchedOff []string) {
 	if req == nil || req.Session == "" {
 		return
 	}
-	s.reportAs(req)
 	s.changingRooms.Lock()
 	defer s.changingRooms.Unlock()
 	s.stopRooms()
@@ -56,6 +55,7 @@ func (s *Service) roomsUp(req *control.AccountSession, switchedOff []string) {
 	run := &roomsRun{cancel: cancel, done: make(chan struct{}), sup: sup}
 	s.mu.Lock()
 	s.rooms = run
+	s.reportAs(req)
 	s.updates.rooms.start(time.Now())
 	s.mu.Unlock()
 
@@ -75,6 +75,9 @@ func (s *Service) roomsUp(req *control.AccountSession, switchedOff []string) {
 		// Its last status must not come after the next run's first.
 		<-forwarded
 		close(run.done)
+		s.mu.Lock()
+		s.returnAccount()
+		s.mu.Unlock()
 		s.reconsiderUpdate()
 	}()
 }

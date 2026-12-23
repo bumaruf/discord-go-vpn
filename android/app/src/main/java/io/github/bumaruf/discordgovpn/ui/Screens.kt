@@ -80,6 +80,7 @@ fun MainScreen(actions: ScreenActions) {
     val loginLink by Account.loginLink.collectAsStateWithLifecycle()
     val redeeming by Account.redeeming.collectAsStateWithLifecycle()
     val reports by ErrorReports.choice.collectAsStateWithLifecycle()
+    val reportsRefusal by ErrorReports.refusal.collectAsStateWithLifecycle()
     var forgotten by remember { mutableIntStateOf(0) }
     var signingIn by rememberSaveable { mutableStateOf(false) }
     // Read again whenever a session ends or a connect fails: a refusal forgets the token.
@@ -181,6 +182,15 @@ fun MainScreen(actions: ScreenActions) {
                 onDismiss = { ErrorReports.set(true) },
                 dismiss = stringResource(R.string.reports_turn_off),
                 onRefuse = { ErrorReports.set(false) },
+            )
+        }
+        reportsRefusal?.let { why ->
+            Prompt(
+                title = stringResource(R.string.reports_failed_title),
+                text = why,
+                confirm = stringResource(R.string.understood),
+                onConfirm = ErrorReports::refusalRead,
+                onDismiss = ErrorReports::refusalRead,
             )
         }
     }

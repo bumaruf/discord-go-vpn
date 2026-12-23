@@ -122,7 +122,10 @@ func (s *Supervisor) Run(ctx context.Context) {
 			closed = err != nil
 			s.set(func(st *Status) {
 				st.DiscordTunneled, st.OpeningDiscord = err == nil, false
-				if err != nil {
+				switch {
+				case errors.Is(err, discord.ErrNotFound):
+					st.Warning = "não encontrei o Discord instalado"
+				case err != nil:
 					st.Warning = "não consegui abrir o Discord no túnel: " + errtext.Translate(err)
 				}
 			})

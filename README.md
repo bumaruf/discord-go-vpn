@@ -322,7 +322,7 @@ Quando algo crítico falha, o app avisa o dono pelo [Sentry](https://sentry.io):
 | Código | Quando |
 |---|---|
 | `crash` | o serviço, a janela ou o app Android morreu; quem envia é a execução seguinte |
-| `tunnel_gave_up` | o túnel do Discord falhou 3 vezes seguidas com a internet funcionando (o Sentry respondeu); conta recusada, dispositivo bloqueado e limite atingido não contam |
+| `tunnel_gave_up` | o túnel do Discord falhou 3 vezes seguidas com a internet funcionando (o site do Shade respondeu); conta recusada, dispositivo bloqueado e limite atingido não contam |
 | `discord_not_opened` | o Discord está instalado, mas não abriu no túnel |
 | `update_failing` | a atualização falhou 5 vezes seguidas, cerca de meia hora, com a internet funcionando |
 | `rooms_down` | a interface das salas falhou 3 vezes seguidas |
@@ -332,7 +332,7 @@ da conta; num crash, também a pilha de chamadas. O texto do erro nunca vai. O
 envio começa ligado, mas nada sai antes de a pessoa responder ao aviso, e se
 desliga nas Configurações, para o PC inteiro (no Android, na tela inicial). O
 que a pessoa lê sobre isso está em
-[shade.bumaruf.dev/privacidade](https://shade.bumaruf.dev/privacidade).
+[shade.bumaruf.dev/privacy](https://shade.bumaruf.dev/privacy).
 
 O mesmo erro vai no máximo uma vez por dia por aparelho. Sem internet, até 20
 relatórios esperam na pasta `error-reports`, ao lado da sessão ou, no serviço,

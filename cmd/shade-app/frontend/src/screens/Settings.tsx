@@ -149,7 +149,7 @@ function ErrorReportsRow({ on }: { on: boolean }) {
     <Row
       id={label}
       label="Enviar relatórios de erro"
-      hint={refused ? `Não deu para mudar: ${refused}` : 'Só o código da falha e o número da sua conta. Vale para este PC inteiro.'}
+      hint={refused ? `Não deu para mudar: ${refused}` : 'Os dados técnicos da falha e o número da sua conta. Vale para este PC inteiro.'}
       failed={refused !== ''}
     >
       <span className="-mr-1.5">

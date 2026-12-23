@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"testing"
@@ -35,6 +37,8 @@ func newDevice(t *testing.T) *device {
 		Choice: func() errorreport.Choice { return d.choice },
 		Now:    func() time.Time { return d.now },
 	}
+	// Windows deletes no open file.
+	t.Cleanup(func() { _ = debug.SetCrashOutput(nil, debug.CrashOptions{}) })
 	return d
 }
 
@@ -143,6 +147,25 @@ func TestReportsWaitForTheNoticeAndOffDeletesThem(t *testing.T) {
 	}
 }
 
+func TestTurningOffStopsWhatIsBeingSent(t *testing.T) {
+	d := newDevice(t)
+	d.choice = errorreport.NotTold
+	r := d.start()
+	for i := range 3 {
+		r.Report(errorreport.TunnelGaveUp, fmt.Sprintf("step%d", i), errors.New("x"))
+	}
+	d.choice = errorreport.On
+	d.sentry.OnReceive(func() { d.choice = errorreport.Off })
+	r.Flush(t.Context())
+	r.Flush(t.Context())
+	d.choice = errorreport.On
+	r.Report(errorreport.TunnelGaveUp, "step0", errors.New("x"))
+	r.Flush(t.Context())
+	if n := len(d.sentry.Received()); n != 1 {
+		t.Errorf("received %d events, want only the one sent before turning off", n)
+	}
+}
+
 func TestAReportSurvivesARestartAndNoInternet(t *testing.T) {
 	for name, answer := range map[string]int{"down": http.StatusBadGateway, "full": http.StatusTooManyRequests} {
 		t.Run(name, func(t *testing.T) {
@@ -208,23 +231,34 @@ func TestTheQueueIsBounded(t *testing.T) {
 
 // Without internet the tunnel fails too, and that is no defect.
 func TestAFailureOfAComputerWithoutInternetIsDropped(t *testing.T) {
+	site := httptest.NewServer(http.NotFoundHandler())
 	d := newDevice(t)
+	d.opts.Online = site.URL
+	d.choice = errorreport.NotTold
 	r := d.start()
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	go r.Run(ctx)
 	r.ReportOnline(errorreport.TunnelGaveUp, "lease", errors.New("x"))
-	if n := len(d.sentry.Wait("tunnel_gave_up", 1, 2*time.Second)); n != 1 {
-		t.Fatalf("received %d events with internet, want 1", n)
+	waiting := func(d *device) int {
+		names, _ := filepath.Glob(filepath.Join(d.opts.Dir, "*.json"))
+		return len(names)
+	}
+	for deadline := time.Now().Add(2 * time.Second); waiting(d) == 0; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("nothing was kept with internet")
+		}
+	}
+	if n := d.sentry.Requests(); n != 0 {
+		t.Fatalf("Sentry got %d requests before the person was told", n)
 	}
 
 	offline := newDevice(t)
-	offline.sentry.Close()
+	site.Close()
+	offline.opts.Online = site.URL
+	offline.choice = errorreport.NotTold
 	r = offline.start()
 	r.ReportOnline(errorreport.TunnelGaveUp, "lease", errors.New("x"))
 	time.Sleep(200 * time.Millisecond)
-	if waiting, _ := filepath.Glob(filepath.Join(offline.opts.Dir, "*.json")); len(waiting) != 0 {
-		t.Errorf("kept %v", waiting)
+	if n := waiting(offline); n != 0 {
+		t.Errorf("kept %d", n)
 	}
 }
 
@@ -265,7 +299,9 @@ func TestADevelopmentBuildReportsNothing(t *testing.T) {
 }
 
 func TestCause(t *testing.T) {
-	exit := exec.Command("sh", "-c", "exit 4").Run()
+	exiting := exec.Command(os.Args[0], "-test.run=^TestCrash$")
+	exiting.Env = append(os.Environ(), "CRASH=exit")
+	exit := exiting.Run()
 	for _, c := range []struct {
 		name string
 		err  error
@@ -296,9 +332,15 @@ type oddError struct{}
 
 func (oddError) Error() string { return "/home/bia" }
 
+// quit has the runtime die of a signal; nil on Windows, which has none.
+var quit func()
+
 // TestCrash runs this test binary again, which crashes, and starts once more after it.
 func TestCrash(t *testing.T) {
 	if how := os.Getenv("CRASH"); how != "" {
+		if how == "exit" {
+			os.Exit(4)
+		}
 		r := errorreport.New(errorreport.Options{DSN: os.Getenv("CRASH_DSN"), Release: "v2.1.0", Process: "service", Dir: os.Getenv("CRASH_DIR")})
 		r.SetAccount("conta1")
 		r.CatchCrashes()
@@ -306,9 +348,13 @@ func TestCrash(t *testing.T) {
 		go crash(how)
 		<-done
 	}
-	for how, cause := range map[string]string{
+	causes := map[string]string{
 		"panic": "panic", "nil": "nil pointer dereference", "index": "index out of range", "map": "fatal error",
-	} {
+	}
+	if quit != nil {
+		causes["quit"] = "signal"
+	}
+	for how, cause := range causes {
 		t.Run(how, func(t *testing.T) {
 			d := newDevice(t)
 			cmd := exec.Command(os.Args[0], "-test.run=^TestCrash$")
@@ -319,6 +365,7 @@ func TestCrash(t *testing.T) {
 			if n := len(d.sentry.Received()); n != 0 {
 				t.Fatalf("sent %d events while crashing", n)
 			}
+			d.opts.Release = "v2.2.0" // an update came in between
 			r := d.start()
 			r.CatchCrashes()
 			r.Flush(t.Context())
@@ -327,6 +374,9 @@ func TestCrash(t *testing.T) {
 				t.Fatalf("received %d events after the crash, want 1", len(got))
 			}
 			e := got[0].Event
+			if e.Release != "shade@2.1.0" {
+				t.Errorf("release = %q, want the one that crashed", e.Release)
+			}
 			if e.Level != "fatal" || e.Tags["code"] != "crash" || e.Tags["cause"] != cause || e.User["id"] != "conta1" {
 				t.Errorf("level %q, tags %v, user %v", e.Level, e.Tags, e.User)
 			}
@@ -334,7 +384,7 @@ func TestCrash(t *testing.T) {
 			if len(frames) == 0 {
 				t.Fatal("no stack")
 			}
-			found := false
+			found := how == "quit" // the signal lands on any goroutine
 			for _, f := range frames {
 				if strings.Contains(f.Function, "errorreport_test.crash") && f.Filename == "errorreport_test.go" && f.Line > 0 {
 					found = true
@@ -366,6 +416,9 @@ func crash(how string) {
 	case "index":
 		var s []int
 		_ = s[len(how)]
+	case "quit":
+		quit()
+		select {}
 	case "map":
 		m := map[int]int{}
 		for i := range 8 {

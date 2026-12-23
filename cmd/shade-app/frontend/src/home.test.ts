@@ -38,6 +38,7 @@ describe('tunnelStatus', () => {
       'on',
       'Conectado. Só o Discord passa pelo túnel; o resto do PC segue na rede normal.',
     ],
+    ['up without Discord', withDiscord({ ...discordOn, tunneled: false, warning: 'não encontrei o Discord instalado' }), 'outside', 'O túnel subiu, mas o Discord não abriu dentro dele. Desligue e ligue de novo. Motivo: não encontrei o Discord instalado.'],
     ['up with a warning', withDiscord({ ...discordOn, warning: 'O IPv6 ficou de fora.' }), 'on', 'O IPv6 ficou de fora.'],
     ['dropped', withDiscord(dropped), 'reconnecting', 'Reconectando… O servidor não respondeu.'],
     ['dropped and trying again', withDiscord({ ...dropped, label: 'subindo' }), 'reconnecting', 'Reconectando… O servidor não respondeu.'],

@@ -42,13 +42,13 @@ export function ErrorReportsNotice() {
     >
       <div className="flex flex-col gap-2.5 text-[13px] leading-[19px] text-pretty text-muted-foreground">
         <p>
-          Quando algo quebra, o Shade avisa quem cuida dele. Vão o código da falha, a versão, o sistema e o número interno da sua
-          conta.
+          Quando algo quebra, o Shade avisa quem cuida dele. Vão o tipo da falha e em que ponto do programa ela aconteceu, a versão,
+          o sistema e o processador, e o número interno da sua conta.
         </p>
         <p>Seu IP, e-mail, salas, arquivos e conversas não vão.</p>
         <p>
           Dá para desligar agora ou depois, em Configurações. Os detalhes estão em{' '}
-          <span className="selectable text-foreground">shade.bumaruf.dev/privacidade</span>.
+          <span className="selectable text-foreground">shade.bumaruf.dev/privacy</span>.
         </p>
       </div>
       {error && <ErrorLine>{error}</ErrorLine>}

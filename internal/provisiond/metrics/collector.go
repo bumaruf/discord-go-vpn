@@ -156,7 +156,7 @@ func (c *Collector) Run(ctx context.Context) {
 
 func (c *Collector) measure(elapsed float64) {
 	peers, err := c.wg.Dump()
-	c.outage.Observe(time.Now(), err)
+	c.outage.Observe(c.now(), err)
 	if err != nil {
 		log.Printf("collector: reading the interface: %v", err)
 		return

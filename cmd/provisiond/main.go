@@ -42,6 +42,14 @@ const (
 	fatalReportTimeout = 5 * time.Second
 )
 
+// errUnset is a setting provisiond can't start without.
+var errUnset error = unsetError{}
+
+type unsetError struct{}
+
+func (unsetError) Error() string       { return "a required setting is missing" }
+func (unsetError) ReportCause() string { return "unset" }
+
 func main() {
 	var (
 		listen    = flag.String("listen", ":51821", "address to listen on")
@@ -74,11 +82,12 @@ func main() {
 		cancel()
 		log.Fatalf(format, args...)
 	}
+	unset := func(help string) { fatal("settings", errUnset, "%s", help) }
 	if cfg.MongoURI == "" {
-		log.Fatal("set MONGODB_URI: the invites that authorize the clients live in the database")
+		unset("set MONGODB_URI: the invites that authorize the clients live in the database")
 	}
 	if *endpoint == "" {
-		log.Fatal("set -endpoint to the public tunnel address, for example 1.2.3.4:51820")
+		unset("set -endpoint to the public tunnel address, for example 1.2.3.4:51820")
 	}
 
 	subnet, err := cfg.WGSubnetPrefix()
@@ -134,7 +143,7 @@ func main() {
 	authenticator := auth.NewAuthenticator(db, time.Now)
 	accounts := account.New(account.Options{
 		Store:       db,
-		Mail:        mail.Reported{Sender: mailSender(cfg), Reports: reports},
+		Mail:        mail.Reported{Sender: mailSender(cfg, unset), Reports: reports},
 		Now:         time.Now,
 		Random:      rand.Reader,
 		AppURL:      cfg.AppURL,
@@ -149,7 +158,7 @@ func main() {
 
 	limits := settings.New(adminData(db), time.Now)
 	roomEvents := rooms.NewBroker()
-	roomsService, roomConns, roomsPub := openRooms(db, limits, roomEvents, *roomsIface, *roomsEndpoint, *roomsFile)
+	roomsService, roomConns, roomsPub := openRooms(db, limits, roomEvents, *roomsIface, *roomsEndpoint, *roomsFile, unset)
 	background := []func(context.Context){collector.Run, reports.Run}
 	saveLeases := func() error { return registry.Save(*leases) }
 	if roomConns != nil {
@@ -214,7 +223,7 @@ func main() {
 
 // openRooms wires the rooms on iface, or returns nils when it isn't set or isn't up, so a server
 // without wg1 keeps serving the Discord tunnel.
-func openRooms(db *store.Mongo, limits *settings.Service, events *rooms.Broker, iface, endpoint, file string) (*rooms.Service, *rooms.Connections, string) {
+func openRooms(db *store.Mongo, limits *settings.Service, events *rooms.Broker, iface, endpoint, file string, unset func(help string)) (*rooms.Service, *rooms.Connections, string) {
 	if iface == "" {
 		log.Print("rooms off: no -rooms-interface")
 		return nil, nil, ""
@@ -226,7 +235,7 @@ func openRooms(db *store.Mongo, limits *settings.Service, events *rooms.Broker, 
 		return nil, nil, ""
 	}
 	if endpoint == "" {
-		log.Fatal("set -rooms-endpoint to the public address of the rooms interface, for example 1.2.3.4:51822")
+		unset("set -rooms-endpoint to the public address of the rooms interface, for example 1.2.3.4:51822")
 	}
 	conns := rooms.NewConnections(wg, time.Now)
 	svc := rooms.New(rooms.Options{Store: db, Policy: limits.RoomPolicy, Notifier: conns, Broker: events, Now: time.Now, Random: rand.Reader})
@@ -249,13 +258,13 @@ func adminData(db *store.Mongo) store.AdminData {
 }
 
 // mailSender sends through Resend, or only logs the emails on a server without its key.
-func mailSender(cfg config.Config) mail.Sender {
+func mailSender(cfg config.Config, unset func(help string)) mail.Sender {
 	if cfg.ResendAPIKey == "" {
 		log.Print("no RESEND_API_KEY: login emails go to the log only")
 		return mail.Log{}
 	}
 	if cfg.MailFrom == "" || cfg.AppURL == "" {
-		log.Fatal("set MAIL_FROM and APP_URL: the login emails need a sender and the link's address")
+		unset("set MAIL_FROM and APP_URL: the login emails need a sender and the link's address")
 	}
 	return mail.Resend{APIKey: cfg.ResendAPIKey, From: cfg.MailFrom, URL: cfg.ResendURL}
 }

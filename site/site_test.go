@@ -179,7 +179,7 @@ func TestOnlyProductionClaimsTheDomain(t *testing.T) {
 
 // The policy in public/_headers has no 'unsafe-inline', so the browser would drop these silently.
 func TestThePageHasNothingInline(t *testing.T) {
-	for _, name := range []string{"public/index.html", "public/share.html", "public/privacidade.html"} {
+	for _, name := range []string{"public/index.html", "public/share.html", "public/privacy.html"} {
 		page, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
@@ -232,7 +232,7 @@ func TestThePoliciesLetInOnlyWhatEachPageNeeds(t *testing.T) {
 
 // The app's notice sends people to this page, and these lists have to agree with what it says.
 func TestThePrivacyPageIsWhereTheAppsSay(t *testing.T) {
-	page, err := os.ReadFile("public/privacidade.html")
+	page, err := os.ReadFile("public/privacy.html")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +249,7 @@ func TestThePrivacyPageIsWhereTheAppsSay(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !bytes.Contains(notice, []byte("shade.bumaruf.dev/privacidade")) {
+		if !bytes.Contains(notice, []byte("shade.bumaruf.dev/privacy")) {
 			t.Errorf("%s doesn't point at the privacy page", name)
 		}
 	}
@@ -257,7 +257,7 @@ func TestThePrivacyPageIsWhereTheAppsSay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Contains(index, []byte(`href="/privacidade"`)) {
+	if !bytes.Contains(index, []byte(`href="/privacy"`)) {
 		t.Error("the landing page doesn't link to the privacy page")
 	}
 }

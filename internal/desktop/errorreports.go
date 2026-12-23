@@ -1,11 +1,8 @@
 package desktop
 
 import (
-	"errors"
-
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/errorreport"
-	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 )
 
 // SetErrorReports has the service, which keeps this computer's choice, turn the error reports on
@@ -15,27 +12,8 @@ func (a *App) SetErrorReports(on bool) error {
 	if on {
 		choice = errorreport.On
 	}
-	a.mu.Lock()
-	a.errorReports.Error = ""
-	a.mu.Unlock()
-	if err := a.send(control.Request{Op: control.OpErrorReports, ErrorReports: choice}); err != nil {
-		return errors.New(errtext.Translate(err))
-	}
-	ctx, cancel := a.request()
-	defer cancel()
-	var refused string
-	saved := false
-	a.await(ctx, func() bool {
-		refused, saved = a.errorReports.Error, a.errorReports.Choice == choice
-		return saved || refused != "" || a.service == nil
-	})
-	switch {
-	case refused != "":
-		return errors.New(refused)
-	case !saved:
-		return errNoService
-	}
-	return nil
+	return a.choose(control.Request{Op: control.OpErrorReports, ErrorReports: choice},
+		&a.errorReports.Error, func() bool { return a.errorReports.Choice == choice })
 }
 
 func (a *App) setErrorReports(said control.ErrorReports) {

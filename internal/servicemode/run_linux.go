@@ -32,11 +32,11 @@ func Run(args []string) int {
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer cancel()
-	reports := reporting(ctx)
 	updates := update.New()
 	if installed := updates.Rescue(ctx); installed != nil {
 		return relaunch(installed)
 	}
+	reports := reporting(ctx)
 	migrateInstall()
 
 	restart, err := service.Run(ctx, service.Options{

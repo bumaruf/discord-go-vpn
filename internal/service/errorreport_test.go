@@ -5,6 +5,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/errorreport"
 	"github.com/bumaruf/discord-go-vpn/internal/errorreport/errorreporttest"
+	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
 
@@ -64,7 +66,7 @@ func TestReportsCarryTheAccountTheServiceBorrowed(t *testing.T) {
 	socket := serve(t, Options{Reports: reports})
 	app := dialWhenUp(t, socket)
 	choose(t, app, errorreport.On)
-	account := refusingAccount(t, "esta conta está suspensa")
+	account := leasingAccount(t)
 	account.Account = "65f1a2b3c4d5e6f7a8b9c0d1"
 	connect(t, app, control.Request{Op: control.OpConnect, Account: account})
 	reports.Report(errorreport.RoomsDown, "open", errors.New("x"))
@@ -72,6 +74,36 @@ func TestReportsCarryTheAccountTheServiceBorrowed(t *testing.T) {
 	got := sentry.Wait("rooms_down", 1, 2*time.Second)
 	if len(got) != 1 || got[0].Event.User["id"] != account.Account {
 		t.Errorf("received %+v, want the account's id", got)
+	}
+}
+
+// After a sign-out the service holds nobody's session, so its errors are nobody's.
+func TestReportsForgetTheAccountOnceNothingRunsWithIt(t *testing.T) {
+	sentry, reports := newReports(t)
+	socket := serve(t, Options{Reports: reports, OpenRooms: func() (roomsupervisor.Interface, error) { return nil, errors.New("x") }, RoomsAPI: func(string, string) roomsupervisor.API { return &roomsAPI{} }})
+	app := dialWhenUp(t, socket)
+	choose(t, app, errorreport.On)
+	seen := 0
+	account := func() string {
+		seen++
+		reports.Report(errorreport.UpdateFailing, fmt.Sprintf("step%d", seen), errors.New("x"))
+		reports.Flush(t.Context())
+		got := sentry.Wait("update_failing", seen, 2*time.Second)
+		return got[len(got)-1].Event.User["id"]
+	}
+	if err := app.Send(control.Request{Op: control.OpRoomsUp, Rooms: &control.AccountSession{Server: "x", Session: "gvs_a", Account: "conta-a"}}); err != nil {
+		t.Fatal(err)
+	}
+	nextEvent(t, app, "the rooms starting", func(e control.Event) bool { return e.Rooms != nil })
+	if got := account(); got != "conta-a" {
+		t.Errorf("with the rooms up the report names %q", got)
+	}
+	if err := app.Send(control.Request{Op: control.OpRoomsDown}); err != nil {
+		t.Fatal(err)
+	}
+	choose(t, app, errorreport.On) // answered after the rooms came down
+	if got := account(); got != "" {
+		t.Errorf("after them the report still names %q", got)
 	}
 }
 

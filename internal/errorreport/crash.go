@@ -3,6 +3,7 @@ package errorreport
 import (
 	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"runtime/debug"
@@ -22,13 +23,20 @@ func (r *Reporter) CatchCrashes() {
 	if r == nil {
 		return
 	}
-	file := r.path("crash-" + r.opts.Process)
-	data, _ := os.ReadFile(file)
-	if len(data) > maxCrashSize {
-		data = data[:maxCrashSize]
-	}
-	if f, ok := parseCrash(string(data)); ok {
-		r.queue(f)
+	// Named by its release: an update may come between the crash and the start that reports it.
+	prefix := r.path("crash-" + r.opts.Process + "@")
+	file := prefix + r.opts.Release
+	left, _ := filepath.Glob(prefix + "*")
+	for _, old := range left {
+		data, _ := os.ReadFile(old)
+		if len(data) > maxCrashSize {
+			data = data[:maxCrashSize]
+		}
+		if f, ok := parseCrash(string(data)); ok {
+			f.release = strings.TrimPrefix(old, prefix)
+			r.queue(f)
+		}
+		_ = os.Remove(old)
 	}
 	if os.MkdirAll(r.opts.Dir, 0o700) != nil {
 		return
@@ -108,7 +116,7 @@ func currentStack() []frame { return parseStack(strings.Split(string(debug.Stack
 
 var (
 	goroutineLine = regexp.MustCompile(`^goroutine \d+.*\[.*\]:$`)
-	fileLine      = regexp.MustCompile(`^\t(.+):(\d+)( \+0x[0-9a-f]+)?$`)
+	fileLine      = regexp.MustCompile(`^\t(.+?):(\d+)( \+0x[0-9a-f]+.*)?$`)
 	functionName  = regexp.MustCompile(`^[\w./*()\[\]·~%,-]+$`)
 )
 

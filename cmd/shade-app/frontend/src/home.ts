@@ -86,8 +86,10 @@ function runningStatus(d: Discord, now: number): { kind: TunnelKind; line: strin
       line: d.warning || `${connected}. Só o Discord passa pelo túnel; o resto do PC segue na rede normal.`,
     }
   }
-  if (d.healthy)
-    return { kind: 'outside', line: 'O túnel subiu, mas o Discord não abriu dentro dele. Desligue e ligue de novo.' }
+  if (d.healthy) {
+    const why = d.warning && ` Motivo: ${withFullStop(d.warning)}`
+    return { kind: 'outside', line: `O túnel subiu, mas o Discord não abriu dentro dele. Desligue e ligue de novo.${why ?? ''}` }
+  }
   // statustext's word for a tunnel on its way down, whoever turned it off.
   if (d.label === 'desligado') return { kind: 'stopping', line: lines.stopping }
   // The error of the last attempt outlives it, so the line stays put while the service tries again.

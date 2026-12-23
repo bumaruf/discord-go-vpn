@@ -16,6 +16,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/bumaruf/discord-go-vpn/internal/platform/appdir"
 )
 
 // Code names a critical error. Sentry groups by it, so it never changes once released.
@@ -72,6 +74,9 @@ type Options struct {
 	Dir string
 	// Choice is asked at every step; nil is On.
 	Choice func() Choice
+	// Online is an address of the owner's other than Sentry and the VPS, which tells
+	// ReportOnline whether there is internet; empty takes it for granted.
+	Online string
 	Client *http.Client
 	Now    func() time.Time
 }
@@ -83,7 +88,7 @@ type Reporter struct {
 	to   endpoint
 	wake chan struct{}
 
-	asking  atomic.Bool // ReportOnline is asking Sentry
+	asking  atomic.Bool // ReportOnline is asking Online
 	sending sync.Mutex  // one Flush at a time; taken before mu
 	mu      sync.Mutex  // the folder, account and notBefore
 	account string
@@ -142,26 +147,33 @@ func (r *Reporter) Report(code Code, step string, err error) {
 }
 
 // ReportOnline is Report for a failure that being without internet also causes, which is no defect:
-// it is dropped unless Sentry answers now. Before the person was told nothing may reach Sentry, so
-// it is kept unasked.
+// it is dropped unless Online answers now.
 func (r *Reporter) ReportOnline(code Code, step string, err error) {
 	if r == nil {
 		return
 	}
 	f := failure{code: code, step: step, cause: Cause(err)}
-	if r.opts.Choice() != On {
-		r.queue(f)
-		return
-	}
-	if r.repeated(f) || !r.asking.CompareAndSwap(false, true) {
+	if r.opts.Choice() == Off || r.repeated(f) || !r.asking.CompareAndSwap(false, true) {
 		return
 	}
 	go func() {
 		defer r.asking.Store(false)
-		if r.to.answers(r.opts.Client) {
+		if r.online() {
 			r.queue(f)
 		}
 	}()
+}
+
+func (r *Reporter) online() bool {
+	if r.opts.Online == "" {
+		return true
+	}
+	res, err := r.opts.Client.Head(r.opts.Online)
+	if err != nil {
+		return false
+	}
+	_ = res.Body.Close()
+	return true
 }
 
 // Panic queues what recover returned, with the stack of the call that deferred it.
@@ -178,6 +190,7 @@ type failure struct {
 	step, cause string
 	frames      []frame // newest first
 	fatal       bool
+	release     string // the one that failed; empty is this one
 }
 
 func (f failure) fingerprint() []string {
@@ -289,6 +302,10 @@ func (r *Reporter) Flush(ctx context.Context) {
 		return
 	}
 	for _, name := range waiting {
+		if r.opts.Choice() != On {
+			// Turned off meanwhile: ChoiceChanged has the next Flush delete the rest.
+			return
+		}
 		data, err := os.ReadFile(r.path(name))
 		if err != nil {
 			continue
@@ -307,7 +324,8 @@ func (r *Reporter) Flush(ctx context.Context) {
 func (r *Reporter) discard() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, name := range append(r.waiting(), sentFile) {
+	// What was sent today stays known: turning them on again repeats nothing.
+	for _, name := range r.waiting() {
 		_ = os.Remove(r.path(name))
 	}
 }
@@ -335,15 +353,7 @@ func (r *Reporter) sent() map[string]time.Time {
 
 func (r *Reporter) path(name string) string { return filepath.Join(r.opts.Dir, name) }
 
-func (r *Reporter) write(name string, data []byte) error {
-	if err := os.MkdirAll(r.opts.Dir, 0o700); err != nil {
-		return err
-	}
-	if err := os.WriteFile(r.path(name)+".tmp", data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(r.path(name)+".tmp", r.path(name))
-}
+func (r *Reporter) write(name string, data []byte) error { return appdir.Replace(r.path(name), data) }
 
 func eventID() string {
 	b := make([]byte, 16)

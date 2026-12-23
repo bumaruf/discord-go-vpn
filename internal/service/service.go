@@ -319,11 +319,11 @@ func (s *Service) connect(env map[string]string, account *control.AccountSession
 		return
 	}
 	s.gate.useSession(env)
-	s.reportAs(account)
 	ctx, cancel := context.WithCancel(s.ctx)
 	s.phase, s.cancel, s.done = control.PhaseStarting, cancel, make(chan struct{})
 	s.session, s.status = nil, nil
 	done := s.done
+	s.reportAs(account)
 	s.mu.Unlock()
 
 	s.broadcastHello(control.PhaseStarting)
@@ -333,6 +333,7 @@ func (s *Service) connect(env map[string]string, account *control.AccountSession
 		s.mu.Lock()
 		s.phase, s.sup, s.cancel = control.PhaseIdle, nil, nil
 		s.session, s.status = nil, nil
+		s.returnAccount()
 		s.mu.Unlock()
 		s.broadcastHello(control.PhaseIdle)
 		s.reconsiderUpdate()
@@ -441,9 +442,18 @@ func (s *Service) setErrorReports(choice errorreport.Choice) {
 	}})
 }
 
-// reportAs has the error reports name the account lent. A window from before them sends no id.
+// reportAs has the error reports name the account lent, or none with a window that sends no id.
+// Callers hold mu.
 func (s *Service) reportAs(account *control.AccountSession) {
-	if account != nil && account.Account != "" {
+	if account != nil {
 		s.opts.Reports.SetAccount(account.Account)
+	}
+}
+
+// returnAccount has the reports name nobody once nothing runs with the account lent. A service
+// leaving keeps it, for a crash on the way out or an update. Callers hold mu.
+func (s *Service) returnAccount() {
+	if s.phase == control.PhaseIdle && !s.rooms.up() && s.restart == nil && s.ctx.Err() == nil {
+		s.opts.Reports.SetAccount("")
 	}
 }

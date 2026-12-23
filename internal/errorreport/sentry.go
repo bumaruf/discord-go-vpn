@@ -2,6 +2,7 @@ package errorreport
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -15,7 +16,7 @@ import (
 	"time"
 )
 
-// Sentry's SDK for Go adds the computer's name and more on its own, so the event is written here:
+// Written here because Sentry's SDK for Go adds the computer's name and more on its own:
 // https://develop.sentry.dev/sdk/foundations/envelopes/event-payloads/
 type event struct {
 	EventID     string            `json:"event_id"`
@@ -70,7 +71,7 @@ const (
 func (r *Reporter) event(id string, now time.Time, f failure) event {
 	e := event{
 		EventID: id, Timestamp: now.UTC().Format(time.RFC3339), Platform: "go", Level: "error",
-		Release: "shade@" + strings.TrimPrefix(r.opts.Release, "v"), Environment: r.opts.Environment,
+		Release: "shade@" + strings.TrimPrefix(cmp.Or(f.release, r.opts.Release), "v"), Environment: r.opts.Environment,
 		Tags: map[string]string{
 			"code": string(f.code), "step": f.step, "cause": f.cause, "process": r.opts.Process,
 			"os": runtime.GOOS, "arch": runtime.GOARCH,
@@ -119,16 +120,6 @@ func cutLast(s, sep string) (before, after string, found bool) {
 		return s, "", false
 	}
 	return s[:i], s[i+len(sep):], true
-}
-
-// answers says Sentry can be reached, whatever it answers.
-func (to endpoint) answers(client *http.Client) bool {
-	res, err := client.Head(to.url)
-	if err != nil {
-		return false
-	}
-	_ = res.Body.Close()
-	return true
 }
 
 // send says whether the report is over with, delivered or refused, or how long to wait before the

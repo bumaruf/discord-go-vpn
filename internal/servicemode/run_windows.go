@@ -105,13 +105,13 @@ func (handler) Execute(_ []string, requests <-chan svc.ChangeRequest, status cha
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan int, 1)
 	go func() {
-		reports := reporting(ctx)
 		updates := update.New()
 		if updates.Rescue(ctx) != nil {
 			update.Settled()
 			done <- restartCode
 			return
 		}
+		reports := reporting(ctx)
 		// Before serving, which opens the current pipe the new service needs. The install this
 		// may wait for stops this service, so requests are answered meanwhile.
 		if moveService(ctx) || ctx.Err() != nil {

@@ -14,9 +14,17 @@ object ErrorReports {
     /** NOT_TOLD, ON or "off"; empty in a build that sends none. */
     val choice: StateFlow<String> = _choice
 
+    private val _refusal = MutableStateFlow<String?>(null)
+
+    /** Why the last choice couldn't be kept, until read. */
+    val refusal: StateFlow<String?> = _refusal
+
     fun set(on: Boolean) {
-        // Not saved, the choice stays as it was, which the screen shows.
-        runCatching { Mobile.setErrorReports(on) }
+        runCatching { Mobile.setErrorReports(on) }.onFailure { _refusal.value = it.message }
         _choice.value = Mobile.errorReports()
+    }
+
+    fun refusalRead() {
+        _refusal.value = null
     }
 }

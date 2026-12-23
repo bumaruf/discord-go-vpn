@@ -21,6 +21,8 @@ type Sentry struct {
 	received []Received
 	status   int
 	header   http.Header
+	requests int
+	receive  func()
 }
 
 // Received is one event, decoded, and the whole request it came in.
@@ -74,6 +76,20 @@ func (s *Sentry) Answer(status int, header http.Header) {
 	s.status, s.header = status, header
 }
 
+// OnReceive calls fn at each event taken.
+func (s *Sentry) OnReceive(fn func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.receive = fn
+}
+
+// Requests counts everything that reached it, events or not.
+func (s *Sentry) Requests() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.requests
+}
+
 func (s *Sentry) Received() []Received {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -101,6 +117,7 @@ func (s *Sentry) take(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.requests++
 	lines := bytes.Split(bytes.TrimSuffix(body, []byte("\n")), []byte("\n"))
 	var event Event
 	if r.URL.Path != "/api/7/envelope/" || len(lines) != 3 || json.Unmarshal(lines[2], &event) != nil {
@@ -117,4 +134,7 @@ func (s *Sentry) take(w http.ResponseWriter, r *http.Request) {
 	var head bytes.Buffer
 	_ = r.Header.Write(&head)
 	s.received = append(s.received, Received{Event: event, Raw: head.String() + string(body), Auth: r.Header.Get("X-Sentry-Auth")})
+	if s.receive != nil {
+		s.receive()
+	}
 }

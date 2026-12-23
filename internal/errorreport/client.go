@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 	"github.com/bumaruf/discord-go-vpn/internal/platform/appdir"
 )
 
@@ -18,7 +19,7 @@ func ForClient(process, release string, choice func() Choice) *Reporter {
 	if err != nil {
 		return nil
 	}
-	return New(Options{DSN: DSN, Release: release, Environment: "production", Process: process, Dir: dir, Choice: choice})
+	return New(Options{DSN: DSN, Release: release, Environment: "production", Process: process, Dir: dir, Choice: choice, Online: apiclient.DefaultSite})
 }
 
 // ParseChoice reads anything unknown as NotTold: nothing is sent by mistake.

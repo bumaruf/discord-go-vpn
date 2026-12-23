@@ -77,7 +77,8 @@
     <string name="already_signed_in_text">Para entrar em outra conta, saia desta primeiro.</string>
     <string name="understood">Entendi</string>
     <string name="reports_title">Relatórios de erro</string>
-    <string name="reports_text">Quando algo quebra, o Shade avisa quem cuida dele. Vão o código da falha, a versão, o sistema e o número interno da sua conta. Seu IP, e-mail, salas, arquivos e conversas não vão. Dá para mudar depois, na tela inicial. Detalhes em shade.bumaruf.dev/privacidade.</string>
+    <string name="reports_text">Quando algo quebra, o Shade avisa quem cuida dele. Vão o tipo da falha e em que ponto do programa ela aconteceu, a versão, o sistema e o processador, e o número interno da sua conta. Seu IP, e-mail, salas, arquivos e conversas não vão. Dá para mudar depois, na tela inicial. Detalhes em shade.bumaruf.dev/privacy.</string>
+    <string name="reports_failed_title">Não deu para mudar</string>
     <string name="reports_on">Relatórios de erro ligados.</string>
     <string name="reports_off">Relatórios de erro desligados.</string>
     <string name="reports_turn_on">Ligar</string>
