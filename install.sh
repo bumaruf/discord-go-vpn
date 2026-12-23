@@ -8,8 +8,7 @@
 # installs itself ("shade system install", internal/sysinstall), moving an
 # install made under an old name. A release from before it (v1, the latest
 # until v2 is out) is installed by legacy_install below, which goes with the
-# old names (docs/legacy.md). Linux arm64 stays on v1 ($V1_RELEASE): no v2
-# release builds it.
+# old names (docs/legacy.md). No v2 release builds Linux arm64.
 #
 #   curl -fsSL https://raw.githubusercontent.com/bumaruf/shade/main/install.sh | sudo sh
 #
@@ -21,7 +20,6 @@
 set -eu
 
 REPO=bumaruf/shade
-V1_RELEASE=v1.1.3
 SHADE=/opt/shade/shade
 
 # legacy_install's names, and the ones from before its own rename.
@@ -79,20 +77,17 @@ pick_asset() {
 # installs_itself BINARY: whether it is a release from the Shade rename on.
 installs_itself() { grep -q 'shade system install' "$1"; }
 
-# release_files MACHINE sets the release to fetch from (base), the files to
-# look for and what to tell first (notice): a v2 release has only
+# release_files MACHINE sets the release to fetch from (base) and the files to
+# look for, or says why there are none: a v2 release has only
 # shade-linux-amd64; the names after it are v1's, for legacy_install.
 release_files() {
 	case $1 in
 	x86_64 | amd64)
 		base=https://github.com/$REPO/releases/latest/download
-		assets="shade-linux-amd64 govpn" app_assets=govpn-app notice=
+		assets="shade-linux-amd64 govpn" app_assets=govpn-app
 		;;
-	aarch64 | arm64)
-		base=https://github.com/$REPO/releases/download/$V1_RELEASE
-		assets=govpn-arm64 app_assets='' notice="o Shade v2 não tem versão para Linux arm64: instalo a $V1_RELEASE"
-		;;
-	*) return 1 ;;
+	aarch64 | arm64) die "ainda não há Shade v2 para Linux arm64, só para amd64 (x86_64); nada foi instalado nem mudado" ;;
+	*) die "não há build do Shade para $1" ;;
 	esac
 }
 
@@ -282,7 +277,7 @@ for cmd in ip sudo; do
 	command -v "$cmd" >/dev/null || die "falta o comando $cmd (pacotes iproute2 e sudo)"
 done
 
-release_files "$(uname -m)" || die "não há build do Shade para $(uname -m)"
+[ -n "$binary" ] || release_files "$(uname -m)"
 
 echo
 tmp=$(mktemp -d)
@@ -293,7 +288,6 @@ if [ -n "$binary" ]; then
 	cp "$binary" "$tmp/$asset"
 else
 	command -v curl >/dev/null || die "falta o comando curl"
-	[ -z "$notice" ] || say "$notice"
 	say "baixando a versão mais nova…"
 	curl -fsSL -o "$tmp/SHA256SUMS" "$base/SHA256SUMS" || die "não consegui baixar o SHA256SUMS da release"
 	# shellcheck disable=SC2086 # assets is a list of names

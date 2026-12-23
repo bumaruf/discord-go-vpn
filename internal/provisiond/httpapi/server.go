@@ -32,6 +32,7 @@ const (
 	noFreeAddressMessage = "o servidor está sem vagas no momento; tente de novo em alguns minutos"
 	// inviteLookupFailedMessage answers a 503 instead of a refusal, so the client retries.
 	inviteLookupFailedMessage = "não consegui verificar o convite agora; tente de novo em instantes"
+	legacyEndedMessage        = "a versão antiga do Shade não conecta mais; feche e abra o Shade para atualizar, ou baixe a versão nova, e entre com o seu e-mail"
 	deviceBlockedMessage      = "este dispositivo foi bloqueado pelo administrador"
 )
 
@@ -60,7 +61,7 @@ type server struct {
 	// nicknames is held for writing while a nickname changes, and for reading while someone enters
 	// a room with theirs, which would otherwise keep the old one.
 	nicknames    sync.RWMutex
-	legacyCutoff time.Time // zero keeps dgv1_ tokens working
+	legacyCutoff time.Time // zero keeps dgv1_ tokens connecting
 
 	admin    store.AdminData // nil without a database
 	settings *settings.Service
@@ -91,7 +92,8 @@ type Options struct {
 	Hub       *live.Hub
 	Auth      *auth.Authenticator
 	Accounts  *account.Service // nil without a database
-	// LegacyCutoff is when invite tokens stop working; zero keeps them.
+	// LegacyCutoff is when invite tokens stop connecting, though they still give a sign-up pass;
+	// zero keeps them.
 	LegacyCutoff time.Time
 	AdminData    store.AdminData // nil without a database
 	Settings     *settings.Service
@@ -211,7 +213,7 @@ func (s *server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 	if !decodeRequest(w, r, &p) {
 		return
 	}
-	invite, ok := s.identifyInvite(w, r, p.Token, "convite inválido ou revogado")
+	invite, ok := s.identifyLeaseInvite(w, r, p.Token, "convite inválido ou revogado")
 	if !ok {
 		return
 	}
@@ -294,7 +296,7 @@ func (s *server) handleRenew(w http.ResponseWriter, r *http.Request) {
 	}
 	// Renewing checks the token again, so a revoked invite's lease expires within one TTL
 	// even if nobody disconnects it.
-	invite, ok := s.identifyInvite(w, r, p.Token, "token inválido")
+	invite, ok := s.identifyLeaseInvite(w, r, p.Token, "token inválido")
 	if !ok {
 		return
 	}
@@ -311,7 +313,7 @@ func (s *server) handleRelease(w http.ResponseWriter, r *http.Request) {
 	if !decodeRequest(w, r, &p) {
 		return
 	}
-	invite, ok := s.identifyInvite(w, r, p.Token, "token inválido")
+	invite, ok := s.identifyLeaseInvite(w, r, p.Token, "token inválido")
 	if !ok {
 		return
 	}
@@ -337,18 +339,23 @@ func (s *server) legacyPassed() bool {
 	return !s.legacyCutoff.IsZero() && !s.now().Before(s.legacyCutoff)
 }
 
+// identifyLeaseInvite is identifyInvite for the tunnel, which v1 tokens lose at the cutoff.
+func (s *server) identifyLeaseInvite(w http.ResponseWriter, r *http.Request, token, refusal string) (invite auth.Invite, ok bool) {
+	if s.legacyPassed() {
+		// Not 401 or 403, which make v1 discard the token the person still signs up with. A 410 on
+		// a renewal also ends the v1 session at once, instead of after three failed ones.
+		http.Error(w, legacyEndedMessage, http.StatusGone)
+		return auth.Invite{}, false
+	}
+	return s.identifyInvite(w, r, token, refusal)
+}
+
 // identifyInvite resolves token to its invite. When it can't, it answers 401 with refusal,
 // 503 when the database couldn't answer, or 429 to an address refused too often.
 func (s *server) identifyInvite(w http.ResponseWriter, r *http.Request, token, refusal string) (invite auth.Invite, ok bool) {
 	addr := s.visitorNetwork(r)
 	if s.guesses.connectionTokens.blocked(addr, s.now()) {
 		http.Error(w, "tentativas demais com um token inválido; tente de novo em um minuto", http.StatusTooManyRequests)
-		return auth.Invite{}, false
-	}
-
-	if s.legacyPassed() {
-		// A 401 makes the client drop the token, which is what the cutoff wants.
-		http.Error(w, "o acesso da versão antiga acabou; atualize o Shade e peça uma chave de acesso a quem te convidou", http.StatusUnauthorized)
 		return auth.Invite{}, false
 	}
 

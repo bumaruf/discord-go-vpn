@@ -92,8 +92,9 @@ flowchart LR
 
 1. O cliente gera um par de chaves **na memória** e pede um acesso ao
    `provisiond`, pelo Caddy, com a sessão da conta, o nome da máquina e o
-   usuário do sistema. (A v1 e o app Android ainda pedem direto ao
-   `provisiond`, com o convite que vem no token de conexão.)
+   usuário do sistema. (A v1 e um app Android sem conta pedem direto ao
+   `provisiond`, com o convite que vem no token de conexão, até o
+   [corte da v1](server/README.md#o-corte-da-v1).)
 2. O `provisiond` confere o acesso, registra a máquina no MongoDB e registra a
    chave pública como um peer da `wg0`, com um endereço só dele.
 3. O cliente sobe o túnel e **fecha e reabre o Discord dentro dele**. No Linux
@@ -303,8 +304,7 @@ pessoa ligar ou entrar de novo.
   quando o WebKitGTK 6 existe (`libwebkitgtk-6.0-4` no Debian e no Ubuntu
   24.04+, `webkitgtk6.0` no Fedora, `webkitgtk-6.0` no Arch); sem ele, diz no
   terminal e por notificação qual pacote instalar. O serviço não depende da
-  janela e sobe nos dois casos. O Linux arm64 fica na v1: o `install.sh` instala
-  a `v1.1.3` ali.
+  janela e sobe nos dois casos. Ainda não há v2 para Linux arm64.
 - **Windows:** o app é o próprio `shade.exe`, que também é o serviço e se
   instala sozinho na primeira abertura. Precisa do WebView2, que já vem no
   Windows 10 e 11.
@@ -366,8 +366,8 @@ Ao terminar, o `install.sh` abre o app na bandeja da sua sessão (instalando por
 SSH, sem sessão aberta, abra pelo menu); aberto uma vez, o app liga o próprio
 início no login (dá para desligar nas configurações).
 Sem o WebKitGTK 6, o serviço é instalado assim mesmo e o `install.sh` diz qual
-pacote instalar para a janela abrir. Em Linux arm64, onde a v2 não existe,
-ele avisa e instala a `v1.1.3`.
+pacote instalar para a janela abrir. Em Linux arm64, onde a v2 ainda não existe,
+ele diz isso e para, sem mudar nada.
 
 Para remover: `sudo sh install.sh --uninstall`. Saem o programa, o serviço, a
 entrada de menu e os links; a sua conta e as configurações do app ficam, para
@@ -748,10 +748,10 @@ atualiza pelo `shade-linux-amd64`, como qualquer outro.
 O `update.json` traz as plataformas `linux/amd64`, `windows/amd64` e
 `windows/arm64`, cada uma apontando para o seu executável; a lista está em
 `ReleaseFiles` (`internal/update/manifest.go`), que o `make sign` assina. A
-`v1.1.3` lê as mesmas chaves e é assim que ela chega na v2. O Linux arm64 fica
-na v1: nenhuma release da v2 tem arquivo nem chave `linux/arm64` para ele, então
-quem está lá não recebe a v2, e o `install.sh` instala a `v1.1.3` nessa
-arquitetura.
+`v1.1.3` lê as mesmas chaves e é assim que ela chega na v2. O Linux arm64 ainda
+não tem v2: nenhuma release traz arquivo nem chave `linux/arm64`, o `install.sh`
+diz isso e para, e uma v1 que já está lá deixa de conectar no
+[`LEGACY_CUTOFF`](server/README.md#o-corte-da-v1).
 
 ### Publicando uma versão
 

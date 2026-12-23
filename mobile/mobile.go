@@ -49,6 +49,7 @@ func (m message) Error() string { return string(m) }
 const (
 	errMalformed = message(connectiontoken.MalformedHelp)
 	errRefused   = message(connectiontoken.RefusedHelp)
+	errEnded     = message(connectiontoken.EndedHelp)
 )
 
 // Host is the app's VpnService.
@@ -61,8 +62,8 @@ type Host interface {
 	OpenDiscord()
 	// Update receives every status change, from a Go thread.
 	Update(status *Status)
-	// Refused receives why the server stopped taking the account, from a Go thread. The
-	// session is ending by itself then.
+	// Refused receives why the server stopped taking the account or the token, from a Go
+	// thread. The session is ending by itself then.
 	Refused(reason string)
 }
 
@@ -125,7 +126,8 @@ type Session struct {
 
 // connectToken validates the token by leasing, as the desktop prompt does, and starts
 // the supervisor on that lease. A refusal forgets the saved token and returns
-// connectiontoken.RefusedHelp; no answer keeps it and starts anyway, retrying.
+// connectiontoken.RefusedHelp; no answer keeps it and starts anyway, retrying. A server that no
+// longer connects by token keeps it too, since it signs the person up.
 func connectToken(typed, label string, host Host) (*Session, error) {
 	token, err := connectiontoken.Parse(typed)
 	if err != nil {
@@ -141,6 +143,9 @@ func connectToken(typed, label string, host Host) (*Session, error) {
 		return nil, errRefused
 	}
 	connectiontoken.Save(token)
+	if result == connectiontoken.Ended {
+		return nil, errEnded
+	}
 
 	s := &Session{label: label, server: serverHost(token)}
 	s.start(supervisor.Options{Provision: prov, Source: source}, host, profile.LeaseOrigin)
@@ -178,9 +183,11 @@ func (s *Session) start(opts supervisor.Options, host Host, origin string) {
 		refused := false
 		for st := range s.sup.Updates() {
 			host.Update(s.status(st, origin))
-			if why := s.accountRefusal(st.LastError); why != nil && !refused {
+			if why := s.refusal(st.LastError); why != nil && !refused {
 				refused = true
-				forgetRefusedSession(s.account, why.Error())
+				if s.account != "" {
+					forgetRefusedSession(s.account, why.Error())
+				}
 				cancel()
 				host.Refused(why.Error())
 			}
@@ -188,10 +195,12 @@ func (s *Session) start(opts supervisor.Options, host Host, origin string) {
 	}()
 }
 
-// accountRefusal is nil unless err says the server no longer takes the account. The
+// refusal is nil unless err says the server no longer takes the account, or any token. The
 // supervisor reports a refused attempt as ErrSignedOut, and a refused renewal as it came.
-func (s *Session) accountRefusal(err error) error {
+func (s *Session) refusal(err error) error {
 	switch {
+	case s.account == "" && profile.TokensEnded(err):
+		return errEnded
 	case s.account == "":
 		return nil
 	case errors.Is(err, profile.ErrSignedOut):

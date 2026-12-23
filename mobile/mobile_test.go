@@ -113,6 +113,20 @@ func TestConnectRefusedForgetsToken(t *testing.T) {
 	}
 }
 
+func TestConnectAfterTokensEndedKeepsTheTokenForTheSignUp(t *testing.T) {
+	p := setup(t)
+	token := tokenFor(p)
+	p.LeaseStatus = http.StatusGone
+
+	s, err := connectToken(token, "Pixel 8", newFakeHost())
+	if s != nil || err == nil || err.Error() != connectiontoken.EndedHelp {
+		t.Fatalf("connectToken = (%v, %v), want EndedHelp", s, err)
+	}
+	if SavedToken() != token {
+		t.Error("the token that stands for the access key was not kept")
+	}
+}
+
 func TestConnectRunsSupervisorOnValidationLease(t *testing.T) {
 	p := setup(t)
 	token := tokenFor(p)
