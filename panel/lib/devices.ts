@@ -1,6 +1,5 @@
 import 'server-only'
 
-import { cache } from 'react'
 import { readProvisiond } from './provisiond'
 
 /**
@@ -71,11 +70,11 @@ export async function listDevices(): Promise<DeviceDirectory> {
 }
 
 /** `null` when the database doesn't answer. */
-export const readDevices = cache(async (): Promise<DeviceDirectory | null> => {
+export async function readDevices(): Promise<DeviceDirectory | null> {
   try {
     return await listDevices()
   } catch (error) {
     console.error('failed to read devices', error)
     return null
   }
-})
+}

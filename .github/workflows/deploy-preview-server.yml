@@ -57,6 +57,10 @@ jobs:
           MONGODB_URI: ${{ secrets.PREVIEW_MONGODB_URI }}
           OUT: ${{ runner.temp }}/deploy.log
         run: |
+          if [ -z "$ADMIN_EMAILS" ]; then
+            echo "::error::PREVIEW_ADMIN_EMAILS is not set in the vps-preview environment: nobody could sign in to a Preview"
+            exit 1
+          fi
           install -d -m 700 ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key

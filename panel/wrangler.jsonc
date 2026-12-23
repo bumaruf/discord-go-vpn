@@ -27,4 +27,7 @@
   // Previews get a workers.dev URL only with this on.
   "preview_urls": true,
   "observability": { "enabled": true },
+  // Previews don't inherit production's bindings: repeat every one the code reads from `env`. The
+  // block stays even when empty, or `wrangler preview` refuses to run.
+  "previews": {},
 }

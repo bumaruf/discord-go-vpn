@@ -419,7 +419,10 @@ Suba com `sudo systemctl enable --now wg-quick@wg1`, libere a 51822/udp
 `vps` do GitHub e rode o workflow *Deploy server*. As regras
 do `rooms-firewall.sh` só pegam o tráfego da `wg1`; a `wg0` não muda.
 
-**4. Abrindo para todos:** marque a tag `v2.0.0`.
+**4. Abrindo para todos:** marque a tag `v2.0.0`. A v1 só para quando a variável
+`LEGACY_CUTOFF` tem uma data no ambiente `vps` e o *Deploy server* roda: sem ela,
+os tokens `dgv1_` continuam valendo, e o painel não tem mais como revogar um. A
+partir da data, um token também não cria mais conta.
 
 ## Ambiente de preview
 
@@ -627,12 +630,12 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 | Peers órfãos | um restart sem `leases.json` (queda, `kill -9`) deixa na `wg0`, sem acesso, os peers de quem está conectado: o próximo `/renew` deles recebe `410` e o cliente reconecta; o endereço antigo não vai para ninguém, e a limpeza remove o peer quando o último handshake passa de 15 min |
 | Peers órfãos na `wg1` | 3 min depois de subir, e a cada 30 s, saem os peers que nenhuma conexão de salas tem: sem isso, um peer deixado por uma queda continuaria nas salas mesmo depois de uma expulsão ou suspensão |
 | Acessos simultâneos | 50 no total (`-max`) — acima disso, `429` |
-| Conexões por convite | o limite do convite, definido no painel (sem limite quando vazio) — acima dele, `429`; baixar o limite não derruba quem já está conectado |
+| Conexões por convite | o limite gravado no convite da v1 (sem limite quando vazio) — acima dele, `429`; baixar o limite não derruba quem já está conectado |
 | Dispositivo bloqueado | `423` no `/lease` e no `/v2/rooms/connection`, que não apaga o token guardado no cliente (um `401` ou `403` apagaria); ele segue tentando e volta sozinho ao ser desbloqueado. Com o banco fora do ar a checagem não acontece e o acesso é concedido |
 | Tokens recusados | 20 por minuto por rede em `/lease`, `/renew`, `/release` e `/v2/auth/pass`; depois disso, `429` sem consultar o banco até o minuto acabar. Um token fora do formato `vpn_…` é recusado sem consulta |
 | Segredos recusados na v2 | 20 por minuto por rede (o IPv4, ou o `/64` do IPv6) para cada tipo, contados à parte: sessões de conta, links de entrada, QRs de entrada, códigos de sala. Os códigos de sala contam também por conta, então trocar de IP não dá mais tentativas; errar um não trava o túnel nem a entrada. Nas rotas que o painel chama do Worker, o IP contado é o do visitante, que o painel manda em `X-Visitor-Addr` com uma assinatura feita com o `VPN_PANEL_SECRET` e válida por até 5 minutos (`X-Visitor-Signature`); sem assinatura válida, vale o endereço da conexão |
 | Faixa de endereços | `.10` a `.250` de `WG_SUBNET` (`10.9.0.10` a `10.9.0.250` no padrão) — esgotada, `503` |
-| Cache de convites | 60 s (revogar, apagar ou mudar o limite pelo painel limpa na hora; falha do banco não entra no cache) |
+| Cache de convites | 60 s (as rotas que revogam, apagam ou mudam o limite de um convite limpam na hora; falha do banco não entra no cache) |
 | Métricas | leitura a cada 1 s; gravação no Mongo a cada 5 s (servidor) e 30 s (por máquina), em segundo plano |
 | Fila de gravação com o Atlas lento ou fora | até 2000 escritas de cada tipo; cheia, sai a mais antiga |
 | Desligamento (`SIGTERM`) | streams ao vivo encerrados na hora; até 10 s para as outras requisições em andamento, depois até 10 s para enviar a fila de gravação e o consumo ainda não gravado; o Compose espera 30 s |
@@ -669,14 +672,13 @@ cada cliente gera a própria chave está em
 </details>
 
 <details>
-<summary><b>Por que o acesso vem de um token de conexão, e não do binário</b></summary>
+<summary><b>Por que o acesso vem da conta, e não do binário</b></summary>
 
 O código é aberto, então nada que vá dentro de um executável distribuído é
-segredo. O cliente sai sem servidor nem credencial, e o token de conexão leva o
-que falta: endereço, impressão digital e convite. Todo acesso é um convite
-guardado como hash no Mongo, e revogar atinge só quem entrou por ele. O convite
-global existe para quem prefere um código para um grupo inteiro, sem abrir mão
-de revogá-lo pelo painel.
+segredo. O cliente sai sem credencial, e o acesso vem da conta de cada pessoa:
+suspender uma no painel tira o acesso só dela. Na v1, quem levava o acesso era o
+token de conexão, com o endereço, a impressão digital e um convite, que o Mongo
+guarda como hash.
 
 </details>
 
