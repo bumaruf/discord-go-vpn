@@ -118,7 +118,7 @@ func share(ctx context.Context, api sharelink.API, paths []string) error {
 	return link.Run(ctx)
 }
 
-var linkToken = regexp.MustCompile(`/auth/([A-Za-z0-9_-]+)`)
+var loginCode = regexp.MustCompile(`\b\d{6}\b`)
 
 func signIn(ctx context.Context, service *account.Service, outbox *mailtest.Outbox) (string, error) {
 	started, err := service.StartLogin(ctx, account.LoginInput{Email: "ana@example.com"})
@@ -129,9 +129,6 @@ func signIn(ctx context.Context, service *account.Service, outbox *mailtest.Outb
 	if !ok {
 		return "", fmt.Errorf("no login email")
 	}
-	if err := service.Confirm(ctx, linkToken.FindStringSubmatch(m.Text)[1]); err != nil {
-		return "", err
-	}
-	res, err := service.Poll(ctx, started.RequestID, started.PollSecret)
+	res, err := service.EnterCode(ctx, started.RequestID, started.PollSecret, loginCode.FindString(m.Text))
 	return res.Token, err
 }

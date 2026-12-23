@@ -3,20 +3,18 @@ import 'server-only'
 import { provisiondUrl } from './provisiond-url'
 import { visitorHeaders } from './visitor'
 
-// provisiond's public account routes (/v2/auth/*), which the panel calls like the app does: for
-// the admin's own login and the Autorizar page of a v1 app's email.
+// provisiond's public account routes (/v2/auth/*), which the panel calls like the app does, for the
+// admin's own login.
 
 const TIMEOUT_MS = 5000
 
-/** POST /v2/auth/login (testdata/contracts/auth-login-request-typed.json). */
+/** POST /v2/auth/login (testdata/contracts/auth-login-request.json). */
 export interface LoginRequest {
   email: string
   device_name: string
-  /** The panel asks for the emailed code, so the login answers with none to show. */
-  typed_code: true
 }
 
-/** testdata/contracts/auth-login-response-typed.json */
+/** testdata/contracts/auth-login-response.json */
 export interface StartedLogin {
   request_id: string
   poll_secret: string
@@ -30,7 +28,7 @@ export interface AccessKeyRequired {
 
 export type LoginResponse = StartedLogin | AccessKeyRequired
 
-/** POST /v2/auth/code (testdata/contracts/auth-code-request.json), answered as an approved poll. */
+/** POST /v2/auth/code (testdata/contracts/auth-code-request.json). */
 export interface CodeRequest {
   request_id: string
   poll_secret: string
@@ -45,25 +43,11 @@ export interface AccountJSON {
   role: string
 }
 
-/** testdata/contracts/auth-poll-response.json */
-export interface PollResponse {
-  status: 'pending' | 'approved' | 'consumed'
-  session_token?: string
-  account?: AccountJSON
-}
-
-/** POST /v2/auth/link and /confirm (testdata/contracts/auth-link-request.json). */
-export interface LinkRequest {
-  token: string
-}
-
-/** testdata/contracts/auth-link-response.json */
-export interface LinkResponse {
-  email: string
-  device_name: string
-  code: string
-  signup: boolean
-  expires_at: string
+/** testdata/contracts/auth-session-response.json */
+export interface SessionResponse {
+  status: string
+  session_token: string
+  account: AccountJSON
 }
 
 /**
@@ -77,7 +61,7 @@ export interface LoginQrResponse {
 
 /**
  * POST /v2/auth/login-qr/redeem (testdata/contracts/auth-login-qr-redeem-request.json), answered
- * like an approved poll (PollResponse).
+ * with a SessionResponse.
  */
 export interface LoginQrRedeemRequest {
   code: string
@@ -122,17 +106,7 @@ export function startLogin(request: LoginRequest) {
 }
 
 export function enterLoginCode(request: CodeRequest) {
-  return call<PollResponse>('POST', '/v2/auth/code', request)
-}
-
-export function readLoginLink(token: string) {
-  const body: LinkRequest = { token }
-  return call<LinkResponse>('POST', '/v2/auth/link', body)
-}
-
-export function confirmLoginLink(token: string) {
-  const body: LinkRequest = { token }
-  return call<{ ok: boolean }>('POST', '/v2/auth/confirm', body)
+  return call<SessionResponse>('POST', '/v2/auth/code', request)
 }
 
 export function logoutSession(sessionToken: string) {

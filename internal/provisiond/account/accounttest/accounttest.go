@@ -114,15 +114,6 @@ func (s *Store) FindSignupInvite(_ context.Context, key string, now time.Time) (
 	return signupInvite(s.Invites[key], now), nil
 }
 
-func (s *Store) FindSignupInviteByID(_ context.Context, id string, now time.Time) (*account.SignupInvite, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.Err != nil {
-		return nil, s.Err
-	}
-	return signupInvite(s.inviteByID(id), now), nil
-}
-
 func signupInvite(inv *Invite, now time.Time) *account.SignupInvite {
 	if inv == nil || !usable(inv, now) {
 		return nil
@@ -226,35 +217,17 @@ func (s *Store) FindRequest(_ context.Context, id string) (*account.Request, err
 	return nil, nil
 }
 
-func (s *Store) FindRequestByLink(_ context.Context, linkHash string) (*account.Request, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.Err != nil {
-		return nil, s.Err
-	}
-	for _, r := range s.Requests {
-		if r.LinkHash == linkHash {
-			c := *r
-			return &c, nil
-		}
-	}
-	return nil, nil
-}
-
-func (s *Store) SetRequestState(_ context.Context, id, from, to, accountID string) (bool, error) {
+func (s *Store) ConsumeRequest(_ context.Context, id string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.Err != nil {
 		return false, s.Err
 	}
 	r, ok := s.Requests[id]
-	if !ok || r.State != from {
+	if !ok || r.State != account.RequestPending {
 		return false, nil
 	}
-	r.State = to
-	if accountID != "" {
-		r.AccountID = accountID
-	}
+	r.State = account.RequestConsumed
 	return true, nil
 }
 

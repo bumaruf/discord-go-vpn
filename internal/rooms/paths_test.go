@@ -2,7 +2,6 @@ package rooms
 
 import (
 	"net/netip"
-	"slices"
 	"testing"
 	"time"
 )
@@ -37,7 +36,6 @@ type friend struct {
 	sends     bool // its traffic arrives
 	receives  bool // we have traffic for it
 	oneProbeN int  // it answers one probe in so many, when set
-	bytes     uint64
 }
 
 const tick = 500 * time.Millisecond
@@ -69,7 +67,7 @@ func (f *friend) tick() {
 	}
 	var handshakes map[string]Handshake
 	if f.endpoint != "" {
-		handshakes = map[string]Handshake{key(2): {At: f.shookAt, Endpoint: f.endpoint, Received: f.bytes}}
+		handshakes = map[string]Handshake{key(2): {At: f.shookAt, Endpoint: f.endpoint}}
 	}
 	f.p.Update(handshakes, map[netip.Addr]Heard{bia().Addresses[0]: f.heard}, f.now)
 	f.inFlight = f.p.Probes(f.now)
@@ -167,12 +165,11 @@ func TestATurnWithoutASessionStartsTheHandshakeOver(t *testing.T) {
 		t.Errorf("%d handshakes started over for a new address", got)
 	}
 
-	// The member may not have the session this device sees, but a quiet v1 client shows only with
-	// its keepalive, every 25 s.
+	// The member may not have the session this device sees.
 	f = meet(t)
 	f.mute = true
 	f.shake("198.51.100.7:40000")
-	f.run(keepaliveSeconds*time.Second + speakAfter)
+	f.run(unprovenAfter - candidateTime)
 	if got := restarts(f); got != 0 {
 		t.Errorf("a young session started over %d times", got)
 	}
@@ -395,52 +392,6 @@ func TestProofIsLostWithTheSession(t *testing.T) {
 	f.run(4 * tick)
 	if f.direct() {
 		t.Error("direct with no answer in the new session")
-	}
-}
-
-func TestAMemberOnV1IsReachedAsItExpects(t *testing.T) {
-	f := meet(t)
-	f.mute = true
-	f.shake("198.51.100.7:40000")
-	f.bytes = 148 + 92
-	f.run(4 * time.Second)
-	if f.direct() {
-		t.Fatal("a handshake alone made it a v1 client")
-	}
-	f.bytes += 32 // a keepalive
-	f.until(true, speakAfter+2*tick)
-	peer := f.p.Peers()[0]
-	if !peer.Plain || !slices.Contains(peer.AllowedIPs, netip.MustParsePrefix("10.20.7.3/32")) {
-		t.Errorf("peer = %+v, want its room addresses on it", peer)
-	}
-	f.run(time.Minute)
-	if !f.direct() {
-		t.Error("left v1's path for its silence")
-	}
-	f.now = f.now.Add(directFor)
-	f.tick()
-	if peer := f.p.Peers()[0]; peer.Direct || peer.Plain {
-		t.Errorf("with the handshake too old, peer = %+v", peer)
-	}
-
-	// The same bytes from a client that probes.
-	f = meet(t)
-	f.mute, f.asks = true, true
-	f.shake("198.51.100.7:40000")
-	for range 60 {
-		f.bytes += 32
-		f.tick()
-	}
-	if f.direct() {
-		t.Error("took a v2 client that can't hear us for v1")
-	}
-}
-
-func TestOnlyHandshakes(t *testing.T) {
-	for n, want := range map[uint64]bool{92: true, 148: true, 240: true, 332: true, 32: false, 124: false, 180: false, 1452: false, 92 * 400: false} {
-		if got := onlyHandshakes(n); got != want {
-			t.Errorf("onlyHandshakes(%d) = %v", n, got)
-		}
 	}
 }
 

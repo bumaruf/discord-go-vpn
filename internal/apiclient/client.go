@@ -55,7 +55,7 @@ type Client struct {
 	HTTP *http.Client
 }
 
-// BaseURL turns what a person typed, or a govpn:// link carried, into the server's URL.
+// BaseURL turns what a person typed, or a link carried, into the server's URL.
 func BaseURL(server string) (string, error) {
 	server = strings.TrimSpace(server)
 	if server == "" {

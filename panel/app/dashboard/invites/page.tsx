@@ -1,7 +1,6 @@
 import { CircleAlert } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { PageHeader } from '@/components/ui/page-header'
-import { accessKeys } from '@/lib/access-keys'
 import { readInvites, type Invite } from '@/lib/invites'
 import { requireAdminPage } from '@/lib/require-admin'
 import { ROUTES } from '../routes'
@@ -32,7 +31,7 @@ export default async function InvitesPage() {
   }
 
   const now = new Date().getTime()
-  return <AccessKeyList keys={accessKeys(invites).map((invite) => accessKeyRow(invite, now))} />
+  return <AccessKeyList keys={invites.map((invite) => accessKeyRow(invite, now))} />
 }
 
 function accessKeyState(invite: Invite, now: number): AccessKeyState {
@@ -42,7 +41,7 @@ function accessKeyState(invite: Invite, now: number): AccessKeyState {
   return 'active'
 }
 
-function accessKeyRow(invite: Invite & { code: string }, now: number): AccessKeyRow {
+function accessKeyRow(invite: Invite, now: number): AccessKeyRow {
   return {
     id: invite.id,
     label: invite.label,

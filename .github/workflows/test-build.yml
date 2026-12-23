@@ -1,13 +1,9 @@
 name: Test build
 
-# Clients for the beta: they install beside the released ones and never update
-# themselves (server/README.md, Liberando a v2 aos poucos). A push to the test-build
-# branch builds them; TEST_SERVER, TEST_PAGES and TEST_SITE, as repository variables or inputs,
-# point them at another server. The manual run exists only once this file is on the
-# default branch.
+# Clients of a branch, to try before a release: they install beside the released ones and never
+# update themselves. TEST_SERVER, TEST_PAGES and TEST_SITE, as repository variables or inputs, point
+# them at another server.
 on:
-  push:
-    branches: [test-build]
   workflow_dispatch:
     inputs:
       server:
@@ -31,17 +27,7 @@ jobs:
       SITE: ${{ inputs.site || vars.TEST_SITE }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '17'
-      - run: sudo apt-get update -q && sudo apt-get install -yq libgtk-4-dev libwebkitgtk-6.0-dev nsis p7zip-full rpm libarchive-tools
+      - uses: ./.github/actions/clients-toolchain
       - run: make dist SERVER="$SERVER" PAGES="$PAGES" SITE="$SITE"
       - run: make check-packages
       - run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" ANDROID_TEST_BUILD=1 make android SERVER="$SERVER" PAGES="$PAGES"

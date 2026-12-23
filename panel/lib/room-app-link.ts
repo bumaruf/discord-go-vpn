@@ -1,12 +1,12 @@
 import { provisiondBaseUrl } from './env'
 
 /**
- * The `govpn://` link that opens a room in the installed app. It carries the server's address, so an app pointed at
+ * The `shade://` link that opens a room in the installed app. It carries the server's address, so an app pointed at
  * another server still lands on this one.
  */
 export function roomAppLink(code: string): string {
   const base = provisiondBaseUrl()
   const host = base ? new URL(base).host : ''
   const query = host ? `?server=${encodeURIComponent(host)}` : ''
-  return `govpn://room/${encodeURIComponent(code)}${query}`
+  return `shade://room/${encodeURIComponent(code)}${query}`
 }

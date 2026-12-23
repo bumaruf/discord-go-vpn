@@ -116,7 +116,7 @@ func (h *harness) openProfile(string, profile.Provisioning) (*profile.Source, er
 		return nil, st.profileErr
 	}
 	if h.prov != nil {
-		h.releasedAtLease = append(h.releasedAtLease, len(h.prov.Calls("/release")))
+		h.releasedAtLease = append(h.releasedAtLease, len(h.prov.Calls("/v2/release")))
 		return profile.Open("", provisioning(h.prov))
 	}
 	src := &profile.Source{Config: &wg.Config{}}

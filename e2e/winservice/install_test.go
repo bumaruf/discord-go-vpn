@@ -14,8 +14,6 @@ import (
 	"golang.org/x/sys/windows/registry"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
-
-	"github.com/bumaruf/discord-go-vpn/internal/control"
 )
 
 const uninstallKey = `Software\Microsoft\Windows\CurrentVersion\Uninstall\Shade`
@@ -88,7 +86,7 @@ func TestInstallAndUninstall(t *testing.T) {
 }
 
 // shellKeys are the links and the entry in the list of apps, under HKLM.
-var shellKeys = []string{`Software\Classes\shade`, `Software\Classes\govpn`, uninstallKey}
+var shellKeys = []string{`Software\Classes\shade`, uninstallKey}
 
 // machine is the throwaway Windows machine: its SCM and where the install goes.
 type machine struct {
@@ -97,7 +95,7 @@ type machine struct {
 	dir, exe, shortcut string
 }
 
-// newMachine starts from a machine without Shade or the v1's service.
+// newMachine starts from a machine without Shade.
 func newMachine(t *testing.T) *machine {
 	t.Helper()
 	m, err := mgr.Connect()
@@ -119,11 +117,9 @@ func newMachine(t *testing.T) *machine {
 	return mc
 }
 
-// clean removes the services, the windows a test opened and the install.
+// clean removes the service, the windows a test opened and the install.
 func (mc *machine) clean() {
-	for _, name := range []string{"shade", "govpn"} {
-		stopAndDelete(mc.m, name)
-	}
+	stopAndDelete(mc.m, "shade")
 	_ = exec.Command("taskkill", "/F", "/IM", "shade.exe").Run()
 	_ = os.RemoveAll(mc.dir)
 	_ = os.Remove(mc.shortcut)
@@ -142,10 +138,8 @@ func (mc *machine) installed(t *testing.T) {
 	if _, err := os.Stat(mc.shortcut); err != nil {
 		t.Errorf("Start menu shortcut: %v", err)
 	}
-	for _, scheme := range []string{"shade", "govpn"} {
-		if got, want := value(t, `Software\Classes\`+scheme+`\shell\open\command`, ""), `"`+mc.exe+`" "%1"`; got != want {
-			t.Errorf("%s:// opens %s, want %s", scheme, got, want)
-		}
+	if got, want := value(t, `Software\Classes\shade\shell\open\command`, ""), `"`+mc.exe+`" "%1"`; got != want {
+		t.Errorf("shade:// opens %s, want %s", got, want)
 	}
 	if got, want := value(t, uninstallKey, "UninstallString"), `"`+mc.exe+`" service uninstall`; got != want {
 		t.Errorf("the list of apps uninstalls with %s, want %s", got, want)
@@ -163,7 +157,7 @@ func run(t *testing.T, exe string, args ...string) {
 func serving(t *testing.T, m *mgr.Mgr) {
 	t.Helper()
 	waitFor(t, "shade serving", func() bool {
-		return state(m, "shade") == svc.Running && answers(t, control.PipeName, pid(m, "shade"))
+		return state(m, "shade") == svc.Running && greeting(t, m) == version
 	})
 }
 

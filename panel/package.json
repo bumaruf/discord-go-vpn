@@ -13,7 +13,6 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "setup": "node --env-file-if-exists=.env.local --import tsx scripts/setup.ts",
-    "merge-devices": "node --env-file-if-exists=.env.local --import tsx scripts/merge-devices.ts",
     "test": "vitest run",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",

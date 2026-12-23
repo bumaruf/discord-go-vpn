@@ -62,7 +62,6 @@ const STORED_NAMES = {
     revokeInvite: 'revoke_invite',
     reactivateInvite: 'reactivate_invite',
     deleteInvite: 'delete_invite',
-    disconnect: 'disconnect',
     createAccessKey: 'create_access_key',
     suspendAccount: 'suspend_account',
     reactivateAccount: 'reactivate_account',

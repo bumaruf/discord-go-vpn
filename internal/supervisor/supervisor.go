@@ -25,21 +25,6 @@ const (
 	StateStopped
 )
 
-// TokenAsk says why a new connection token would help, so the screen can offer
-// to replace the one in use.
-type TokenAsk int
-
-const (
-	// TokenFine covers a working tunnel and a failure another token can't fix,
-	// such as a .conf profile or a transport that won't start.
-	TokenFine TokenAsk = iota
-	// TokenRefused: the server turned this token down, so only another gets in.
-	TokenRefused
-	// TokenUnanswered: attempts keep failing without an answer, which a token
-	// carrying the wrong address also looks like.
-	TokenUnanswered
-)
-
 // Status is a snapshot, passed by value so the UI never shares memory the
 // supervisor mutates.
 type Status struct {
@@ -63,9 +48,6 @@ type Status struct {
 	// Warning is a problem the current connection runs despite. The next
 	// attempt clears it.
 	Warning string
-
-	// TokenAsk is set only while leasing: a .conf profile takes no token.
-	TokenAsk TokenAsk
 
 	// Endpoint and Address describe the session up now; empty without one.
 	Endpoint string
@@ -132,9 +114,6 @@ type Supervisor struct {
 
 	mu     sync.RWMutex
 	status Status
-	// provision is Options.Provision until UseToken replaces it, which the
-	// connect loop reads on every attempt.
-	provision profile.Provisioning
 
 	updates chan Status
 	once    sync.Once
@@ -171,8 +150,7 @@ func New(opts Options) *Supervisor {
 	}
 
 	s := &Supervisor{
-		opts:      opts,
-		provision: opts.Provision,
+		opts: opts,
 		// Buffered, and set drops a frame rather than block: the next frame
 		// carries the whole state.
 		updates: make(chan Status, 8),
@@ -205,31 +183,6 @@ func (s *Supervisor) Status() Status {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.status
-}
-
-// UseToken leases with prov from the next attempt on, which starts right away.
-// The caller owns storing the token; the supervisor only uses it.
-func (s *Supervisor) UseToken(prov profile.Provisioning) {
-	s.mu.Lock()
-	s.provision = prov
-	s.mu.Unlock()
-
-	// Cleared before the attempt, so the screen leaves the token field while it
-	// runs and comes back only if this token is refused too.
-	s.set(func(st *Status) { st.TokenAsk = TokenFine })
-	s.Reconnect()
-}
-
-// leasing reports whether access comes from a token, the only case a new one
-// can change anything.
-func (s *Supervisor) leasing() bool {
-	return s.opts.ConfigPath == "" && s.currentProvision().Configured()
-}
-
-func (s *Supervisor) currentProvision() profile.Provisioning {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.provision
 }
 
 // Reconnect asks for an attempt now, cutting the backoff short. It never blocks;

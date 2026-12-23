@@ -45,7 +45,6 @@ describe('startEmailLogin', () => {
     expect(startLogin).toHaveBeenCalledWith({
       email: 'otavio@exemplo.com',
       device_name: 'Painel de administração',
-      typed_code: true,
     })
   })
 

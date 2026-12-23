@@ -22,15 +22,12 @@ import io.github.bumaruf.discordgovpn.ui.ScreenActions
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity(), ScreenActions {
-    private var pendingToken: String? = null
-
     private val vpnConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK) {
-            startTunnel(pendingToken)
+            startTunnel()
         } else {
             Tunnel.reportConnectError(getString(R.string.vpn_denied))
         }
-        pendingToken = null
     }
 
     // Without it the notification is hidden, but the tunnel works the same.
@@ -39,7 +36,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
     private val confPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@registerForActivityResult
         if (Profiles.importConf(this, uri)) {
-            connect(null)
+            connect()
         } else {
             Tunnel.reportConnectError(getString(R.string.conf_unreadable))
         }
@@ -71,7 +68,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
 
     private fun handleIntent(intent: Intent?) {
         if (ConnectActivity.takeRequest() && Tunnel.status.value == null) {
-            connect(null)
+            connect()
         }
         // Reopened from the recents, the intent still holds a link already redeemed.
         val fromRecents = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
@@ -80,7 +77,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
         }
     }
 
-    override fun connect(token: String?) {
+    override fun connect() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -88,15 +85,14 @@ class MainActivity : ComponentActivity(), ScreenActions {
         }
         val consent = VpnService.prepare(this)
         if (consent != null) {
-            pendingToken = token
             vpnConsent.launch(consent)
         } else {
-            startTunnel(token)
+            startTunnel()
         }
     }
 
-    private fun startTunnel(token: String?) {
-        ContextCompat.startForegroundService(this, TunnelService.connectIntent(this, token))
+    private fun startTunnel() {
+        ContextCompat.startForegroundService(this, TunnelService.intent(this, TunnelService.ACTION_CONNECT))
     }
 
     override fun disconnect() {
@@ -107,8 +103,6 @@ class MainActivity : ComponentActivity(), ScreenActions {
         startService(TunnelService.intent(this, TunnelService.ACTION_RECONNECT))
     }
 
-    override fun useToken(typed: String): String? = Tunnel.useToken(typed)
-
     override fun openDiscord() {
         packageManager.getLaunchIntentForPackage(TunnelService.DISCORD_PACKAGE)?.let { startActivity(it) }
     }
@@ -118,8 +112,8 @@ class MainActivity : ComponentActivity(), ScreenActions {
         confPicker.launch(arrayOf("*/*"))
     }
 
-    override fun changeToken() {
-        Profiles.forgetAll(this)
+    override fun forgetConf() {
+        Profiles.forgetConf(this)
         Tunnel.reportConnectError(null)
     }
 

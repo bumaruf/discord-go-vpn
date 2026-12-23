@@ -1,0 +1,23 @@
+name: What the clients are built with
+description: Go, Node, the JDK, and the packages make dist, check-packages and android need
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v7
+      with:
+        go-version-file: go.mod
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+    # The runner image ships the Android SDK and an NDK, but its default JDK is newer than the
+    # Gradle wrapper can run on.
+    - uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: 17
+    # The Linux desktop app links GTK 4 and WebKitGTK 6; make dist builds the Windows
+    # installers with NSIS; check-packages reads the .rpm and the Arch package with
+    # rpm and bsdtar.
+    - run: sudo apt-get update -q && sudo apt-get install -yq libgtk-4-dev libwebkitgtk-6.0-dev nsis p7zip-full rpm libarchive-tools
+      shell: bash

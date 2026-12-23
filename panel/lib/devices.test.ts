@@ -13,8 +13,7 @@ describe('listDevices', () => {
       devices: [
         {
           id: '66a1b2c3d4e5f6a7b8c9d0e1',
-          inviteId: '65f1a2b3c4d5e6f7a8b9c0d1',
-          accountId: undefined,
+          accountId: '6759b1c2e4a8f3d2c1b0a999',
           name: 'DESKTOP-ANA',
           osUser: 'ana',
           lastIp: '203.0.113.7',
@@ -25,7 +24,6 @@ describe('listDevices', () => {
         },
         {
           id: '66a1b2c3d4e5f6a7b8c9d0e3',
-          inviteId: undefined,
           accountId: '6759b1c2e4a8f3d2c1b0a999',
           name: 'PC-OTAVIO',
           osUser: 'otavio',
@@ -36,8 +34,7 @@ describe('listDevices', () => {
         },
         {
           id: '66a1b2c3d4e5f6a7b8c9d0e2',
-          inviteId: undefined,
-          accountId: undefined,
+          accountId: '6759b1c2e4a8f3d2c1b0a999',
           name: '',
           osUser: undefined,
           lastIp: undefined,

@@ -17,8 +17,6 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/window/embedded"
 )
 
-// install.sh tells a release that installs itself by this text: keep
-// "shade system install" in it.
 const systemUsage = `Uso: shade system install [-user NOME] [-binary CAMINHO]
        shade system uninstall [-purge]`
 
@@ -39,17 +37,15 @@ func runSystem(args []string) int {
 		err = systemInstall(in, args[1:])
 	case "uninstall":
 		fs := flag.NewFlagSet("uninstall", flag.ExitOnError)
-		purge := fs.Bool("purge", false, "apaga também o token salvo pelo serviço")
+		purge := fs.Bool("purge", false, "apaga também os dados do serviço")
 		_ = fs.Parse(args[1:])
-		stopSessionClients()
+		window.StopAll()
 		err = in.Uninstall(*purge)
 		if err == nil && *purge {
-			say("removido, inclusive o token salvo.")
+			say("removido, inclusive os dados do serviço.")
 		} else if err == nil {
-			say("removido. A sua conta e as configurações do app ficaram; o token salvo ficou em " + sysinstall.Current().State + " (-purge apaga).")
+			say("removido. A sua conta e as configurações do app ficaram; os dados do serviço, em " + sysinstall.Current().State + " (-purge apaga).")
 		}
-	case "handoff":
-		err = systemHandoff(in, args[1:])
 	default:
 		fmt.Fprintln(os.Stderr, systemUsage)
 		return 2
@@ -78,13 +74,13 @@ func systemInstall(in *sysinstall.Installer, args []string) error {
 			return err
 		}
 	}
-	if err := in.Install(sysinstall.Options{Owner: *owner, Binary: *binary, Homes: []string{"/root", u.HomeDir}}); err != nil {
+	if err := in.Install(sysinstall.Options{Owner: *owner, Binary: *binary}); err != nil {
 		return err
 	}
 	cur := sysinstall.Current()
-	say("serviço ativo (systemctl status " + cur.UnitName() + ")")
-	// What runs in the session is the previous version's, from memory or an old install.
-	stopSessionClients()
+	say("serviço ativo (systemctl status " + cur.UnitName + ")")
+	// What runs in the session is the previous version's, from memory.
+	window.StopAll()
 	exe := embedded.Window()
 	if hint, lacking := window.InstallHintFor(exe); lacking {
 		say(hint)
@@ -116,32 +112,6 @@ func ownerHints() sysinstall.OwnerHints {
 		h.LoggedIn = sysinstall.DesktopUsers(string(out))
 	}
 	return h
-}
-
-// systemHandoff runs outside both units, started by the old install's service
-// (servicemode.Run), since it stops that service.
-func systemHandoff(in *sysinstall.Installer, args []string) error {
-	fs := flag.NewFlagSet("handoff", flag.ExitOnError)
-	from := fs.String("from", "", "the old install's name, as in sysinstall.Legacies")
-	_ = fs.Parse(args)
-	for _, old := range sysinstall.Legacies() {
-		if old.Name == *from {
-			return in.Handoff(old)
-		}
-	}
-	return fmt.Errorf("instalação desconhecida: %q", *from)
-}
-
-// stopSessionClients closes the window, and the tray and the app of the
-// installs from before v2, which run in the desktop session, outside the
-// service's unit.
-func stopSessionClients() {
-	window.StopAll()
-	for _, l := range sysinstall.All() {
-		for _, pattern := range []string{l.Bin + " tray", l.Link + " tray", "^" + l.App} {
-			_ = exec.Command("pkill", "-f", pattern).Run()
-		}
-	}
 }
 
 func say(s string) { fmt.Println("  " + s) }

@@ -153,7 +153,7 @@ func (up *Updater) discard() {
 }
 
 // Install puts the downloaded release over the executable, under the executable's own name
-// whatever the asset is called: an install under an old name updates in place (docs/legacy.md).
+// whatever the asset is called.
 // The caller then runs it with Relaunch or, on Windows, exits for the SCM to start it. Without
 // one downloaded it returns nil; one it couldn't put in place keeps waiting.
 func (up *Updater) Install() (*Installed, error) {

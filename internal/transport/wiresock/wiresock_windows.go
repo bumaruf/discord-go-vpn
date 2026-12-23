@@ -90,9 +90,9 @@ func firstLine(text string) string {
 // writeConfig writes the file wiresock-client runs, which only reads its config
 // from a file. Close removes it.
 func writeConfig(cfg *wg.Config) (string, error) {
-	// What a run that was killed left; the name before was fixed.
+	// What a run that was killed left.
 	stale, _ := filepath.Glob(filepath.Join(os.TempDir(), "shade-*.conf"))
-	for _, path := range append(stale, filepath.Join(os.TempDir(), "govpn.conf")) {
+	for _, path := range stale {
 		_ = os.Remove(path)
 	}
 	// Created new under a name nobody can guess: whoever had the file first could read the private

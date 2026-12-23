@@ -27,9 +27,9 @@ func TestWrongRoomCodesLeaveTheTunnelAlone(t *testing.T) {
 	if rec := as.serve(as.authed(t, http.MethodGet, "/v2/me", token, nil)); rec.Code != http.StatusOK {
 		t.Errorf("the account after wrong room codes = %d %q, want 200", rec.Code, rec.Body.String())
 	}
-	assertStatus(t, as.post(t, "/lease", acquireRequest{Token: testToken, PubKey: testPublicKey(1)}), http.StatusOK)
-	if rec := as.post(t, "/v2/auth/link", linkRequest{Token: "unknown"}); rec.Code == http.StatusTooManyRequests {
-		t.Error("wrong room codes blocked the login links")
+	assertStatus(t, as.postAs(t, testToken, "/v2/lease", acquireRequest{PubKey: testPublicKey(1)}), http.StatusOK)
+	if rec := as.post(t, "/v2/auth/login-qr/redeem", loginQRRedeemRequest{Code: "unknown"}); rec.Code == http.StatusTooManyRequests {
+		t.Error("wrong room codes blocked the login QRs")
 	}
 }
 
@@ -57,7 +57,7 @@ func TestRoomCodeGuessesFollowTheAccount(t *testing.T) {
 func TestAnIPv6VisitorIsItsNetwork(t *testing.T) {
 	as := newAccountServer(t)
 	unlock := func(addr string) int {
-		req := postRequest(t, "/v2/auth/link", linkRequest{Token: "unknown"})
+		req := postRequest(t, "/v2/auth/login-qr/redeem", loginQRRedeemRequest{Code: "unknown"})
 		req.RemoteAddr = "[" + addr + "]:4000"
 		return as.serve(req).Code
 	}
@@ -116,17 +116,11 @@ func TestTheLimitsCountThePanelsVisitor(t *testing.T) {
 		request func(as *accountServer) *http.Request
 	}
 	routes := []route{
-		{"login links", maxFailures, func(as *accountServer) *http.Request {
-			return postRequest(t, "/v2/auth/link", linkRequest{Token: "unknown"})
-		}},
 		{"account sessions", maxFailures, func(as *accountServer) *http.Request {
 			return as.authed(t, http.MethodPost, "/v2/auth/logout", "gvs_unknown", nil)
 		}},
 		{"login QRs", maxFailures, func(as *accountServer) *http.Request {
 			return postRequest(t, "/v2/auth/login-qr/redeem", loginQRRedeemRequest{Code: "unknown"})
-		}},
-		{"invite tokens", maxFailures, func(as *accountServer) *http.Request {
-			return postRequest(t, "/v2/auth/pass", invitePassRequest{Token: "vpn_unknown", Email: "bia@exemplo.com"})
 		}},
 		{"logins", loginsPerAddress, func(as *accountServer) *http.Request {
 			return postRequest(t, "/v2/auth/login", loginRequest{Email: fmt.Sprintf("p%d@exemplo.com", time.Now().UnixNano())})
@@ -153,7 +147,7 @@ func TestAnUnverifiedVisitorCountsAsTheRequest(t *testing.T) {
 	as := newAccountServer(t)
 	as.config.PanelSecret = "panel-secret-for-tests"
 	signed := func(signature string) *http.Request {
-		req := as.fromWorker(postRequest(t, "/v2/auth/link", linkRequest{Token: "x"}), "192.0.2.50")
+		req := as.fromWorker(postRequest(t, "/v2/auth/login-qr/redeem", loginQRRedeemRequest{Code: "x"}), "192.0.2.50")
 		if signature != "" {
 			req.Header.Set(visitorSignatureHeader, signature)
 		}

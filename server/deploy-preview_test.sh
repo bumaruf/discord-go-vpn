@@ -87,8 +87,6 @@ check "the tag is written" "$(preview_env PROVISIOND_TAG)" "$sha"
 check "only the preview project is touched" "$(grep -vc -e '-p govpn-preview' -e '^pull' -e '^create' -e '^cp' -e '^rm' "$tmp/docker")" 0
 check "the database setup runs" "$(grep -c 'run --rm db-setup' "$tmp/docker")" 1
 check "the panel gets the preview's domain" "$(grep '^panel: PROVISIOND_URL=' "$tmp/log")" "panel: PROVISIOND_URL=https://api-preview.example.com"
-check "the panel gets the lease URL" "$(grep '^panel: PROVISIOND_LEASE_URL=' "$tmp/log")" "panel: PROVISIOND_LEASE_URL=https://203.0.113.7:51831"
-check "the panel gets the fingerprint" "$(grep '^panel: PROVISIOND_FINGERPRINT=' "$tmp/log")" "panel: PROVISIOND_FINGERPRINT=$(printf digest | base64)"
 secret=$(grep '^panel: VPN_LIVE_SECRET=' "$tmp/log")
 check "the panel gets a generated secret" "${#secret}" $((23 + 44))
 

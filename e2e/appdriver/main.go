@@ -1,7 +1,7 @@
 // Command appdriver drives internal/desktop, everything the window does apart from drawing,
 // for the end-to-end tests: each command is what a person clicks in the window.
 //
-//	appdriver login -server URL [-key KEY] [-service] EMAIL
+//	appdriver login -server URL [-key KEY] EMAIL
 //	appdriver logout
 //	appdriver rename NICKNAME
 //	appdriver create-room NAME
@@ -12,11 +12,9 @@
 //	appdriver open
 //	appdriver discord
 //	appdriver open-discord
-//	appdriver saved-token
 //
 // login types KEY only if the app asks for one, then each line of its input as the email's code,
-// until one signs in or the login is over; -service waits for the service first, which may hold a
-// v1 token. open stays open until killed, as the window does, and open-discord
+// until one signs in or the login is over. open stays open until killed, as the window does, and open-discord
 // too, after what discord does. rooms prints one line per member of
 // each room: room id, nickname, status.
 //
@@ -50,7 +48,7 @@ func (noWindow) Emit(string, any) {}
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: appdriver login|logout|rename|create-room|join-room|room-on|room-off|rooms|open|discord|open-discord|saved-token ...")
+		fmt.Fprintln(os.Stderr, "usage: appdriver login|logout|rename|create-room|join-room|room-on|room-off|rooms|open|discord|open-discord ...")
 		os.Exit(2)
 	}
 	app := desktop.New(noWindow{}, nil)
@@ -109,12 +107,6 @@ func run(app *desktop.App, cmd string, args []string) error {
 			return err
 		}
 		select {}
-	case "saved-token":
-		if err := greet(app); err != nil {
-			return err
-		}
-		fmt.Println("saved connection token:", app.State().SavedConnectionToken)
-		return nil
 	}
 	return fmt.Errorf("unknown command %q", cmd)
 }
@@ -123,17 +115,11 @@ func login(app *desktop.App, args []string) error {
 	fs := flag.NewFlagSet("login", flag.ExitOnError)
 	server := fs.String("server", "", "")
 	key := fs.String("key", "", "")
-	service := fs.Bool("service", false, "")
 	_ = fs.Parse(args)
-	if *service {
-		if err := greet(app); err != nil {
-			return err
-		}
-	}
 	form := desktop.LoginForm{Server: *server, Email: fs.Arg(0)}
 	started, err := app.StartLogin(form)
 	if err == nil && started.KeyRequired {
-		fmt.Println("access key asked for;", started.KeyProblem)
+		fmt.Println("access key asked for")
 		if *key == "" {
 			return errors.New("no key to give")
 		}

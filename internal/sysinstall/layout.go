@@ -1,69 +1,36 @@
 //go:build linux
 
 // Package sysinstall is the Linux install: the root service's unit, the
-// program in /opt, the menu entries, and the move of an install made under an
-// old name (docs/legacy.md) to the current one. It works under a root folder
-// and drives systemd through Manager, so tests run it in a temp dir.
+// program in /opt and the menu entry. It works under a root folder and drives
+// systemd through Manager, so tests run it in a temp dir.
 package sysinstall
 
-import (
-	"path/filepath"
-	"regexp"
-)
+import "regexp"
 
-const name = "shade"
-
-// legacyNames are the install's names before each rename, newest first.
-var legacyNames = []string{"govpn", "discord-go-vpn"}
-
-// Layout is where an install under one name keeps its files.
+// Layout is where the install keeps its files.
 type Layout struct {
-	Name   string
-	Prefix string
-	Bin    string
-	// App is the window builds before v2 put beside Bin.
-	App  string
-	Link string
-	Unit string
-	// DropIns is the unit's folder of drop-ins, which the person writes.
-	DropIns  string
+	Prefix   string
+	Bin      string
+	Link     string
+	UnitName string
+	Unit     string
 	State    string
 	AppEntry string
 	Icon     string
 }
 
-func layoutOf(n string) Layout {
-	at := func(parts ...string) string { return filepath.Join(append([]string{"/"}, parts...)...) }
+func Current() Layout {
 	return Layout{
-		Name:     n,
-		Prefix:   at("opt", n),
-		Bin:      at("opt", n, n),
-		App:      at("opt", n, n+"-app"),
-		Link:     at("usr/local/bin", n),
-		Unit:     at("etc/systemd/system", n+".service"),
-		DropIns:  at("etc/systemd/system", n+".service.d"),
-		State:    at("var/lib", n),
-		AppEntry: at("usr/share/applications", n+".desktop"),
-		Icon:     at("usr/share/icons/hicolor/256x256/apps", n+".png"),
+		Prefix:   "/opt/shade",
+		Bin:      "/opt/shade/shade",
+		Link:     "/usr/local/bin/shade",
+		UnitName: "shade.service",
+		Unit:     "/etc/systemd/system/shade.service",
+		State:    "/var/lib/shade",
+		AppEntry: "/usr/share/applications/shade.desktop",
+		Icon:     "/usr/share/icons/hicolor/256x256/apps/shade.png",
 	}
 }
-
-// Current is the install under the current name.
-func Current() Layout { return layoutOf(name) }
-
-// Legacies are the installs under the old names, newest first.
-func Legacies() []Layout {
-	var ls []Layout
-	for _, n := range legacyNames {
-		ls = append(ls, layoutOf(n))
-	}
-	return ls
-}
-
-// All is the current install and the old ones.
-func All() []Layout { return append([]Layout{Current()}, Legacies()...) }
-
-func (l Layout) UnitName() string { return l.Name + ".service" }
 
 var execUser = regexp.MustCompile(`(?m)^ExecStart=.* -user (\S+)`)
 

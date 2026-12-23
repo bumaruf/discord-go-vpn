@@ -18,7 +18,6 @@ func TestTheWindowOpensOnlyForTheWindowsOwnArguments(t *testing.T) {
 		{"no arguments, from the menu", nil, true},
 		{"autostart", []string{window.HiddenFlag}, true},
 		{"a link", []string{"shade://room/K7Q4MX"}, true},
-		{"an old link", []string{"govpn://room/K7Q4MX"}, true},
 		{"autostart with a link", []string{window.HiddenFlag, "shade://room/K7Q4MX"}, true},
 		{"the systemd unit", []string{servicemode.Command, "-user", "ana"}, false},
 		{"the install", []string{"system", "install", "-user", "ana"}, false},

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { BrandMark } from '@/components/ui/brand-mark'
 import { DownloadButton, visitorDownload } from './download-button'
 
-/** The frame of the pages anyone with a link opens: invite, room and email authorization. */
+/** The frame of the pages anyone with a link opens: a room invite. */
 export async function PublicShell({ children }: { children: ReactNode }) {
   const choice = await visitorDownload()
   return (

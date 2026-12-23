@@ -2,10 +2,8 @@ package io.github.bumaruf.discordgovpn.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -14,7 +12,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -36,9 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.bumaruf.discordgovpn.Account
@@ -57,16 +51,12 @@ import java.time.format.DateTimeFormatter
 
 /** What the screen asks of the activity. */
 interface ScreenActions {
-    /** token is a freshly typed one; null uses the access the phone has. */
-    fun connect(token: String?)
+    fun connect()
     fun disconnect()
     fun reconnect()
-
-    /** Returns why the token was rejected, or null. */
-    fun useToken(typed: String): String?
     fun openDiscord()
     fun pickConf()
-    fun changeToken()
+    fun forgetConf()
     fun hasProfile(): Boolean
     fun deviceLabel(): String
 }
@@ -80,13 +70,13 @@ fun MainScreen(actions: ScreenActions) {
     val redeeming by Account.redeeming.collectAsStateWithLifecycle()
     var forgotten by remember { mutableIntStateOf(0) }
     var signingIn by rememberSaveable { mutableStateOf(false) }
-    // Read again whenever a session ends or a connect fails: a refusal forgets the token.
+    // Read again whenever a session ends or a connect fails: a refusal forgets the account.
     val hasProfile = remember(status == null, connectError, forgotten, account) { actions.hasProfile() }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { Account.refresh() }
 
     // A link from outside the app asks first, since any web page can open one. It asks over
-    // any screen, the token's tunnel included: the QR behind it expires in minutes.
+    // any screen, a .conf's tunnel included: the QR behind it expires in minutes.
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     var refused by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmed by rememberSaveable { mutableStateOf<String?>(null) }
@@ -115,25 +105,25 @@ fun MainScreen(actions: ScreenActions) {
         val current = status
         when {
             current != null -> StatusScreen(current, actions)
-            // Before hasProfile: a login link also reaches a phone that only has a token.
-            signingIn && account == null -> LoginScreen(
+            // signingIn: a login link also reaches a phone that has a .conf.
+            account == null && (signingIn || !hasProfile) -> LoginScreen(
                 actions,
+                connectError,
                 confirmed = remember(confirmed) { confirmed?.let(Mobile::parseOpenedLoginLink) },
                 onConfirmedTaken = { confirmed = null },
-                onBack = { signingIn = false },
+                onBack = if (hasProfile) ({ signingIn = false }) else null,
             )
-            hasProfile -> StoppedScreen(
+            else -> StoppedScreen(
                 connectError,
                 account,
                 actions,
-                onChangeToken = {
-                    actions.changeToken()
+                onForgetConf = {
+                    actions.forgetConf()
                     forgotten++
                 },
                 onLogout = { scope.launch { withContext(Dispatchers.IO) { Account.logout() } } },
                 onSignIn = { signingIn = true },
             )
-            else -> TokenScreen(connectError, actions, onSignIn = { signingIn = true })
         }
         opened?.takeIf { account == null && !redeeming }?.let { raw ->
             val target = remember(raw) { Mobile.parseOpenedLoginLink(raw) }
@@ -191,92 +181,21 @@ internal fun Screen(
 }
 
 @Composable
-private fun TokenScreen(connectError: String?, actions: ScreenActions, onSignIn: () -> Unit) {
-    var typed by rememberSaveable { mutableStateOf("") }
-    var localError by remember { mutableStateOf<String?>(null) }
-    val submit = {
-        localError = try {
-            Mobile.checkToken(typed)
-            actions.connect(typed)
-            null
-        } catch (e: Exception) {
-            e.message
-        }
-    }
-    val error = localError ?: connectError
-
-    // Centered like the panel's login page, scrolling when the keyboard leaves no room.
-    BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
-        Column(
-            Modifier
-                .verticalScroll(rememberScrollState())
-                .heightIn(min = maxHeight)
-                .padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Spacer(Modifier.height(0.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(28.dp)) {
-                Column(
-                    Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    BrandMark(40.dp)
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(stringResource(R.string.token_title), style = Type.heading, color = Tokens.foreground)
-                        Text(
-                            stringResource(R.string.token_intro),
-                            style = Type.body,
-                            color = Tokens.mutedForeground,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val label = stringResource(R.string.token_label)
-                    Text(label, style = Type.label, color = Tokens.foreground)
-                    TokenField(typed, onValueChange = { typed = it; localError = null }, onDone = submit, label = label)
-                    if (error != null) {
-                        Text(error, style = Type.small, color = Tokens.destructive)
-                    } else {
-                        Text(stringResource(R.string.token_hint), style = Type.small, color = Tokens.mutedForeground)
-                    }
-                }
-
-                PrimaryButton(stringResource(R.string.connect), onClick = submit)
-                OutlineButton(stringResource(R.string.sign_in_instead), onClick = onSignIn)
-            }
-
-            Row(Modifier.fillMaxWidth().padding(top = 28.dp), horizontalArrangement = Arrangement.Center) {
-                Text(stringResource(R.string.conf_prompt) + " ", style = Type.small, color = Tokens.mutedForeground)
-                Text(
-                    stringResource(R.string.conf_use),
-                    style = Type.small.copy(fontWeight = FontWeight.Medium),
-                    color = Tokens.foreground,
-                    modifier = Modifier.clickable(role = Role.Button, onClick = actions::pickConf),
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun StoppedScreen(
     connectError: String?,
     account: AccountInfo?,
     actions: ScreenActions,
-    onChangeToken: () -> Unit,
+    onForgetConf: () -> Unit,
     onLogout: () -> Unit,
     onSignIn: () -> Unit,
 ) {
     Screen(
         buttons = {
-            PrimaryButton(stringResource(R.string.connect), onClick = { actions.connect(null) })
+            PrimaryButton(stringResource(R.string.connect), onClick = actions::connect)
             if (account != null) {
                 OutlineButton(stringResource(R.string.logout), onClick = onLogout)
             } else {
-                OutlineButton(stringResource(R.string.change_token), onClick = onChangeToken)
+                OutlineButton(stringResource(R.string.conf_forget), onClick = onForgetConf)
                 OutlineButton(stringResource(R.string.sign_in_instead), onClick = onSignIn)
             }
         },
@@ -350,7 +269,6 @@ private fun StatusScreen(status: TunnelStatus, actions: ScreenActions) {
             }
         }
 
-        if (status.tokenAsk != Mobile.TokenFine) TokenAskCard(status.tokenAskReason, actions)
         if (status.state == Mobile.StateHealthy) {
             InfoNote(stringResource(R.string.close_discord_first))
             InfoNote(stringResource(R.string.only_discord))
@@ -389,26 +307,6 @@ private fun ErrorBox(message: String, at: Long, current: Boolean) {
     ) {
         if (at > 0) Text(clock(at), style = Type.mono, color = Tokens.mutedForeground)
         Text(message, style = Type.small, color = color)
-    }
-}
-
-@Composable
-private fun TokenAskCard(reason: String, actions: ScreenActions) {
-    var typed by rememberSaveable { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    val submit = {
-        error = actions.useToken(typed)
-        if (error == null) typed = ""
-    }
-
-    PanelCard(spacing = 12.dp) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(R.string.token_new_title), style = Type.cardTitle, color = Tokens.foreground)
-            Text(reason, style = Type.small, color = Tokens.mutedForeground)
-        }
-        TokenField(typed, onValueChange = { typed = it; error = null }, onDone = submit, label = stringResource(R.string.token_label))
-        SecondaryButton(stringResource(R.string.token_use), onClick = submit, modifier = Modifier.fillMaxWidth())
-        error?.let { Text(it, style = Type.small, color = Tokens.destructive) }
     }
 }
 

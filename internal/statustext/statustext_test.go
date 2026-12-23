@@ -33,12 +33,3 @@ func TestDuration(t *testing.T) {
 		}
 	}
 }
-
-func TestTokenAskReason(t *testing.T) {
-	if got := TokenAskReason(supervisor.TokenUnanswered); got != "O servidor deste token não respondeu às últimas tentativas." {
-		t.Errorf("unanswered: %q", got)
-	}
-	if got := TokenAskReason(supervisor.TokenRefused); got != "O convite deste token foi revogado, ou o token não vale mais." {
-		t.Errorf("refused: %q", got)
-	}
-}

@@ -5,17 +5,17 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/bumaruf/discord-go-vpn/internal/servicemove"
+	"github.com/bumaruf/discord-go-vpn/internal/serviceinstall"
 )
 
 func platformRegistration() registration { return scmRegistration{} }
 
 type scmRegistration struct{}
 
-func (scmRegistration) Stopped() bool { return servicemove.Stopped() }
+func (scmRegistration) Stopped() bool { return serviceinstall.Stopped() }
 
 func (scmRegistration) Restart() error {
-	err := servicemove.StartElevated()
+	err := serviceinstall.StartElevated()
 	switch {
 	case errors.Is(err, windows.ERROR_CANCELLED):
 		// The person said no at the UAC prompt: the button stays.

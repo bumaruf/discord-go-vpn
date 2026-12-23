@@ -11,9 +11,8 @@ const ACCOUNT_KEY = 'account:'
 
 type Owned = Pick<ListedDevice, 'accountId'>
 
-/** `''` stands for a device without an account. */
 export function ownerKey(device: Owned): string {
-  return device.accountId ? `${ACCOUNT_KEY}${device.accountId}` : ''
+  return `${ACCOUNT_KEY}${device.accountId}`
 }
 
 export function isAccountKey(key: string): boolean {
@@ -29,7 +28,6 @@ export function ownerChip(key: string, label: string): string {
  * database, `labels` is `null` and nothing tells whether the account still exists.
  */
 export function ownerLabel(device: Owned, labels: AccountLabels | null): string {
-  if (!device.accountId) return 'Sem conta'
   return labels ? (labels[device.accountId] ?? 'Conta removida') : 'Conta desconhecida'
 }
 
@@ -47,10 +45,5 @@ export function groupByOwner(devices: ListedDevice[], labels: AccountLabels | nu
     group.devices.push(device)
   }
 
-  // Largest group first, and devices without an account always last.
-  return [...groups.values()].sort((a, b) => {
-    if (a.id === '') return 1
-    if (b.id === '') return -1
-    return b.devices.length - a.devices.length
-  })
+  return [...groups.values()].sort((a, b) => b.devices.length - a.devices.length)
 }

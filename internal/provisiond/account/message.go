@@ -25,34 +25,30 @@ var (
 // iconPath is the Shade icon under the panel's public files (panel/public), at AppURL.
 const iconPath = "/mail/shade-icon.png"
 
-// loginMail is what the login email carries. Link is the whole URL of the button, for a client
-// that waits for it; empty for one where the person types the code.
+// loginMail is what the login email carries.
 type loginMail struct {
 	AppURL string
 	To     string
 	Device string
 	Code   string
-	Link   string
 	Signup bool
 }
 
 // mailView is what the templates print, all plain text: html escapes it for the HTML part.
 type mailView struct {
-	Subject  string
-	Preview  string
-	Heading  string
-	Lead     string
-	TextLead string // empty for a login with a button: the text part has no lead there
-	NotYou   string
-	Reason   string
-	Code     string
-	Digits   []string
-	Link     string
-	Icon     string
-	Email    string
+	Subject string
+	Preview string
+	Heading string
+	Lead    string
+	NotYou  string
+	Reason  string
+	Code    string
+	Digits  []string
+	Icon    string
+	Email   string
 }
 
-// loginMessage is the email that confirms a login or a signup, by its code or its button.
+// loginMessage is the email that confirms a login or a signup, by its code.
 func loginMessage(m loginMail) (vpnmail.Message, error) {
 	v := m.view()
 
@@ -70,8 +66,6 @@ func (m loginMail) view() mailView {
 	v := mailView{
 		Preview: "Código " + m.Code + ". Se não foi você, é só ignorar.",
 		Code:    m.Code,
-		Digits:  strings.Split(m.Code, ""),
-		Link:    m.Link,
 		Icon:    m.AppURL + iconPath,
 		Email:   m.To,
 	}
@@ -84,24 +78,13 @@ func (m loginMail) view() mailView {
 		v.Heading = "Criar sua conta no Shade"
 		v.NotYou = "nenhuma conta é criada."
 		v.Reason = "criar uma conta no Shade"
+		v.Lead = "Alguém pediu uma conta com este e-mail. Se foi você, digite este código no Shade."
 	} else {
 		v.Subject = "confirmar entrada " + place
 		v.Heading = "Alguém está entrando no Shade " + place + ". Foi você?"
 		v.NotYou = "ninguém entra na sua conta."
 		v.Reason = "entrar no Shade"
-	}
-	switch {
-	case m.Link == "" && m.Signup:
-		v.Lead = "Alguém pediu uma conta com este e-mail. Se foi você, digite este código no Shade."
-		v.TextLead = v.Lead
-	case m.Link == "":
 		v.Lead = "Se foi, digite este código na tela de entrada."
-		v.TextLead = v.Lead
-	case m.Signup:
-		v.TextLead = "Alguém pediu uma conta com este e-mail."
-		v.Lead = v.TextLead + " Se foi você, confira se o código é o mesmo do app e toque em Autorizar."
-	default:
-		v.Lead = "Se foi, confira se o código é o mesmo que aparece no app e toque em Autorizar."
 	}
 	v.Subject = "Código " + m.Code + ": " + v.Subject
 	return v
@@ -109,22 +92,15 @@ func (m loginMail) view() mailView {
 
 func (v mailView) html() mailView {
 	h := html.EscapeString
-	digits := make([]string, len(v.Digits))
-	for i, d := range v.Digits {
-		digits[i] = h(d)
-	}
 	return mailView{
-		Subject:  h(v.Subject),
-		Preview:  h(v.Preview),
-		Heading:  h(v.Heading),
-		Lead:     h(v.Lead),
-		TextLead: h(v.TextLead),
-		NotYou:   h(v.NotYou),
-		Reason:   h(v.Reason),
-		Code:     h(v.Code),
-		Digits:   digits,
-		Link:     h(v.Link),
-		Icon:     h(v.Icon),
-		Email:    h(v.Email),
+		Subject: h(v.Subject),
+		Preview: h(v.Preview),
+		Heading: h(v.Heading),
+		Lead:    h(v.Lead),
+		NotYou:  h(v.NotYou),
+		Reason:  h(v.Reason),
+		Code:    h(v.Code),
+		Icon:    h(v.Icon),
+		Email:   h(v.Email),
 	}
 }

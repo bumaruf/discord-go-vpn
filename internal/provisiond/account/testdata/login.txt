@@ -1,15 +1,19 @@
-Código 6860: confirmar entrada no PC de Rafa
+Código 980319: confirmar entrada no PC de Rafa
 
 Alguém está entrando no Shade no PC de Rafa. Foi você?
 
-Código mostrado no app: 6860
-Se for o mesmo, autorize aqui:
-https://vpn.bumaruf.dev/auth/_vVf4OEldQqmCNXiD_wtEhL0pGVO-ivRHjqel-LiMOE
+Se foi, digite este código na tela de entrada.
 
-O link vale por 10 minutos e uma vez só.
+Código: 980319
 
-Não foi você? Ignore este e-mail. Sem a sua
-autorização, ninguém entra na sua conta.
+Não passe este código para ninguém: com ele, outra
+pessoa entra no seu lugar.
+
+O código vale por 10 minutos e uma vez só. Se você
+pediu mais de um, use o mais novo.
+
+Não foi você? Ignore este e-mail. Sem o código,
+ninguém entra na sua conta.
 
 --
 Shade: rede privada para a turma jogar, conversar e trocar arquivos.

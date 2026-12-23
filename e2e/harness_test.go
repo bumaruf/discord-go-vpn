@@ -5,9 +5,7 @@ package e2e
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"crypto/tls"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -30,8 +28,6 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
-
-	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 )
 
 // The server side lives in the root namespace: its WireGuard interface holds the subnet's .1,
@@ -62,15 +58,14 @@ const (
 var serverSubnet = netip.MustParsePrefix(serverAddr + "/24")
 
 var env struct {
-	bin         string // the built binaries
-	work        string
-	mongoURI    string
-	database    string
-	server      *exec.Cmd
-	serverLog   *syncBuffer
-	fingerprint string
-	resend      *fakeResend
-	publicCA    string // the CA file behind publicAPI's certificate, for SSL_CERT_FILE
+	bin       string // the built binaries
+	work      string
+	mongoURI  string
+	database  string
+	server    *exec.Cmd
+	serverLog *syncBuffer
+	resend    *fakeResend
+	publicCA  string // the CA file behind publicAPI's certificate, for SSL_CERT_FILE
 }
 
 // harnessDeadline fails a run that hangs outside the tests, where go test's -timeout doesn't
@@ -276,11 +271,15 @@ func startServer() (func(), error) {
 		dropDatabase()
 	})
 
-	fingerprint := regexp.MustCompile(`PROVISIOND_FINGERPRINT\):\s+(\S+)`)
-	if err := waitFor(func() bool { return fingerprint.MatchString(env.serverLog.String()) }); err != nil {
+	if err := waitFor(func() bool {
+		conn, err := net.DialTimeout("tcp", provisiondAPI, time.Second)
+		if err != nil {
+			return false
+		}
+		return conn.Close() == nil
+	}); err != nil {
 		return stop, fmt.Errorf("provisiond never came up:\n%s", env.serverLog.String())
 	}
-	env.fingerprint = fingerprint.FindStringSubmatch(env.serverLog.String())[1]
 
 	closeFront, err := startPublicFront()
 	undo = append(undo, closeFront)
@@ -432,8 +431,7 @@ func askProvisiond(t *testing.T, bearer, method, path string, body, out any) {
 		t.Fatal(err)
 	}
 	req.Header.Set("Authorization", "Bearer "+bearer)
-	// The panel pins the certificate through the token's fingerprint; here the token is not
-	// what is under test.
+	// provisiond's certificate is self-signed.
 	client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
 	}}
@@ -451,40 +449,6 @@ func askProvisiond(t *testing.T, bearer, method, path string, body, out any) {
 			t.Fatalf("%s %s: %v: %s", method, path, err, raw)
 		}
 	}
-}
-
-type invite struct {
-	ID    string
-	Token string
-}
-
-// createInvite creates an invite as the panel does and returns the connection token a person
-// would paste.
-func createInvite(t *testing.T) invite {
-	t.Helper()
-	code := fmt.Sprintf("vpn_e2e%d", time.Now().UnixNano())
-	sum := sha256.Sum256([]byte(code))
-	label := t.Name()
-	admin(t, http.MethodPost, "/admin/invites", map[string]any{
-		"label":      label,
-		"kind":       "individual",
-		"token_hash": hex.EncodeToString(sum[:]),
-		"prefix":     code[:8],
-		"created_by": "e2e",
-	}, nil)
-
-	var list struct {
-		Invites []struct{ ID, Label string }
-	}
-	admin(t, http.MethodGet, "/admin/invites", nil, &list)
-	for _, inv := range list.Invites {
-		if inv.Label == label {
-			token := connectiontoken.Token{Server: "https://" + provisiondAPI, Fingerprint: env.fingerprint, Invite: code}
-			return invite{ID: inv.ID, Token: token.String()}
-		}
-	}
-	t.Fatalf("invite %q not listed", label)
-	return invite{}
 }
 
 // createAccessKey creates an access key for one person as the panel does.

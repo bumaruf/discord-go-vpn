@@ -131,7 +131,7 @@ func (l *directLinks) set(cfg Config) {
 				t = &tally{key: p.PublicKey}
 			}
 			next.tallies[a] = t
-			next.send[a] = p.Direct && !p.Plain
+			next.send[a] = p.Direct
 		}
 	}
 	l.table.Store(next)

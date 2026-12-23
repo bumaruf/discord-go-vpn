@@ -222,18 +222,18 @@ func TestReapExpiresLeasesThenRemovesOrphans(t *testing.T) {
 	}
 }
 
-func TestReserveRespectsTheInviteCap(t *testing.T) {
+func TestReserveRespectsTheAccountCap(t *testing.T) {
 	ts := newTestRegistry(t)
-	ts.leases["granted"] = &Lease{PubKey: "granted-key", IP: "10.9.0.10", InviteID: "capped", ExpiresAt: ts.now().Add(TTL)}
+	ts.leases["granted"] = &Lease{PubKey: "granted-key", IP: "10.9.0.10", AccountID: "capped", ExpiresAt: ts.now().Add(TTL)}
 
 	if _, err := ts.Reserve("reserved-key", "capped", 2); err != nil {
 		t.Fatalf("second lease: %v", err)
 	}
-	if _, err := ts.Reserve("over-key", "capped", 2); !errors.Is(err, ErrInviteLimitReached) {
-		t.Errorf("third lease: err = %v, want ErrInviteLimitReached (a reservation counts)", err)
+	if _, err := ts.Reserve("over-key", "capped", 2); !errors.Is(err, ErrAccountLimitReached) {
+		t.Errorf("third lease: err = %v, want ErrAccountLimitReached (a reservation counts)", err)
 	}
 	if _, err := ts.Reserve("other-key", "other", 2); err != nil {
-		t.Errorf("another invite: %v", err)
+		t.Errorf("another account: %v", err)
 	}
 	if _, err := ts.Reserve("uncapped-key", "capped", 0); err != nil {
 		t.Errorf("no cap: %v", err)

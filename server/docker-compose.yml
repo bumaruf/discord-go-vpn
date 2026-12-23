@@ -66,7 +66,6 @@ services:
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       MAIL_FROM: ${MAIL_FROM:-}
-      LEGACY_CUTOFF: ${LEGACY_CUTOFF:-}
 
     volumes:
       - wg-data:/etc/wireguard

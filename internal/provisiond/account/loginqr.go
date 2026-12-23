@@ -41,26 +41,26 @@ func (s *Service) CreateLoginQR(ctx context.Context, accountID string) (CreatedL
 
 // RedeemLoginQR spends the code on a new session of its account, independent of the one that
 // created it.
-func (s *Service) RedeemLoginQR(ctx context.Context, code, deviceName string) (PollResult, error) {
+func (s *Service) RedeemLoginQR(ctx context.Context, code, deviceName string) (NewSession, error) {
 	if code == "" {
-		return PollResult{}, ErrLoginQRGone
+		return NewSession{}, ErrLoginQRGone
 	}
 	q, err := s.store.TakeLoginQR(ctx, Hash(code), s.now())
 	if err != nil {
-		return PollResult{}, err
+		return NewSession{}, err
 	}
 	if q == nil {
-		return PollResult{}, ErrLoginQRGone
+		return NewSession{}, ErrLoginQRGone
 	}
 	a, err := s.store.FindAccount(ctx, q.AccountID)
 	if err != nil {
-		return PollResult{}, err
+		return NewSession{}, err
 	}
 	if a == nil {
-		return PollResult{}, ErrLoginQRGone
+		return NewSession{}, ErrLoginQRGone
 	}
 	if a.Status == StatusSuspended {
-		return PollResult{}, ErrSuspended
+		return NewSession{}, ErrSuspended
 	}
 	return s.newSession(ctx, *a, deviceName)
 }

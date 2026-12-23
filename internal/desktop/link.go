@@ -2,27 +2,17 @@ package desktop
 
 import (
 	"net/url"
-	"slices"
 	"strings"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 )
 
-// Schemes are the app's link schemes: shade://room/<code> joins a room, with
-// ?server= when the server isn't the default. The panel's room page still opens
-// govpn:// (panel/lib/room-app-link.ts), the only one apps from before the rename know
-// (docs/legacy.md).
-var Schemes = []string{"shade", "govpn"}
+// Scheme is the app's link scheme: shade://room/<code> joins a room, with ?server= when the
+// server isn't the default (panel/lib/room-app-link.ts).
+const Scheme = "shade"
 
-// IsAppLink reports whether raw is a link in one of the app's own schemes.
-func IsAppLink(raw string) bool {
-	for _, s := range Schemes {
-		if strings.HasPrefix(raw, s+"://") {
-			return true
-		}
-	}
-	return false
-}
+// IsAppLink reports whether raw is a link in the app's own scheme.
+func IsAppLink(raw string) bool { return strings.HasPrefix(raw, Scheme+"://") }
 
 // Link is a room's.
 type Link struct {
@@ -32,7 +22,7 @@ type Link struct {
 	ServerHost string `json:"server_host"`
 }
 
-// ParseLink reads a link in one of Schemes, or the page it came from (/s/<code>), so a pasted
+// ParseLink reads a link in Scheme, or the page it came from (/s/<code>), so a pasted
 // page link works too.
 func ParseLink(raw string) (Link, bool) {
 	u, err := url.Parse(strings.TrimSpace(raw))
@@ -40,10 +30,10 @@ func ParseLink(raw string) (Link, bool) {
 		return Link{}, false
 	}
 	var parts []string
-	switch {
-	case slices.Contains(Schemes, u.Scheme):
+	switch u.Scheme {
+	case Scheme:
 		parts = append([]string{u.Host}, strings.Split(strings.Trim(u.Path, "/"), "/")...)
-	case u.Scheme == "https":
+	case "https":
 		parts = strings.Split(strings.Trim(u.Path, "/"), "/")
 	default:
 		return Link{}, false

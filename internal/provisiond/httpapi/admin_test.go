@@ -26,8 +26,6 @@ func adminRequest(method, path, bearer string) *http.Request {
 
 const testInviteID = "65f1a2b3c4d5e6f7a8b9c0d1"
 
-func disconnectPath(leaseID string) string { return "/admin/leases/" + leaseID + "/disconnect" }
-
 func revokePath(inviteID string) string { return "/admin/invites/" + inviteID + "/revoke" }
 
 func reactivatePath(inviteID string) string { return "/admin/invites/" + inviteID + "/reactivate" }
@@ -39,7 +37,7 @@ func unblockPath(deviceID string) string { return "/admin/devices/" + deviceID +
 // actionRoutes lists every panel action path, with a lease, invite or device id filled in.
 func actionRoutes() []string {
 	return []string{
-		disconnectPath("some-lease"), revokePath(testInviteID), reactivatePath(testInviteID),
+		revokePath(testInviteID), reactivatePath(testInviteID),
 		blockPath("some-device"), unblockPath("some-device"),
 	}
 }
@@ -111,47 +109,6 @@ func TestAdminRoutesHiddenWithoutSecret(t *testing.T) {
 	}
 }
 
-func TestAdminDisconnect(t *testing.T) {
-	const secret = "panel-secret-for-tests"
-
-	t.Run("removes the lease", func(t *testing.T) {
-		ts := newTestServer(t)
-		ts.config.PanelSecret = secret
-		lease := ts.acquire(t, testPublicKey(1))
-
-		rec := ts.serve(adminRequest(http.MethodPost, disconnectPath(lease.ID), secret))
-		assertStatus(t, rec, http.StatusOK)
-
-		if resp := decodeAction(t, rec); !resp.OK || resp.Affected != 1 {
-			t.Errorf("response = %+v, want ok with 1 affected", resp)
-		}
-		if _, kept := ts.leases()[lease.ID]; kept {
-			t.Error("lease still stored")
-		}
-		if _, kept := ts.wg.Peers[testPublicKey(1)]; kept {
-			t.Error("peer still on the interface")
-		}
-	})
-
-	t.Run("an unknown lease answers ok with nothing affected", func(t *testing.T) {
-		ts := newTestServer(t)
-		ts.config.PanelSecret = secret
-
-		rec := ts.serve(adminRequest(http.MethodPost, disconnectPath("missing"), secret))
-		assertStatus(t, rec, http.StatusOK)
-
-		if resp := decodeAction(t, rec); !resp.OK || resp.Affected != 0 {
-			t.Errorf("response = %+v, want ok with 0 affected", resp)
-		}
-	})
-
-	t.Run("405 for GET", func(t *testing.T) {
-		ts := newTestServer(t)
-		ts.config.PanelSecret = secret
-		assertStatus(t, ts.serve(adminRequest(http.MethodGet, disconnectPath("x"), secret)), http.StatusMethodNotAllowed)
-	})
-}
-
 // deviceBlockStore records block changes and answers them with found and err, and registers
 // every device as "device-<label>"; any other store call panics on the nil embedded store.
 type deviceBlockStore struct {
@@ -183,7 +140,7 @@ func TestAdminDeviceBlock(t *testing.T) {
 		st := &deviceBlockStore{deviceStore: deviceStore{register: func(d store.Device) string { return "device-" + d.Label }}}
 		ts.store = st
 		for i, label := range []string{"laptop", "desktop"} {
-			rec := ts.post(t, "/lease", acquireRequest{Token: testToken, PubKey: testPublicKey(byte(i + 1)), Label: label})
+			rec := ts.postAs(t, testToken, "/v2/lease", acquireRequest{PubKey: testPublicKey(byte(i + 1)), Label: label})
 			assertStatus(t, rec, http.StatusOK)
 		}
 		return ts, st
@@ -293,85 +250,45 @@ func (f *inviteStatusStore) ReactivateInvite(_ context.Context, inviteID string)
 }
 
 func TestAdminInviteStatus(t *testing.T) {
-	const (
-		secret      = "panel-secret-for-tests"
-		inviteToken = "vpn_invite-token-for-tests"
-		inviteID    = testInviteID
-	)
-
-	// newServer grants a lease through the invite and another through the default test invite, then
-	// swaps in the fake store.
-	newServer := func(t *testing.T) (*testServer, *inviteStatusStore, acquireResponse) {
+	const secret = "panel-secret-for-tests"
+	newServer := func(t *testing.T) (*testServer, *inviteStatusStore) {
 		t.Helper()
 		ts := newTestServer(t)
 		ts.config.PanelSecret = secret
-		ts.addInvite(inviteToken, inviteID)
-		ts.acquireWith(t, inviteToken, testPublicKey(1))
-		other := ts.acquire(t, testPublicKey(2))
 		st := &inviteStatusStore{}
 		ts.store = st
-		return ts, st, other
+		return ts, st
 	}
 
-	t.Run("revoking stores the time, drops the invite's leases and forgets its cached token", func(t *testing.T) {
-		ts, st, other := newServer(t)
+	now := newTestServer(t).clock.now().UTC().Format(time.RFC3339)
+	for path, want := range map[string]string{
+		revokePath(testInviteID):     "revoke " + testInviteID + " at " + now,
+		reactivatePath(testInviteID): "reactivate " + testInviteID,
+	} {
+		t.Run(path, func(t *testing.T) {
+			ts, st := newServer(t)
+			rec := ts.serve(adminRequest(http.MethodPost, path, secret))
+			assertStatus(t, rec, http.StatusOK)
+			if resp := decodeAction(t, rec); !resp.OK || resp.ExecutedAt != now {
+				t.Errorf("response = %+v, want ok, executed at %s", resp, now)
+			}
+			if !slices.Equal(st.calls, []string{want}) {
+				t.Errorf("store calls = %q, want %q", st.calls, want)
+			}
+		})
+	}
 
-		rec := ts.serve(adminRequest(http.MethodPost, revokePath(inviteID), secret))
-		assertStatus(t, rec, http.StatusOK)
-
-		now := ts.clock.now().UTC().Format(time.RFC3339)
-		if resp := decodeAction(t, rec); !resp.OK || resp.Affected != 1 || resp.ExecutedAt != now {
-			t.Errorf("response = %+v, want ok with 1 affected, executed at %s", resp, now)
-		}
-		if want := []string{"revoke " + inviteID + " at " + now}; !slices.Equal(st.calls, want) {
-			t.Errorf("store calls = %q, want %q", st.calls, want)
-		}
-		if len(ts.leases()) != 1 || ts.leases()[other.ID] == nil {
-			t.Errorf("leases = %v, want only the other invite's lease", ts.leases())
-		}
-		if ts.inviteCached(t, inviteToken) {
-			t.Error("the revoked invite is still cached")
-		}
-	})
-
-	t.Run("reactivating keeps the leases", func(t *testing.T) {
-		ts, st, _ := newServer(t)
-
-		rec := ts.serve(adminRequest(http.MethodPost, reactivatePath(inviteID), secret))
-		assertStatus(t, rec, http.StatusOK)
-
-		if resp := decodeAction(t, rec); !resp.OK || resp.Affected != 0 {
-			t.Errorf("response = %+v, want ok with 0 affected", resp)
-		}
-		if want := []string{"reactivate " + inviteID}; !slices.Equal(st.calls, want) {
-			t.Errorf("store calls = %q, want %q", st.calls, want)
-		}
-		if len(ts.leases()) != 2 {
-			t.Errorf("leases = %v, want both kept", ts.leases())
-		}
-	})
-
-	failures := []struct {
-		name   string
+	for name, f := range map[string]struct {
 		err    error
 		status int
 	}{
-		{"400 for an id no invite can have", store.ErrInvalidInviteID, http.StatusBadRequest},
-		{"500 when the store fails", errors.New("server selection error"), http.StatusInternalServerError},
-	}
-	for _, f := range failures {
-		t.Run(f.name+", keeping the leases and the cache", func(t *testing.T) {
-			ts, st, _ := newServer(t)
+		"400 for an id no invite can have": {store.ErrInvalidInviteID, http.StatusBadRequest},
+		"500 when the store fails":         {errors.New("server selection error"), http.StatusInternalServerError},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ts, st := newServer(t)
 			st.err = f.err
-
-			rec := ts.serve(adminRequest(http.MethodPost, revokePath(inviteID), secret))
-			assertStatus(t, rec, f.status)
-			if len(ts.leases()) != 2 {
-				t.Errorf("leases = %v, want both kept", ts.leases())
-			}
-			if !ts.inviteCached(t, inviteToken) {
-				t.Error("the invite left the cache")
-			}
+			assertStatus(t, ts.serve(adminRequest(http.MethodPost, revokePath(testInviteID), secret)), f.status)
 		})
 	}
 }

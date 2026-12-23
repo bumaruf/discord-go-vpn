@@ -43,11 +43,11 @@ func TestAutostartStartsTheShadeFileNotTheMemfd(t *testing.T) {
 	}
 }
 
-// The window run on its own (make app, or a shade-app from v1) writes the same
+// The window run on its own (make app) writes the same
 // file, naming itself; this shade file then doesn't start with the session.
 func TestAnEntryForAnotherExecutableIsNotThisOnes(t *testing.T) {
 	dir := t.TempDir()
-	other := "[Desktop Entry]\nType=Application\nName=Shade\nExec=/opt/shade/shade-app --hidden\n"
+	other := "[Desktop Entry]\nType=Application\nName=Shade\nExec=/home/ana/src/shade/dist/shade-app --hidden\n"
 	if err := os.WriteFile(filepath.Join(dir, "shade.desktop"), []byte(other), 0o644); err != nil {
 		t.Fatal(err)
 	}

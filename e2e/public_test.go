@@ -185,21 +185,6 @@ func (r *fakeResend) waitEmail(t *testing.T, addr string) resendEmail {
 	return found
 }
 
-// confirmLogin does what the page behind the email's button does when the person confirms.
-func confirmLogin(t *testing.T, email resendEmail) {
-	t.Helper()
-	prefix := appURL + "/auth/"
-	i := strings.Index(email.Text, prefix)
-	if i < 0 {
-		t.Fatalf("the email has no %s link:\n%s", prefix, email.Text)
-	}
-	token := strings.Fields(email.Text[i+len(prefix):])[0]
-
-	if status, body := postPublic(t, "/v2/auth/confirm", map[string]any{"token": token}, nil); status != http.StatusOK {
-		t.Fatalf("confirming the login: HTTP %d: %s", status, body)
-	}
-}
-
 // postPublic calls a /v2 route as an app does, decoding a 200 into out.
 func postPublic(t *testing.T, path string, body, out any) (status int, text string) {
 	t.Helper()

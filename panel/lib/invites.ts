@@ -11,13 +11,10 @@ export interface InvitesResponse {
     id: string
     label: string
     kind: string
-    prefix: string
     status: string
     created_at: string
-    max_leases: number | null
-    device_count: number
-    /** The access key; v1 invites have only their token's prefix. */
-    code?: string
+    /** The access key. */
+    code: string
     max_signups: number | null
     signup_count: number
     expires_at: string | null
@@ -29,7 +26,7 @@ export interface Invite {
   label: string
   kind: InviteKind
   active: boolean
-  code: string | null
+  code: string
   maxSignups: number | null
   signupCount: number
   expiresAt: Date | null
@@ -47,7 +44,7 @@ export async function listRecentInvites(): Promise<Invite[]> {
     label: invite.label,
     kind: isInviteKind(invite.kind) ? invite.kind : INVITE_KIND.individual,
     active: invite.status === INVITE_STATUS.active,
-    code: invite.code ?? null,
+    code: invite.code,
     maxSignups: invite.max_signups,
     signupCount: invite.signup_count,
     expiresAt: invite.expires_at ? new Date(invite.expires_at) : null,

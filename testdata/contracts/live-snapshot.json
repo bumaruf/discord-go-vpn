@@ -8,7 +8,7 @@
   "peers": [
     {
       "id": "9f86d081884c7d65",
-      "invite_id": "66e2f1a0c3b4d5e6f7a8b9c0",
+      "account_id": "66e2f1a0c3b4d5e6f7a8b9c0",
       "device_id": "66e2f1a0c3b4d5e6f7a8b9c1",
       "label": "notebook da ana",
       "os_user": "ana",
@@ -25,6 +25,7 @@
     },
     {
       "id": "3c59dc048e885024",
+      "account_id": "66e2f1a0c3b4d5e6f7a8b9c0",
       "label": "(sem nome)",
       "key": "bGVnYWN5LXB1YmxpYy1rZXktZm9yLXRoZS1maXh0dXI=",
       "ip": "10.9.0.11",

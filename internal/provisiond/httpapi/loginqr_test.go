@@ -27,8 +27,8 @@ func TestLoginQRRoutes(t *testing.T) {
 	redeem := loginQRRedeemRequest{Code: qr.Code, DeviceName: " Pixel 8\n"}
 	rec = as.post(t, "/v2/auth/login-qr/redeem", redeem)
 	assertStatus(t, rec, http.StatusOK)
-	phone := decode[pollResponse](t, rec.Body.Bytes())
-	if phone.Status != pollApproved || phone.SessionToken == "" || phone.SessionToken == pc || phone.Account == nil || phone.Account.Nickname != "bia" {
+	phone := decode[sessionResponse](t, rec.Body.Bytes())
+	if phone.Status != sessionApproved || phone.SessionToken == "" || phone.SessionToken == pc || phone.Account.Nickname != "bia" {
 		t.Fatalf("redeem = %+v, want a new session of bia's account", phone)
 	}
 	if id, ok, _ := as.accounts.Authenticate(t.Context(), phone.SessionToken); !ok || id.DeviceName != "Pixel 8" {

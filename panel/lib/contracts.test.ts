@@ -12,23 +12,21 @@ import adminSettings from '../../testdata/contracts/admin-settings.json'
 import adminAccessKeyRequest from '../../testdata/contracts/admin-access-key-request.json'
 import adminAccessKeyResponse from '../../testdata/contracts/admin-access-key-response.json'
 import authCodeRequest from '../../testdata/contracts/auth-code-request.json'
-import authLinkResponse from '../../testdata/contracts/auth-link-response.json'
-import authLoginRequest from '../../testdata/contracts/auth-login-request-typed.json'
-import authLoginResponse from '../../testdata/contracts/auth-login-response-typed.json'
+import authLoginRequest from '../../testdata/contracts/auth-login-request.json'
+import authLoginResponse from '../../testdata/contracts/auth-login-response.json'
 import authKeyRequired from '../../testdata/contracts/auth-login-response-key-required.json'
 import authLoginQrRedeemRequest from '../../testdata/contracts/auth-login-qr-redeem-request.json'
 import authLoginQrResponse from '../../testdata/contracts/auth-login-qr-response.json'
-import authPollResponse from '../../testdata/contracts/auth-poll-response.json'
+import authSession from '../../testdata/contracts/auth-session-response.json'
 import rooms from '../../testdata/contracts/rooms.json'
 import type { AccountsResponse } from './accounts'
 import type {
   AccessKeyRequired,
   CodeRequest,
-  LinkResponse,
   LoginQrRedeemRequest,
   LoginQrResponse,
   LoginRequest,
-  PollResponse,
+  SessionResponse,
   StartedLogin,
 } from './account-api'
 import type { OverviewResponse } from './overview'
@@ -68,7 +66,7 @@ describe('contract fixtures', () => {
     it('devices satisfy DevicesResponse', () => {
       expectTypeOf(panelDevices).toExtend<DevicesResponse>()
       expectTypeOf<MissingKeys<DevicesResponse, typeof panelDevices>>().toBeNever()
-      // Optional keys are absent from the second device, so only the first is checked whole.
+      // Optional keys are absent from the others, so only the first is checked whole.
       expectTypeOf<MissingKeys<Device, (typeof panelDevices.devices)[0]>>().toBeNever()
     })
 
@@ -113,16 +111,14 @@ describe('contract fixtures', () => {
     })
 
     it('account routes have exactly the panel types keys', () => {
-      // typed_code is a literal the JSON import widens; the app alone sends a key.
+      // The app alone sends a key.
       expectTypeOf<MissingKeys<LoginRequest, typeof authLoginRequest>>().toBeNever()
       expectTypeOf(authLoginResponse).toExtend<StartedLogin>()
       expectTypeOf<MissingKeys<typeof authLoginResponse, StartedLogin>>().toBeNever()
       expectTypeOf(authKeyRequired).toExtend<AccessKeyRequired>()
       expectTypeOf(authCodeRequest).toExtend<CodeRequest>()
       expectTypeOf<MissingKeys<typeof authCodeRequest, CodeRequest>>().toBeNever()
-      expectTypeOf<MissingKeys<PollResponse, typeof authPollResponse>>().toBeNever()
-      expectTypeOf(authLinkResponse).toExtend<LinkResponse>()
-      expectTypeOf<MissingKeys<typeof authLinkResponse, LinkResponse>>().toBeNever()
+      expectTypeOf<MissingKeys<SessionResponse, typeof authSession>>().toBeNever()
     })
 
     it('login QR routes have exactly the panel types keys', () => {

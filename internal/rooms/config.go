@@ -28,8 +28,6 @@ type Peer struct {
 	// to it instead of the relay.
 	Members []netip.Addr
 	Direct  bool
-	// Plain has the direct peer carry the room addresses themselves, for a v1 client.
-	Plain bool
 	// Restarts changes to have the peer start over, with a handshake to Endpoint right away.
 	// For a new endpoint alone wireguard-go sends none within 5 s of its last handshake or of
 	// answering the member's, even if the answer was lost on a way that only works from there.

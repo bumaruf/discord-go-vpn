@@ -6,7 +6,7 @@ import { listedDevices } from './listed-devices'
 function device(id: string, lastSeenAt: string, extra: Partial<Device> = {}): Device {
   return {
     id,
-    inviteId: 'invite',
+    accountId: 'acc',
     name: `machine-${id}`,
     osUser: 'ana',
     lastIp: '198.51.100.7',
@@ -20,6 +20,7 @@ function device(id: string, lastSeenAt: string, extra: Partial<Device> = {}): De
 function peer(id: string, extra: Partial<LivePeer> = {}): LivePeer {
   return {
     id,
+    account_id: 'acc',
     label: `peer-${id}`,
     key: `key-${id}`,
     ip: '10.9.0.2',
@@ -49,7 +50,7 @@ describe('listedDevices', () => {
       {
         id: 'd1',
         deviceId: 'd1',
-        inviteId: 'invite',
+        accountId: 'acc',
         name: 'machine-d1',
         osUser: 'ana',
         origin: '203.0.x.x',
@@ -62,39 +63,8 @@ describe('listedDevices', () => {
     ])
   })
 
-  it('takes the account from the peer when it adopted the device after the page was read', () => {
-    const [listed] = listedDevices(
-      [device('d1', '2026-09-01T00:00:00.000Z')],
-      [peer('lease-1', { device_id: 'd1', account_id: 'acc' })],
-    )
-
-    expect(listed).toMatchObject({ inviteId: 'invite', accountId: 'acc' })
-  })
-
-  it('leaves out a v1 device, unless it is adopted, on the tunnel or blocked', () => {
-    const seen = '2026-09-01T00:00:00.000Z'
-    const devices = [
-      device('v1', seen),
-      device('adopted', seen, { accountId: 'acc' }),
-      device('leasing', seen),
-      device('blocked', seen, { blockedAt: seen }),
-      device('ownerless', seen, { inviteId: undefined }),
-    ]
-    const peers = [peer('l1', { device_id: 'leasing', invite_id: 'invite' })]
-
-    expect(listedDevices(devices, peers).map((listed) => listed.id)).toEqual([
-      'adopted',
-      'leasing',
-      'blocked',
-      'ownerless',
-    ])
-  })
-
   it('keeps a device with no peer, falling back to what the database last saw', () => {
-    const [listed] = listedDevices(
-      [device('d1', '2026-09-01T00:00:00.000Z', { accountId: 'acc' })],
-      [],
-    )
+    const [listed] = listedDevices([device('d1', '2026-09-01T00:00:00.000Z')], [])
 
     expect(listed.peer).toBeUndefined()
     expect(listed.originIp).toBe('198.51.100.7')
@@ -108,7 +78,7 @@ describe('listedDevices', () => {
       {
         id: 'lease-1',
         deviceId: undefined,
-        inviteId: undefined,
+        accountId: 'acc',
         name: 'sem registro',
         osUser: undefined,
         origin: '203.0.x.x',

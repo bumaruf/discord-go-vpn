@@ -9,10 +9,8 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"golang.org/x/sys/windows"
@@ -25,14 +23,11 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/product"
 	"github.com/bumaruf/discord-go-vpn/internal/routing"
 	"github.com/bumaruf/discord-go-vpn/internal/service"
-	"github.com/bumaruf/discord-go-vpn/internal/servicemove"
+	"github.com/bumaruf/discord-go-vpn/internal/serviceinstall"
 	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
 
-const (
-	serviceName       = servicemove.Name
-	legacyServiceName = servicemove.LegacyName
-)
+const serviceName = serviceinstall.Name
 
 // Run is what the Service Control Manager runs ("shade service"); from a
 // console it serves in the foreground, for debugging. "install" and
@@ -47,24 +42,11 @@ func Run(args []string) int {
 		return holdWindow(uninstallService(args[1:]))
 	case Start:
 		return startService()
-	case RemoveV1:
-		removeV1(args[1:])
-		return 0
 	case Foreground:
 		console.AttachParentConsole()
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
 		return serve(ctx, update.New())
-	}
-	// Services installed by earlier versions would stay stopped after updating, or take longer.
-	if m, err := mgr.Connect(); err == nil {
-		for _, name := range servicemove.Names {
-			if s, err := m.OpenService(name); err == nil {
-				restartAfterUpdates(s)
-				_ = s.Close()
-			}
-		}
-		_ = m.Disconnect()
 	}
 	if err := svc.Run(serviceName, handler{}); err != nil {
 		return 1
@@ -110,13 +92,6 @@ func (handler) Execute(_ []string, requests <-chan svc.ChangeRequest, status cha
 			done <- restartCode
 			return
 		}
-		// Before serving, which opens the current pipe the new service needs. The install this
-		// may wait for stops this service, so requests are answered meanwhile.
-		if moveService(ctx) || ctx.Err() != nil {
-			update.Settled()
-			done <- 0
-			return
-		}
 		done <- serve(ctx, updates)
 	}()
 
@@ -145,8 +120,7 @@ func holdWindow(code int) int {
 	return code
 }
 
-// startService is the desktop app's "Reiniciar serviço": a release before the Shade rename
-// leaves its service stopped after updating until the next boot (docs/legacy.md).
+// startService is the desktop app's "Reiniciar serviço".
 func startService() int {
 	console.EnsureElevated()
 	if conn, err := control.Dial(); err == nil {
@@ -161,7 +135,7 @@ func startService() int {
 }
 
 // StartStoppedService starts the registered service when it is stopped and waits until it
-// answers, which under the old name comes after its move to the new one.
+// answers.
 func StartStoppedService() error {
 	m, err := mgr.Connect()
 	if err != nil {
@@ -169,21 +143,14 @@ func StartStoppedService() error {
 	}
 	defer func() { _ = m.Disconnect() }()
 	c := scm{m}
-	name := ""
-	for _, n := range servicemove.Names {
-		if c.Exists(n) {
-			name = n
-			break
-		}
-	}
-	if name == "" {
+	if !c.Exists(serviceName) {
 		return errServiceMissing
 	}
-	if err := c.with(name, func(s *mgr.Service) error {
+	if err := c.with(serviceName, func(s *mgr.Service) error {
 		if st, err := s.Query(); err != nil || st.State != svc.Stopped {
 			return err
 		}
-		// An install or a move may have just started it.
+		// An install may have just started it.
 		return ignoring(s.Start(), windows.ERROR_SERVICE_ALREADY_RUNNING)
 	}); err != nil {
 		return err
@@ -210,37 +177,52 @@ func installService(args []string) int {
 	if err != nil {
 		return failWith(err)
 	}
-	mover, plan, done, err := servicePlan(exe)
+	installed, err := installedExe()
 	if err != nil {
 		return failWith(err)
 	}
-	defer done()
+	m, err := mgr.Connect()
+	if err != nil {
+		return failWith(err)
+	}
+	defer func() { _ = m.Disconnect() }()
+	installer := serviceinstall.Installer{
+		SCM: scm{m}, Source: exe,
+		Service: serviceinstall.Service{
+			Name:        serviceName,
+			Exe:         installed,
+			DisplayName: "Shade",
+			Description: product.Tagline + " Este serviço segura a rede das salas e o túnel do Discord.",
+		},
+		Answers: func() (string, bool) { return serviceAnswers(m) }, Wait: 20 * time.Second, Version: update.Version,
+	}
 	// Reporting waits for the person, so it comes after the lock.
 	if err := withServiceLock(func(waited bool) error {
-		if err := mover.Install(plan, waited); err != nil {
+		// A v1 service would hold the pipe the new one needs to answer on.
+		if v1 := (scm{m}); v1.Exists("govpn") {
+			_ = v1.Stop("govpn")
+			_ = v1.Delete("govpn")
+		}
+		if err := installer.Install(waited); err != nil {
 			return err
 		}
-		return registerShell(plan.To.Exe)
+		return registerShell(installed)
 	}); err != nil {
 		return failWith(err)
 	}
 	if !quiet {
-		console.Report(fmt.Sprintf("Shade instalado em %s.", filepath.Dir(plan.To.Exe)), false)
+		console.Report(fmt.Sprintf("Shade instalado em %s.", filepath.Dir(installed)), false)
 	}
 	return 0
 }
 
-// lockService waits until no other process installs, moves or removes the service.
-func lockService(ctx context.Context) (release func(), waited bool, err error) {
-	path, err := programFiles(servicemove.LockFile)
-	if err != nil {
-		return nil, false, err
-	}
-	return servicemove.Acquire(ctx, func() (func(), error) { return servicemove.TryLock(path) })
-}
-
+// withServiceLock runs do once no other process installs or removes the service.
 func withServiceLock(do func(waited bool) error) error {
-	release, waited, err := lockService(context.Background())
+	path, err := programFiles(serviceinstall.LockFile)
+	if err != nil {
+		return err
+	}
+	release, waited, err := serviceinstall.Acquire(context.Background(), func() (func(), error) { return serviceinstall.TryLock(path) })
 	if err != nil {
 		return err
 	}
@@ -253,65 +235,6 @@ func quietFlag(args []string) (bool, error) {
 	quiet := flags.Bool("quiet", false, "report only a failure, for the installer")
 	err := flags.Parse(args)
 	return *quiet, err
-}
-
-// moveService runs Moving; true means this service was deleted and stops now.
-func moveService(ctx context.Context) bool {
-	exe, err := os.Executable()
-	if err != nil {
-		return false
-	}
-	mover, plan, done, err := servicePlan(exe)
-	if err != nil {
-		return false
-	}
-	defer done()
-	stops, err := Moving{
-		Exe: exe, Installed: plan.To.Exe,
-		Lock: func() (func(), error) {
-			release, _, err := lockService(ctx)
-			return release, err
-		},
-		Move:            func() (bool, error) { return mover.Move(plan) },
-		RemoveOldFolder: func() { mover.RemoveLeftovers(plan) },
-		Register:        registerShell,
-		RemoveV1:        func(paths []string) { startRemoval(plan.To.Exe, paths) },
-	}.Run()
-	if err != nil {
-		log.Printf("service: moving to the %s service: %v", serviceName, err)
-	}
-	return stops
-}
-
-func servicePlan(exe string) (*servicemove.Mover, servicemove.Plan, func(), error) {
-	installed, err := installedExe()
-	if err != nil {
-		return nil, servicemove.Plan{}, nil, err
-	}
-	legacyDir, err := programFiles("Go VPN") // old folder, docs/legacy.md
-	if err != nil {
-		return nil, servicemove.Plan{}, nil, err
-	}
-	m, err := mgr.Connect()
-	if err != nil {
-		return nil, servicemove.Plan{}, nil, err
-	}
-	mover := &servicemove.Mover{
-		SCM: scm{m}, Answers: func() (string, bool) { return serviceAnswers(m) }, Wait: 20 * time.Second, Version: update.Version,
-	}
-	plan := servicemove.Plan{
-		From:    legacyServiceName,
-		FromDir: legacyDir,
-		To: servicemove.Service{
-			Name:        serviceName,
-			Exe:         installed,
-			DisplayName: "Shade",
-			Description: product.Tagline + " Este serviço segura a rede das salas e o túnel do Discord.",
-		},
-		Source: exe,
-		Marker: filepath.Join(filepath.Dir(exe), migrationMarker),
-	}
-	return mover, plan, func() { _ = m.Disconnect() }, nil
 }
 
 // serviceAnswers reports whether the shade service itself answers on its
@@ -371,12 +294,9 @@ func uninstallService(args []string) int {
 	defer func() { _ = m.Disconnect() }()
 	if err := withServiceLock(func(bool) error {
 		c := scm{m}
-		for _, name := range servicemove.Names {
-			if !c.Exists(name) {
-				continue
-			}
-			_ = c.Stop(name)
-			if err := c.Delete(name); err != nil {
+		if c.Exists(serviceName) {
+			_ = c.Stop(serviceName)
+			if err := c.Delete(serviceName); err != nil {
 				return err
 			}
 		}
@@ -384,7 +304,7 @@ func uninstallService(args []string) int {
 		closeWindows(exe)
 		removeShell()
 		removeFolder(filepath.Dir(exe))
-		if lock, err := programFiles(servicemove.LockFile); err == nil {
+		if lock, err := programFiles(serviceinstall.LockFile); err == nil {
 			deleteAtBoot(lock)
 		}
 		return nil
@@ -397,29 +317,7 @@ func uninstallService(args []string) int {
 	return 0
 }
 
-// startRemoval has the install remove paths, which this process holds, once it's gone.
-func startRemoval(installed string, paths []string) {
-	cmd := exec.Command(installed, append([]string{Command, removeV1Arg}, paths...)...)
-	if cmd.Start() == nil {
-		_ = cmd.Process.Release()
-	}
-}
-
-// removeV1 waits for the processes of a v1 install to end, closing those its v1 app and the
-// v1 console waiting with the replaced exe run, which the window replaces; what stays held
-// goes at the next boot, when this runs as administrator.
-func removeV1(paths []string) {
-	for _, path := range paths {
-		if appFile(path) || strings.HasSuffix(path, ".old") {
-			closeWindows(path)
-		}
-	}
-	for _, path := range removeWhenFree(paths, 30*time.Second) {
-		deleteAtBoot(path)
-	}
-}
-
-// scm is servicemove.SCM over the Service Control Manager.
+// scm is serviceinstall.SCM over the Service Control Manager.
 type scm struct{ m *mgr.Mgr }
 
 func (c scm) Exists(name string) bool {
@@ -431,7 +329,7 @@ func (c scm) Exists(name string) bool {
 	return true
 }
 
-func (c scm) Create(sv servicemove.Service) error {
+func (c scm) Create(sv serviceinstall.Service) error {
 	s, err := c.m.CreateService(sv.Name, sv.Exe, mgr.Config{
 		DisplayName: sv.DisplayName, Description: sv.Description, StartType: mgr.StartAutomatic,
 	}, Command)

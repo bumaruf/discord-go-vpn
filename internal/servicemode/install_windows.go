@@ -23,6 +23,8 @@ import (
 // uninstall".
 const uninstallKey = `Software\Microsoft\Windows\CurrentVersion\Uninstall\Shade`
 
+const schemeKey = `Software\Classes\` + desktop.Scheme
+
 func installedExe() (string, error) {
 	dir, err := programFiles("Shade")
 	return filepath.Join(dir, "shade.exe"), err
@@ -47,21 +49,19 @@ func registerShell(exe string) error {
 	}
 	return errors.Join(
 		createShortcut(lnk, exe),
-		registerSchemes(registry.LOCAL_MACHINE, exe),
+		registerScheme(exe),
 		registerUninstall(exe),
 	)
 }
 
-// removeShell undoes registerShell, and the links the app pointed at itself for the person
+// removeShell undoes registerShell, and the links v2.0.0 pointed at the install for the person
 // uninstalling.
 func removeShell() {
 	if lnk, err := shortcutPath(); err == nil {
 		_ = os.Remove(lnk)
 	}
 	for _, root := range []registry.Key{registry.LOCAL_MACHINE, registry.CURRENT_USER} {
-		for _, scheme := range desktop.Schemes {
-			deleteKeyTree(root, `Software\Classes\`+scheme)
-		}
+		deleteKeyTree(root, schemeKey)
 	}
 	deleteKeyTree(registry.LOCAL_MACHINE, uninstallKey)
 }
@@ -102,16 +102,12 @@ func createShortcut(path, target string) error {
 	return err
 }
 
-// registerSchemes makes the app's links under root open exe.
-func registerSchemes(root registry.Key, exe string) error {
-	var errs []error
-	for _, scheme := range desktop.Schemes {
-		errs = append(errs,
-			setValues(root, `Software\Classes\`+scheme, map[string]string{"": "URL:Shade", "URL Protocol": ""}),
-			setValues(root, `Software\Classes\`+scheme+`\shell\open\command`, map[string]string{"": `"` + exe + `" "%1"`}),
-		)
-	}
-	return errors.Join(errs...)
+// registerScheme makes the app's links open exe.
+func registerScheme(exe string) error {
+	return errors.Join(
+		setValues(registry.LOCAL_MACHINE, schemeKey, map[string]string{"": "URL:Shade", "URL Protocol": ""}),
+		setValues(registry.LOCAL_MACHINE, schemeKey+`\shell\open\command`, map[string]string{"": `"` + exe + `" "%1"`}),
+	)
 }
 
 func registerUninstall(exe string) error {

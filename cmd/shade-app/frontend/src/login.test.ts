@@ -93,14 +93,10 @@ describe('nicknameError', () => {
 })
 
 describe('loginIntro', () => {
-  const usual = { keyAsked: false, v1: false }
+  const usual = { keyAsked: false }
 
   it('says there is no password', () => {
     expect(loginIntro(usual)).toBe('Sem senha: mandamos um código para o seu e-mail.')
-  })
-
-  it('tells someone from v1 that the email is enough', () => {
-    expect(loginIntro({ ...usual, v1: true })).toContain('o seu acesso antigo vale como chave')
   })
 
   it('names the room that waits', () => {
@@ -108,7 +104,7 @@ describe('loginIntro', () => {
   })
 
   it('asks for the key, whatever else', () => {
-    expect(loginIntro({ keyAsked: true, v1: true, room: 'K7Q-4MX' })).toContain('Cole a chave de acesso')
+    expect(loginIntro({ keyAsked: true, room: 'K7Q-4MX' })).toContain('Cole a chave de acesso')
   })
 })
 
@@ -116,7 +112,6 @@ describe('keyInText', () => {
   it.each([
     ['SHADE-RE5T-SMNJ-H8QB', 'SHADE-RE5T-SMNJ-H8QB'],
     ['Abra o Shade.\n3. Cole esta chave de acesso:\n\nSHADE-RE5T-SMNJ-H8QB\nvaleu', 'SHADE-RE5T-SMNJ-H8QB'],
-    ['seu token: dgv1_eyJzZXJ2ZXIiOi-_', 'dgv1_eyJzZXJ2ZXIiOi-_'],
     ['RE5T-SMNJ-H8QB', ''],
   ])('finds it in %j', (text, key) => {
     expect(keyInText(text)).toBe(key)

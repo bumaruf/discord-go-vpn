@@ -210,11 +210,6 @@ func parseHandshakes(uapi string) map[string]Handshake {
 				h.At = time.Unix(sec, 0)
 				out[current] = h
 			}
-		case "rx_bytes":
-			if n, err := strconv.ParseUint(v, 10, 64); err == nil && !h.At.IsZero() {
-				h.Received = n
-				out[current] = h
-			}
 		}
 	}
 	return out

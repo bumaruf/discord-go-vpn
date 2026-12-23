@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
-	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/roomname"
@@ -80,13 +79,12 @@ type App struct {
 	accountChecked bool
 	// signingOut refuses to turn anything on while Logout waits for what is on to come down.
 	signingOut bool
-	// login is the one waiting for its code, and invitePass the service's last answer to it.
+	// login is the one waiting for its code.
 	login *signin.Login
 	// loginEnds is when its code stops working.
 	loginEnds time.Time
 	// loginAsks counts StartLogin's and CancelLogin's calls: an answer one of them overtook is dropped.
 	loginAsks  int
-	invitePass *control.InvitePass
 	cancelFeed context.CancelFunc
 	// feedOpened says the events opened and no retryUnavailable used it yet.
 	feedOpened bool
@@ -110,8 +108,6 @@ type App struct {
 	updatingUntil time.Time
 	// serviceStopped says the service is installed but not running.
 	serviceStopped bool
-	// tokenInUserConfig and tokenInService are State.SavedConnectionToken's two places.
-	tokenInUserConfig, tokenInService bool
 	// updateChannel is the service's last word on it; empty without a service.
 	updateChannel control.UpdateChannel
 	// changed is closed, and replaced, at every publish.
@@ -142,7 +138,6 @@ func New(emit Emitter, win Window) *App {
 	a.session, a.loggedIn = apiclient.LoadSession()
 	// An earlier run of the app lent it, if the service holds a room network at all.
 	a.lentSession = a.session.Token
-	a.tokenInUserConfig = connectiontoken.Saved() != ""
 	return a
 }
 
@@ -230,8 +225,6 @@ type State struct {
 	HostName string `json:"host_name,omitempty"`
 	// ServiceStopped offers RestartService.
 	ServiceStopped bool `json:"service_stopped"`
-	// SavedConnectionToken is control.Hello's, or a token in the person's own config folder.
-	SavedConnectionToken bool `json:"saved_connection_token"`
 	// UpdateChannel is stable or beta, or empty while the service, which keeps it, isn't there.
 	UpdateChannel update.Channel `json:"update_channel"`
 }
@@ -258,7 +251,7 @@ func (a *App) State() State {
 		DefaultServer: apiclient.DefaultServer, Network: a.network, Discord: a.discord, RoomsOff: a.roomsOff(),
 		Version: a.version, Pages: apiclient.PagesFor(server),
 		HostName: roomname.Of(a.session.Account.Nickname), ServiceStopped: a.serviceStopped,
-		SavedConnectionToken: a.tokenInUserConfig || a.tokenInService, UpdateChannel: a.updateChannel.Channel,
+		UpdateChannel: a.updateChannel.Channel,
 	}
 }
 

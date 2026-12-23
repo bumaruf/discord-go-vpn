@@ -1,6 +1,6 @@
 import 'server-only'
 
-import type { Invite, InviteKind } from './invites'
+import type { InviteKind } from './invites'
 import { actOnProvisiond } from './provisiond'
 
 /** POST /admin/access-keys (testdata/contracts/admin-access-key-request.json). */
@@ -30,13 +30,4 @@ export function createAccessKey(key: NewAccessKey) {
     ...(key.expiresAt === null ? {} : { expires_at: key.expiresAt.toISOString() }),
   }
   return actOnProvisiond<{ key: string }>('POST', '/admin/access-keys', body)
-}
-
-/** internal/accesskey's Prefix. The codes of the signup links from before it no longer work. */
-const PREFIX = 'SHADE-'
-
-export function accessKeys(invites: Invite[]): (Invite & { code: string })[] {
-  return invites.filter((invite) => invite.code?.startsWith(PREFIX)) as (Invite & {
-    code: string
-  })[]
 }

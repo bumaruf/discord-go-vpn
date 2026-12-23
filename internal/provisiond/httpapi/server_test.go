@@ -19,21 +19,20 @@ import (
 	"testing/iotest"
 	"time"
 
-	"github.com/bumaruf/discord-go-vpn/internal/provisiond/auth"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account/accounttest"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/config"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/lease"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/live"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/mail/mailtest"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/metrics"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/settings"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/store"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/wireguard/wireguardtest"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-// testToken is the invite every test server accepts, with testTokenInviteID.
-const (
-	testToken         = "vpn_default-token-for-tests"
-	testTokenInviteID = "65f1a2b3c4d5e6f7a8b9c0d0"
-)
+// testToken is the session of an account every test server has.
+const testToken = "gvs_default-session-for-tests"
 
 type fakeClock struct {
 	current time.Time
@@ -45,13 +44,14 @@ func (c *fakeClock) advance(d time.Duration) { c.current = c.current.Add(d) }
 
 type testServer struct {
 	*server
-	wg      *wireguardtest.Fake
-	clock   *fakeClock
-	invites *fakeInvites
+	wg           *wireguardtest.Fake
+	clock        *fakeClock
+	accountStore *accounttest.Store
+	outbox       *mailtest.Outbox
 }
 
-// newTestServer builds a server with no database but fake invite lookups, fake wg and a
-// fixed clock; only testToken and the tokens given to addInvite are accepted.
+// newTestServer builds a server with no database but fake accounts, fake wg and a fixed clock;
+// only testToken and the sessions given to addSession are accepted.
 func newTestServer(t *testing.T) *testServer {
 	t.Helper()
 	return newLimitedTestServer(t, 50)
@@ -62,7 +62,7 @@ func newLimitedTestServer(t *testing.T, maxActive int) *testServer {
 	t.Helper()
 	wg := wireguardtest.NewFake()
 	clock := &fakeClock{current: time.Date(2026, 9, 12, 12, 0, 0, 0, time.UTC)}
-	invites := &fakeInvites{records: make(map[string]store.InviteRecord)}
+	accounts, outbox := accounttest.New(), &mailtest.Outbox{}
 	s := &server{
 		registry:  lease.NewRegistry(wg, config.DefaultWGSubnet, clock.now, maxActive),
 		wg:        wg,
@@ -71,13 +71,29 @@ func newLimitedTestServer(t *testing.T, maxActive int) *testServer {
 		endpoint:  "203.0.113.1:51820",
 		dns:       "1.1.1.1",
 		publicKey: "server-public-key",
-		auth:      auth.NewAuthenticator(invites, clock.now),
+		accounts: account.New(account.Options{
+			Store:  accounts,
+			Mail:   outbox,
+			Now:    clock.now,
+			Random: rand.Reader,
+			AppURL: "https://vpn.example.com",
+		}),
+		settings: settings.New(roomyAccounts{}, clock.now),
 	}
 	s.hub = live.NewHub()
 	s.collector = metrics.NewCollector(wg, s.registry, nil, clock.now, s.hub.Publish)
-	ts := &testServer{server: s, wg: wg, clock: clock, invites: invites}
-	ts.addInvite(testToken, testTokenInviteID)
+	ts := &testServer{server: s, wg: wg, clock: clock, accountStore: accounts, outbox: outbox}
+	ts.addSession(t, testToken)
 	return ts
+}
+
+// roomyAccounts are settings where one account may hold every lease of the server.
+type roomyAccounts struct{ settings.Store }
+
+func (roomyAccounts) Settings(context.Context) (*settings.Settings, error) {
+	s := settings.Defaults()
+	s.AccountMaxLeases = 1000
+	return &s, nil
 }
 
 // defaultTTL names lease.TTL where the tests' lease variables would shadow the package.
@@ -112,13 +128,28 @@ func postRequest(t *testing.T, path string, body any) *http.Request {
 	return httptest.NewRequest(http.MethodPost, path, bytes.NewReader(raw))
 }
 
-// addInvite makes token a valid invite with inviteID, as the database would answer.
-func (ts *testServer) addInvite(token, inviteID string) {
-	id, err := bson.ObjectIDFromHex(inviteID)
-	if err != nil {
-		panic(err)
+func requestAs(t *testing.T, token, path string, body any) *http.Request {
+	t.Helper()
+	return withBearer(postRequest(t, path, body), token)
+}
+
+func withBearer(req *http.Request, token string) *http.Request {
+	req.Header.Set("Authorization", "Bearer "+token)
+	return req
+}
+
+func (ts *testServer) postAs(t *testing.T, token, path string, body any) *httptest.ResponseRecorder {
+	t.Helper()
+	return ts.serve(requestAs(t, token, path, body))
+}
+
+// addSession makes token the session of a new account.
+func (ts *testServer) addSession(t *testing.T, token string) {
+	t.Helper()
+	a := ts.accountStore.AddAccount(account.Account{Email: account.Hash(token)[:12] + "@exemplo.com"})
+	if err := ts.accountStore.InsertSession(context.Background(), account.Session{TokenHash: account.Hash(token), AccountID: a.ID}); err != nil {
+		t.Fatal(err)
 	}
-	ts.invites.records[auth.HashToken(token)] = store.InviteRecord{ID: id, Status: store.InviteActive}
 }
 
 func (ts *testServer) acquire(t *testing.T, publicKey string) acquireResponse {
@@ -128,7 +159,7 @@ func (ts *testServer) acquire(t *testing.T, publicKey string) acquireResponse {
 
 func (ts *testServer) acquireWith(t *testing.T, token, publicKey string) acquireResponse {
 	t.Helper()
-	rec := ts.post(t, "/lease", acquireRequest{Token: token, PubKey: publicKey})
+	rec := ts.postAs(t, token, "/v2/lease", acquireRequest{PubKey: publicKey})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("/lease status = %d, want 200 (body %q)", rec.Code, rec.Body.String())
 	}
@@ -152,7 +183,7 @@ func (ts *testServer) assertNoReservedAddresses(t *testing.T) {
 	t.Helper()
 	free := ts.registry.MaxActive() - len(ts.leases())
 	for i := range free {
-		rec := ts.post(t, "/lease", acquireRequest{Token: testToken, PubKey: testPublicKey(byte(200 + i))})
+		rec := ts.postAs(t, testToken, "/v2/lease", acquireRequest{PubKey: testPublicKey(byte(200 + i))})
 		if rec.Code != http.StatusOK {
 			t.Fatalf("lease %d of the %d below the limit: status %d, want 200 (an address is still reserved)", i+1, free, rec.Code)
 		}
@@ -185,7 +216,7 @@ func TestLeaseAcquire(t *testing.T) {
 		ts := newTestServer(t)
 		key := testPublicKey(1)
 
-		rec := ts.post(t, "/lease", acquireRequest{Token: testToken, PubKey: key, Label: " laptop\n", OSUser: " ana\n"})
+		rec := ts.postAs(t, testToken, "/v2/lease", acquireRequest{PubKey: key, Label: " laptop\n", OSUser: " ana\n"})
 		assertStatus(t, rec, http.StatusOK)
 
 		var resp acquireResponse
@@ -212,9 +243,9 @@ func TestLeaseAcquire(t *testing.T) {
 		}
 	})
 
-	t.Run("401 for an unknown token", func(t *testing.T) {
+	t.Run("401 for an unknown session", func(t *testing.T) {
 		ts := newTestServer(t)
-		rec := ts.post(t, "/lease", acquireRequest{Token: "not-a-valid-token", PubKey: testPublicKey(1)})
+		rec := ts.postAs(t, "not-a-valid-token", "/v2/lease", acquireRequest{PubKey: testPublicKey(1)})
 		assertStatus(t, rec, http.StatusUnauthorized)
 		if len(ts.wg.Peers) != 0 {
 			t.Error("a peer was added for a rejected token")
@@ -223,19 +254,19 @@ func TestLeaseAcquire(t *testing.T) {
 
 	t.Run("400 for an invalid public key", func(t *testing.T) {
 		ts := newTestServer(t)
-		rec := ts.post(t, "/lease", acquireRequest{Token: testToken, PubKey: "short"})
+		rec := ts.postAs(t, testToken, "/v2/lease", acquireRequest{PubKey: "short"})
 		assertStatus(t, rec, http.StatusBadRequest)
 	})
 
 	t.Run("400 for a malformed body", func(t *testing.T) {
 		ts := newTestServer(t)
-		rec := ts.serve(httptest.NewRequest(http.MethodPost, "/lease", strings.NewReader("{")))
+		rec := ts.serve(withBearer(httptest.NewRequest(http.MethodPost, "/v2/lease", strings.NewReader("{")), testToken))
 		assertStatus(t, rec, http.StatusBadRequest)
 	})
 
 	t.Run("405 for GET", func(t *testing.T) {
 		ts := newTestServer(t)
-		rec := ts.serve(httptest.NewRequest(http.MethodGet, "/lease", nil))
+		rec := ts.serve(httptest.NewRequest(http.MethodGet, "/v2/lease", nil))
 		assertStatus(t, rec, http.StatusMethodNotAllowed)
 	})
 
@@ -243,7 +274,7 @@ func TestLeaseAcquire(t *testing.T) {
 		ts := newLimitedTestServer(t, 1)
 		ts.acquire(t, testPublicKey(1))
 
-		rec := ts.post(t, "/lease", acquireRequest{Token: testToken, PubKey: testPublicKey(2)})
+		rec := ts.postAs(t, testToken, "/v2/lease", acquireRequest{PubKey: testPublicKey(2)})
 		assertStatus(t, rec, http.StatusTooManyRequests)
 		if _, added := ts.wg.Peers[testPublicKey(2)]; added {
 			t.Error("a peer was added past the limit")
@@ -266,7 +297,7 @@ func TestLeaseAcquire(t *testing.T) {
 		ts.fillAddressRange()
 		logged := captureLog(t)
 
-		rec := ts.post(t, "/lease", acquireRequest{Token: testToken, PubKey: testPublicKey(1)})
+		rec := ts.postAs(t, testToken, "/v2/lease", acquireRequest{PubKey: testPublicKey(1)})
 		assertStatus(t, rec, http.StatusServiceUnavailable)
 		if got := strings.TrimSpace(rec.Body.String()); got != "o servidor está sem vagas no momento; tente de novo em alguns minutos" {
 			t.Errorf("body = %q, want the fixed capacity message", got)
@@ -280,7 +311,7 @@ func TestLeaseAcquire(t *testing.T) {
 		ts := newTestServer(t)
 		ts.wg.AddErr = errors.New("wg: exit status 1")
 
-		rec := ts.post(t, "/lease", acquireRequest{Token: testToken, PubKey: testPublicKey(1)})
+		rec := ts.postAs(t, testToken, "/v2/lease", acquireRequest{PubKey: testPublicKey(1)})
 		assertStatus(t, rec, http.StatusInternalServerError)
 		if strings.Contains(rec.Body.String(), "exit status") {
 			t.Errorf("body = %q, want no internal error text", rec.Body.String())
@@ -301,7 +332,7 @@ func TestLeaseAcquire(t *testing.T) {
 		ts.random = iotest.ErrReader(errors.New("entropy source unavailable"))
 		devices := ts.recordDevices()
 
-		rec := ts.post(t, "/lease", acquireRequest{Token: testToken, PubKey: testPublicKey(1)})
+		rec := ts.postAs(t, testToken, "/v2/lease", acquireRequest{PubKey: testPublicKey(1)})
 		assertStatus(t, rec, http.StatusInternalServerError)
 		if strings.Contains(rec.Body.String(), "entropy") {
 			t.Errorf("body = %q, want no internal error text", rec.Body.String())
@@ -360,13 +391,13 @@ func TestLeaseOfABlockedDevice(t *testing.T) {
 			blocked:  func(d store.Device) (bool, error) { return d.Label == "laptop", nil },
 		}
 
-		rec := ts.post(t, "/lease", acquireRequest{Token: testToken, PubKey: testPublicKey(1), Label: "laptop"})
+		rec := ts.postAs(t, testToken, "/v2/lease", acquireRequest{PubKey: testPublicKey(1), Label: "laptop"})
 		assertStatus(t, rec, http.StatusLocked)
 		if len(ts.leases()) != 0 || len(ts.wg.Peers) != 0 || registered != 0 {
 			t.Errorf("leases %v, peers %v, %d registrations; want none", ts.leases(), ts.wg.Peers, registered)
 		}
 
-		rec = ts.post(t, "/lease", acquireRequest{Token: testToken, PubKey: testPublicKey(2), Label: "desktop"})
+		rec = ts.postAs(t, testToken, "/v2/lease", acquireRequest{PubKey: testPublicKey(2), Label: "desktop"})
 		assertStatus(t, rec, http.StatusOK)
 	})
 
@@ -377,7 +408,7 @@ func TestLeaseOfABlockedDevice(t *testing.T) {
 			blocked:  func(store.Device) (bool, error) { return false, errors.New("server selection error") },
 		}
 
-		rec := ts.post(t, "/lease", acquireRequest{Token: testToken, PubKey: testPublicKey(1), Label: "laptop"})
+		rec := ts.postAs(t, testToken, "/v2/lease", acquireRequest{PubKey: testPublicKey(1), Label: "laptop"})
 		assertStatus(t, rec, http.StatusOK)
 	})
 }
@@ -387,7 +418,7 @@ func TestLeaseDeviceRegistration(t *testing.T) {
 		ts := newTestServer(t)
 		labels := ts.recordDevices()
 
-		rec := ts.post(t, "/lease", acquireRequest{Token: testToken, PubKey: testPublicKey(1), Label: "laptop"})
+		rec := ts.postAs(t, testToken, "/v2/lease", acquireRequest{PubKey: testPublicKey(1), Label: "laptop"})
 		assertStatus(t, rec, http.StatusOK)
 
 		if !slices.Equal(*labels, []string{"laptop"}) {
@@ -410,7 +441,7 @@ func TestLeaseDeviceRegistration(t *testing.T) {
 			return "device"
 		}}
 
-		rec := ts.post(t, "/lease", acquireRequest{Token: testToken, PubKey: testPublicKey(1), Label: "laptop", OSUser: "ana\x00 "})
+		rec := ts.postAs(t, testToken, "/v2/lease", acquireRequest{PubKey: testPublicKey(1), Label: "laptop", OSUser: "ana\x00 "})
 		assertStatus(t, rec, http.StatusOK)
 		if registered.Label != "laptop" || registered.OSUser != "ana" {
 			t.Errorf("registered label %q, os user %q; want laptop and ana", registered.Label, registered.OSUser)
@@ -439,7 +470,7 @@ func TestLeaseDeviceRegistration(t *testing.T) {
 			c.setup(ts)
 			labels := ts.recordDevices()
 
-			rec := ts.post(t, "/lease", acquireRequest{Token: testToken, PubKey: testPublicKey(1), Label: "laptop"})
+			rec := ts.postAs(t, testToken, "/v2/lease", acquireRequest{PubKey: testPublicKey(1), Label: "laptop"})
 			assertStatus(t, rec, c.status)
 			if len(*labels) != 0 {
 				t.Errorf("registered devices = %q, want none", *labels)
@@ -457,7 +488,7 @@ func TestLeaseHeldDuringDeviceRegistration(t *testing.T) {
 		ts.store = deviceStore{register: func(store.Device) string {
 			if !started {
 				started = true
-				second = ts.post(t, "/lease", acquireRequest{Token: testToken, PubKey: testPublicKey(2)})
+				second = ts.postAs(t, testToken, "/v2/lease", acquireRequest{PubKey: testPublicKey(2)})
 			}
 			return ""
 		}}
@@ -498,7 +529,7 @@ func TestLeaseRenew(t *testing.T) {
 		lease := ts.acquire(t, testPublicKey(1))
 		ts.clock.advance(time.Minute)
 
-		rec := ts.post(t, "/renew", idRequest{Token: testToken, ID: lease.ID})
+		rec := ts.postAs(t, testToken, "/v2/renew", leaseIDRequest{ID: lease.ID})
 		assertStatus(t, rec, http.StatusOK)
 		if got, want := strings.TrimSpace(rec.Body.String()), `{"ttl_seconds":180}`; got != want {
 			t.Errorf("body = %s, want %s", got, want)
@@ -508,17 +539,17 @@ func TestLeaseRenew(t *testing.T) {
 		}
 	})
 
-	t.Run("401 for an unknown token", func(t *testing.T) {
+	t.Run("401 for an unknown session", func(t *testing.T) {
 		ts := newTestServer(t)
 		lease := ts.acquire(t, testPublicKey(1))
 
-		rec := ts.post(t, "/renew", idRequest{Token: "not-a-valid-token", ID: lease.ID})
+		rec := ts.postAs(t, "not-a-valid-token", "/v2/renew", leaseIDRequest{ID: lease.ID})
 		assertStatus(t, rec, http.StatusUnauthorized)
 	})
 
 	t.Run("410 for an unknown lease", func(t *testing.T) {
 		ts := newTestServer(t)
-		rec := ts.post(t, "/renew", idRequest{Token: testToken, ID: "missing"})
+		rec := ts.postAs(t, testToken, "/v2/renew", leaseIDRequest{ID: "missing"})
 		assertStatus(t, rec, http.StatusGone)
 	})
 
@@ -528,7 +559,7 @@ func TestLeaseRenew(t *testing.T) {
 		ts.clock.advance(defaultTTL + time.Second)
 		ts.registry.ExpireStale()
 
-		rec := ts.post(t, "/renew", idRequest{Token: testToken, ID: lease.ID})
+		rec := ts.postAs(t, testToken, "/v2/renew", leaseIDRequest{ID: lease.ID})
 		assertStatus(t, rec, http.StatusGone)
 	})
 
@@ -538,7 +569,7 @@ func TestLeaseRenew(t *testing.T) {
 		lease := ts.acquire(t, testPublicKey(1))
 		ts.clock.advance(defaultTTL + time.Second)
 
-		rec := ts.post(t, "/renew", idRequest{Token: testToken, ID: lease.ID})
+		rec := ts.postAs(t, testToken, "/v2/renew", leaseIDRequest{ID: lease.ID})
 		assertStatus(t, rec, http.StatusOK)
 	})
 }
@@ -548,7 +579,7 @@ func TestLeaseRelease(t *testing.T) {
 		ts := newTestServer(t)
 		lease := ts.acquire(t, testPublicKey(1))
 
-		rec := ts.post(t, "/release", idRequest{Token: testToken, ID: lease.ID})
+		rec := ts.postAs(t, testToken, "/v2/release", leaseIDRequest{ID: lease.ID})
 		assertStatus(t, rec, http.StatusOK)
 		if got := strings.TrimSpace(rec.Body.String()); got != `{"ok":true}` {
 			t.Errorf("body = %s, want {\"ok\":true}", got)
@@ -563,15 +594,15 @@ func TestLeaseRelease(t *testing.T) {
 
 	t.Run("an unknown lease still answers ok", func(t *testing.T) {
 		ts := newTestServer(t)
-		rec := ts.post(t, "/release", idRequest{Token: testToken, ID: "missing"})
+		rec := ts.postAs(t, testToken, "/v2/release", leaseIDRequest{ID: "missing"})
 		assertStatus(t, rec, http.StatusOK)
 	})
 
-	t.Run("401 for an unknown token, keeping the lease", func(t *testing.T) {
+	t.Run("401 for an unknown session, keeping the lease", func(t *testing.T) {
 		ts := newTestServer(t)
 		lease := ts.acquire(t, testPublicKey(1))
 
-		rec := ts.post(t, "/release", idRequest{Token: "not-a-valid-token", ID: lease.ID})
+		rec := ts.postAs(t, "not-a-valid-token", "/v2/release", leaseIDRequest{ID: lease.ID})
 		assertStatus(t, rec, http.StatusUnauthorized)
 		if _, kept := ts.leases()[lease.ID]; !kept {
 			t.Error("lease released with a rejected token")
@@ -581,194 +612,57 @@ func TestLeaseRelease(t *testing.T) {
 
 func TestLeaseOwnership(t *testing.T) {
 	const (
-		inviteToken      = "vpn_invite-token-for-tests"
-		otherInviteToken = "vpn_other-invite-token-for-tests"
+		owner = "gvs_owner-session"
+		other = "gvs_other-session"
 	)
-	pairs := []struct {
-		name         string
-		owner, other string
-	}{
-		{"invite lease, another invite", inviteToken, otherInviteToken},
-	}
 
 	newServer := func(t *testing.T) *testServer {
 		ts := newTestServer(t)
-		ts.addInvite(inviteToken, "65f1a2b3c4d5e6f7a8b9c0d1")
-		ts.addInvite(otherInviteToken, "65f1a2b3c4d5e6f7a8b9c0d2")
+		ts.addSession(t, owner)
+		ts.addSession(t, other)
 		return ts
 	}
 
-	for _, pair := range pairs {
-		t.Run(pair.name, func(t *testing.T) {
-			t.Run("/renew by another identity answers like a missing lease", func(t *testing.T) {
-				ts := newServer(t)
-				l := ts.acquireWith(t, pair.owner, testPublicKey(1))
-				missing := ts.post(t, "/renew", idRequest{Token: pair.other, ID: "missing"})
-				assertStatus(t, missing, http.StatusGone)
-				ts.clock.advance(time.Minute)
-
-				rec := ts.post(t, "/renew", idRequest{Token: pair.other, ID: l.ID})
-				assertStatus(t, rec, missing.Code)
-				if rec.Body.String() != missing.Body.String() {
-					t.Errorf("body = %q, want the missing-lease body %q", rec.Body.String(), missing.Body.String())
-				}
-				if got, want := ts.leases()[l.ID].ExpiresAt, ts.clock.now().Add(defaultTTL-time.Minute); !got.Equal(want) {
-					t.Errorf("expires at %v, want %v (not renewed)", got, want)
-				}
-
-				assertStatus(t, ts.post(t, "/renew", idRequest{Token: pair.owner, ID: l.ID}), http.StatusOK)
-			})
-
-			t.Run("/release by another identity answers like a missing lease", func(t *testing.T) {
-				ts := newServer(t)
-				l := ts.acquireWith(t, pair.owner, testPublicKey(1))
-				missing := ts.post(t, "/release", idRequest{Token: pair.other, ID: "missing"})
-				assertStatus(t, missing, http.StatusOK)
-
-				rec := ts.post(t, "/release", idRequest{Token: pair.other, ID: l.ID})
-				assertStatus(t, rec, missing.Code)
-				if rec.Body.String() != missing.Body.String() {
-					t.Errorf("body = %q, want the missing-lease body %q", rec.Body.String(), missing.Body.String())
-				}
-				if _, kept := ts.leases()[l.ID]; !kept {
-					t.Error("lease released by another identity")
-				}
-				if _, kept := ts.wg.Peers[testPublicKey(1)]; !kept {
-					t.Error("peer removed by another identity")
-				}
-
-				assertStatus(t, ts.post(t, "/release", idRequest{Token: pair.owner, ID: l.ID}), http.StatusOK)
-				if _, kept := ts.leases()[l.ID]; kept {
-					t.Error("lease still stored after its owner released it")
-				}
-			})
-		})
-	}
-}
-
-// fakeInvites answers invite lookups from records, or fails with err while it is set; any
-// other store call panics on the nil embedded store.
-type fakeInvites struct {
-	store.Store
-	records map[string]store.InviteRecord // token hash -> invite
-	err     error
-	calls   int
-}
-
-func (f *fakeInvites) FindInvite(_ context.Context, hash string) (*store.InviteRecord, error) {
-	f.calls++
-	if f.err != nil {
-		return nil, f.err
-	}
-	record, ok := f.records[hash]
-	if !ok {
-		return nil, nil
-	}
-	return &record, nil
-}
-
-// inviteCached reports whether the authenticator answers token without a store lookup.
-func (ts *testServer) inviteCached(t *testing.T, token string) bool {
-	t.Helper()
-	lookups := ts.invites.calls
-	if _, _, err := ts.auth.Identify(context.Background(), token); err != nil {
-		t.Fatalf("identifying the invite: %v", err)
-	}
-	return ts.invites.calls == lookups
-}
-
-func TestInviteLookupFailure(t *testing.T) {
-	const (
-		inviteToken      = "vpn_invite-token-for-tests"
-		inviteID         = "65f1a2b3c4d5e6f7a8b9c0d1"
-		lookupFailedBody = "não consegui verificar o convite agora; tente de novo em instantes"
-	)
-	errLookup := errors.New("server selection error: internal detail")
-
-	newServer := func(t *testing.T) (*testServer, *fakeInvites) {
-		t.Helper()
-		ts := newTestServer(t)
-		ts.addInvite(inviteToken, inviteID)
-		return ts, ts.invites
-	}
-
-	assertLookupFailed := func(t *testing.T, rec *httptest.ResponseRecorder, logged *bytes.Buffer) {
-		t.Helper()
-		assertStatus(t, rec, http.StatusServiceUnavailable)
-		if got := strings.TrimSpace(rec.Body.String()); got != lookupFailedBody {
-			t.Errorf("body = %q, want the fixed lookup failure message", got)
-		}
-		if !strings.Contains(logged.String(), "internal detail") {
-			t.Errorf("log = %q, want the lookup error", logged.String())
-		}
-	}
-
-	t.Run("/lease answers 503, and the failure isn't cached", func(t *testing.T) {
-		ts, invites := newServer(t)
-		logged := captureLog(t)
-		invites.err = errLookup
-
-		rec := ts.post(t, "/lease", acquireRequest{Token: inviteToken, PubKey: testPublicKey(1)})
-		assertLookupFailed(t, rec, logged)
-
-		invites.err = nil
-		ts.acquireWith(t, inviteToken, testPublicKey(1))
-	})
-
-	t.Run("/renew answers 503 without renewing, and the failure isn't cached", func(t *testing.T) {
-		ts, invites := newServer(t)
-		logged := captureLog(t)
-		l := ts.acquireWith(t, inviteToken, testPublicKey(1))
-		ts.auth.Invalidate(inviteID)
+	t.Run("/renew by another identity answers like a missing lease", func(t *testing.T) {
+		ts := newServer(t)
+		l := ts.acquireWith(t, owner, testPublicKey(1))
+		missing := ts.postAs(t, other, "/v2/renew", leaseIDRequest{ID: "missing"})
+		assertStatus(t, missing, http.StatusGone)
 		ts.clock.advance(time.Minute)
-		invites.err = errLookup
 
-		rec := ts.post(t, "/renew", idRequest{Token: inviteToken, ID: l.ID})
-		assertLookupFailed(t, rec, logged)
+		rec := ts.postAs(t, other, "/v2/renew", leaseIDRequest{ID: l.ID})
+		assertStatus(t, rec, missing.Code)
+		if rec.Body.String() != missing.Body.String() {
+			t.Errorf("body = %q, want the missing-lease body %q", rec.Body.String(), missing.Body.String())
+		}
 		if got, want := ts.leases()[l.ID].ExpiresAt, ts.clock.now().Add(defaultTTL-time.Minute); !got.Equal(want) {
 			t.Errorf("expires at %v, want %v (not renewed)", got, want)
 		}
 
-		invites.err = nil
-		assertStatus(t, ts.post(t, "/renew", idRequest{Token: inviteToken, ID: l.ID}), http.StatusOK)
+		assertStatus(t, ts.postAs(t, owner, "/v2/renew", leaseIDRequest{ID: l.ID}), http.StatusOK)
 	})
 
-	t.Run("/release answers 503 keeping the lease, and the failure isn't cached", func(t *testing.T) {
-		ts, invites := newServer(t)
-		logged := captureLog(t)
-		l := ts.acquireWith(t, inviteToken, testPublicKey(1))
-		ts.auth.Invalidate(inviteID)
-		invites.err = errLookup
+	t.Run("/release by another identity answers like a missing lease", func(t *testing.T) {
+		ts := newServer(t)
+		l := ts.acquireWith(t, owner, testPublicKey(1))
+		missing := ts.postAs(t, other, "/v2/release", leaseIDRequest{ID: "missing"})
+		assertStatus(t, missing, http.StatusOK)
 
-		rec := ts.post(t, "/release", idRequest{Token: inviteToken, ID: l.ID})
-		assertLookupFailed(t, rec, logged)
+		rec := ts.postAs(t, other, "/v2/release", leaseIDRequest{ID: l.ID})
+		assertStatus(t, rec, missing.Code)
+		if rec.Body.String() != missing.Body.String() {
+			t.Errorf("body = %q, want the missing-lease body %q", rec.Body.String(), missing.Body.String())
+		}
 		if _, kept := ts.leases()[l.ID]; !kept {
-			t.Error("lease released without a lookup")
+			t.Error("lease released by another identity")
+		}
+		if _, kept := ts.wg.Peers[testPublicKey(1)]; !kept {
+			t.Error("peer removed by another identity")
 		}
 
-		invites.err = nil
-		assertStatus(t, ts.post(t, "/release", idRequest{Token: inviteToken, ID: l.ID}), http.StatusOK)
+		assertStatus(t, ts.postAs(t, owner, "/v2/release", leaseIDRequest{ID: l.ID}), http.StatusOK)
 		if _, kept := ts.leases()[l.ID]; kept {
-			t.Error("lease still stored after the lookup recovered")
-		}
-	})
-
-	t.Run("a cached invite keeps working while lookups fail", func(t *testing.T) {
-		ts, invites := newServer(t)
-		l := ts.acquireWith(t, inviteToken, testPublicKey(1))
-		invites.err = errLookup
-
-		assertStatus(t, ts.post(t, "/renew", idRequest{Token: inviteToken, ID: l.ID}), http.StatusOK)
-	})
-
-	t.Run("an unknown invite gets 401, cached", func(t *testing.T) {
-		ts, invites := newServer(t)
-		for range 2 {
-			rec := ts.post(t, "/lease", acquireRequest{Token: "vpn_unknown-token-for-tests", PubKey: testPublicKey(1)})
-			assertStatus(t, rec, http.StatusUnauthorized)
-		}
-		if invites.calls != 1 {
-			t.Errorf("lookups = %d, want 1 (the refusal cached)", invites.calls)
+			t.Error("lease still stored after its owner released it")
 		}
 	})
 }
@@ -804,9 +698,6 @@ func expectStatus(rec *httptest.ResponseRecorder, want int) error {
 }
 
 func TestWireguardCallsDontBlockOtherWork(t *testing.T) {
-	const panelSecret = "panel-secret-for-tests"
-	const inviteToken = "vpn_invite-token-for-tests"
-	const inviteID = "65f1a2b3c4d5e6f7a8b9c0d1"
 	heldKey := testPublicKey(1)
 
 	// Each blocker prepares, in the test goroutine, an operation whose wg call is on heldKey.
@@ -815,23 +706,19 @@ func TestWireguardCallsDontBlockOtherWork(t *testing.T) {
 		setup func(t *testing.T, ts *testServer) func()
 	}{
 		{"adding a peer in /lease", func(t *testing.T, ts *testServer) func() {
-			req := postRequest(t, "/lease", acquireRequest{Token: testToken, PubKey: heldKey})
+			req := requestAs(t, testToken, "/v2/lease", acquireRequest{PubKey: heldKey})
 			return func() { ts.serve(req) }
 		}},
 		{"removing a peer in /release", func(t *testing.T, ts *testServer) func() {
 			l := ts.acquire(t, heldKey)
-			req := postRequest(t, "/release", idRequest{Token: testToken, ID: l.ID})
+			req := requestAs(t, testToken, "/v2/release", leaseIDRequest{ID: l.ID})
 			return func() { ts.serve(req) }
 		}},
-		{"removing a peer on admin disconnect", func(t *testing.T, ts *testServer) func() {
-			l := ts.acquire(t, heldKey)
-			req := adminRequest(http.MethodPost, disconnectPath(l.ID), panelSecret)
-			return func() { ts.serve(req) }
-		}},
-		{"removing the peers of a revoked invite", func(t *testing.T, ts *testServer) func() {
-			ts.addInvite(inviteToken, inviteID)
-			ts.acquireWith(t, inviteToken, heldKey)
-			return func() { ts.registry.DisconnectInvite(inviteID) }
+		{"removing the peers of a suspended account", func(t *testing.T, ts *testServer) func() {
+			const session = "gvs_suspended-session"
+			ts.addSession(t, session)
+			id := ts.leases()[ts.acquireWith(t, session, heldKey).ID].AccountID
+			return func() { ts.registry.DisconnectAccount(id) }
 		}},
 		{"removing an expired peer", func(t *testing.T, ts *testServer) func() {
 			// Granted one TTL and a second ago, so it expired a second ago.
@@ -849,11 +736,11 @@ func TestWireguardCallsDontBlockOtherWork(t *testing.T) {
 		setup func(t *testing.T, ts *testServer, other acquireResponse) func() error
 	}{
 		{"/renew", func(t *testing.T, ts *testServer, other acquireResponse) func() error {
-			req := postRequest(t, "/renew", idRequest{Token: testToken, ID: other.ID})
+			req := requestAs(t, testToken, "/v2/renew", leaseIDRequest{ID: other.ID})
 			return func() error { return expectStatus(ts.serve(req), http.StatusOK) }
 		}},
 		{"/lease", func(t *testing.T, ts *testServer, _ acquireResponse) func() error {
-			req := postRequest(t, "/lease", acquireRequest{Token: testToken, PubKey: testPublicKey(3)})
+			req := requestAs(t, testToken, "/v2/lease", acquireRequest{PubKey: testPublicKey(3)})
 			return func() error { return expectStatus(ts.serve(req), http.StatusOK) }
 		}},
 		{"the reaper", func(_ *testing.T, ts *testServer, _ acquireResponse) func() error {
@@ -868,7 +755,6 @@ func TestWireguardCallsDontBlockOtherWork(t *testing.T) {
 		for _, o := range observers {
 			t.Run(o.name+" proceeds while "+b.name+" is held", func(t *testing.T) {
 				ts := newTestServer(t)
-				ts.config.PanelSecret = panelSecret
 				other := ts.acquire(t, testPublicKey(2))
 				blocked := b.setup(t, ts)
 				observe := o.setup(t, ts, other)
@@ -902,14 +788,14 @@ func TestReleasedAddressWaitsForPeerRemoval(t *testing.T) {
 	first := ts.acquire(t, testPublicKey(1))
 
 	entered, release := ts.wg.Hold(t, testPublicKey(1))
-	releaseReq := postRequest(t, "/release", idRequest{Token: testToken, ID: first.ID})
+	releaseReq := requestAs(t, testToken, "/v2/release", leaseIDRequest{ID: first.ID})
 	released := runAsync(func() { ts.serve(releaseReq) })
 	if !finishesWithinBudget(entered) {
 		t.Fatal("/release never reached wg")
 	}
 
 	var during *httptest.ResponseRecorder
-	leaseReq := postRequest(t, "/lease", acquireRequest{Token: testToken, PubKey: testPublicKey(2)})
+	leaseReq := requestAs(t, testToken, "/v2/lease", acquireRequest{PubKey: testPublicKey(2)})
 	leased := runAsync(func() { during = ts.serve(leaseReq) })
 	stalled := !finishesWithinBudget(leased)
 	release()
@@ -952,13 +838,13 @@ func TestConcurrentLeasesLeaveNothingBehind(t *testing.T) {
 
 	var wg sync.WaitGroup
 	for n := range clients {
-		leaseBody, err := json.Marshal(acquireRequest{Token: testToken, PubKey: testPublicKey(byte(n + 1))})
+		leaseBody, err := json.Marshal(acquireRequest{PubKey: testPublicKey(byte(n + 1))})
 		if err != nil {
 			t.Fatalf("encoding request body: %v", err)
 		}
 		wg.Go(func() {
 			for range rounds {
-				rec := ts.serve(httptest.NewRequest(http.MethodPost, "/lease", bytes.NewReader(leaseBody)))
+				rec := ts.serve(withBearer(httptest.NewRequest(http.MethodPost, "/v2/lease", bytes.NewReader(leaseBody)), testToken))
 				if err := expectStatus(rec, http.StatusOK); err != nil {
 					t.Errorf("/lease: %v", err)
 					return
@@ -968,9 +854,9 @@ func TestConcurrentLeasesLeaveNothingBehind(t *testing.T) {
 					t.Errorf("decoding /lease response: %v", err)
 					return
 				}
-				idBody := fmt.Sprintf(`{"token":%q,"id":%q}`, testToken, resp.ID)
-				for _, path := range []string{"/renew", "/release"} {
-					rec := ts.serve(httptest.NewRequest(http.MethodPost, path, strings.NewReader(idBody)))
+				idBody := fmt.Sprintf(`{"id":%q}`, resp.ID)
+				for _, path := range []string{"/v2/renew", "/v2/release"} {
+					rec := ts.serve(withBearer(httptest.NewRequest(http.MethodPost, path, strings.NewReader(idBody)), testToken))
 					if err := expectStatus(rec, http.StatusOK); err != nil {
 						t.Errorf("%s: %v", path, err)
 						return
@@ -987,55 +873,6 @@ func TestConcurrentLeasesLeaveNothingBehind(t *testing.T) {
 		t.Errorf("left behind: leases %v, peers %v", ts.leases(), ts.wg.Peers)
 	}
 	ts.assertNoReservedAddresses(t)
-}
-
-func TestInviteLeaseCap(t *testing.T) {
-	const cappedToken, cappedInviteID = "vpn_capped-invite-for-tests", "65f1a2b3c4d5e6f7a8b9c0d3"
-	ts := newTestServer(t)
-	ts.addInvite(cappedToken, cappedInviteID)
-	record := ts.invites.records[auth.HashToken(cappedToken)]
-	maxLeases := 2
-	record.MaxLeases = &maxLeases
-	ts.invites.records[auth.HashToken(cappedToken)] = record
-
-	first := ts.acquireWith(t, cappedToken, testPublicKey(1))
-	ts.acquireWith(t, cappedToken, testPublicKey(2))
-
-	rec := ts.post(t, "/lease", acquireRequest{Token: cappedToken, PubKey: testPublicKey(3)})
-	assertStatus(t, rec, http.StatusTooManyRequests)
-	if !strings.Contains(rec.Body.String(), "limite de conexões simultâneas") {
-		t.Errorf("body = %q, want the invite cap message", rec.Body.String())
-	}
-
-	// Other invites don't count toward the cap.
-	ts.acquire(t, testPublicKey(4))
-
-	assertStatus(t, ts.post(t, "/release", idRequest{Token: cappedToken, ID: first.ID}), http.StatusOK)
-	ts.acquireWith(t, cappedToken, testPublicKey(3))
-	ts.assertNoReservedAddresses(t)
-}
-
-func TestRefusedTokensBlockTheAddress(t *testing.T) {
-	ts := newTestServer(t)
-
-	for i := range maxFailures {
-		rec := ts.post(t, "/renew", idRequest{Token: fmt.Sprintf("vpn_made-up-%d", i), ID: "missing"})
-		assertStatus(t, rec, http.StatusUnauthorized)
-	}
-	lookups := ts.invites.calls
-
-	rec := ts.post(t, "/lease", acquireRequest{Token: testToken, PubKey: testPublicKey(1)})
-	assertStatus(t, rec, http.StatusTooManyRequests)
-	if ts.invites.calls != lookups {
-		t.Error("a blocked address still reached the database")
-	}
-
-	other := postRequest(t, "/lease", acquireRequest{Token: testToken, PubKey: testPublicKey(1)})
-	other.RemoteAddr = "198.51.100.7:4000"
-	assertStatus(t, ts.serve(other), http.StatusOK)
-
-	ts.clock.advance(failureWindow)
-	ts.acquire(t, testPublicKey(2))
 }
 
 func TestHealth(t *testing.T) {

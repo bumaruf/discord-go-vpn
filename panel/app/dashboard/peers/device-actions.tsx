@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { toastResult } from '@/lib/toast-result'
 import { blockDevice, unblockDevice } from './actions'
-import { deviceActionTexts } from './device-action-texts'
+import { DEVICE_ACTION_TEXTS as texts } from './device-action-texts'
 import { deviceName } from './device-name'
 import type { ListedDevice } from './listed-devices'
 
@@ -24,9 +24,6 @@ export function DeviceActions({ device }: { device: ListedDevice }) {
   const [pending, startTransition] = useTransition()
   const [confirming, setConfirming] = useState(false)
   const { deviceId } = device
-
-  const texts = deviceActionTexts(device)
-  if (!deviceId && !texts.cutOff) return null
 
   const run = (change: typeof blockDevice) =>
     startTransition(async () => toastResult(await change(deviceId!)))
@@ -54,13 +51,11 @@ export function DeviceActions({ device }: { device: ListedDevice }) {
           </ActionRow>
         ) : null}
 
-        {texts.cutOff ? (
-          <ActionRow title={texts.cutOff.title} description={texts.cutOff.description}>
-            <Button variant="destructive" asChild>
-              <Link href={texts.cutOff.href}>{texts.cutOff.label}</Link>
-            </Button>
-          </ActionRow>
-        ) : null}
+        <ActionRow title={texts.cutOff.title} description={texts.cutOff.description}>
+          <Button variant="destructive" asChild>
+            <Link href={texts.cutOff.href}>{texts.cutOff.label}</Link>
+          </Button>
+        </ActionRow>
       </CardContent>
 
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
