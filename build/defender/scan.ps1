@@ -54,15 +54,12 @@ function Test-File([string]$name, [scriptblock]$write) {
     $text = & $mp -Scan -ScanType 3 -File $target -DisableRemediation | Out-String
     $scan = if ($LASTEXITCODE -eq 0) { 'clean' } elseif ($text -match 'Threat\s+:\s*(\S+)') { $Matches[1] } else { "exit $LASTEXITCODE" }
   }
-  Get-Item $target -ErrorAction SilentlyContinue | Select-Object Name, Length | Out-Host
   "| $name | $download | $names | $scan |"
 }
 
 $lines = @("Defender $($status.AMProductVersion), signatures $($status.AntivirusSignatureVersion), real time $($status.RealTimeProtectionEnabled), cloud $cloud", '',
   '| File | As a download | Named | On demand |', '| --- | --- | --- | --- |')
 $lines += Test-File 'eicar.com' { param($to) [IO.File]::WriteAllText($to, $eicar) }
-# Microsoft's own test of the cloud: only its answer blocks this file.
-$lines += Test-File 'cloud-test.exe' { param($to) Invoke-WebRequest 'https://aka.ms/ioavtest1' -OutFile $to }
 foreach ($file in Get-ChildItem $Folder -File | Sort-Object Name) {
   $lines += Test-File $file.Name { param($to) Copy-Item $file.FullName $to }
 }
