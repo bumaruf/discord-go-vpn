@@ -16,8 +16,6 @@ import (
 )
 
 // The member reaches this PC by a way that is closed from here, and knocks there again and again.
-// Answering a handshake silences wireguard-go's own, so a PC that left them to it would never try
-// the way that works.
 func TestAMemberKnockingFromOneSideDoesntKeepThisPCQuiet(t *testing.T) {
 	if testing.Short() {
 		t.Skip("takes 10 s")
@@ -28,23 +26,26 @@ func TestAMemberKnockingFromOneSideDoesntKeepThisPCQuiet(t *testing.T) {
 		bRouted, bLAN = "10.30.2.2:1", "192.168.77.2:1"
 	)
 	network := wires{}
-	a := newRoomMate(t, "10.20.1.1", 1, network.plug(aRouted, aLAN))
-	b := newRoomMate(t, "10.20.1.2", 1, network.plug(bRouted, bLAN))
+	a := newRoomMate(t, "10.20.1.1", 1, network.bind(aRouted, aLAN))
+	b := newRoomMate(t, "10.20.1.2", 1, network.bind(bRouted, bLAN))
 	network[netip.MustParseAddrPort(aRouted)].blocked = true
 
-	meet := func(m, other *roomMate, endpoints ...string) {
+	know := func(m, other *roomMate, spread time.Duration, endpoints ...string) {
 		_, relay, err := wg.NewKeyPair()
 		if err != nil {
 			t.Fatal(err)
 		}
 		m.relay = Peer{PublicKey: relay, Endpoint: "203.0.113.1:51822", AllowedIPs: prefixes("10.20.1.0/24")}
 		m.paths = NewPaths(func(netip.Addr) bool { return true })
+		m.paths.spread = func() time.Duration { return spread }
 		m.paths.SetMembers([]Member{{PublicKey: other.pub, Addresses: []netip.Addr{other.self}, Endpoints: endpoints}}, time.Now())
 		m.supervise(t)
 	}
-	meet(a, b, bRouted, bLAN)
-	time.Sleep(time.Second)
-	meet(b, a, aRouted)
+	know(a, b, 0, bRouted, bLAN)
+	// b's handshakes come 2 s and 7 s after a's first: 4 s before a's next turn, which starts at
+	// 6 s, and after it.
+	time.Sleep(2 * time.Second)
+	know(b, a, time.Second, aRouted)
 	took := eventually(t, "the way that works", 12*time.Second, func() bool { return a.direct() && b.direct() })
 	t.Logf("direct after %s", took)
 }
@@ -59,7 +60,7 @@ type plug struct {
 	blocked bool // what leaves by it is lost
 }
 
-func (w wires) plug(addrs ...string) *wiredBind {
+func (w wires) bind(addrs ...string) *wiredBind {
 	b := &wiredBind{wires: w, in: make(chan wiredPacket, 64)}
 	for _, a := range addrs {
 		p := &plug{wiredBind: b, addr: netip.MustParseAddrPort(a)}

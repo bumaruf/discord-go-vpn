@@ -199,7 +199,7 @@ A conta tem uma conexão de sala por vez: o PC que a perde para outro espera um
 minuto antes de tomá-la de volta, a não ser que a pessoa mexa nas salas nele.
 
 Para cada membro online, o cliente cria também um peer direto e tenta os
-endereços dele, 5 s cada: primeiro os da rede local, depois o IP:porta público
+endereços dele, de 6 a 8 s cada, começando com um handshake novo: primeiro os da rede local, depois o IP:porta público
 que o servidor vê. Os dois lados tentam ao mesmo tempo, o que abre o NAT. Depois
 do handshake, o cliente manda uma sonda por esse peer (29 bytes, por dentro do
 WireGuard), e a resposta do outro cliente prova que o caminho vai e volta: só

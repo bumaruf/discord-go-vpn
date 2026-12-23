@@ -135,10 +135,15 @@ func TestUndecidedMembersCycleTheirCandidates(t *testing.T) {
 }
 
 func TestATurnWithoutASessionStartsTheHandshakeOver(t *testing.T) {
-	turn := func(f *friend) int { return f.p.Peers()[0].Turn }
+	restarts := func(f *friend) int { return f.p.Peers()[0].Restarts }
 	f := meet(t)
-	f.run(3*candidateTime + tick)
-	if got := turn(f); got != 3 {
+	// WireGuard's own retry comes up to 5.33 s after the first.
+	f.run(5500 * time.Millisecond)
+	if got := restarts(f); got != 0 {
+		t.Fatal("started over before WireGuard's retry")
+	}
+	f.run(3*candidateTime + tick - 5500*time.Millisecond)
+	if got := restarts(f); got != 3 {
 		t.Errorf("%d handshakes started over in 3 turns", got)
 	}
 
@@ -147,21 +152,32 @@ func TestATurnWithoutASessionStartsTheHandshakeOver(t *testing.T) {
 	alone := bia()
 	alone.Endpoints = alone.Endpoints[1:]
 	only.p.SetMembers([]Member{alone}, t0)
+	before := restarts(only)
 	only.run(3*candidateTime + tick)
-	if got := turn(only); got != 3 {
+	if got := restarts(only) - before; got != 3 {
 		t.Errorf("%d handshakes started over in 3 turns of an only candidate", got)
 	}
 
-	// The member may not have the session this device sees; a v1 client takes a while to show.
+	// One that leaves the list hands its turn to another, with a handshake too.
+	f = meet(t)
+	moved := bia()
+	moved.Endpoints = []string{"192.168.0.99:40000", "198.51.100.7:40000"}
+	f.p.SetMembers([]Member{moved}, f.now)
+	if got := restarts(f); got != 1 {
+		t.Errorf("%d handshakes started over for a new address", got)
+	}
+
+	// The member may not have the session this device sees, but a quiet v1 client shows only with
+	// its keepalive, every 25 s.
 	f = meet(t)
 	f.mute = true
 	f.shake("198.51.100.7:40000")
-	f.run(unprovenAfter)
-	if got := turn(f); got != 0 {
-		t.Errorf("a session of %s started over %d times", unprovenAfter, got)
+	f.run(keepaliveSeconds*time.Second + speakAfter)
+	if got := restarts(f); got != 0 {
+		t.Errorf("a young session started over %d times", got)
 	}
-	f.run(candidateTime + tick)
-	if turn(f) == 0 {
+	f.run(2 * candidateTime)
+	if restarts(f) == 0 {
 		t.Error("a session that never brought an answer was kept")
 	}
 }
@@ -171,7 +187,7 @@ func TestALostPathKeepsItsSession(t *testing.T) {
 	f.mute = true
 	f.until(false, 10*time.Second)
 	f.run(time.Minute)
-	if got := f.p.Peers()[0].Turn; got != 0 {
+	if got := f.p.Peers()[0].Restarts; got != 0 {
 		t.Errorf("the handshake started over %d times on a path that comes back by itself", got)
 	}
 }
