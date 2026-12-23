@@ -6,8 +6,8 @@ import type { Role } from '@/lib/types'
 type TokenClaims = { uid?: string; role?: Role; name?: string | null }
 
 /**
- * Shared by `proxy.ts` and `auth.ts`. Only `auth.ts` adds the credentials provider, so the proxy,
- * which just checks the signed JWT, never loads argon2 or the admin credentials.
+ * Shared by `proxy.ts` and `auth.ts`. Only `auth.ts` adds the login provider, so the proxy just
+ * checks the signed JWT.
  */
 export const authConfig = {
   pages: {

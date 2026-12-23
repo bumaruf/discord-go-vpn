@@ -4,7 +4,6 @@ import type { Account } from './accounts'
 vi.mock('./accounts', () => ({ listAccounts: vi.fn() }))
 
 import { listAccounts } from './accounts'
-import { PASSWORD_ADMIN_ID } from './admin'
 import { ADMIN_RECHECK_MS, recheckAdmin } from './admin-recheck'
 
 const NOW = Date.parse('2026-12-14T12:00:00Z')
@@ -49,9 +48,12 @@ describe('recheckAdmin', () => {
     expect(await recheckAdmin({ uid: 'acc1', role: 'admin' }, NOW)).toBeNull()
   })
 
-  it('ends the session of an account that is gone', async () => {
-    vi.mocked(listAccounts).mockResolvedValue([])
-    expect(await recheckAdmin({ uid: 'acc1', role: 'admin' }, NOW)).toBeNull()
+  it.each([
+    ['an account that is gone', 'acc1'],
+    ['the old password login, which had no account', 'admin'],
+  ])('ends the session of %s', async (_, uid) => {
+    vi.mocked(listAccounts).mockResolvedValue([account({ id: 'acc2' })])
+    expect(await recheckAdmin({ uid, role: 'admin' }, NOW)).toBeNull()
   })
 
   it('keeps the session while the server does not answer', async () => {
@@ -60,11 +62,5 @@ describe('recheckAdmin', () => {
     })
     const token = { uid: 'acc1', role: 'admin' as const }
     expect(await recheckAdmin(token, NOW)).toBe(token)
-  })
-
-  it('leaves the password login, which has no account, alone', async () => {
-    const token = { uid: PASSWORD_ADMIN_ID, role: 'admin' as const }
-    expect(await recheckAdmin(token, NOW)).toBe(token)
-    expect(listAccounts).not.toHaveBeenCalled()
   })
 })

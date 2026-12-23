@@ -12,18 +12,6 @@ function present(value: string | undefined): string | undefined {
   return value?.trim() ? value : undefined
 }
 
-export function adminUsername(): string | undefined {
-  return present(process.env.ADMIN_USERNAME)
-}
-
-export function adminPasswordHash(): string | undefined {
-  return present(process.env.ADMIN_PASSWORD_HASH)
-}
-
-export function adminPassword(): string | undefined {
-  return present(process.env.ADMIN_PASSWORD)
-}
-
 export function mongodbUri(): string | undefined {
   return present(process.env.MONGODB_URI)
 }
@@ -42,15 +30,6 @@ export function panelSecret(): string | undefined {
 
 export function liveSecret(): string | undefined {
   return present(process.env.VPN_LIVE_SECRET)
-}
-
-/** The address clients lease from, which goes into the connection token; not PROVISIOND_URL. */
-export function provisiondLeaseUrl(): string | undefined {
-  return present(process.env.PROVISIOND_LEASE_URL)
-}
-
-export function provisiondFingerprint(): string | undefined {
-  return present(process.env.PROVISIOND_FINGERPRINT)
 }
 
 /** `null` without a positive quota: the usage KPI then shows no progress bar. */

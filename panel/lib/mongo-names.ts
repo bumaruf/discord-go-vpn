@@ -59,11 +59,9 @@ const STORED_NAMES = {
   inviteKind: { individual: 'individual', global: 'global' },
   sessionStatus: { online: 'online', offline: 'offline' },
   auditAction: {
-    createInvite: 'create_invite',
     revokeInvite: 'revoke_invite',
     reactivateInvite: 'reactivate_invite',
     deleteInvite: 'delete_invite',
-    setInviteMaxLeases: 'set_invite_max_leases',
     disconnect: 'disconnect',
     createAccessKey: 'create_access_key',
     suspendAccount: 'suspend_account',

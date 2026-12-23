@@ -14,13 +14,13 @@ export function DeviceRow({
   device,
   href,
   onOpen,
-  invite,
+  owner,
 }: {
   device: ListedDevice
   href: string
   onOpen: () => void
-  /** Shown next to when it was seen, unless a group header already names the invite. */
-  invite?: string
+  /** Shown next to when it was seen, unless a group header already names the account. */
+  owner?: string
 }) {
   const peer = device.peer
   const session = peer && formatVolume(peer.rx_bytes + peer.tx_bytes)
@@ -44,7 +44,7 @@ export function DeviceRow({
               {peer?.online
                 ? formatSince(peer.last_handshake)
                 : `visto ${formatSince(device.lastSeenAt)}`}
-              {invite ? ` · ${invite}` : null}
+              {owner ? ` · ${owner}` : null}
             </span>
           </div>
         </div>

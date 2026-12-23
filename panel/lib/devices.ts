@@ -1,14 +1,12 @@
 import 'server-only'
 
-import { cache } from 'react'
 import { readProvisiond } from './provisiond'
 
-/** From the database: the stream sends only the ids. */
-export interface OwnerLabels {
-  invites: Record<string, string>
-  /** By account id: the nickname, or the email of an account without one. */
-  accounts: Record<string, string>
-}
+/**
+ * By account id: the nickname, or the email of an account without one. From the database: the
+ * stream sends only the ids.
+ */
+export type AccountLabels = Record<string, string>
 
 /** GET /admin/devices (testdata/contracts/panel-devices.json). */
 export interface DevicesResponse {
@@ -45,7 +43,7 @@ export interface Device {
 
 export interface DeviceDirectory {
   devices: Device[]
-  labels: OwnerLabels
+  labels: AccountLabels
 }
 
 /**
@@ -67,16 +65,16 @@ export async function listDevices(): Promise<DeviceDirectory> {
       accessCount: device.access_count,
       blockedAt: device.blocked_at,
     })),
-    labels: { invites: response.invite_labels, accounts: response.account_labels ?? {} },
+    labels: response.account_labels ?? {},
   }
 }
 
 /** `null` when the database doesn't answer. */
-export const readDevices = cache(async (): Promise<DeviceDirectory | null> => {
+export async function readDevices(): Promise<DeviceDirectory | null> {
   try {
     return await listDevices()
   } catch (error) {
     console.error('failed to read devices', error)
     return null
   }
-})
+}

@@ -1,8 +1,8 @@
 'use client'
 
 import { ArrowDown, ArrowUp, ChevronsUpDown, CircleAlert, MonitorOff, SearchX } from 'lucide-react'
-import { useRouter, useSearchParams } from 'next/navigation'
-import { Fragment, useEffect, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { Fragment, useState } from 'react'
 import { useLiveState } from '@/components/live-provider'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -25,7 +25,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import type { Device } from '@/lib/devices'
+import type { AccountLabels, Device } from '@/lib/devices'
 import { cn } from '@/lib/utils'
 import { ROUTES } from '../routes'
 import { DeviceDetail } from './device-detail'
@@ -40,10 +40,8 @@ import {
   type SortKey,
 } from './device-filters'
 import { DeviceRow } from './device-row'
-import { devicesInScope, linkedScope, type DeviceScope } from './device-scope'
-import { SCOPE_TEXTS } from './device-scope-texts'
 import { DeviceToolbar } from './device-toolbar'
-import { groupByOwner, ownerLabel, type OwnerLabels } from './owner-groups'
+import { groupByOwner, ownerLabel } from './owner-groups'
 import { countOnline, listedDevices, type ListedDevice } from './listed-devices'
 
 const DEVICE_TABLE_HEADERS: { label: string; sort?: SortKey }[] = [
@@ -58,20 +56,16 @@ const devicesCount = (count: number) => `${count} ${count === 1 ? 'dispositivo' 
 
 /** `devices` is `null` when the database didn't answer: only who is on the stream is left. */
 export function DeviceList({
-  scope,
   devices,
   labels,
 }: {
-  scope: DeviceScope
   devices: Device[] | null
-  labels: OwnerLabels | null
+  labels: AccountLabels | null
 }) {
   const { snapshot } = useLiveState()
   const params = useSearchParams()
 
-  const texts = SCOPE_TEXTS[scope]
-  const everyDevice = listedDevices(devices ?? [], snapshot.peers)
-  const listed = devicesInScope(everyDevice, scope)
+  const listed = listedDevices(devices ?? [], snapshot.peers)
   const online = countOnline(listed)
   const selectedId = params.get('device')
   const selected = selectedId ? listed.find((device) => device.id === selectedId) : undefined
@@ -84,15 +78,7 @@ export function DeviceList({
   listParams.delete('device')
   listParams.delete('peer')
   const withQuery = (query: URLSearchParams) =>
-    query.size > 0 ? `${texts.href}?${query}` : texts.href
-
-  const router = useRouter()
-  const actualScope = linkedScope(params, everyDevice)
-  const redirectTo =
-    actualScope && actualScope !== scope ? `${SCOPE_TEXTS[actualScope].href}?${params}` : null
-  useEffect(() => {
-    if (redirectTo) router.replace(redirectTo)
-  }, [router, redirectTo])
+    query.size > 0 ? `${ROUTES.peers.href}?${query}` : ROUTES.peers.href
 
   const filters = parseFilters(params)
   // Only the query string changes, so the server isn't asked for the page again on each keystroke.
@@ -102,7 +88,7 @@ export function DeviceList({
   const setFilters = (next: DeviceFilters) =>
     window.history.replaceState(null, '', withQuery(filtersToParams(next, listParams)))
   const clearFilters = () =>
-    setFilters({ ...filters, query: '', status: 'all', invites: [], group: false })
+    setFilters({ ...filters, query: '', status: 'all', owners: [], group: false })
   const showInactive = () => setFilters({ ...filters, status: 'inactive' })
 
   // The stream's clock, so the list changes only when a snapshot arrives.
@@ -139,19 +125,17 @@ export function DeviceList({
           device={device}
           href={href}
           onOpen={() => openDevice(href)}
-          invite={filters.group ? undefined : ownerLabel(device, labels)}
+          owner={filters.group ? undefined : ownerLabel(device, labels)}
         />
       )
     })
 
   return (
     <>
-      {scope === 'accounts' ? (
-        <PageHeader
-          title={ROUTES.peers.title}
-          description={`${online} ${online === 1 ? 'conectado' : 'conectados'} agora, de ${devicesCount(listed.length)}.`}
-        />
-      ) : null}
+      <PageHeader
+        title={ROUTES.peers.title}
+        description={`${online} ${online === 1 ? 'conectado' : 'conectados'} agora, de ${devicesCount(listed.length)}.`}
+      />
 
       {devices === null ? (
         <Alert variant="destructive">
@@ -166,9 +150,8 @@ export function DeviceList({
 
       {listed.length > 0 ? (
         <DeviceToolbar
-          scope={scope}
           filters={filters}
-          invites={groupByOwner(listed, labels).map((group) => ({
+          owners={groupByOwner(listed, labels).map((group) => ({
             id: group.id,
             label: group.label,
             count: group.devices.length,
@@ -188,7 +171,10 @@ export function DeviceList({
                 <MonitorOff />
               </EmptyMedia>
               <EmptyTitle>Nenhum dispositivo por aqui</EmptyTitle>
-              <EmptyDescription>{texts.empty}</EmptyDescription>
+              <EmptyDescription>
+                Cada dispositivo aparece nesta lista a partir da primeira vez que se conecta com uma
+                conta, e continua nela depois de desconectar.
+              </EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : shown.length === 0 && listed.length === inactive && filters.status === 'all' ? (

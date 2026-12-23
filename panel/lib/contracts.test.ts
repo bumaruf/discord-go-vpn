@@ -1,12 +1,9 @@
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import actionResponse from '../../testdata/contracts/action-response.json'
-import connectionToken from '../../testdata/contracts/connection-token.json'
 import liveSnapshot from '../../testdata/contracts/live-snapshot.json'
 import panelAudit from '../../testdata/contracts/panel-audit.json'
-import panelCreateInvite from '../../testdata/contracts/panel-create-invite.json'
 import panelDevices from '../../testdata/contracts/panel-devices.json'
 import panelInvites from '../../testdata/contracts/panel-invites.json'
-import panelMaxLeases from '../../testdata/contracts/panel-max-leases.json'
 import panelUsage from '../../testdata/contracts/panel-usage.json'
 import ticket from '../../testdata/contracts/ticket.json'
 import adminAccounts from '../../testdata/contracts/admin-accounts.json'
@@ -39,9 +36,8 @@ import type { RoomsResponse } from './rooms'
 import type { ServerSettings } from './settings-limits'
 import type { CreateAccessKeyRequest } from './access-keys'
 import type { AuditRequest } from './audit'
-import { buildConnectionToken, type ConnectionTokenPayload } from './connection-token'
 import type { DevicesResponse } from './devices'
-import type { CreateInviteRequest, InvitesResponse, MaxLeasesRequest } from './invites'
+import type { InvitesResponse } from './invites'
 import type { LivePeer, LiveSnapshot } from './live-snapshot'
 import type { ActionResponse } from './provisiond'
 import { issueTicket, type TicketPayload } from './ticket'
@@ -83,11 +79,7 @@ describe('contract fixtures', () => {
       >().toBeNever()
     })
 
-    it('requests have exactly the request keys', () => {
-      expectTypeOf(panelCreateInvite).toExtend<CreateInviteRequest>()
-      expectTypeOf<MissingKeys<CreateInviteRequest, typeof panelCreateInvite>>().toBeNever()
-      expectTypeOf(panelMaxLeases).toExtend<MaxLeasesRequest>()
-      expectTypeOf<MissingKeys<MaxLeasesRequest, typeof panelMaxLeases>>().toBeNever()
+    it('the audit entry has exactly the AuditRequest keys', () => {
       expectTypeOf(panelAudit).toExtend<AuditRequest>()
       expectTypeOf<MissingKeys<AuditRequest, typeof panelAudit>>().toBeNever()
       expectTypeOf<MissingKeys<typeof panelAudit, AuditRequest>>().toBeNever()
@@ -145,20 +137,6 @@ describe('contract fixtures', () => {
     expectTypeOf(liveSnapshot).toExtend<LiveSnapshot>()
     expectTypeOf<MissingKeys<LiveSnapshot, typeof liveSnapshot>>().toBeNever()
     expectTypeOf<MissingKeys<LivePeer, (typeof liveSnapshot.peers)[number]>>().toBeNever()
-  })
-
-  describe('connection token', () => {
-    it('has exactly the ConnectionTokenPayload keys', () => {
-      expectTypeOf(connectionToken).toExtend<ConnectionTokenPayload>()
-      expectTypeOf<MissingKeys<ConnectionTokenPayload, typeof connectionToken>>().toBeNever()
-      expectTypeOf<MissingKeys<typeof connectionToken, ConnectionTokenPayload>>().toBeNever()
-    })
-
-    it('is the payload buildConnectionToken encodes', () => {
-      const token = buildConnectionToken(connectionToken)
-      const body = token.slice('dgv1_'.length)
-      expect(JSON.parse(Buffer.from(body, 'base64url').toString('utf8'))).toEqual(connectionToken)
-    })
   })
 
   describe('ticket', () => {

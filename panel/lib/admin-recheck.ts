@@ -1,7 +1,6 @@
 import 'server-only'
 
 import { listAccounts } from './accounts'
-import { PASSWORD_ADMIN_ID } from './admin'
 import type { Role } from './types'
 
 /** How long a panel session trusts the admin role it signed in with. */
@@ -21,7 +20,7 @@ export interface AdminToken {
 export async function recheckAdmin<T extends object>(token: T, now: number): Promise<T | null> {
   // A cast, like auth.config.ts's TokenClaims: the JWT type declares none of the panel's claims.
   const { uid, checkedAt } = token as AdminToken
-  if (!uid || uid === PASSWORD_ADMIN_ID) return token
+  if (!uid) return token
   if (checkedAt !== undefined && now - checkedAt < ADMIN_RECHECK_MS) return token
 
   let accounts

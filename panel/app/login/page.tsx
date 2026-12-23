@@ -1,9 +1,8 @@
 import { redirect } from 'next/navigation'
-import { auth, passwordLoginEnabled } from '@/auth'
+import { auth } from '@/auth'
 import { BrandMark } from '@/components/ui/brand-mark'
 import { serverName } from '@/lib/env'
 import { EmailLogin } from './email-login'
-import { LoginForm } from './login-form'
 
 export default async function LoginPage() {
   const session = await auth()
@@ -24,15 +23,6 @@ export default async function LoginPage() {
         </div>
 
         <EmailLogin />
-
-        {passwordLoginEnabled() ? (
-          <details className="text-sm text-muted-foreground">
-            <summary className="cursor-pointer text-center">Entrar com usuário e senha</summary>
-            <div className="mt-4">
-              <LoginForm />
-            </div>
-          </details>
-        ) : null}
       </div>
     </main>
   )

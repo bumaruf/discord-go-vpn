@@ -71,8 +71,30 @@ describe('listedDevices', () => {
     expect(listed).toMatchObject({ inviteId: 'invite', accountId: 'acc' })
   })
 
+  it('leaves out a v1 device, unless it is adopted, on the tunnel or blocked', () => {
+    const seen = '2026-09-01T00:00:00.000Z'
+    const devices = [
+      device('v1', seen),
+      device('adopted', seen, { accountId: 'acc' }),
+      device('leasing', seen),
+      device('blocked', seen, { blockedAt: seen }),
+      device('ownerless', seen, { inviteId: undefined }),
+    ]
+    const peers = [peer('l1', { device_id: 'leasing', invite_id: 'invite' })]
+
+    expect(listedDevices(devices, peers).map((listed) => listed.id)).toEqual([
+      'adopted',
+      'leasing',
+      'blocked',
+      'ownerless',
+    ])
+  })
+
   it('keeps a device with no peer, falling back to what the database last saw', () => {
-    const [listed] = listedDevices([device('d1', '2026-09-01T00:00:00.000Z')], [])
+    const [listed] = listedDevices(
+      [device('d1', '2026-09-01T00:00:00.000Z', { accountId: 'acc' })],
+      [],
+    )
 
     expect(listed.peer).toBeUndefined()
     expect(listed.originIp).toBe('198.51.100.7')

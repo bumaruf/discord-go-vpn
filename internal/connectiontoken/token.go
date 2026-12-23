@@ -17,8 +17,8 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/profile"
 )
 
-// prefix names the format version; panel/lib/connection-token.ts builds the same shape,
-// pinned by testdata/contracts/connection-token.json.
+// prefix names the format version; testdata/contracts/connection-token.json pins the shape of the
+// tokens v1's panel handed out.
 const prefix = "dgv1_"
 
 var errMalformed = errors.New("isso não é um token de conexão válido")

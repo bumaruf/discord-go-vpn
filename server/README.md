@@ -168,16 +168,12 @@ sudo iptables -I INPUT 1 -p tcp --dport 443 -j ACCEPT
 ### 5. Distribua o acesso
 
 O cliente não embute nada: o mesmo executável serve para qualquer servidor.
-Quem usa recebe um **token de conexão** (`dgv1_…`), que o
-[painel](#painel-perfil-panel) gera ao criar um convite e mostra uma única vez.
-O token leva o endereço que os clientes discam para pedir acesso
-(`https://SEU_IP:51821`, o `PROVISIOND_LEASE_URL` do painel), a impressão digital
-do certificado que sai no log do passo 3 (o `PROVISIOND_FINGERPRINT`) e o
-convite. Um convite **individual** é de uma pessoa; um **global** é
-compartilhado por várias. A diferença é só de organização, e revogar um convite
-derruba todas as máquinas que entraram por ele.
+Quem usa entra com uma conta, criada com uma **chave de acesso** que o
+[painel](#painel-perfil-panel) gera e que dá para mandar com a mensagem pronta
+(veja [Quem pode criar conta](#quem-pode-criar-conta)).
 
-O token é o acesso da v1 e de um app Android sem conta, e só liga o túnel até o
+O **token de conexão** (`dgv1_…`) é o acesso da v1 e de um app Android sem conta. O painel não
+cria nem revoga mais nenhum, e os que existem só ligam o túnel até o
 [corte da v1](#o-corte-da-v1). O Shade v2 de PC não aceita token: entra com uma conta, criada
 com uma **chave de acesso** que o painel gera. Quem vem da v1 não precisa de uma:
 o app acha o token que ficou no PC e o usa no lugar dela (veja
@@ -222,8 +218,6 @@ sudo docker compose --profile panel up -d
 | No painel (Cloudflare) | Vem de |
 |---|---|
 | `PROVISIOND_URL` | `https://` + `PANEL_DOMAIN` |
-| `PROVISIOND_LEASE_URL` | `https://SEU_IP:51821`, o endereço que vai dentro do token de conexão |
-| `PROVISIOND_FINGERPRINT` | a impressão digital que sai em `sudo docker compose logs provisiond` |
 | `VPN_PANEL_SECRET` | `sudo docker compose exec provisiond cat /etc/wireguard/panel-actions.token` (num volume antigo, veja [Arquivos no volume](#arquivos-no-volume)) |
 | `VPN_LIVE_SECRET` | o valor que você definiu no `.env` |
 
@@ -395,8 +389,8 @@ reinstale o `deploy.sh` na VPS ([Preparação](#preparação-uma-vez)). O deploy
 cria os índices novos, instala o `Caddyfile` que serve `/v2/*` e recarrega o
 Caddy.
 
-O painel novo continua aceitando a senha da v1 enquanto `ADMIN_USERNAME`
-estiver definida, então o seu acesso a ele não muda.
+No painel se entra só por e-mail, com uma conta de administrador: sem o seu
+e-mail em `ADMIN_EMAILS`, você fica de fora.
 
 **2. Clientes de teste.** `git push origin main:test-build` roda o
 [`test-build.yml`](../.github/workflows/test-build.yml), que gera o artefato
@@ -440,7 +434,6 @@ cria a conta da v2: quem vem da v1 só digita o e-mail e o código.
 | `/v2/auth/pass` (o token no lugar da chave) | igual a antes: vale para um convite ativo, com o mesmo limite de tentativas |
 | Um túnel da v1 de pé | cai no deploy que liga o corte: o `provisiond` não readota o acesso e tira o peer da `wg0`. Com uma data futura, cai em até 30 s depois dela. O programa da v1 percebe na renovação seguinte, em até 60 s, tenta mais três vezes em uns 10 s e devolve o Discord à rede normal. Se o `provisiond` anterior caiu sem gravar o `leases.json`, o túnel dura até essa renovação, e o peer sai depois, na limpeza de [peers órfãos](#tempos-e-limites) |
 | Contas: túneis e salas | nada muda, também para quem entrou com a conta no app da `v1.1.3` ou da `v1.1.4` |
-| Tokens novos no painel | recusados com `409` |
 
 **No dia do lançamento, nesta ordem:**
 
@@ -480,8 +473,8 @@ de `make test` e `make lint`, o
 [`deploy-preview-server.yml`](../.github/workflows/deploy-preview-server.yml):
 publica a imagem do commit, entra na VPS com a chave do preview, que só roda
 `deploy.sh preview <sha>` ([`deploy-preview.sh`](deploy-preview.sh)), e grava
-na configuração base dos Previews da Cloudflare o endereço, a impressão digital
-e os segredos desse servidor, mais o login do painel. Vale o último pull
+na configuração base dos Previews da Cloudflare o endereço e os segredos desse
+servidor. Vale o último pull
 request publicado. Para publicar outro commit (a `main`, por exemplo): *Actions
 → Deploy preview server → Run workflow*. Um Preview já no ar só pega
 configurações novas no próximo push do seu pull request.
@@ -505,15 +498,18 @@ gera no `preview/.env` os segredos do painel (`VPN_PANEL_SECRET`,
 4. **Environment `vps-preview`**, aberto a todas as branches:
    - secrets `DEPLOY_SSH_KEY` (a chave privada `preview_deploy_key`),
      `DEPLOY_HOST` e `DEPLOY_KNOWN_HOSTS` (os mesmos do `vps`),
-     `PREVIEW_ADMIN_PASSWORD` (a senha do login dos Previews) e
+     `PREVIEW_ADMIN_EMAILS` (quem entra nos Previews como admin) e
      `PREVIEW_MONGODB_URI`: um usuário do Atlas só com acesso ao
      `vpn_preview`. Nunca o da produção, porque o código do pull request roda
      com ele;
-   - variables `PREVIEW_PANEL_ORIGIN`
+   - variable `PREVIEW_PANEL_ORIGIN`
      (`https://*-discord-go-vpn-panel.<subdomínio>.workers.dev`, para o CORS
-     do ao vivo) e `PREVIEW_ADMIN_USERNAME` (padrão `admin`);
-   - secret opcional `PREVIEW_ADMIN_EMAILS`.
+     do ao vivo).
 5. Rode *Actions → Deploy preview server → Run workflow*.
+
+**Entrar num Preview:** o login é por e-mail, e o servidor de preview não tem o
+Resend. O código sai no log dele, na VPS:
+`sudo docker compose -p govpn-preview logs provisiond`.
 
 Para clientes de teste entrarem no preview, libere também 51830/udp,
 51831/tcp e 51832/udp ([passo 4](#4-libere-as-portas)) e gere os builds de
@@ -581,15 +577,15 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `POST` | `/release` | idem | devolve o acesso na hora; `ok` sem efeito se ele não existe ou é de outro convite |
 | `GET` | `/health` | nenhuma | `200` enquanto o `wg` lê a interface, `503` quando não; não consulta o Mongo |
 | `GET` | `/admin/live` | `Bearer` com tíquete assinado por `VPN_LIVE_SECRET` | stream SSE, 1 evento/s, fecha após 10 min |
-| `POST` | `/admin/leases/{id}/disconnect` | `Bearer VPN_PANEL_SECRET` | derruba um acesso |
+| `POST` | `/admin/leases/{id}/disconnect` | `Bearer VPN_PANEL_SECRET` | derruba um acesso; o painel não chama |
 | `POST` | `/admin/devices/{id}/block` | `Bearer VPN_PANEL_SECRET` | bloqueia o dispositivo: grava `blockedAt`, derruba seus acessos (também a conexão de sala da conta, se for dele) e recusa os próximos; `400` se o dispositivo não existe |
 | `POST` | `/admin/devices/{id}/unblock` | `Bearer VPN_PANEL_SECRET` | desbloqueia o dispositivo |
 | `POST` | `/admin/invites/{id}/revoke` | `Bearer VPN_PANEL_SECRET` | revoga o convite e derruba suas máquinas |
 | `POST` | `/admin/invites/{id}/reactivate` | `Bearer VPN_PANEL_SECRET` | reativa o convite |
 | `GET` | `/admin/invites` | `Bearer VPN_PANEL_SECRET` | os 100 convites mais novos, com a contagem de dispositivos |
-| `POST` | `/admin/invites` | `Bearer VPN_PANEL_SECRET` | grava um convite ativo; o painel gera o código e manda só o hash; `409` depois do `LEGACY_CUTOFF` |
+| `POST` | `/admin/invites` | `Bearer VPN_PANEL_SECRET` | grava um convite da v1, só com o hash do código; o painel não chama mais; `409` depois do `LEGACY_CUTOFF` |
 | `DELETE` | `/admin/invites/{id}` | `Bearer VPN_PANEL_SECRET` | apaga o convite (o painel revoga antes); `404` se não existe |
-| `PUT` | `/admin/invites/{id}/max-leases` | `Bearer VPN_PANEL_SECRET` | troca o limite de acessos (`null` tira) e já vale no próximo `/lease` |
+| `PUT` | `/admin/invites/{id}/max-leases` | `Bearer VPN_PANEL_SECRET` | troca o limite de acessos de um convite da v1 (`null` tira) e já vale no próximo `/lease`; o painel não chama mais |
 | `GET` | `/admin/devices` | `Bearer VPN_PANEL_SECRET` | as 500 máquinas vistas por último e os nomes dos convites |
 | `GET` | `/admin/usage?from=AAAA-MM-DD[&device=id]` | `Bearer VPN_PANEL_SECRET` | consumo somado por dia, do servidor ou de uma máquina; cache de 30 s |
 | `POST` | `/admin/audit` | `Bearer VPN_PANEL_SECRET` | grava uma linha da auditoria das ações do painel |
@@ -663,12 +659,12 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 | Peers órfãos | um restart sem `leases.json` (queda, `kill -9`) deixa na `wg0`, sem acesso, os peers de quem está conectado: o próximo `/renew` deles recebe `410` e o cliente reconecta; o endereço antigo não vai para ninguém, e a limpeza remove o peer quando o último handshake passa de 15 min |
 | Peers órfãos na `wg1` | 3 min depois de subir, e a cada 30 s, saem os peers que nenhuma conexão de salas tem: sem isso, um peer deixado por uma queda continuaria nas salas mesmo depois de uma expulsão ou suspensão |
 | Acessos simultâneos | 50 no total (`-max`) — acima disso, `429` |
-| Conexões por convite | o limite do convite, definido no painel (sem limite quando vazio) — acima dele, `429`; baixar o limite não derruba quem já está conectado |
+| Conexões por convite | o limite gravado no convite da v1 (sem limite quando vazio) — acima dele, `429`; baixar o limite não derruba quem já está conectado |
 | Dispositivo bloqueado | `423` no `/lease` e no `/v2/rooms/connection`, que não apaga o token guardado no cliente (um `401` ou `403` apagaria); ele segue tentando e volta sozinho ao ser desbloqueado. Com o banco fora do ar a checagem não acontece e o acesso é concedido |
 | Tokens recusados | 20 por minuto por rede em `/lease`, `/renew`, `/release` e `/v2/auth/pass`; depois disso, `429` sem consultar o banco até o minuto acabar. Um token fora do formato `vpn_…` é recusado sem consulta |
 | Segredos recusados na v2 | 20 por minuto por rede (o IPv4, ou o `/64` do IPv6) para cada tipo, contados à parte: sessões de conta, links de entrada, QRs de entrada, códigos de sala. Os códigos de sala contam também por conta, então trocar de IP não dá mais tentativas; errar um não trava o túnel nem a entrada. Nas rotas que o painel chama do Worker, o IP contado é o do visitante, que o painel manda em `X-Visitor-Addr` com uma assinatura feita com o `VPN_PANEL_SECRET` e válida por até 5 minutos (`X-Visitor-Signature`); sem assinatura válida, vale o endereço da conexão |
 | Faixa de endereços | `.10` a `.250` de `WG_SUBNET` (`10.9.0.10` a `10.9.0.250` no padrão) — esgotada, `503` |
-| Cache de convites | 60 s (revogar, apagar ou mudar o limite pelo painel limpa na hora; falha do banco não entra no cache) |
+| Cache de convites | 60 s (as rotas que revogam, apagam ou mudam o limite de um convite limpam na hora; falha do banco não entra no cache) |
 | Métricas | leitura a cada 1 s; gravação no Mongo a cada 5 s (servidor) e 30 s (por máquina), em segundo plano |
 | Fila de gravação com o Atlas lento ou fora | até 2000 escritas de cada tipo; cheia, sai a mais antiga |
 | Desligamento (`SIGTERM`) | streams ao vivo encerrados na hora; até 10 s para as outras requisições em andamento, depois até 10 s para enviar a fila de gravação e o consumo ainda não gravado; o Compose espera 30 s |
@@ -705,14 +701,13 @@ cada cliente gera a própria chave está em
 </details>
 
 <details>
-<summary><b>Por que o acesso vem de um token de conexão, e não do binário</b></summary>
+<summary><b>Por que o acesso vem da conta, e não do binário</b></summary>
 
 O código é aberto, então nada que vá dentro de um executável distribuído é
-segredo. O cliente sai sem servidor nem credencial, e o token de conexão leva o
-que falta: endereço, impressão digital e convite. Todo acesso é um convite
-guardado como hash no Mongo, e revogar atinge só quem entrou por ele. O convite
-global existe para quem prefere um código para um grupo inteiro, sem abrir mão
-de revogá-lo pelo painel.
+segredo. O cliente sai sem credencial, e o acesso vem da conta de cada pessoa:
+suspender uma no painel tira o acesso só dela. Na v1, quem levava o acesso era o
+token de conexão, com o endereço, a impressão digital e um convite, que o Mongo
+guarda como hash.
 
 </details>
 

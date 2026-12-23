@@ -61,7 +61,8 @@ classe da janela e da bandeja, o namespace e o túnel do Discord e o
 | Antigo | Novo | Onde o antigo continua valendo |
 |---|---|---|
 | query string de "Quem está usando" `?inactive=1` | `?status=inactive` | O antigo somava os inativos à lista; o novo lista só os inativos. O painel lê o antigo como o novo quando não há `status` (`panel/app/dashboard/peers/device-filters.ts`). |
-| links de "Quem está usando" para um dispositivo ou token da v1: `/dashboard/peers?device=<id>`, `?invite=<id>` | `/dashboard/v1/devices?…` | A lista abre na área certa o dispositivo ou o filtro que está na outra, com o resto da query string (`linkedScope`, em `panel/app/dashboard/peers/device-scope.ts`). |
+| área "Versão 1": `/dashboard/v1` (tokens), `/dashboard/v1/devices` (dispositivos) e o que mais houver abaixo | `/dashboard/invites`, `/dashboard/peers` e `/dashboard` | O painel redireciona, com a query string (`redirects`, em `panel/next.config.ts`). |
+| filtro de "Quem está usando" por token da v1, `?invite=<id do convite>` | `?invite=account:<id da conta>` | O id de um convite é ignorado, e a lista abre sem esse filtro (`panel/app/dashboard/peers/device-filters.ts`). |
 
 ## Entrada na conta
 
@@ -77,3 +78,14 @@ Os links de convite (`/i/<código>`, `shade://invite`, `/admin/signup-links`,
 antigo**, por decisão do dono: nada foi lançado com eles. Um link que ainda exista
 não cria conta e some do painel; o documento fica no banco, e as contas feitas por
 ele continuam.
+
+## Saíram do painel com a v1
+
+Decisão do dono: a v1 para no lançamento da v2, então o painel não tem mais nada
+dela. Saíram **sem nome antigo** a criação de tokens `dgv1_` e o limite de
+conexões deles, e a entrada com usuário e senha (`ADMIN_USERNAME`,
+`ADMIN_PASSWORD_HASH`, `ADMIN_PASSWORD`, `npm run hash-password`, o KV
+`LOGIN_ATTEMPTS`), que só aceita e-mail agora. O painel também deixou de ler
+`PROVISIOND_LEASE_URL` e `PROVISIOND_FINGERPRINT`. No banco nada saiu: os convites,
+os dispositivos e o consumo da v1 continuam lá. O `provisiond` ainda aceita os
+tokens que existem, até o `LEGACY_CUTOFF`.

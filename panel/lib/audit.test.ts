@@ -23,10 +23,9 @@ describe('recordAudit', () => {
   })
 
   it.each<[AuditAction, string]>([
-    ['createInvite', 'create_invite'],
+    ['createAccessKey', 'create_access_key'],
     ['reactivateInvite', 'reactivate_invite'],
     ['deleteInvite', 'delete_invite'],
-    ['setInviteMaxLeases', 'set_invite_max_leases'],
     ['disconnect', 'disconnect'],
   ])('stores %s as %s', async (action, stored) => {
     await recordAudit({ actorId: 'admin', action, target: 'x', ok: true, detail: '' })

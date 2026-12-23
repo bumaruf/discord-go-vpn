@@ -2,6 +2,12 @@ import type { NextConfig } from 'next'
 import { initOpenNextCloudflareForDev } from '@opennextjs/cloudflare'
 
 const nextConfig: NextConfig = {
+  // Pages of the v1 area (docs/legacy.md).
+  redirects: async () => [
+    { source: '/dashboard/v1', destination: '/dashboard/invites', permanent: false },
+    { source: '/dashboard/v1/devices', destination: '/dashboard/peers', permanent: false },
+    { source: '/dashboard/v1/:path+', destination: '/dashboard', permanent: false },
+  ],
   headers: async () => [
     {
       source: '/:path*',

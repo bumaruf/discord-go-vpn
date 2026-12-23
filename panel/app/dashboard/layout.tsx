@@ -1,11 +1,7 @@
 import { LiveProvider } from '@/components/live-provider'
 import { Toaster } from '@/components/ui/sonner'
 import { requireAdminPage } from '@/lib/require-admin'
-import { readDevices } from '@/lib/devices'
-import { v1Invites, readInvites } from '@/lib/invites'
 import { Header } from './header'
-import { RegistryProvider } from './registry-provider'
-import type { Registry } from './v1/v1-usage'
 
 /** Checked here too: the proxy only routes, and its matcher can change. */
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
@@ -13,23 +9,13 @@ export default async function PanelLayout({ children }: { children: React.ReactN
 
   return (
     <LiveProvider>
-      <RegistryProvider registry={readRegistry()}>
-        <div className="flex min-h-screen flex-col">
-          <Header />
-          <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 py-8 sm:px-6 sm:py-10">
-            {children}
-          </main>
-        </div>
-        <Toaster position="bottom-right" />
-      </RegistryProvider>
+      <div className="flex min-h-screen flex-col">
+        <Header />
+        <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 py-8 sm:px-6 sm:py-10">
+          {children}
+        </main>
+      </div>
+      <Toaster position="bottom-right" />
     </LiveProvider>
   )
-}
-
-async function readRegistry(): Promise<Registry> {
-  const [directory, invites] = await Promise.all([readDevices(), readInvites()])
-  return {
-    devices: directory?.devices ?? null,
-    invites: invites ? v1Invites(invites).length : null,
-  }
 }

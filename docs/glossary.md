@@ -6,8 +6,7 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 
 | pt-BR | English | O que é neste projeto |
 |---|---|---|
-| token v1, convite | invite | O acesso da v1: um código gerado no painel que viaja dentro do token de conexão. O servidor guarda só o hash SHA-256; o admin pode revogar e reativar. Tem um tipo (`kind`): individual ou de grupo. Desde a v2, uma conta também dá acesso. O painel diz "token"; o código e o banco seguem com `invite`. |
-| Versão 1 | v1 area | A área do painel com tudo da v1, em `/dashboard/v1`: o prazo dos tokens, os tokens e os dispositivos que entram por eles, sem conta. As outras telas só mostram a v2. |
+| token v1, convite | invite | O acesso da v1: um código que viaja dentro do token de conexão. O servidor guarda só o hash SHA-256. Tem um tipo (`kind`): individual ou de grupo. O painel não cria nem mostra mais nenhum; quem usa a v2 entra com uma conta. No código e no banco, a chave de acesso também é um `invite`. |
 | individual | individual invite | Token v1 ou chave de acesso de uma pessoa. Tipo `individual`, o padrão de um convite sem tipo gravado. |
 | grupo | global invite | Token v1 ou chave de acesso compartilhada por várias pessoas. Tipo `global`; o painel diz "Grupo". A diferença para o individual é só de organização. |
 | chave de acesso | access key | O que o admin cria em *Convites* no painel e manda para alguém criar uma conta: `SHADE-XXXX-XXXX-XXXX`, com um caractere que confere os outros. Individual ou de grupo, com número de pessoas e validade, revogável; excluir a chave não afeta as contas já criadas. No banco é um `invite` com `code`. O convite de um token v1 ativo vale no lugar dela, trocado no servidor dele por um **passe** (*invite pass*), que serve só para um e-mail por 10 minutos. |
@@ -17,7 +16,7 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | usuário do sistema | os user | A conta do sistema operacional que roda o Discord: `SUDO_USER` no Linux, o usuário da sessão da área de trabalho no Windows. |
 | aluguel, acesso | lease | Peer WireGuard temporário que o `provisiond` concede a uma execução do cliente. Tem prazo de validade e é renovado enquanto o cliente roda. |
 | sessão | session | Registro, no banco, de um lease em uso: tráfego, origem, último handshake. |
-| limite de conexões | max leases | Quantos leases um convite pode ter ao mesmo tempo, definido no painel. Campo `maxLeases`; sem o campo, não há limite. |
+| limite de conexões | max leases | Quantos leases um token v1 pode ter ao mesmo tempo. Campo `maxLeases`; sem o campo, não há limite. O de uma conta fica nas configurações do servidor. |
 | peer | peer | Peer WireGuard: uma chave pública com um endereço. |
 | peer órfão | orphan peer | Peer que ficou na `wg0` sem lease, porque o `provisiond` reiniciou com o cliente conectado. |
 | rótulo | label | Nome legível: o do dispositivo, enviado pelo cliente, ou o que o admin dá a um convite. |
@@ -31,7 +30,7 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | tíquete | ticket | Passe assinado e de vida curta que o painel emite para o navegador abrir o SSE do `provisiond`. |
 | papel | role | Nível de acesso de uma conta: `user` ou `admin` (no painel, "administrador"). Só o `admin` entra no painel. |
 | auditoria | audit log | Registro das ações do admin. |
-| revogar, reativar | revoke, reactivate | Invalidar um convite e desfazer isso. |
+| revogar, reativar | revoke, reactivate | Invalidar uma chave de acesso (ou, na v1, um convite) e desfazer isso. |
 | desconectar | disconnect | Derrubar um lease ativo. O cliente pede outro em seguida; para manter fora, bloquear. |
 | servidor | server | A VPS com WireGuard e `provisiond`. Em amostras e consumo, é o escopo agregado. |
 | usuário | user | Quem usa o Shade. Em amostras e consumo, é o escopo por identidade. |
@@ -39,7 +38,7 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | sem nome | unnamed | Dispositivo cujo cliente não enviou rótulo. |
 | adotar | adopt | Trazer para a chave atual um dispositivo da mesma máquina gravado sob uma chave antiga (sem usuário do sistema, ou sob outro convite, inclusive o nulo que o token global deixou), preenchendo o que falta nela. O consumo continua no mesmo id. |
 | inativo | inactive | Dispositivo sem lease que não conecta há mais de 15 dias. As listas de dispositivos o mostram só no status "Inativos". Nada é apagado. |
-| bloquear, desbloquear | block, unblock | Derrubar os leases e a conexão de sala de um dispositivo e recusar os próximos (`423`) até o admin desfazer. Campo `blockedAt` no dispositivo. O convite e os outros dispositivos dele não mudam. |
+| bloquear, desbloquear | block, unblock | Derrubar os leases e a conexão de sala de um dispositivo e recusar os próximos (`423`) até o admin desfazer. Campo `blockedAt` no dispositivo. A conta e os outros dispositivos dela não mudam. |
 | período | period | O intervalo de consumo escolhido no painel: hoje, 7 dias, 30 dias ou desde o início. Vai na URL como `?period=`. |
 | túnel | tunnel | O túnel WireGuard por onde passa o Discord, levantado pelo transporte do cliente. |
 | perfil | profile | Configuração WireGuard que o cliente usa: a que vem de um lease ou, no app Android, um `.conf`. |
