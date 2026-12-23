@@ -30,6 +30,15 @@ export function deviceTone(device: ListedDevice): StatusTone {
   return device.peer?.online ? 'online' : 'offline'
 }
 
+/**
+ * Whether the page shows the device: one that only ever entered with a v1 token is left out. On the
+ * tunnel it shows, so no connected machine is hidden, and blocked too, since the server refuses it
+ * before an account can adopt it and only the page can unblock it.
+ */
+function isShown(device: ListedDevice): boolean {
+  return Boolean(device.accountId || !device.inviteId || device.peer || device.blockedAt)
+}
+
 export function countOnline(devices: ListedDevice[]): number {
   return devices.filter((device) => device.peer?.online).length
 }
@@ -84,7 +93,7 @@ export function listedDevices(devices: Device[], peers: LivePeer[]): ListedDevic
       peer,
     }))
 
-  return [...listed, ...unregistered]
+  return [...listed, ...unregistered].filter(isShown)
 }
 
 /** Of a machine's leases, the one on the tunnel, and then the one that handshook last. */

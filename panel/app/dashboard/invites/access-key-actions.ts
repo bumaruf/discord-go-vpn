@@ -55,7 +55,7 @@ export async function createAccessKey(formData: FormData): Promise<ActionResult<
   })
   if (!result.ok) return result
 
-  // Refreshed when the dialog closes, as with the v1 tokens, so the dialog isn't unmounted.
+  // Refreshed when the dialog closes: refreshing here can unmount it, with the key on screen.
   return {
     ok: true,
     message: 'Chave de acesso criada',

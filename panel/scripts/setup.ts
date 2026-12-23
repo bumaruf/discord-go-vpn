@@ -17,10 +17,6 @@ async function main() {
   for (const line of await ensureIndexes(db)) console.log(`    ${line}`)
 
   console.log('\n==> done')
-  console.log('    panel login comes from ADMIN_USERNAME and ADMIN_PASSWORD_HASH,')
-  console.log(
-    '    not from the database. Generate the hash with: npm run hash-password -- "password"',
-  )
 
   await client.close()
 }

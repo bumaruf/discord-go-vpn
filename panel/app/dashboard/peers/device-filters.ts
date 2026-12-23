@@ -1,5 +1,6 @@
+import type { AccountLabels } from '@/lib/devices'
 import { deviceName } from './device-name'
-import { ownerKey, ownerLabel, type OwnerLabels } from './owner-groups'
+import { isAccountKey, ownerKey, ownerLabel } from './owner-groups'
 import type { ListedDevice } from './listed-devices'
 
 /** Off the tunnel for longer than this, a device is listed only under the `inactive` status. */
@@ -15,8 +16,8 @@ export type SortDir = 'asc' | 'desc'
 export interface DeviceFilters {
   query: string
   status: StatusFilter
-  /** Invite ids to show; `''` stands for the devices without an invite. Empty shows every invite. */
-  invites: string[]
+  /** Owner keys to show (`ownerKey`). Empty shows every device. */
+  owners: string[]
   group: boolean
   /** Missing is the default order: whoever is on the tunnel first, then by name. */
   sort?: SortKey
@@ -24,7 +25,7 @@ export interface DeviceFilters {
 }
 
 /** `''` can't travel in a list separated by commas. */
-const NO_INVITE_PARAM = 'none'
+const NO_ACCOUNT_PARAM = 'none'
 
 /** Links from before `status=inactive` asked for the inactive devices with this key (docs/legacy.md). */
 const LEGACY_INACTIVE_PARAM = 'inactive'
@@ -38,7 +39,10 @@ const SORT_KEYS: SortKey[] = ['name', 'traffic', 'session']
 export function parseFilters(params: URLSearchParams): DeviceFilters {
   const status = params.get('status') as StatusFilter
   const sort = params.get('sort') as SortKey
-  const invites = params.get('invite')
+  // A v1 token's id, in a link from when the filter took those, names no owner and is skipped.
+  const owners = (params.get('invite') ?? '')
+    .split(',')
+    .filter((key) => key === NO_ACCOUNT_PARAM || isAccountKey(key))
 
   return {
     query: params.get('q') ?? '',
@@ -47,7 +51,7 @@ export function parseFilters(params: URLSearchParams): DeviceFilters {
       : params.get(LEGACY_INACTIVE_PARAM) === '1'
         ? 'inactive'
         : 'all',
-    invites: invites ? invites.split(',').map((id) => (id === NO_INVITE_PARAM ? '' : id)) : [],
+    owners: owners.map((key) => (key === NO_ACCOUNT_PARAM ? '' : key)),
     group: params.get('group') === '1',
     sort: SORT_KEYS.includes(sort) ? sort : undefined,
     dir: params.get('dir') === 'desc' ? 'desc' : 'asc',
@@ -61,8 +65,8 @@ export function filtersToParams(filters: DeviceFilters, params: URLSearchParams)
 
   if (filters.query) next.set('q', filters.query)
   if (filters.status !== 'all') next.set('status', filters.status)
-  if (filters.invites.length > 0) {
-    next.set('invite', filters.invites.map((id) => id || NO_INVITE_PARAM).join(','))
+  if (filters.owners.length > 0) {
+    next.set('invite', filters.owners.map((key) => key || NO_ACCOUNT_PARAM).join(','))
   }
   if (filters.group) next.set('group', '1')
   if (filters.sort) {
@@ -74,7 +78,7 @@ export function filtersToParams(filters: DeviceFilters, params: URLSearchParams)
 
 /** How many filters narrow the list, for the badge on the button that holds the hidden ones. */
 export function hiddenFilterCount(filters: DeviceFilters): number {
-  return filters.invites.length + Number(filters.group)
+  return filters.owners.length + Number(filters.group)
 }
 
 /** A device holding a lease is active however long ago it leased. */
@@ -87,18 +91,18 @@ export function isInactive(device: ListedDevice, now = Date.now()): boolean {
 export function filterDevices(
   devices: ListedDevice[],
   filters: DeviceFilters,
-  labels: OwnerLabels | null,
+  labels: AccountLabels | null,
   now = Date.now(),
 ): ListedDevice[] {
   const terms = normalize(filters.query).split(/\s+/).filter(Boolean)
-  const invites = new Set(filters.invites)
+  const owners = new Set(filters.owners)
 
   return devices.filter((device) => {
     if ((filters.status === 'inactive') !== isInactive(device, now)) return false
     const online = device.peer?.online ?? false
     if (filters.status === 'online' && !online) return false
     if (filters.status === 'offline' && online) return false
-    if (invites.size > 0 && !invites.has(ownerKey(device))) return false
+    if (owners.size > 0 && !owners.has(ownerKey(device))) return false
     if (terms.length === 0) return true
 
     const haystack = normalize(

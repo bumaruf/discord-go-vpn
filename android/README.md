@@ -37,7 +37,7 @@ flowchart LR
 Por baixo roda o mesmo código Go do cliente desktop, empacotado com o
 `gomobile`:
 
-- **Token de conexão:** o mesmo `dgv1_…` que o painel gera. O app valida o
+- **Token de conexão:** o `dgv1_…` da v1, que o painel não gera mais. O app valida o
   token pedindo um acesso de verdade, guarda o token se o servidor aceitar ou
   não responder, e apaga o token salvo se o servidor recusar.
 - **Acesso temporário:** cada conexão gera um par de chaves novo e pede um

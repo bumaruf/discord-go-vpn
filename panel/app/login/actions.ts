@@ -6,14 +6,10 @@ import {
   NotAnAdmin,
   ServerUnavailable,
   signIn,
-  TooManyLoginAttempts,
   TooManyLoginCodes,
   WrongLoginCode,
 } from '@/auth'
 import { startLogin } from '@/lib/account-api'
-import { LOCKOUT_MINUTES } from '@/lib/login-attempts'
-
-export type LoginState = { error?: string }
 
 export type EmailLoginStart =
   { ok: true; requestId: string; pollSecret: string; email: string } | { ok: false; error: string }
@@ -72,29 +68,4 @@ export async function finishEmailLogin(
     throw error
   }
   return { over: true, error: 'O login não terminou. Peça outro código.' }
-}
-
-export async function authenticate(_previous: LoginState, formData: FormData): Promise<LoginState> {
-  const username = String(formData.get('username') ?? '').trim()
-  const password = String(formData.get('senha') ?? '')
-
-  if (!username || !password) {
-    return { error: 'Preencha usuário e senha.' }
-  }
-
-  try {
-    await signIn('credentials', { username, senha: password, redirectTo: '/dashboard' })
-  } catch (error) {
-    if (error instanceof TooManyLoginAttempts) {
-      return {
-        error: `Tentativas erradas demais. Tente de novo em ${LOCKOUT_MINUTES} minutos.`,
-      }
-    }
-    if (error instanceof AuthError) {
-      return { error: 'Usuário ou senha incorretos.' }
-    }
-    throw error
-  }
-
-  return {}
 }

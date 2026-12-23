@@ -19,8 +19,6 @@ import {
   type DeviceFilters,
   type StatusFilter,
 } from './device-filters'
-import type { DeviceScope } from './device-scope'
-import { SCOPE_TEXTS } from './device-scope-texts'
 import { ownerChip } from './owner-groups'
 
 const STATUS_LABELS: Record<StatusFilter, string> = {
@@ -30,38 +28,35 @@ const STATUS_LABELS: Record<StatusFilter, string> = {
   inactive: 'Inativos',
 }
 
-export interface InviteOption {
+export interface OwnerOption {
   id: string
   label: string
   count: number
 }
 
 export function DeviceToolbar({
-  scope,
   filters,
-  invites,
+  owners,
   shown,
   total,
   inactive,
   onChange,
 }: {
-  scope: DeviceScope
   filters: DeviceFilters
-  invites: InviteOption[]
+  owners: OwnerOption[]
   shown: number
   total: number
   /** How many devices haven't connected for `INACTIVE_AFTER_DAYS`, listed or not. */
   inactive: number
   onChange: (filters: DeviceFilters) => void
 }) {
-  const texts = SCOPE_TEXTS[scope]
   const update = (change: Partial<DeviceFilters>) => onChange({ ...filters, ...change })
-  const toggleInvite = (id: string, checked: boolean) =>
+  const toggleOwner = (id: string, checked: boolean) =>
     update({
-      invites: checked ? [...filters.invites, id] : filters.invites.filter((other) => other !== id),
+      owners: checked ? [...filters.owners, id] : filters.owners.filter((other) => other !== id),
     })
   const hidden = hiddenFilterCount(filters)
-  const selectedInvites = invites.filter((invite) => filters.invites.includes(invite.id))
+  const selectedOwners = owners.filter((owner) => filters.owners.includes(owner.id))
 
   return (
     <div className="flex flex-col gap-3">
@@ -72,7 +67,7 @@ export function DeviceToolbar({
             type="search"
             value={filters.query}
             onChange={(event) => update({ query: event.target.value })}
-            placeholder={texts.search}
+            placeholder="Buscar dispositivo, usuário, IP ou conta…"
             aria-label="Buscar dispositivos"
             className="pl-8"
           />
@@ -104,17 +99,17 @@ export function DeviceToolbar({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-60">
-            <DropdownMenuLabel>{texts.owner}</DropdownMenuLabel>
-            {invites.map((invite) => (
+            <DropdownMenuLabel>Conta</DropdownMenuLabel>
+            {owners.map((owner) => (
               <DropdownMenuCheckboxItem
-                key={invite.id}
-                checked={filters.invites.includes(invite.id)}
-                onCheckedChange={(checked) => toggleInvite(invite.id, checked)}
-                // Keeps the menu open, so several invites can be ticked in one go.
+                key={owner.id}
+                checked={filters.owners.includes(owner.id)}
+                onCheckedChange={(checked) => toggleOwner(owner.id, checked)}
+                // Keeps the menu open, so several accounts can be ticked in one go.
                 onSelect={(event) => event.preventDefault()}
               >
-                <span className="truncate">{invite.label}</span>
-                <span className="ml-auto text-muted-foreground tabular-nums">{invite.count}</span>
+                <span className="truncate">{owner.label}</span>
+                <span className="ml-auto text-muted-foreground tabular-nums">{owner.count}</span>
               </DropdownMenuCheckboxItem>
             ))}
             <DropdownMenuSeparator />
@@ -122,7 +117,7 @@ export function DeviceToolbar({
               checked={filters.group}
               onCheckedChange={(group) => update({ group })}
             >
-              {texts.group}
+              Agrupar por conta
             </DropdownMenuCheckboxItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -136,21 +131,21 @@ export function DeviceToolbar({
 
       {hidden > 0 ? (
         <div className="flex flex-wrap items-center gap-2">
-          {selectedInvites.map((invite) => (
+          {selectedOwners.map((owner) => (
             <FilterChip
-              key={invite.id}
-              label={ownerChip(invite.id, invite.label)}
-              onRemove={() => toggleInvite(invite.id, false)}
+              key={owner.id}
+              label={ownerChip(owner.id, owner.label)}
+              onRemove={() => toggleOwner(owner.id, false)}
             />
           ))}
           {filters.group ? (
-            <FilterChip label={texts.grouped} onRemove={() => update({ group: false })} />
+            <FilterChip label="Agrupado por conta" onRemove={() => update({ group: false })} />
           ) : null}
           <Button
             variant="link"
             size="sm"
             className="h-auto px-1 text-muted-foreground"
-            onClick={() => update({ invites: [], group: false })}
+            onClick={() => update({ owners: [], group: false })}
           >
             Limpar filtros
           </Button>

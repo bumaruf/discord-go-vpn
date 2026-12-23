@@ -65,9 +65,9 @@ The client has no terminal screen: one executable is the window and, through `se
 ## Panel
 
 - **The panel never connects to Mongo.** Pages and Server Actions use the repositories in `panel/lib/` (`invites.ts`, `devices.ts`, `usage.ts`, `audit.ts`), which call provisiond's panel data routes through `readProvisiond`/`writeProvisiond` (`lib/provisiond.ts`, `Bearer VPN_PANEL_SECRET`). provisiond holds the only pool of Atlas connections: a Worker can't keep one between requests, and a Durable Object doesn't run near the cluster (sa-east-1). Only the Node scripts (`npm run setup`, `merge-devices`) use the driver. `server/Dockerfile` bundles `scripts/setup.ts` with esbuild for `server/deploy.sh`, which runs it on the VPS at every deploy: it and what it imports must stay plain Node, and the files it imports are listed in the Dockerfile.
-- Failed logins are counted per address (per `/64` for IPv6) in the `LOGIN_ATTEMPTS` Workers KV namespace, failing open.
+- **The panel holds only v2.** The owner decided v1 stops at the v2.0.0 launch, so the panel neither creates nor lists v1 tokens, and admins sign in by email only.
 - `lib/env.ts` is the only reader of `process.env` outside tests: an empty value counts as unset. OpenNext copies the Worker's env into `process.env` once per isolate, so a changed secret may need a code deploy to show up.
-- Nothing in the Worker may load a native `.node` module (hence argon2 from `@noble/hashes`). `cloudflare-env.d.ts` is generated from `wrangler.jsonc` (gitignored); `typecheck` and `build` generate it first.
+- Nothing in the Worker may load a native `.node` module. `cloudflare-env.d.ts` is generated from `wrangler.jsonc` (gitignored); `typecheck` and `build` generate it first.
 - Admin API routes and Server Actions check `requireAdmin()`, and every page under `/dashboard` calls `requireAdminPage()`: moving between pages doesn't render the layout again.
 - Styling is Tailwind v4 with shadcn/ui (dark only): theme tokens in `app/globals.css`, shadcn components in `components/ui` (`npx shadcn add <name>`). A test fake used by more than one test is `lib/fake-*.ts`.
 
@@ -89,11 +89,9 @@ The client has no terminal screen: one executable is the window and, through `se
 These break only in production, silently: change one side, change the other, and run the interop or integration test.
 
 - **Access key**: the prefix in `panel/lib/access-keys.ts` ↔ `internal/accesskey`, which draws and checks the keys.
-- **Invite hash**: `panel/lib/token.ts` (SHA-256) ↔ `internal/provisiond/auth/auth.go`.
-- **Connection token**: `panel/lib/connection-token.ts` (from `PROVISIOND_LEASE_URL` and `PROVISIOND_FINGERPRINT`) ↔ `internal/connectiontoken/token.go`.
 - **SSE ticket**: `panel/lib/ticket.ts` ↔ `ValidateTicketAt` in `internal/provisiond/auth/ticket.go` (`{uid, role, exp}`, unpadded base64url JSON + HMAC-SHA256 with `VPN_LIVE_SECRET`).
 - **Visitor address**: `panel/lib/visitor.ts` ↔ `visitorSignature` in `internal/provisiond/httpapi/visitor.go` (`<exp>.` + unpadded base64url HMAC-SHA256 of `visitor:<addr>:<exp>` with `VPN_PANEL_SECRET`), pinned with the header names by `testdata/contracts/visitor-signature.json`.
 - **Login QR link**: `loginLink` in `cmd/shade-app/frontend/src/login.ts` ↔ `ParseLoginLink` in `internal/apiclient/loginqr.go`, pinned by `testdata/contracts/login-qr-link.json`.
 - **Share link**: `site/public/share-link.js` ↔ `internal/sharelink` (`auth.go`, `message.go`), pinned by the `testdata/contracts/share-link*.json`.
 - `VPN_PANEL_SECRET` and `VPN_LIVE_SECRET` hold the same value in the panel's Worker secrets and on the server.
-- **Wire shapes** (lease request and response, admin action response, the panel data routes, SSE snapshot, ticket, connection token) are fixtures in `testdata/contracts/`, checked against the Go types by `internal/contracttest` and against the TypeScript types by `panel/lib/contracts.test.ts` (enforced by `npm run typecheck`). A wire change updates the fixture, and both sides follow.
+- **Wire shapes** (lease request and response, admin action response, the panel data routes, SSE snapshot, ticket, connection token) are fixtures in `testdata/contracts/`, checked against the Go types by `internal/contracttest` and, for the ones the panel uses, against the TypeScript types by `panel/lib/contracts.test.ts` (enforced by `npm run typecheck`). A wire change updates the fixture, and both sides follow.

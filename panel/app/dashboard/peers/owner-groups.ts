@@ -1,7 +1,5 @@
-import type { OwnerLabels } from '@/lib/devices'
+import type { AccountLabels } from '@/lib/devices'
 import type { ListedDevice } from './listed-devices'
-
-export type { OwnerLabels }
 
 export interface DeviceGroup {
   id: string
@@ -11,37 +9,31 @@ export interface DeviceGroup {
 
 const ACCOUNT_KEY = 'account:'
 
-export type Owned = Pick<ListedDevice, 'inviteId' | 'accountId'>
+type Owned = Pick<ListedDevice, 'accountId'>
 
-/** A device belongs to its account; a device from before accounts, to its legacy invite. */
+/** `''` stands for a device without an account. */
 export function ownerKey(device: Owned): string {
-  if (device.accountId) return `${ACCOUNT_KEY}${device.accountId}`
-  return device.inviteId ?? ''
+  return device.accountId ? `${ACCOUNT_KEY}${device.accountId}` : ''
 }
 
 export function isAccountKey(key: string): boolean {
   return key.startsWith(ACCOUNT_KEY)
 }
 
-/** A filter chip for an owner, saying whether it is an account or a v1 invite. */
 export function ownerChip(key: string, label: string): string {
-  if (isAccountKey(key)) return `Conta: ${label}`
-  return key ? `Token: ${label}` : label
+  return key ? `Conta: ${label}` : label
 }
 
 /**
- * A missing label is an account or invite deleted from the database whose devices remain. Without
- * the database, `labels` is `null` and nothing tells whether the owner still exists.
+ * A missing label is an account deleted from the database whose devices remain. Without the
+ * database, `labels` is `null` and nothing tells whether the account still exists.
  */
-export function ownerLabel(device: Owned, labels: OwnerLabels | null): string {
-  if (device.accountId) {
-    return labels ? (labels.accounts[device.accountId] ?? 'Conta removida') : 'Conta desconhecida'
-  }
-  if (!device.inviteId) return 'Sem conta'
-  return labels ? (labels.invites[device.inviteId] ?? 'Token removido') : 'Token desconhecido'
+export function ownerLabel(device: Owned, labels: AccountLabels | null): string {
+  if (!device.accountId) return 'Sem conta'
+  return labels ? (labels[device.accountId] ?? 'Conta removida') : 'Conta desconhecida'
 }
 
-export function groupByOwner(devices: ListedDevice[], labels: OwnerLabels | null): DeviceGroup[] {
+export function groupByOwner(devices: ListedDevice[], labels: AccountLabels | null): DeviceGroup[] {
   const groups = new Map<string, DeviceGroup>()
 
   for (const device of devices) {
@@ -55,7 +47,7 @@ export function groupByOwner(devices: ListedDevice[], labels: OwnerLabels | null
     group.devices.push(device)
   }
 
-  // Largest group first, and devices without an owner always last.
+  // Largest group first, and devices without an account always last.
   return [...groups.values()].sort((a, b) => {
     if (a.id === '') return 1
     if (b.id === '') return -1

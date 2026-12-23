@@ -14,7 +14,7 @@ import type { ListedDevice } from './listed-devices'
 const DEFAULTS: DeviceFilters = {
   query: '',
   status: 'all',
-  invites: [],
+  owners: [],
   group: false,
   dir: 'asc',
 }
@@ -49,18 +49,18 @@ describe('parseFilters and filtersToParams', () => {
     expect(parseFilters(new URLSearchParams())).toEqual(DEFAULTS)
   })
 
-  it('round-trips every filter, with the invite-less group as "none"', () => {
+  it('round-trips every filter, with the devices without an account as "none"', () => {
     const filters: DeviceFilters = {
       query: 'joão',
       status: 'offline',
-      invites: ['inv-1', ''],
+      owners: ['account:ana', ''],
       group: true,
       sort: 'traffic',
       dir: 'desc',
     }
     const params = filtersToParams(filters, new URLSearchParams())
 
-    expect(params.get('invite')).toBe('inv-1,none')
+    expect(params.get('invite')).toBe('account:ana,none')
     expect(parseFilters(params)).toEqual(filters)
   })
 
@@ -78,6 +78,13 @@ describe('parseFilters and filtersToParams', () => {
     expect(parseFilters(new URLSearchParams('inactive=1&status=online')).status).toBe('online')
   })
 
+  it('skips a v1 token in an old link, which would filter everything out', () => {
+    expect(parseFilters(new URLSearchParams('invite=inv-1')).owners).toEqual([])
+    expect(parseFilters(new URLSearchParams('invite=inv-1,account:ana')).owners).toEqual([
+      'account:ana',
+    ])
+  })
+
   it('ignores values it does not know', () => {
     const filters = parseFilters(new URLSearchParams('status=maybe&sort=rtt&dir=up'))
     expect(filters).toEqual(DEFAULTS)
@@ -85,28 +92,28 @@ describe('parseFilters and filtersToParams', () => {
 })
 
 describe('hiddenFilterCount', () => {
-  it('counts each invite and the grouping, behind the Filters button', () => {
+  it('counts each account and the grouping, behind the Filters button', () => {
     expect(hiddenFilterCount({ ...DEFAULTS, query: 'x', status: 'online' })).toBe(0)
-    expect(hiddenFilterCount({ ...DEFAULTS, invites: ['a', ''], group: true })).toBe(3)
+    expect(hiddenFilterCount({ ...DEFAULTS, owners: ['account:a', ''], group: true })).toBe(3)
   })
 })
 
 describe('filterDevices', () => {
   const devices = [
-    device('desktop', { osUser: 'João', inviteId: 'friends', peer: peer({ ip: '10.9.0.4' }) }),
-    device('notebook', { osUser: 'ana', inviteId: 'family', originIp: '198.51.100.7' }),
+    device('desktop', { osUser: 'João', accountId: 'acc1', peer: peer({ ip: '10.9.0.4' }) }),
+    device('notebook', { osUser: 'ana', accountId: 'acc2', originIp: '198.51.100.7' }),
     device('orphan'),
   ]
-  const labels = { invites: { friends: 'Amigos', family: 'Família' }, accounts: {} }
+  const labels = { acc1: 'Jota', acc2: 'Márcia' }
 
-  it('searches name, OS user, IPs and invite, ignoring case and accents', () => {
+  it('searches name, OS user, IPs and account, ignoring case and accents', () => {
     const search = (query: string) =>
       ids(filterDevices(devices, { ...DEFAULTS, query }, labels, NOW))
 
     expect(search('joao')).toEqual(['desktop'])
     expect(search('10.9.0.4')).toEqual(['desktop'])
     expect(search('198.51')).toEqual(['notebook'])
-    expect(search('familia')).toEqual(['notebook'])
+    expect(search('marcia')).toEqual(['notebook'])
     expect(search('sem conta')).toEqual(['orphan'])
     expect(search('ana notebook')).toEqual(['notebook'])
     expect(search('ana desktop')).toEqual([])
@@ -121,8 +128,8 @@ describe('filterDevices', () => {
     expect(status('offline')).toEqual(['notebook', 'orphan', 'stale'])
   })
 
-  it('keeps only the chosen invites, with "" for the machines without one', () => {
-    const filters = { ...DEFAULTS, invites: ['family', ''] }
+  it('keeps only the chosen accounts, with "" for the devices without one', () => {
+    const filters = { ...DEFAULTS, owners: ['account:acc2', ''] }
     expect(ids(filterDevices(devices, filters, labels, NOW))).toEqual(['notebook', 'orphan'])
   })
 

@@ -6,7 +6,7 @@ import { readProvisiond } from './provisiond'
 vi.mock('./provisiond', () => ({ readProvisiond: vi.fn() }))
 
 describe('listDevices', () => {
-  it('maps every device and keeps the invite and account labels', async () => {
+  it('maps every device and keeps the account labels', async () => {
     vi.mocked(readProvisiond).mockResolvedValue(devicesFixture)
 
     expect(await listDevices()).toEqual({
@@ -46,10 +46,7 @@ describe('listDevices', () => {
           accessCount: 1,
         },
       ],
-      labels: {
-        invites: { '65f1a2b3c4d5e6f7a8b9c0d1': 'Família' },
-        accounts: { '6759b1c2e4a8f3d2c1b0a999': 'otavio' },
-      },
+      labels: { '6759b1c2e4a8f3d2c1b0a999': 'otavio' },
     })
     expect(readProvisiond).toHaveBeenCalledWith('/admin/devices')
   })

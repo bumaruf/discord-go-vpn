@@ -1,16 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  adminPassword,
-  adminPasswordHash,
-  adminUsername,
   liveSecret,
   mongodbDb,
   mongodbUri,
   monthlyQuotaGb,
   panelSecret,
   provisiondBaseUrl,
-  provisiondFingerprint,
-  provisiondLeaseUrl,
   serverName,
   wireguardPort,
 } from './env'
@@ -20,13 +15,8 @@ afterEach(() => {
 })
 
 describe.each([
-  ['ADMIN_USERNAME', adminUsername],
-  ['ADMIN_PASSWORD_HASH', adminPasswordHash],
-  ['ADMIN_PASSWORD', adminPassword],
   ['MONGODB_URI', mongodbUri],
   ['PROVISIOND_URL', provisiondBaseUrl],
-  ['PROVISIOND_LEASE_URL', provisiondLeaseUrl],
-  ['PROVISIOND_FINGERPRINT', provisiondFingerprint],
   ['VPN_PANEL_SECRET', panelSecret],
   ['VPN_LIVE_SECRET', liveSecret],
 ])('%s', (name, read) => {

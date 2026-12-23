@@ -15,7 +15,6 @@ vi.mock('@/auth', async () => {
   class TooManyLoginCodes extends AuthError {}
   class NotAnAdmin extends AuthError {}
   class ServerUnavailable extends AuthError {}
-  class TooManyLoginAttempts extends AuthError {}
   return {
     signIn,
     WrongLoginCode,
@@ -23,7 +22,6 @@ vi.mock('@/auth', async () => {
     LoginExpired,
     NotAnAdmin,
     ServerUnavailable,
-    TooManyLoginAttempts,
   }
 })
 
