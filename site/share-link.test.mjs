@@ -84,6 +84,21 @@ test('a file of another size is thrown away', async () => {
   }
 })
 
+test('an app that sends more than was written is cut off', async () => {
+  const { sink, writes } = slowSink()
+  const d = new share.Download({ size: 1000 * MB, sink, tell: () => {} })
+  for (let i = 0; i < 10; i++) d.chunk(new ArrayBuffer(5 * MB))
+  writes[0].resolve()
+  assert.equal(await d.finished, 'broken')
+})
+
+test('a name can’t hide its real ending', () => {
+  const read = (name) => share.readMessage(JSON.stringify({ type: 'file', name, size: 1 })).name
+  assert.equal(read('fatura\u202efdp.exe'), 'faturafdp.exe')
+  assert.equal(read('foto 👨‍👩‍👧.png'), 'foto 👨‍👩‍👧.png')
+  assert.equal(read('\u202e'), 'arquivo')
+})
+
 test('a full disk stops the download', async () => {
   const { sink, writes, calls } = slowSink()
   const d = new share.Download({ size: 5 * MB, sink, tell: () => {} })

@@ -42,6 +42,12 @@ export const say = {
   stop: (reason, browser) => ({ type: 'stop', browser, reason }),
 }
 
+/**
+ * The name without what hides its real ending: control characters, and those that turn the direction
+ * of the text, with which "fatura<turn>fdp.exe" reads as "faturaexe.pdf".
+ */
+const plainName = (name) => name.replace(/[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, '') || 'arquivo'
+
 const isSize = (n) => Number.isSafeInteger(n) && n >= 0
 const known = {
   file: ({ name, size, files = 1 }) => typeof name === 'string' && name !== '' && isSize(size) && isSize(files) && files > 0,
@@ -53,7 +59,8 @@ const known = {
 export function readMessage(text) {
   try {
     const message = JSON.parse(text)
-    return Object.hasOwn(known, message?.type) && known[message.type](message) ? message : null
+    if (!Object.hasOwn(known, message?.type) || !known[message.type](message)) return null
+    return message.type === 'file' ? { ...message, name: plainName(message.name) } : message
   } catch {
     return null
   }
@@ -63,6 +70,10 @@ export function readMessage(text) {
 export const memoryLimit = 500 * 1024 * 1024
 
 const block = 4 * 1024 * 1024
+
+// The app sends at most 16 MiB (internal/sharelink) the page hasn't written; one that sends more
+// would fill the memory of whoever downloads.
+const maxPending = 32 * 1024 * 1024
 
 /**
  * Takes the file in as it comes and writes it in blocks. sink is { write(blob), close(), abort() };
@@ -103,7 +114,7 @@ export class Download {
     this.#pending.push(data)
     this.#pendingBytes += data.byteLength
     this.#received += data.byteLength
-    if (this.#received > this.#size) this.stop('broken')
+    if (this.#received > this.#size || this.#pendingBytes > maxPending) this.stop('broken')
     else if (this.#pendingBytes >= block) this.#write()
   }
 
