@@ -121,8 +121,11 @@ func TestAPageThatWritesSlowlyHoldsOnlyTheWindow(t *testing.T) {
 	p := s.visit(t, browser)
 	p.hear(t, msgFile)
 	p.say(t, message{Type: msgStart})
-	if r := s.result(t); r.Outcome != OutcomeDropped {
-		t.Errorf("result = %+v, want the stalled download dropped", r)
+	if r := s.result(t); r.Outcome != OutcomeStalled {
+		t.Errorf("result = %+v, want the download ended as stalled", r)
+	}
+	if stop := p.hear(t, msgStop); stop.Reason != stopStalled {
+		t.Errorf("the page was told %+v", stop)
 	}
 	<-p.closed
 	var held int
@@ -131,6 +134,72 @@ func TestAPageThatWritesSlowlyHoldsOnlyTheWindow(t *testing.T) {
 	}
 	if held != window {
 		t.Errorf("the page holds %d bytes without having written one, want %d", held, window)
+	}
+}
+
+// Acks that hardly move the download don't keep it, and the link then takes another visit.
+func TestADownloadThatBarelyMovesFreesTheLink(t *testing.T) {
+	app, browser, other := lan(t)
+	path, sum := writeFile(t, window+4<<20)
+	s := startShare(t, app, path, func(l *Link) { l.limits.stall = 2 * time.Second })
+	p := s.visit(t, browser)
+	p.hear(t, msgFile)
+	p.say(t, message{Type: msgStart})
+	<-p.chunks
+	acks := time.NewTicker(100 * time.Millisecond)
+	defer acks.Stop()
+	for acked, ended := int64(1), false; !ended; acked++ {
+		select {
+		case r := <-s.ended:
+			if r.Outcome != OutcomeStalled {
+				t.Errorf("result = %+v", r)
+			}
+			ended = true
+		case <-acks.C:
+			_ = say(p.dc, message{Type: msgAck, Bytes: acked})
+		case <-time.After(15 * time.Second):
+			t.Fatal("the download never ended")
+		}
+		if acked > 100 {
+			t.Fatal("the download went on after 10 seconds")
+		}
+	}
+	if stop := p.hear(t, msgStop); stop.Reason != stopStalled {
+		t.Errorf("the page was told %+v", stop)
+	}
+	next := s.visit(t, other)
+	next.hear(t, msgFile)
+	next.say(t, message{Type: msgStart})
+	if got := next.download(t, window+4<<20); got != sum {
+		t.Errorf("hash = %s, want %s", got, sum)
+	}
+}
+
+func TestAPageThatNeverSaysDoneEnds(t *testing.T) {
+	app, browser, _ := lan(t)
+	path, _ := writeFile(t, 100)
+	s := startShare(t, app, path, func(l *Link) { l.limits.stall = 2 * time.Second })
+	p := s.visit(t, browser)
+	p.hear(t, msgFile)
+	p.say(t, message{Type: msgStart})
+	p.hear(t, msgEnd)
+	p.say(t, message{Type: msgAck, Bytes: 100})
+	if r := s.result(t); r.Outcome != OutcomeStalled {
+		t.Errorf("result = %+v", r)
+	}
+}
+
+// Whoever is only reading the name may take as long as they want: nobody waits for them.
+func TestWaitingToClickHasNoLimit(t *testing.T) {
+	app, browser, _ := lan(t)
+	path, sum := writeFile(t, 100)
+	s := startShare(t, app, path, func(l *Link) { l.limits.stall = 200 * time.Millisecond })
+	p := s.visit(t, browser)
+	p.hear(t, msgFile)
+	time.Sleep(time.Second)
+	p.say(t, message{Type: msgStart})
+	if got := p.download(t, 100); got != sum {
+		t.Errorf("hash = %s, want %s", got, sum)
 	}
 }
 

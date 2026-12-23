@@ -20,6 +20,11 @@ const outcomes: Record<ShareOutcome, { title: string; text: string; report: stri
     text: 'A pessoa pode abrir o link de novo. O download recomeça do início.',
     report: 'a conexão caiu',
   },
+  stalled: {
+    title: 'O download quase não avançava',
+    text: 'Quase nada chegou à outra pessoa por alguns minutos, e o Shade parou o envio. O link continua valendo, e ela pode tentar de novo.',
+    report: 'o download quase não avançava',
+  },
   file_changed: {
     title: 'O arquivo mudou',
     text: 'Ele não é mais o mesmo neste PC. Encerre este link e gere outro.',

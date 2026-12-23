@@ -36,6 +36,12 @@ it('reports a visit that never connected', () => {
   expect(report).not.toContain('Velocidade')
 })
 
+it('says that a download barely moved and that the link still works', () => {
+  const stalled: ShareResult = { ...done, outcome: 'stalled', bytes: 2 * MB, seconds: 400 }
+  expect(resultText(stalled, link)).toContain('O link continua valendo')
+  expect(shareReport(link, stalled, 'v2.0.0')).toContain('Resultado: o download quase não avançava\nTamanho: 100 MB\nEnviado: 2,00 MB')
+})
+
 it('says until when a link works', () => {
   const now = new Date('2026-12-22T18:00:00')
   expect(validUntil('2026-12-22T23:10:00', now)).toBe('hoje às 23:10')

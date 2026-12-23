@@ -31,6 +31,10 @@
     "type": "stop",
     "reason": "cancelled"
   },
+  "stalled": {
+    "type": "stop",
+    "reason": "stalled"
+  },
   "page_stop": {
     "type": "stop",
     "browser": "Firefox 146, Linux",
