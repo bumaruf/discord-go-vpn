@@ -65,10 +65,10 @@ The client has no terminal screen: one executable is the window and, through `se
 ## Panel
 
 - **The panel never connects to Mongo.** Pages and Server Actions use the repositories in `panel/lib/` (`invites.ts`, `devices.ts`, `usage.ts`, `audit.ts`), which call provisiond's panel data routes through `readProvisiond`/`writeProvisiond` (`lib/provisiond.ts`, `Bearer VPN_PANEL_SECRET`). provisiond holds the only pool of Atlas connections: a Worker can't keep one between requests, and a Durable Object doesn't run near the cluster (sa-east-1). Only the Node scripts (`npm run setup`, `merge-devices`) use the driver. `server/Dockerfile` bundles `scripts/setup.ts` with esbuild for `server/deploy.sh`, which runs it on the VPS at every deploy: it and what it imports must stay plain Node, and the files it imports are listed in the Dockerfile.
-- Failed logins are counted per address in the `LOGIN_ATTEMPTS` Workers KV namespace, failing open.
+- Failed logins are counted per address (per `/64` for IPv6) in the `LOGIN_ATTEMPTS` Workers KV namespace, failing open.
 - `lib/env.ts` is the only reader of `process.env` outside tests: an empty value counts as unset. OpenNext copies the Worker's env into `process.env` once per isolate, so a changed secret may need a code deploy to show up.
 - Nothing in the Worker may load a native `.node` module (hence argon2 from `@noble/hashes`). `cloudflare-env.d.ts` is generated from `wrangler.jsonc` (gitignored); `typecheck` and `build` generate it first.
-- Admin API routes, Server Actions and the dashboard layout check `requireAdmin()`.
+- Admin API routes and Server Actions check `requireAdmin()`, and every page under `/dashboard` calls `requireAdminPage()`: moving between pages doesn't render the layout again.
 - Styling is Tailwind v4 with shadcn/ui (dark only): theme tokens in `app/globals.css`, shadcn components in `components/ui` (`npx shadcn add <name>`). A test fake used by more than one test is `lib/fake-*.ts`.
 
 ## provisiond
