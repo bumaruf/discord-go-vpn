@@ -11,11 +11,13 @@
 //	appdriver rooms
 //	appdriver open
 //	appdriver discord
+//	appdriver open-discord
 //	appdriver saved-token
 //
 // login types KEY only if the app asks for one, then each line of its input as the email's code,
 // until one signs in or the login is over; -service waits for the service first, which may hold a
-// v1 token. open stays open until killed, as the window does. rooms prints one line per member of
+// v1 token. open stays open until killed, as the window does, and open-discord
+// too, after what discord does. rooms prints one line per member of
 // each room: room id, nickname, status.
 //
 // It reads and saves the account where the app does, under XDG_CONFIG_HOME, and reaches the
@@ -48,7 +50,7 @@ func (noWindow) Emit(string, any) {}
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: appdriver login|logout|rename|create-room|join-room|room-on|room-off|rooms|open|discord|saved-token ...")
+		fmt.Fprintln(os.Stderr, "usage: appdriver login|logout|rename|create-room|join-room|room-on|room-off|rooms|open|discord|open-discord|saved-token ...")
 		os.Exit(2)
 	}
 	app := desktop.New(noWindow{}, nil)
@@ -102,6 +104,11 @@ func run(app *desktop.App, cmd string, args []string) error {
 		select {}
 	case "discord":
 		return discord(app)
+	case "open-discord":
+		if err := discord(app); err != nil {
+			return err
+		}
+		select {}
 	case "saved-token":
 		if err := greet(app); err != nil {
 			return err

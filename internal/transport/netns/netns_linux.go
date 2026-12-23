@@ -150,6 +150,12 @@ func (n *Namespace) Traffic() (wg.Traffic, error) {
 	return wg.ParseTraffic(uapi), nil
 }
 
+// Empty reports whether no process, Discord or what it opened, runs in the namespace.
+func (n *Namespace) Empty() bool {
+	out, err := exec.Command("ip", "netns", "pids", n.name).Output()
+	return err == nil && len(bytes.TrimSpace(out)) == 0
+}
+
 // Open restarts the client inside the namespace and fails if it exits within
 // startupGrace.
 func (n *Namespace) Open(discordPath string) (string, error) {

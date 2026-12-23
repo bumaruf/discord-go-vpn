@@ -55,7 +55,14 @@ func (a *roomsAPI) Events(ctx context.Context, _ func(string, []byte)) error {
 	return ctx.Err()
 }
 
-type roomsIface struct{ down chan struct{} }
+type roomsIface struct {
+	down    chan struct{}
+	packets *atomic.Uint64
+}
+
+func newRoomsIface() roomsIface {
+	return roomsIface{down: make(chan struct{}), packets: &atomic.Uint64{}}
+}
 
 func (i roomsIface) Apply(rooms.Config) error               { return nil }
 func (i roomsIface) Closed() <-chan struct{}                { return i.down }
@@ -65,6 +72,7 @@ func (i roomsIface) Heard() map[netip.Addr]rooms.Heard      { return nil }
 func (i roomsIface) Handshakes() map[string]rooms.Handshake { return nil }
 func (i roomsIface) SetDirectory(rooms.Directory)           {}
 func (i roomsIface) ListenPort() int                        { return 0 }
+func (i roomsIface) Packets() uint64                        { return i.packets.Load() }
 
 func nextRooms(t *testing.T, conn *control.Conn, want roomsupervisor.State) control.RoomsStatus {
 	t.Helper()
@@ -100,7 +108,7 @@ func TestServiceHoldsTheRoomInterface(t *testing.T) {
 				api.session = session
 				return api
 			},
-			OpenRooms: func() (roomsupervisor.Interface, error) { return roomsIface{down: make(chan struct{})}, nil },
+			OpenRooms: func() (roomsupervisor.Interface, error) { return newRoomsIface(), nil },
 		})
 	}()
 
@@ -144,7 +152,7 @@ func TestServiceTurnsRoomsOffWithoutTakingTheInterfaceDown(t *testing.T) {
 			RoomsAPI: func(string, string) roomsupervisor.API { return api },
 			OpenRooms: func() (roomsupervisor.Interface, error) {
 				opened.Add(1)
-				return roomsIface{down: make(chan struct{})}, nil
+				return newRoomsIface(), nil
 			},
 		})
 	}()
@@ -192,7 +200,7 @@ func TestRoomsAskedForAtOnceLeaveOneInterface(t *testing.T) {
 		RoomsAPI: func(string, string) roomsupervisor.API { return &roomsAPI{} },
 		OpenRooms: func() (roomsupervisor.Interface, error) {
 			open.Add(1)
-			return countedIface{roomsIface{down: make(chan struct{})}, &open}, nil
+			return countedIface{newRoomsIface(), &open}, nil
 		},
 	}}
 	var asks sync.WaitGroup

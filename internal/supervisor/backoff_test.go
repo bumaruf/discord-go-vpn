@@ -278,7 +278,6 @@ func TestRunFallbackHandsDiscordBackToNormalNetwork(t *testing.T) {
 		"wait 3s", "wait 6s",
 		"restart-discord "+discordPath, "wait 12s",
 		"wait 24s",
-		"restart-discord "+discordPath,
 	)
 	wantTunneled := []bool{true, true, false, false}
 	for i, w := range h.waits {
@@ -299,7 +298,6 @@ func TestRunFallbackRetriesHandBackAfterRestartFails(t *testing.T) {
 		"wait 3s", "wait 6s",
 		"restart-discord "+discordPath, "wait 12s",
 		"restart-discord "+discordPath, "wait 24s",
-		"restart-discord "+discordPath,
 	)
 	wantTunneled := []bool{true, true, true, false}
 	for i, w := range h.waits {
@@ -307,6 +305,48 @@ func TestRunFallbackRetriesHandBackAfterRestartFails(t *testing.T) {
 			t.Errorf("wait %d: DiscordTunneled = %v, want %v", i, w.status.DiscordTunneled, wantTunneled[i])
 		}
 	}
+}
+
+func TestRunEndingReopensOnlyADiscordThatIsNotOutside(t *testing.T) {
+	for name, tc := range map[string]struct {
+		steps []step
+		want  int
+	}{
+		"never in a tunnel":            {[]step{fail, fail, fail}, 0},
+		"before giving up":             {[]step{fail, fail}, 1},
+		"closed by a tunnel it missed": {[]step{{openErr: errConnect, drop: true}, fail, fail, fail}, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, Options{DiscordPath: discordPath}, tc.steps...)
+			h.run()
+			got := 0
+			for _, e := range h.events {
+				if e == "restart-discord "+discordPath {
+					got++
+				}
+			}
+			if got != tc.want {
+				t.Errorf("%d restarts in %q, want %d", got, h.events, tc.want)
+			}
+		})
+	}
+}
+
+func TestRunKeepsClosedADiscordThePersonQuit(t *testing.T) {
+	h := newHarness(t, Options{DiscordClosed: true}, fail, step{})
+	h.run()
+	h.wantEvents("wait 3s", "start#1", "close#1", "restart-discord ")
+
+	h = newHarness(t, Options{}, step{drop: true})
+	h.sup.opts.Leave = func(bool) bool { h.sup.LeaveClosed(); return true }
+	h.run()
+	h.wantEvents("start#1", "open-discord#1 ", "close#1")
+}
+
+func TestRunLeavesAfterADropWhenAsked(t *testing.T) {
+	h := newHarness(t, Options{Leave: func(bool) bool { return true }}, step{drop: true}, step{})
+	h.run()
+	h.wantEvents("start#1", "open-discord#1 ", "close#1", "restart-discord ")
 }
 
 func TestRunReconnectAfterFallbackTunnelsDiscordAgain(t *testing.T) {

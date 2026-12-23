@@ -167,6 +167,8 @@ export const api = {
   /** The screen the window showed before reopening in a new version, or empty. */
   reopenedScreen: (): Promise<string> => core('ReopenedScreen'),
   setScreen: (screen: string): Promise<void> => core('SetScreen', screen),
+  /** While the page holds something not to lose, the window doesn't reopen in a new version. */
+  setEditing: (editing: boolean): Promise<void> => core('SetEditing', editing),
   /** A pasted room link (or the invitation text around it) opens like a clicked one. */
   openLink: (text: string): Promise<boolean> => core('OpenLink', text),
   networkUp: (): Promise<void> => core('NetworkUp'),

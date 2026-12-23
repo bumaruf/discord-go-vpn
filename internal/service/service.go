@@ -35,8 +35,8 @@ type Options struct {
 	// Socket, on Linux, defaults to the unit's RuntimeDirectory, else
 	// control.SocketPath.
 	Socket string
-	// InstallUpdate is update.Install; nil never updates.
-	InstallUpdate func(context.Context, update.Channel, update.Progress) (*update.Installed, error)
+	// Updates brings newer releases; nil never updates.
+	Updates Updates
 
 	// As in supervisor.Options; nil keeps the real ones.
 	NewTransport   func(mode routing.Mode, report transport.Reporter) (transport.Transport, error)
@@ -71,6 +71,10 @@ type Service struct {
 	done    chan struct{}      // closed when it has ended
 	sup     *supervisor.Supervisor
 	restart *update.Installed
+	passes  int // invite passes being asked for
+	updates updating
+	// wake has keepUpdated look at updates now.
+	wake chan struct{}
 
 	// changingRooms lets one request at a time end a room interface and start another, or two
 	// clients at once would leave one running that nobody can stop. It is taken before mu.
@@ -89,21 +93,28 @@ type client struct {
 	out  chan control.Event
 }
 
-// Run serves until ctx ends or a start installs a newer release, which it
-// returns for the caller to relaunch once the tunnel is down.
+// Run serves until ctx ends or it installs a newer release, which it returns for the caller to
+// relaunch once the tunnel is down.
 func Run(ctx context.Context, opts Options) (*update.Installed, error) {
 	ln, gate, err := listen(&opts)
 	if err != nil {
 		return nil, err
 	}
+	return newService(ctx, opts, gate).run(ln), nil
+}
 
-	s := &Service{
-		opts: opts, gate: gate, ctx: ctx, quit: make(chan struct{}),
+func newService(ctx context.Context, opts Options, gate gate) *Service {
+	return &Service{
+		opts: opts, gate: gate, ctx: ctx, quit: make(chan struct{}), wake: make(chan struct{}, 1),
 		clients: map[*client]struct{}{}, phase: control.PhaseIdle,
 	}
+}
+
+func (s *Service) run(ln net.Listener) *update.Installed {
+	go s.keepUpdated()
 	go func() {
 		select {
-		case <-ctx.Done():
+		case <-s.ctx.Done():
 		case <-s.quit:
 		}
 		_ = ln.Close()
@@ -114,7 +125,7 @@ func Run(ctx context.Context, opts Options) (*update.Installed, error) {
 		if err != nil {
 			break
 		}
-		if !gate.acceptable(c) {
+		if !s.gate.acceptable(c) {
 			_ = c.Close()
 			continue
 		}
@@ -123,8 +134,10 @@ func Run(ctx context.Context, opts Options) (*update.Installed, error) {
 
 	s.disconnect()
 	s.roomsDown()
-	gate.cleanup()
-	return s.restart, nil
+	s.gate.cleanup()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.restart
 }
 
 // gate is the platform's half of the control channel.
@@ -144,7 +157,9 @@ func (s *Service) serve(conn *control.Conn) {
 		cl.out <- ev
 	}
 	s.clients[cl] = struct{}{}
+	s.updates.clientConnected()
 	s.mu.Unlock()
+	s.reconsiderUpdate()
 
 	go func() {
 		for ev := range cl.out {
@@ -237,6 +252,14 @@ func (s *Service) handle(cl *client, req control.Request) {
 const passTimeout = 10 * time.Second
 
 func (s *Service) invitePass(cl *client, email string) {
+	s.mu.Lock()
+	s.passes++
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.passes--
+		s.mu.Unlock()
+	}()
 	ctx, cancel := context.WithTimeout(s.ctx, passTimeout)
 	defer cancel()
 	answer := &control.InvitePass{Email: email}
@@ -259,19 +282,27 @@ func (s *Service) invitePass(cl *client, email string) {
 	}
 }
 
-// setUpdateChannel only saves the choice: the next start from idle updates.
+// setUpdateChannel only saves the choice: the next look is for the new channel.
 func (s *Service) setUpdateChannel(channel update.Channel) {
 	s.announcing.Lock()
 	defer s.announcing.Unlock()
+	before := update.SavedChannel()
 	err := update.SaveChannel(update.ParseChannel(string(channel)))
+	saved := update.SavedChannel()
+	if saved != before {
+		s.mu.Lock()
+		s.updates.channelChanged()
+		s.mu.Unlock()
+	}
 	s.broadcast(control.Event{UpdateChannel: &control.UpdateChannel{
-		Channel: update.SavedChannel(), Error: errtext.Translate(err),
+		Channel: saved, Error: errtext.Translate(err),
 	}})
 }
 
 func (s *Service) connect(env map[string]string, account *control.AccountSession) {
 	s.mu.Lock()
-	if s.phase != control.PhaseIdle {
+	// A service leaving for an update takes nothing on: the window asks the next one.
+	if s.phase != control.PhaseIdle || s.restart != nil {
 		s.mu.Unlock()
 		return
 	}
@@ -285,23 +316,19 @@ func (s *Service) connect(env map[string]string, account *control.AccountSession
 	s.broadcastHello(control.PhaseStarting)
 	go func() {
 		defer close(done)
-		s.run(ctx, account.Provisioning())
+		s.tunnel(ctx, account.Provisioning())
 		s.mu.Lock()
 		s.phase, s.sup, s.cancel = control.PhaseIdle, nil, nil
 		s.session, s.status = nil, nil
 		s.mu.Unlock()
 		s.broadcastHello(control.PhaseIdle)
+		s.reconsiderUpdate()
 	}()
 }
 
-// run is one start: the update, the access, then the tunnel until ctx ends.
-func (s *Service) run(ctx context.Context, account profile.Provisioning) {
-	if installed := s.checkUpdate(ctx); installed != nil {
-		s.endStart(&control.Session{Restart: installed.Version})
-		s.mu.Lock()
-		s.restart = installed
-		s.mu.Unlock()
-		s.stopServing.Do(func() { close(s.quit) })
+// tunnel is one start: the update, the access, then the tunnel until ctx ends.
+func (s *Service) tunnel(ctx context.Context, account profile.Provisioning) {
+	if s.updateFirst(ctx) {
 		return
 	}
 	source, err := openAccess(account)
@@ -323,6 +350,8 @@ func (s *Service) run(ctx context.Context, account profile.Provisioning) {
 		Source:         source,
 		NewTransport:   s.opts.NewTransport,
 		RestartDiscord: s.opts.RestartDiscord,
+		DiscordClosed:  tookDiscordClosed(),
+		Leave:          func(closed bool) bool { return s.installUpdate(tunnelDropped, closed) },
 	})
 	s.mu.Lock()
 	s.sup, s.phase = sup, control.PhaseRunning
@@ -343,6 +372,9 @@ func (s *Service) run(ctx context.Context, account profile.Provisioning) {
 			s.status = &status
 			s.mu.Unlock()
 			s.broadcast(control.Event{Status: &status})
+			if st.HandedBack() {
+				s.reconsiderUpdate()
+			}
 		}
 	}()
 	readings, stopReadings := context.WithCancel(ctx)
@@ -363,19 +395,6 @@ func (s *Service) run(ctx context.Context, account profile.Provisioning) {
 	sup.Run(ctx)
 	stopReadings()
 	<-forwarded
-}
-
-// checkUpdate installs a newer release before the tunnel exists, so updating never
-// drops a call; a failure only means running this version.
-func (s *Service) checkUpdate(ctx context.Context) *update.Installed {
-	if s.opts.InstallUpdate == nil {
-		return nil
-	}
-	installed, err := s.opts.InstallUpdate(ctx, update.SavedChannel(), nil)
-	if err != nil {
-		return nil
-	}
-	return installed
 }
 
 func (s *Service) endStart(sess *control.Session) {

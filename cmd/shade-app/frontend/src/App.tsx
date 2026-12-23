@@ -12,6 +12,7 @@ import { Home } from './screens/Home'
 import { Login } from './screens/Login'
 import { Rooms } from './screens/Rooms'
 import { Settings } from './screens/Settings'
+import { watchEditing } from './editing'
 import { restoredScreen, sectionOf } from './screen'
 import { useAppState, useRooms } from './store'
 import { useShareLink } from './useShareLink'
@@ -50,6 +51,8 @@ function Screens() {
   useEffect(() => {
     api.reopenedScreen().then((saved) => saved && setScreen(restoredScreen(saved)))
   }, [])
+
+  useEffect(() => watchEditing(api.setEditing), [])
 
   // A reopened window comes back on the room too, which the rooms screen names only once picked.
   const shown = screen.name === 'rooms' && lastRoom ? JSON.stringify({ name: 'room', id: lastRoom.id }) : JSON.stringify(screen)

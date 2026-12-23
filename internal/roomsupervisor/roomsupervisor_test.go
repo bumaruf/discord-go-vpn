@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -153,6 +154,7 @@ type fakeIface struct {
 	// mute makes the members with a session leave the probes unanswered.
 	mute     bool
 	answered map[netip.Addr]rooms.Heard
+	packets  atomic.Uint64
 }
 
 func (i *fakeIface) Probe(from netip.Addr, p rooms.Probe) {
@@ -179,6 +181,7 @@ func (i *fakeIface) Handshakes() map[string]rooms.Handshake {
 	return maps.Clone(i.handshakes)
 }
 func (i *fakeIface) ListenPort() int { return 41000 }
+func (i *fakeIface) Packets() uint64 { return i.packets.Load() }
 func (i *fakeIface) SetDirectory(d rooms.Directory) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
@@ -313,6 +316,17 @@ func (h *harness) waitStatus(t *testing.T, ok func(Status) bool) Status {
 			t.Fatalf("status never came; last %+v", h.sup.current())
 		}
 	}
+}
+
+func TestPacketsAddUpAcrossInterfaces(t *testing.T) {
+	h := start(t, newFakeAPI())
+	h.waitState(t, StateConnected)
+	first := <-h.ifaces
+	first.packets.Store(5)
+	close(first.down)
+	second := <-h.ifaces
+	second.packets.Store(2)
+	waitFor(t, func() bool { return h.sup.Packets() == 7 })
 }
 
 func TestConnectsRenewsOnRoomChangeAndClosesOnStop(t *testing.T) {

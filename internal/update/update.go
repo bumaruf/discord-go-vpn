@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync"
 	"time"
 
 	"golang.org/x/mod/semver"
@@ -34,13 +35,12 @@ const (
 	betaManifest   = "/download/beta/"
 )
 
-// relaunchedEnv marks the process Relaunch started, so a release whose binary still
-// reports the old version cannot loop.
-const relaunchedEnv = "VPN_UPDATE_RELAUNCHED"
-
 const (
-	checkTimeout    = 10 * time.Second
-	downloadTimeout = 5 * time.Minute
+	checkTimeout = 10 * time.Second
+	// downloadStall gives up on a download that stopped, and downloadTimeout on one that
+	// trickles: a slow connection still gets the release.
+	downloadStall   = time.Minute
+	downloadTimeout = time.Hour
 	maxManifestSize = 64 << 10
 	tempPattern     = ".discord-go-vpn-update-*"
 )
@@ -70,55 +70,105 @@ type Installed struct {
 	exe     string
 }
 
-// Install writes channel's newer release over the running executable; the caller then
-// runs it with Relaunch or, on Windows, exits for the SCM to start it. Without a
-// newer release, in a dev build, or in the process a relaunch started, it returns
-// nil. progress may be nil.
-func Install(ctx context.Context, channel Channel, progress Progress) (*Installed, error) {
-	if os.Getenv(relaunchedEnv) != "" {
-		_ = os.Unsetenv(relaunchedEnv)
-		return nil, nil
-	}
-	u := updater{
+// Updater brings this build's newer releases in two steps, so the download can come long before
+// the moment to change the executable. Its methods take turns.
+type Updater struct {
+	build updater
+	exe   string
+	// exeErr is why the running executable is unknown, if so.
+	exeErr error
+
+	mu      sync.Mutex
+	waiting *downloaded
+}
+
+// downloaded is a release beside the executable, checked against its signed manifest.
+type downloaded struct {
+	version, path string
+	asset         Asset
+}
+
+// New updates the running executable. It resolves it now: once replaced, Linux names the
+// running file as deleted.
+func New() *Updater {
+	exe, err := executable()
+	return &Updater{exe: exe, exeErr: err, build: updater{
 		client:      http.DefaultClient,
 		releasesURL: releasesURL,
 		version:     Version,
 		publicKey:   publicKey,
 		platform:    Platform(runtime.GOOS, runtime.GOARCH),
-		channel:     channel,
-	}
-	if !u.enabled() {
-		return nil, nil
-	}
-
-	exe, err := executable()
-	if err != nil {
-		return nil, err
-	}
-	return u.installOver(ctx, exe, progress)
+	}}
 }
 
-// installOver writes the release's asset for u.platform over exe, under exe's own name
-// whatever the asset is called: an install under an old name updates in place (docs/legacy.md).
-func (u updater) installOver(ctx context.Context, exe string, progress Progress) (*Installed, error) {
-	removeLeftovers(exe)
+// Download leaves channel's newest release beside the executable for Install, and returns its
+// version, or empty without a newer one or in a dev build. One already waiting there stays,
+// also after an error. progress may be nil.
+func (up *Updater) Download(ctx context.Context, channel Channel, progress Progress) (string, error) {
+	if !up.build.enabled() {
+		return "", nil
+	}
+	if up.exeErr != nil {
+		return "", up.exeErr
+	}
+	up.mu.Lock()
+	defer up.mu.Unlock()
+	u := up.build
+	u.channel = channel
+	removeLeftovers(up.exe, up.waiting)
 
 	m, asset, err := u.check(ctx)
-	if err != nil || asset == nil {
-		return nil, err
+	if err != nil {
+		return "", err
+	}
+	if asset != nil && installedBefore(up.exe, *asset, time.Now()) {
+		asset = nil
+	}
+	if asset == nil {
+		up.discard()
+		return "", nil
+	}
+	if w := up.waiting; w != nil && w.asset.SHA256 == asset.SHA256 {
+		if _, err := os.Stat(w.path); err == nil {
+			return w.version, nil
+		}
 	}
 	if progress != nil {
 		progress(m.Version, 0, asset.Size)
 	}
-	downloaded, err := u.download(ctx, m.Version, *asset, filepath.Dir(exe), progress)
+	path, err := u.download(ctx, m.Version, *asset, filepath.Dir(up.exe), progress)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	if err := replace(exe, downloaded); err != nil {
-		_ = os.Remove(downloaded)
-		return nil, fmt.Errorf("não consegui substituir %s: %w", exe, err)
+	up.discard()
+	up.waiting = &downloaded{version: m.Version, path: path, asset: *asset}
+	return m.Version, nil
+}
+
+func (up *Updater) discard() {
+	if up.waiting != nil {
+		_ = os.Remove(up.waiting.path)
+		up.waiting = nil
 	}
-	return &Installed{Version: m.Version, exe: exe}, nil
+}
+
+// Install puts the downloaded release over the executable, under the executable's own name
+// whatever the asset is called: an install under an old name updates in place (docs/legacy.md).
+// The caller then runs it with Relaunch or, on Windows, exits for the SCM to start it. Without
+// one downloaded it returns nil; one it couldn't put in place keeps waiting.
+func (up *Updater) Install() (*Installed, error) {
+	up.mu.Lock()
+	defer up.mu.Unlock()
+	w := up.waiting
+	if w == nil {
+		return nil, nil
+	}
+	if err := replace(up.exe, w.path); err != nil {
+		return nil, fmt.Errorf("não consegui substituir %s: %w", up.exe, err)
+	}
+	up.waiting = nil
+	rememberInstall(w.asset, time.Now())
+	return &Installed{Version: w.version, exe: up.exe}, nil
 }
 
 // Enabled reports whether this build looks for updates at all.
@@ -221,6 +271,8 @@ func (u updater) get(ctx context.Context, url string) (*http.Response, error) {
 func (u updater) download(ctx context.Context, version string, asset Asset, dir string, progress Progress) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, downloadTimeout)
 	defer cancel()
+	stalled := time.AfterFunc(downloadStall, cancel)
+	defer stalled.Stop()
 
 	resp, err := u.get(ctx, u.releasesURL+"/download/"+version+"/"+asset.Name)
 	if err != nil {
@@ -233,13 +285,15 @@ func (u updater) download(ctx context.Context, version string, asset Asset, dir 
 		return "", fmt.Errorf("não consegui gravar a atualização em %s: %w", dir, err)
 	}
 	hash := sha256.New()
-	body := io.LimitReader(resp.Body, asset.Size+1)
-	if progress != nil {
-		body = &progressReader{r: body, report: func(done int64) { progress(version, done, asset.Size) }}
-	}
+	body := &progressReader{r: io.LimitReader(resp.Body, asset.Size+1), report: func(done int64) {
+		stalled.Reset(downloadStall)
+		if progress != nil {
+			progress(version, done, asset.Size)
+		}
+	}}
 	n, copyErr := io.Copy(io.MultiWriter(f, hash), body)
-	closeErr := f.Close()
-	err = errors.Join(copyErr, closeErr)
+	// It becomes the only executable there is: a power cut must not find it half written.
+	err = errors.Join(copyErr, f.Sync(), f.Close())
 	if err == nil && (n != asset.Size || hex.EncodeToString(hash.Sum(nil)) != asset.SHA256) {
 		err = errors.New("o arquivo baixado não confere com o manifesto assinado")
 	}
@@ -253,13 +307,15 @@ func (u updater) download(ctx context.Context, version string, asset Asset, dir 
 	return f.Name(), nil
 }
 
-// removeLeftovers deletes what an earlier update left beside exe: a download
-// interrupted before the rename and, on Windows, the replaced executable.
-func removeLeftovers(exe string) {
+// removeLeftovers deletes what an earlier update left beside exe, except the release still
+// waiting: a download interrupted before the rename and, on Windows, the replaced executables.
+func removeLeftovers(exe string, waiting *downloaded) {
 	removeOld(exe)
 	matches, _ := filepath.Glob(filepath.Join(filepath.Dir(exe), tempPattern))
 	for _, path := range matches {
-		_ = os.Remove(path)
+		if waiting == nil || path != waiting.path {
+			_ = os.Remove(path)
+		}
 	}
 }
 

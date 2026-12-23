@@ -9,6 +9,8 @@ type reopener struct{ sh *shell }
 
 func (r reopener) Visible() bool { return r.sh.window != nil && r.sh.window.IsVisible() }
 
+func (r reopener) Focused() bool { return r.sh.window != nil && r.sh.window.IsFocused() }
+
 func reopenArgs(hidden bool) []string {
 	if hidden {
 		return []string{window.HiddenFlag}

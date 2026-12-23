@@ -82,6 +82,8 @@ type App struct {
 	signingOut bool
 	// login is the one waiting for its code, and invitePass the service's last answer to it.
 	login *signin.Login
+	// loginEnds is when its code stops working.
+	loginEnds time.Time
 	// loginAsks counts StartLogin's and CancelLogin's calls: an answer one of them overtook is dropped.
 	loginAsks  int
 	invitePass *control.InvitePass
@@ -104,6 +106,8 @@ type App struct {
 	lentSession string
 	// roomChoices counts the changes to the account's room switches.
 	roomChoices int
+	// updatingUntil is how long the service that left for an update has to come back.
+	updatingUntil time.Time
 	// serviceStopped says the service is installed but not running.
 	serviceStopped bool
 	// tokenInUserConfig and tokenInService are State.SavedConnectionToken's two places.
@@ -113,9 +117,11 @@ type App struct {
 	// changed is closed, and replaced, at every publish.
 	changed chan struct{}
 	// screen is the one the window shows; reopenTried says this run already tried a reopen.
-	screen      string
+	screen string
+	// editing is SetEditing's.
+	editing     bool
 	reopenTried bool
-	// reopenPending is the service's version a reopen waits for the share link to go into.
+	// reopenPending is the version a reopen that waits goes into.
 	reopenPending string
 	// share is the open share link; shareLink is copied for each, and tests set its API.
 	share     *shareRun

@@ -15,8 +15,12 @@ import (
 )
 
 const (
-	serviceRetry = 3 * time.Second
-	replayWait   = time.Second
+	// updateRestart is how long a service updating itself takes to come back: Windows waits up to
+	// 30 s to start one that also failed just before.
+	updateRestart = time.Minute
+	serviceRetry  = 3 * time.Second
+	updatedRetry  = 500 * time.Millisecond
+	replayWait    = time.Second
 )
 
 // Room network states the frontend draws.
@@ -117,22 +121,31 @@ func (a *App) followService(ctx context.Context) {
 		stopped := a.registration != nil && a.registration.Stopped()
 		a.mu.Lock()
 		a.service = nil
-		a.serviceStopped = stopped && stoppedBefore
+		a.serviceStopped = stopped && stoppedBefore && !a.serviceUpdating()
 		stoppedBefore = stopped
 		a.network = Network{State: NetworkNoService}
+		retry := a.serviceRetry
+		if a.serviceUpdating() {
+			retry = min(retry, updatedRetry)
+		}
 		left := a.discord.LeftInTunnel || a.discord.Tunneled || a.discord.openingDiscord
 		a.discord = idleDiscord("")
-		a.discord.LeftInTunnel = left
+		// A service updating itself left with Discord out of the tunnel or closed.
+		a.discord.LeftInTunnel = left && !a.serviceUpdating()
 		a.connectSent, a.discordRestored = false, false
 		a.updateChannel = control.UpdateChannel{}
 		a.mu.Unlock()
 		a.publish()
 		select {
 		case <-ctx.Done():
-		case <-time.After(a.serviceRetry):
+		case <-time.After(retry):
 		}
 	}
 }
+
+// serviceUpdating says the service is gone only while it restarts into a newer release. Callers
+// hold mu.
+func (a *App) serviceUpdating() bool { return time.Now().Before(a.updatingUntil) }
 
 // RestartService starts the stopped service; the app finds it at its next retry.
 func (a *App) RestartService() error {
@@ -168,6 +181,7 @@ func (a *App) listen(conn *control.Conn) {
 				return
 			}
 			a.mu.Lock()
+			a.updatingUntil = time.Time{}
 			reason := ""
 			if ev.Hello.Phase == control.PhaseIdle && a.discord.idle() {
 				// Idle follows a failed start: keep why it failed, but not why a tunnel that
@@ -203,6 +217,8 @@ func (a *App) listen(conn *control.Conn) {
 				a.connectSent = false
 			} else if ev.Session.Restart == "" {
 				a.discord.Phase = control.PhaseRunning
+			} else {
+				a.updatingUntil = time.Now().Add(updateRestart)
 			}
 			a.mu.Unlock()
 		case ev.Rooms != nil:

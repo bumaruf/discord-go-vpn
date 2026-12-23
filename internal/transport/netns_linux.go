@@ -43,6 +43,8 @@ func (n *nsTransport) Traffic() (wg.Traffic, error) {
 	return n.ns.Traffic()
 }
 
+func (n *nsTransport) Empty() bool { return n.ns != nil && n.ns.Empty() }
+
 func (n *nsTransport) Open(discordPath string) (string, error) { return n.ns.Open(discordPath) }
 
 func (n *nsTransport) Close() {

@@ -64,6 +64,7 @@ type Interface interface {
 	Probe(from netip.Addr, p rooms.Probe)
 	Heard() map[netip.Addr]rooms.Heard
 	ListenPort() int
+	Packets() uint64
 	Closed() <-chan struct{}
 	Close()
 }
@@ -118,6 +119,9 @@ type Supervisor struct {
 
 	mu     sync.Mutex
 	status Status
+	// iface is the last one opened; packets, what those before it counted.
+	iface   Interface
+	packets uint64
 	// switchedOff is sorted, never nil and replaced whole, so it is shared without copying.
 	switchedOff []string
 	// selected wakes Run when the rooms turned off change.
@@ -172,6 +176,25 @@ func (s *Supervisor) SelectRooms(switchedOff []string) {
 	if changed {
 		wake(s.selected)
 	}
+}
+
+// Packets counts what passed between this PC and the rooms' members since New.
+func (s *Supervisor) Packets() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.iface == nil {
+		return s.packets
+	}
+	return s.packets + s.iface.Packets()
+}
+
+func (s *Supervisor) countOn(iface Interface) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.iface != nil {
+		s.packets += s.iface.Packets()
+	}
+	s.iface = iface
 }
 
 func (s *Supervisor) currentSelection() []string {
@@ -273,6 +296,7 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 	if err != nil {
 		return false, err
 	}
+	s.countOn(iface)
 	reqCtx, cancel := context.WithTimeout(ctx, requestTimeout)
 	// serverHas is the last selection the server confirmed.
 	serverHas := s.currentSelection()

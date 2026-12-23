@@ -222,7 +222,6 @@ func (a *App) CloseShareLink() {
 		return
 	}
 	a.dropShareLink()
-	a.reopenAfterShare()
 }
 
 // dropShareLink ends the link and leaves nothing of it.

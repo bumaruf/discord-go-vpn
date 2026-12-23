@@ -29,6 +29,12 @@ type Meter interface {
 	Traffic() (wg.Traffic, error)
 }
 
+// Vacant is implemented by the transports that can tell whether anything runs inside the tunnel.
+type Vacant interface {
+	// Empty is false when in doubt.
+	Empty() bool
+}
+
 // Reporter receives what Start has to tell the person while it works.
 type Reporter interface {
 	// Progress is a step of a slow setup, such as installing WireSock.

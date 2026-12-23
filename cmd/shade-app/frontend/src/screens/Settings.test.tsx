@@ -176,7 +176,7 @@ it('starts on Estável, and changes channel once the service saved it', async ()
     saved()
   })
   expect(chosen()).toBe('Beta')
-  expect(page()).toContain('As novidades chegam antes, quando você liga o Discord')
+  expect(page()).toContain('As novidades chegam antes e podem ter falhas; ao sair')
 })
 
 it('says why the channel did not change, until it does', async () => {

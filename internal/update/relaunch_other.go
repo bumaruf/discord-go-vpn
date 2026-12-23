@@ -8,6 +8,9 @@ import (
 	"syscall"
 )
 
+// relaunchedEnv marks the process Relaunch started.
+const relaunchedEnv = "VPN_UPDATE_RELAUNCHED"
+
 // Relaunch runs the installed release in this process's place, keeping its PID, and
 // returns only on failure.
 func (i *Installed) Relaunch() error {
@@ -15,6 +18,9 @@ func (i *Installed) Relaunch() error {
 	return fmt.Errorf("a versão %s foi instalada, mas não consegui reabrir o programa (abra de novo): %w", i.Version, err)
 }
 
-// Relaunched reports whether Relaunch started this process, until Install
-// runs in it.
-func Relaunched() bool { return os.Getenv(relaunchedEnv) != "" }
+// Relaunched reports, once, whether Relaunch started this process.
+func Relaunched() bool {
+	relaunched := os.Getenv(relaunchedEnv) != ""
+	_ = os.Unsetenv(relaunchedEnv)
+	return relaunched
+}

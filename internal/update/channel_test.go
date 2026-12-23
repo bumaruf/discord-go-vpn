@@ -3,7 +3,6 @@ package update
 import (
 	"context"
 	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/bumaruf/discord-go-vpn/internal/platform/appdir"
@@ -82,17 +81,17 @@ func TestABetaPublishedHalfwayIsNotInstalled(t *testing.T) {
 func TestABetaInstallsFromItsOwnRelease(t *testing.T) {
 	pub, priv := newKey(t)
 	url := serveChannels(t, newRelease(t, "v2.0.0", []byte("stable"), priv), newRelease(t, "v2.1.0-beta.1", []byte("beta"), priv))
-	exe := filepath.Join(t.TempDir(), "shade")
-	if err := os.WriteFile(exe, []byte("old"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	u := testUpdater(url, "v2.0.0", pub)
-	u.channel = Beta
-	if installed, err := u.installOver(context.Background(), exe, nil); err != nil || installed == nil || installed.Version != "v2.1.0-beta.1" {
-		t.Fatalf("installOver = %+v, %v", installed, err)
-	}
-	if got, _ := os.ReadFile(exe); string(got) != "beta" {
-		t.Errorf("the executable holds %q", got)
+	up := installer(t, testUpdater(url, "v2.0.0", pub), "old")
+	up.downloads(t, Beta, "v2.1.0-beta.1")
+	up.installs(t, "v2.1.0-beta.1")
+	up.holds(t, "beta")
+
+	// Back on Stable before installing it, the beta is dropped.
+	left := installer(t, testUpdater(url, "v2.0.0", pub), "old")
+	left.downloads(t, Beta, "v2.1.0-beta.1")
+	left.downloads(t, Stable, "")
+	if installed, _ := left.Install(); installed != nil {
+		t.Errorf("Stable installed %+v", installed)
 	}
 }
 

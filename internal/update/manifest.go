@@ -1,5 +1,4 @@
-// Package update replaces the client with the newest GitHub release before it
-// connects. A release carries update.json, which names each platform's binary
+// Package update replaces the client with the newest GitHub release. A release carries update.json, which names each platform's binary
 // and its SHA-256, and update.json.sig, its ed25519 signature; the client trusts
 // only the public key compiled into it, never the server it downloads from.
 package update

@@ -53,7 +53,10 @@ func (a *App) StartLogin(form LoginForm) (LoginStarted, error) {
 	}
 	a.mu.Lock()
 	if ask == a.loginAsks {
-		a.login = login
+		a.login, a.loginEnds = login, time.Time{}
+		if ends, err := time.Parse(time.RFC3339, login.ExpiresAt); err == nil && !login.KeyRequired {
+			a.loginEnds = ends
+		}
 	}
 	a.mu.Unlock()
 	return LoginStarted{

@@ -31,6 +31,7 @@ func pcAddr(n int) string  { return fmt.Sprintf("10.30.%d.2", n) }
 type pc struct {
 	n       int
 	netns   string
+	bin     string
 	runtime string // the service's RuntimeDirectory, one per pc
 	home    string // the service's
 	discord string
@@ -41,7 +42,13 @@ type pc struct {
 
 func startPC(t *testing.T, n int) *pc {
 	t.Helper()
-	p := &pc{n: n, netns: pcNetns(n), runtime: t.TempDir(), out: &syncBuffer{}}
+	return startPCFrom(t, n, filepath.Join(env.bin, "shade"))
+}
+
+// startPCFrom is a pc whose service runs bin.
+func startPCFrom(t *testing.T, n int, bin string) *pc {
+	t.Helper()
+	p := &pc{n: n, bin: bin, netns: pcNetns(n), runtime: t.TempDir(), out: &syncBuffer{}}
 	veth, inside := pcVeth(n), pcVeth(n)+"p"
 	gateway := fmt.Sprintf("10.30.%d.1", n)
 
@@ -82,7 +89,7 @@ func (p *pc) startService(t *testing.T) {
 	// of the host's link with shade0's ifindex from the pc's namespace (the runner's eth0).
 	cmd := exec.Command("ip", "netns", "exec", p.netns, "sh", "-c",
 		`{ [ ! -d /run/dbus ] || mount --bind "$0" /run/dbus; } && exec "$@"`, t.TempDir(),
-		filepath.Join(env.bin, "shade"), "service", "-user", "root", "-discord", p.discord)
+		p.bin, "service", "-user", "root", "-discord", p.discord)
 	cmd.Env = append(withoutSudo(os.Environ()),
 		"HOME="+p.home,
 		"XDG_CONFIG_HOME="+configHome(p.home),

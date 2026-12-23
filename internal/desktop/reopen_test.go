@@ -3,10 +3,12 @@ package desktop
 import (
 	"errors"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/control"
+	"github.com/bumaruf/discord-go-vpn/internal/signin"
 )
 
 type reopening struct {
@@ -18,6 +20,7 @@ type reopening struct {
 // that the new window was started and this one quits.
 type fakeWindow struct {
 	visible  bool
+	behind   atomic.Bool // another window has the focus
 	err      error
 	reopened chan reopening
 }
@@ -27,6 +30,7 @@ func newFakeWindow(visible bool) *fakeWindow {
 }
 
 func (w *fakeWindow) Visible() bool { return w.visible }
+func (w *fakeWindow) Focused() bool { return w.visible && !w.behind.Load() }
 
 func (w *fakeWindow) Reopen(hidden bool, env []string) error {
 	w.reopened <- reopening{hidden, env}
@@ -145,5 +149,42 @@ func TestAReopeningWindowStopsActing(t *testing.T) {
 	case req := <-svc.requests:
 		t.Fatalf("the old window sent %q", req.Op)
 	case <-time.After(2 * replayWait):
+	}
+}
+
+func TestAReopenWaitsForWhatThePersonWouldLose(t *testing.T) {
+	soon := time.Now().Add(time.Hour)
+	for name, c := range map[string]struct{ start, end func(*App, *fakeWindow) }{
+		"a text or a dialog": {
+			func(a *App, _ *fakeWindow) { a.SetEditing(true) },
+			func(a *App, _ *fakeWindow) { a.SetEditing(false) },
+		},
+		"a login's code": {
+			func(a *App, _ *fakeWindow) { a.mu.Lock(); a.login, a.loginEnds = &signin.Login{}, soon; a.mu.Unlock() },
+			func(a *App, _ *fakeWindow) { a.CancelLogin() },
+		},
+		"a login whose code died": {
+			func(a *App, _ *fakeWindow) { a.mu.Lock(); a.login, a.loginEnds = &signin.Login{}, soon; a.mu.Unlock() },
+			func(a *App, _ *fakeWindow) { a.mu.Lock(); a.loginEnds = time.Now(); a.mu.Unlock() },
+		},
+		"another window in front": {
+			func(_ *App, w *fakeWindow) { w.behind.Store(true) },
+			func(_ *App, w *fakeWindow) { w.behind.Store(false) },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			win := newFakeWindow(true)
+			app, svc := windowApp(t, "v2.0.0", win)
+			c.start(app, win)
+			svc.send(t, control.Event{Hello: &control.Hello{Version: "v2.0.1", Phase: control.PhaseRunning}})
+			// The old window still follows the new service.
+			eventually(t, func() bool { return app.State().Discord.Phase == control.PhaseRunning })
+			win.none(t)
+			c.end(app, win)
+			if r := win.next(t); r.hidden || !slices.Contains(r.env, ReopenedEnv+"=v2.0.1") {
+				t.Errorf("reopened %+v", r)
+			}
+			win.none(t)
+		})
 	}
 }

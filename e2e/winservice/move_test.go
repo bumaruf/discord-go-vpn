@@ -129,10 +129,15 @@ func TestMoveFromGovpnToShade(t *testing.T) {
 // service.
 func build(t *testing.T, out string) {
 	t.Helper()
+	// Any release version moves; the dead URL keeps the updater off GitHub.
+	buildAs(t, out, version, "-X "+updatePkg+".releasesURL=http://127.0.0.1:9")
+}
+
+func buildAs(t *testing.T, out, version, ldflags string) {
+	t.Helper()
 	root := filepath.Join("..", "..")
 	embedFrontend(t, root)
-	// Any release version moves; the dead URL keeps the updater off GitHub.
-	ldflags := "-H windowsgui -X " + updatePkg + ".Version=" + version + " -X " + updatePkg + ".releasesURL=http://127.0.0.1:9"
+	ldflags = "-H windowsgui -X " + updatePkg + ".Version=" + version + " " + ldflags
 	cmd := exec.Command("go", "build", "-tags", "app,production", "-ldflags", ldflags, "-o", out, "./cmd/shade-app")
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
@@ -214,19 +219,28 @@ func squat(t *testing.T) net.Listener {
 // answers reports whether the process want serves name and greets.
 func answers(t *testing.T, name string, want uint32) bool {
 	t.Helper()
+	return greeting(t, name, want) == version
+}
+
+// greeting is the release the process want serves on name, or empty.
+func greeting(t *testing.T, name string, want uint32) string {
+	t.Helper()
 	conn, err := control.DialPipe(name)
 	if err != nil {
-		return false
+		return ""
 	}
 	defer conn.Close()
 	var server uint32
 	pipe, ok := conn.Raw().(interface{ Fd() uintptr })
 	if !ok || windows.GetNamedPipeServerProcessId(windows.Handle(pipe.Fd()), &server) != nil || server != want || want == 0 {
-		return false
+		return ""
 	}
 	_ = conn.Raw().SetReadDeadline(time.Now().Add(2 * time.Second))
 	var e control.Event
-	return conn.Receive(&e) == nil && e.Hello != nil && e.Hello.Version == version
+	if conn.Receive(&e) != nil || e.Hello == nil {
+		return ""
+	}
+	return e.Hello.Version
 }
 
 func exists(m *mgr.Mgr, name string) bool {
