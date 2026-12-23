@@ -17,7 +17,7 @@
 #
 # DEVTOOLS=1 on app or window builds one with the web view's developer tools (right click, Inspect).
 # SERVER=host, PAGES=url and SITE=url build clients for another server than the official one;
-# test-build.yml builds the beta clients in CI.
+# test-build.yml builds the beta clients in CI. SENTRY_DSN=url is where a release reports its errors.
 
 BIN     := shade
 PKG     := ./cmd/shade
@@ -42,6 +42,11 @@ LDFLAGS += -X github.com/bumaruf/discord-go-vpn/internal/apiclient.DefaultPages=
 endif
 ifneq ($(SITE),)
 LDFLAGS += -X github.com/bumaruf/discord-go-vpn/internal/apiclient.DefaultSite=$(SITE)
+endif
+
+# The Sentry project the error reports go to; without it, or without a release VERSION, none leave.
+ifneq ($(SENTRY_DSN),)
+LDFLAGS += -X github.com/bumaruf/discord-go-vpn/internal/errorreport.DSN=$(SENTRY_DSN)
 endif
 
 .PHONY: all app app-web window dist packages check-packages release-files wintun sign icon syso lint check-names test e2e clean provisiond android

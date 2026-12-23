@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.bumaruf.discordgovpn.Account
 import io.github.bumaruf.discordgovpn.AccountInfo
+import io.github.bumaruf.discordgovpn.ErrorReports
 import io.github.bumaruf.discordgovpn.R
 import io.github.bumaruf.discordgovpn.Tunnel
 import io.github.bumaruf.discordgovpn.TunnelStatus
@@ -78,6 +79,7 @@ fun MainScreen(actions: ScreenActions) {
     val account by Account.info.collectAsStateWithLifecycle()
     val loginLink by Account.loginLink.collectAsStateWithLifecycle()
     val redeeming by Account.redeeming.collectAsStateWithLifecycle()
+    val reports by ErrorReports.choice.collectAsStateWithLifecycle()
     var forgotten by remember { mutableIntStateOf(0) }
     var signingIn by rememberSaveable { mutableStateOf(false) }
     // Read again whenever a session ends or a connect fails: a refusal forgets the token.
@@ -170,6 +172,38 @@ fun MainScreen(actions: ScreenActions) {
                 onDismiss = { Account.takeLoginLink() },
             )
         }
+        if (reports == ErrorReports.NOT_TOLD) {
+            Prompt(
+                title = stringResource(R.string.reports_title),
+                text = stringResource(R.string.reports_text),
+                confirm = stringResource(R.string.understood),
+                onConfirm = { ErrorReports.set(true) },
+                onDismiss = { ErrorReports.set(true) },
+                dismiss = stringResource(R.string.reports_turn_off),
+                onRefuse = { ErrorReports.set(false) },
+            )
+        }
+    }
+}
+
+/** The choice about the error reports, on the screens without a tunnel. */
+@Composable
+private fun ErrorReportsRow(modifier: Modifier = Modifier) {
+    val choice by ErrorReports.choice.collectAsStateWithLifecycle()
+    if (choice.isEmpty()) return
+    val on = choice != "off"
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+        Text(
+            stringResource(if (on) R.string.reports_on else R.string.reports_off) + " ",
+            style = Type.small,
+            color = Tokens.mutedForeground,
+        )
+        Text(
+            stringResource(if (on) R.string.reports_turn_off else R.string.reports_turn_on),
+            style = Type.small.copy(fontWeight = FontWeight.Medium),
+            color = Tokens.foreground,
+            modifier = Modifier.clickable(role = Role.Button) { ErrorReports.set(!on) },
+        )
     }
 }
 
@@ -248,7 +282,8 @@ private fun TokenScreen(connectError: String?, actions: ScreenActions, onSignIn:
                 OutlineButton(stringResource(R.string.sign_in_instead), onClick = onSignIn)
             }
 
-            Row(Modifier.fillMaxWidth().padding(top = 28.dp), horizontalArrangement = Arrangement.Center) {
+            ErrorReportsRow(Modifier.padding(top = 28.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.Center) {
                 Text(stringResource(R.string.conf_prompt) + " ", style = Type.small, color = Tokens.mutedForeground)
                 Text(
                     stringResource(R.string.conf_use),
@@ -290,6 +325,7 @@ private fun StoppedScreen(
             if (account != null) InfoRow(stringResource(R.string.row_account), listOf(account.nickname, account.email).filter { it.isNotEmpty() }.joinToString(" · "))
             if (connectError != null) ErrorBox(connectError, at = 0, current = true)
         }
+        ErrorReportsRow()
     }
 }
 

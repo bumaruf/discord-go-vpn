@@ -159,3 +159,26 @@ func sourceFile(file string) string {
 	}
 	return file
 }
+
+var javaFrame = regexp.MustCompile(`^([\w.$<>-]+)\|([\w.$-]*)\|(-?\d+)$`)
+var javaClass = regexp.MustCompile(`^[\w.$]+$`)
+
+// JavaCrash queues a crash of the Android app outside Go. Each line of stack is a call, newest
+// first, as "class.method|file|line".
+func (r *Reporter) JavaCrash(exception, stack string) {
+	f := failure{code: Crash, cause: "exception", fatal: true}
+	if javaClass.MatchString(exception) {
+		f.cause = exception
+	}
+	for line := range strings.SplitSeq(stack, "\n") {
+		at := javaFrame.FindStringSubmatch(line)
+		if at == nil || len(f.frames) == maxFrames {
+			continue
+		}
+		number, _ := strconv.Atoi(at[3])
+		f.frames = append(f.frames, frame{
+			Function: at[1], Filename: at[2], Line: max(number, 0), InApp: strings.HasPrefix(at[1], "io.github.bumaruf."),
+		})
+	}
+	r.queue(f)
+}
