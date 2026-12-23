@@ -77,8 +77,8 @@ func underSCM() bool {
 	return err == nil && isService
 }
 
-// restartCode is the exit code of a service leaving for the release it installed: nonzero, so
-// the recovery action installService sets starts the new binary.
+// restartCode is the exit code of a service leaving for the release it installed
+// (restartAfterUpdates).
 const restartCode = 3
 
 func serve(ctx context.Context, updates *update.Updater) int {

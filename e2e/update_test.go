@@ -72,6 +72,29 @@ func TestAServiceNobodyUsesKeepsUpdating(t *testing.T) {
 	}
 }
 
+// A release that can't serve takes the next one at its second start, before what fails.
+func TestAServiceThatCannotServeStillUpdates(t *testing.T) {
+	release := fastRelease(t)
+	bin := buildRelease(t, release, "v9.4.0")
+	release.publish(t, "latest", "v9.4.1", buildRelease(t, release, "v9.4.1"))
+	home := t.TempDir()
+	start := func() string {
+		cmd := exec.Command(bin, "service", "-user", "nobody-by-this-name")
+		cmd.Env = append(withoutSudo(os.Environ()), "HOME="+home, "XDG_CONFIG_HOME="+configHome(home), "RUNTIME_DIRECTORY="+t.TempDir())
+		out, err := cmd.CombinedOutput()
+		if err == nil {
+			t.Fatalf("it served:\n%s", out)
+		}
+		return string(out)
+	}
+	if out := start(); strings.Contains(out, "relaunching") {
+		t.Errorf("the first start looked for an update before serving:\n%s", out)
+	}
+	if out := start(); !strings.Contains(out, "relaunching into v9.4.1\n") {
+		t.Errorf("the second start didn't update:\n%s", out)
+	}
+}
+
 // The tunnel and its Discord outlast every look; quitting Discord lets the update in, and the
 // tunnel comes back without opening it.
 func TestAnUpdateWaitsForDiscordInTheTunnel(t *testing.T) {

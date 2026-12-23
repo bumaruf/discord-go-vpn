@@ -8,6 +8,9 @@ import (
 	"syscall"
 )
 
+// relaunchedEnv marks the process Relaunch started.
+const relaunchedEnv = "VPN_UPDATE_RELAUNCHED"
+
 // Relaunch runs the installed release in this process's place, keeping its PID, and
 // returns only on failure.
 func (i *Installed) Relaunch() error {

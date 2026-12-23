@@ -112,8 +112,9 @@ type Options struct {
 	// after LeaveClosed.
 	DiscordClosed bool
 	// Leave is asked after a tunnel that was up drops, before the next one: true ends Run. A
-	// drop already ended the calls, and the next tunnel reopens Discord anyway.
-	Leave func() bool
+	// drop already ended the calls, and the next tunnel reopens Discord anyway. closed says
+	// nothing ran in the tunnel, as after the person quit Discord.
+	Leave func(closed bool) bool
 }
 
 const (

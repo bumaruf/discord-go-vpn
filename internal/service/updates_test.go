@@ -555,6 +555,21 @@ func TestATunnelThatFellLetsTheUpdateThrough(t *testing.T) {
 	})
 }
 
+func TestATunnelThatFellAfterThePersonQuitDiscordKeepsItClosed(t *testing.T) {
+	onBench(t, nothingNew, func(b *bench) {
+		w := b.window()
+		w.connect()
+		b.publish()
+		b.staysFor(2*time.Hour, "with the tunnel up")
+		b.tunnel.empty.Store(true)
+		b.tunnel.fallen.Store(true)
+		b.leavesWithin(16*time.Second, "the tunnel fell")
+		if b.discord.Load() != 0 || !tookDiscordClosed() {
+			t.Error("the update opened a Discord the person had quit")
+		}
+	})
+}
+
 func TestAnUpdateWaitsForTheGameInTheRooms(t *testing.T) {
 	onBench(t, nothingNew, func(b *bench) {
 		b.window().roomsUp()

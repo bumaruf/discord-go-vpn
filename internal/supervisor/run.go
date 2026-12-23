@@ -132,6 +132,7 @@ func (s *Supervisor) Run(ctx context.Context) {
 
 		s.watch(ctx, sess)
 
+		empty := s.opts.Leave != nil && s.Empty()
 		s.useMeter(nil)
 		s.set(func(st *Status) { st.Endpoint, st.Address = "", "" })
 		// Closed before the next attempt: both transports tear down by fixed
@@ -139,7 +140,7 @@ func (s *Supervisor) Run(ctx context.Context) {
 		// take the replacement tunnel down, and the lease would stay held.
 		current.close()
 		current = nil
-		if ctx.Err() == nil && s.opts.Leave != nil && s.opts.Leave() {
+		if ctx.Err() == nil && s.opts.Leave != nil && s.opts.Leave(empty) {
 			return
 		}
 	}

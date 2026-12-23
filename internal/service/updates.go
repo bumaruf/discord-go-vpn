@@ -84,8 +84,7 @@ const (
 	anytime moment = iota
 	// tunnelStart is before the tunnel of a start exists.
 	tunnelStart
-	// tunnelDropped is after a tunnel that was up fell, taking the calls with it: the next one
-	// reopens Discord anyway.
+	// tunnelDropped is supervisor.Options.Leave's.
 	tunnelDropped
 )
 
@@ -116,7 +115,7 @@ func (s *Service) keepUpdated() {
 			s.lookForUpdate()
 		}
 		s.mu.Unlock()
-		s.installUpdate(anytime)
+		s.installUpdate(anytime, s.discordClosed())
 		select {
 		case <-s.ctx.Done():
 			return
@@ -156,7 +155,7 @@ func (s *Service) lookForUpdate() {
 	}()
 }
 
-// finish takes the end of a look; dropped is one cancelled because the channel changed.
+// finish takes the end of a look; dropped is one that says nothing, as when the channel changed.
 func (u *updating) finish(version string, err error, dropped bool) {
 	now := wallClock()
 	u.look = nil
@@ -225,7 +224,7 @@ func (s *Service) updateFirst(ctx context.Context) bool {
 		s.updates.awaited, s.updates.told = false, ""
 		s.mu.Unlock()
 	}
-	return ctx.Err() == nil && s.installUpdate(tunnelStart)
+	return ctx.Err() == nil && s.installUpdate(tunnelStart, false)
 }
 
 func (s *Service) tellDownload(version string, done, total int64) {
@@ -249,9 +248,9 @@ func (s *Service) tellStart(progress string) {
 }
 
 // installUpdate puts the downloaded release in place and has the service leave for it, unless
-// that would interrupt someone.
-func (s *Service) installUpdate(when moment) bool {
-	closed := when == anytime && s.discordClosed()
+// that would interrupt someone. closed says the tunnel is up without Discord, which then stays
+// closed.
+func (s *Service) installUpdate(when moment, closed bool) bool {
 	// Held to the end: a request arriving meanwhile finds the service leaving, or as it was.
 	s.mu.Lock()
 	if s.updates.ready == "" || s.updates.look != nil || s.restart != nil || s.inUse(when, closed) {

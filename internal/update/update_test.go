@@ -416,7 +416,7 @@ func hashOf(t *testing.T, data []byte) string {
 	return sum
 }
 
-// slowBody sends one byte each pause, and nothing after the first when stuck.
+// slowBody sends one byte each pause.
 type slowBody struct {
 	ctx   context.Context
 	left  int
@@ -489,10 +489,13 @@ func TestAServiceThatKeepsFailingLooksOnceAMinute(t *testing.T) {
 	start := time.Now()
 	for _, tc := range []struct {
 		after time.Duration
-		want  bool
-	}{{0, false}, {3 * time.Second, true}, {6 * time.Second, false}, {62 * time.Second, false}, {64 * time.Second, true}, {67 * time.Second, false}} {
+		want  time.Duration
+	}{
+		{0, 0}, {3 * time.Second, 30 * time.Second}, {6 * time.Second, 0}, {62 * time.Second, 0},
+		{64 * time.Second, time.Minute}, {67 * time.Second, 0}, {3 * time.Minute, 2 * time.Minute},
+	} {
 		if got := rescueDue(start.Add(tc.after)); got != tc.want {
-			t.Errorf("after %s: due = %v", tc.after, got)
+			t.Errorf("after %s: looks for %s", tc.after, got)
 		}
 	}
 }
@@ -504,7 +507,7 @@ func TestAServiceThatCannotKeepRecordsLooksAtEveryStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if !rescueDue(time.Now()) {
+		if rescueDue(time.Now()) == 0 {
 			t.Error("not due")
 		}
 	}

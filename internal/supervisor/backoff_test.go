@@ -338,13 +338,13 @@ func TestRunKeepsClosedADiscordThePersonQuit(t *testing.T) {
 	h.wantEvents("wait 3s", "start#1", "close#1", "restart-discord ")
 
 	h = newHarness(t, Options{}, step{drop: true})
-	h.sup.opts.Leave = func() bool { h.sup.LeaveClosed(); return true }
+	h.sup.opts.Leave = func(bool) bool { h.sup.LeaveClosed(); return true }
 	h.run()
 	h.wantEvents("start#1", "open-discord#1 ", "close#1")
 }
 
 func TestRunLeavesAfterADropWhenAsked(t *testing.T) {
-	h := newHarness(t, Options{Leave: func() bool { return true }}, step{drop: true}, step{})
+	h := newHarness(t, Options{Leave: func(bool) bool { return true }}, step{drop: true}, step{})
 	h.run()
 	h.wantEvents("start#1", "open-discord#1 ", "close#1", "restart-discord ")
 }

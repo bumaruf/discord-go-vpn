@@ -663,7 +663,8 @@ aberta, o código de entrada por digitar, ou outra janela na frente dela.
 **Quando uma versão sai com defeito.** Se o serviço cai antes de completar 1
 minuto, ele procura uma atualização no começo do próximo início, antes de tudo o
 que poderia falhar (no máximo uma vez por minuto), então uma versão que não sobe
-ainda recebe o conserto. Só não se salva a que nem chega a rodar esse começo. E
+ainda recebe o conserto. Isso segura o serviço por até 30 segundos, e mais a cada
+queda seguida, para dar tempo a uma conexão lenta. Só não se salva a que nem chega a rodar esse começo. E
 uma versão que se instala mas continua dizendo que é a antiga não entra em laço:
 o serviço reconhece o próprio arquivo pelo hash e guarda, em `update-installed`,
 o que instalou nas últimas 24 horas.

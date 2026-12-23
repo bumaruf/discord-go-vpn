@@ -3,6 +3,7 @@
 package winservice
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
@@ -34,7 +35,7 @@ func TestTheInstalledServiceUpdatesItself(t *testing.T) {
 	files := t.TempDir()
 	t.Cleanup(mc.clean)
 	r := newReleases(t, files)
-	for _, v := range []string{"v9.1.0", "v9.1.1", "v9.1.2"} {
+	for _, v := range []string{"v9.1.0", "v9.1.1", "v9.1.2", "v9.1.4"} {
 		buildAs(t, r.path(v), v, r.ldflags())
 	}
 	data, err := os.ReadFile(r.path("v9.1.2"))
@@ -85,6 +86,22 @@ func TestTheInstalledServiceUpdatesItself(t *testing.T) {
 	if got := pid(mc.m, "shade"); got != service {
 		t.Error("a release that reports the old version was installed again")
 	}
+
+	// A service that can't serve, its pipe being taken, still takes the next release.
+	stop(mc.m, "shade")
+	squatter := squat(t)
+	r.publish(t, "v9.1.4")
+	restart(t, mc.m, "shade")
+	fixed, err := os.ReadFile(r.path("v9.1.4"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "v9.1.4 installed by a service that can't serve", func() bool {
+		data, _ := os.ReadFile(mc.exe)
+		return bytes.Equal(data, fixed)
+	})
+	_ = squatter.Close()
+	waitFor(t, "v9.1.4 serving", func() bool { return serves(t, mc, "v9.1.4") })
 }
 
 func serves(t *testing.T, mc *machine, version string) bool {

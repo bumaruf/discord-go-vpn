@@ -351,7 +351,7 @@ func (s *Service) tunnel(ctx context.Context, account profile.Provisioning) {
 		NewTransport:   s.opts.NewTransport,
 		RestartDiscord: s.opts.RestartDiscord,
 		DiscordClosed:  tookDiscordClosed(),
-		Leave:          func() bool { return s.installUpdate(tunnelDropped) },
+		Leave:          func(closed bool) bool { return s.installUpdate(tunnelDropped, closed) },
 	})
 	s.mu.Lock()
 	s.sup, s.phase = sup, control.PhaseRunning

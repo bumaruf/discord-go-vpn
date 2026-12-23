@@ -3,6 +3,7 @@ package update
 import (
 	"context"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -11,12 +12,15 @@ import (
 
 const (
 	// startingFile exists while a start of the service hasn't lasted settleAfter; it holds when
-	// a start last looked for an update because of the one before it.
+	// the last rescue was, and how many there were in a row.
 	startingFile = "starting"
 	settleAfter  = time.Minute
 	// rescueEvery spares GitHub from a service that restarts every few seconds.
-	rescueEvery   = time.Minute
-	rescueTimeout = 5 * time.Minute
+	rescueEvery = time.Minute
+	// rescueWait is how long the first rescue holds the service, which may be a good one whose PC
+	// lost power. It doubles with each in a row, up to downloadTimeout: one that can't serve has
+	// nothing to hold, and a slow connection needs the time.
+	rescueWait = 30 * time.Second
 )
 
 // Rescue lets a release that can't run take the next one. It comes before anything else at the
@@ -27,11 +31,12 @@ func (up *Updater) Rescue(ctx context.Context) *Installed {
 	if !up.build.enabled() {
 		return nil
 	}
-	if !rescueDue(time.Now()) {
+	wait := rescueDue(time.Now())
+	if wait == 0 {
 		time.AfterFunc(settleAfter, Settled)
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, rescueTimeout)
+	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	if version, err := up.Download(ctx, SavedChannel(), nil); err == nil && version != "" {
 		if installed, err := up.Install(); err == nil && installed != nil {
@@ -49,24 +54,26 @@ func Settled() {
 	}
 }
 
-// rescueDue records a start and says whether it must look for an update first. A folder that
-// can't keep the record counts as a start that failed.
-func rescueDue(now time.Time) bool {
+// rescueDue records a start and says how long it looks for an update first, zero for not at all.
+// A folder that can't keep the record counts as a start that failed.
+func rescueDue(now time.Time) time.Duration {
 	path, err := appdir.Path(startingFile)
 	if err != nil {
-		return true
+		return rescueWait
 	}
-	data, err := os.ReadFile(path)
-	looked, _ := time.Parse(time.RFC3339, strings.TrimSpace(string(data)))
-	due := err == nil && now.Sub(looked).Abs() >= rescueEvery
-	switch {
-	case due:
-		looked = now
-	case err != nil:
-		looked = time.Time{}
+	data, unread := os.ReadFile(path)
+	at, count, _ := strings.Cut(strings.TrimSpace(string(data)), " ")
+	last, _ := time.Parse(time.RFC3339, at)
+	rescues, _ := strconv.Atoi(count)
+	var wait time.Duration
+	if unread == nil && now.Sub(last).Abs() >= rescueEvery {
+		wait = min(rescueWait<<min(rescues, 10), downloadTimeout)
+		last = now
+		rescues++
 	}
-	if appdir.WriteFile(startingFile, []byte(looked.UTC().Format(time.RFC3339)+"\n")) != nil {
-		return true
+	record := last.UTC().Format(time.RFC3339) + " " + strconv.Itoa(rescues) + "\n"
+	if appdir.WriteFile(startingFile, []byte(record)) != nil {
+		return max(wait, rescueWait)
 	}
-	return due
+	return wait
 }

@@ -35,9 +35,6 @@ const (
 	betaManifest   = "/download/beta/"
 )
 
-// relaunchedEnv marks the process Relaunch started.
-const relaunchedEnv = "VPN_UPDATE_RELAUNCHED"
-
 const (
 	checkTimeout = 10 * time.Second
 	// downloadStall gives up on a download that stopped, and downloadTimeout on one that
@@ -295,8 +292,8 @@ func (u updater) download(ctx context.Context, version string, asset Asset, dir 
 		}
 	}}
 	n, copyErr := io.Copy(io.MultiWriter(f, hash), body)
-	closeErr := f.Close()
-	err = errors.Join(copyErr, closeErr)
+	// It becomes the only executable there is: a power cut must not find it half written.
+	err = errors.Join(copyErr, f.Sync(), f.Close())
 	if err == nil && (n != asset.Size || hex.EncodeToString(hash.Sum(nil)) != asset.SHA256) {
 		err = errors.New("o arquivo baixado não confere com o manifesto assinado")
 	}
