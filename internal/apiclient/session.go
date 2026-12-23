@@ -3,7 +3,6 @@ package apiclient
 import (
 	"encoding/json"
 	"os"
-	"path/filepath"
 
 	"github.com/bumaruf/discord-go-vpn/internal/platform/appdir"
 )
@@ -19,8 +18,10 @@ type Session struct {
 
 func (s Session) Client() *Client { return &Client{Server: s.Server, Session: s.Token} }
 
+const sessionFile = "session.json"
+
 func sessionPath() (string, error) {
-	return appdir.Path("session.json")
+	return appdir.Path(sessionFile)
 }
 
 // LoadSession returns the saved session, if there is one.
@@ -45,18 +46,11 @@ func loadSession(path string) (Session, bool) {
 }
 
 func SaveSession(s Session) error {
-	path, err := sessionPath()
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
 	data, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, append(data, '\n'), 0o600)
+	return appdir.WriteFile(sessionFile, append(data, '\n'))
 }
 
 func ForgetSession() {

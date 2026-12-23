@@ -1,6 +1,7 @@
 package discord
 
 import (
+	"os"
 	"os/exec"
 	"runtime"
 	"slices"
@@ -40,8 +41,17 @@ func kill() {
 		return
 	}
 	for _, name := range unixNames {
-		_ = exec.Command("pkill", "-9", "-x", name).Run()
+		_ = exec.Command("pkill", ofPerson("-9", "-x", name)...).Run()
 	}
+}
+
+// ofPerson keeps a root process to the Discord of the person it works for, on a PC where others
+// are logged in too.
+func ofPerson(args ...string) []string {
+	if uid := os.Getenv("SUDO_UID"); uid != "" {
+		return append([]string{"-u", uid}, args...)
+	}
+	return args
 }
 
 func IsRunning() bool {
@@ -50,7 +60,7 @@ func IsRunning() bool {
 	}
 
 	for _, name := range unixNames {
-		if err := exec.Command("pgrep", "-x", name).Run(); err == nil {
+		if err := exec.Command("pgrep", ofPerson("-x", name)...).Run(); err == nil {
 			return true
 		}
 	}

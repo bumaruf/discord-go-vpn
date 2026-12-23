@@ -216,6 +216,7 @@ it('explains a link from another server and offers to sign out, onto that server
   )
   await click('Sair da conta')
   expect(logout).toHaveBeenCalled()
+  await click('Confio, continuar')
   expect(document.body.textContent).toContain('servidor: outro.exemplo.net')
   await send('state', { ...signedIn, server: foreign.server, server_host: foreign.server_host })
   expect(title()).toBe('Entrar com código')

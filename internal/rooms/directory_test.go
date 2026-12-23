@@ -149,6 +149,14 @@ func TestLimitedBroadcastReachesEveryRoomFromTheRightAddress(t *testing.T) {
 	}
 }
 
+func TestEveryFragmentOfABroadcastIsReplicated(t *testing.T) {
+	pkt := buildUDP(ap("10.20.7.1:27036"), ap("255.255.255.255:27036"), []byte("x"))
+	pkt[7] = 100 // the offset of a later fragment
+	if out := testLAN().inspect(pkt); len(out.replicas) != 3 {
+		t.Errorf("replicas = %d, want 3", len(out.replicas))
+	}
+}
+
 func TestOrdinaryPacketsPass(t *testing.T) {
 	if !testLAN().inspect(buildUDP(ap("10.20.7.1:1"), ap("10.20.7.3:2"), nil)).pass {
 		t.Fatal("unicast didn't pass")

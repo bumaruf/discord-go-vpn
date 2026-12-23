@@ -110,7 +110,9 @@ func (h *hookedTUN) takeArrived(n int, bufs [][]byte, sizes []int, offset int) i
 		out := h.lan.inspect(pkt)
 		switch {
 		case out.pass:
-			h.direct.outgoing(pkt)
+			if !h.direct.outgoing(pkt) {
+				continue
+			}
 			sizes[kept] = copy(bufs[kept][offset:], pkt)
 			kept++
 		case out.reply != nil:

@@ -53,6 +53,10 @@ function bareServer(server: string): string {
   return server.replace(/^https:\/\//, '').replace(/\/+$/, '')
 }
 
+export function sameServer(a: string, b: string): boolean {
+  return bareServer(a) === bareServer(b)
+}
+
 /** The server in "servidor: …". */
 export function serverLabel(server: string, defaultServer: string): string {
   return bareServer(server.trim() || defaultServer)

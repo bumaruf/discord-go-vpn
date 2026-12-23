@@ -52,7 +52,8 @@ func ParseLink(raw string) (Link, bool) {
 		return Link{}, false
 	}
 	server, err := apiclient.BaseURL(u.Query().Get("server"))
-	if err != nil {
+	// Anyone can write a link, and an account's session would go in the clear.
+	if err != nil || !strings.HasPrefix(server, "https://") {
 		return Link{}, false
 	}
 	return Link{Code: parts[1], Server: server, ServerHost: apiclient.Host(server)}, true

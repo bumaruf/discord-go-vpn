@@ -21,7 +21,9 @@ func (s *Service) roomsUp(req *control.AccountSession, switchedOff []string) {
 	if req == nil || req.Session == "" {
 		return
 	}
-	s.roomsDown()
+	s.changingRooms.Lock()
+	defer s.changingRooms.Unlock()
+	s.stopRooms()
 
 	api := roomsupervisor.API(&apiclient.Client{Server: req.Server, Session: req.Session})
 	if s.opts.RoomsAPI != nil {
@@ -34,7 +36,9 @@ func (s *Service) roomsUp(req *control.AccountSession, switchedOff []string) {
 	s.rooms = run
 	s.mu.Unlock()
 
+	forwarded := make(chan struct{})
 	go func() {
+		defer close(forwarded)
 		for st := range sup.Updates() {
 			status := control.RoomsStatusFrom(st)
 			s.mu.Lock()
@@ -46,11 +50,20 @@ func (s *Service) roomsUp(req *control.AccountSession, switchedOff []string) {
 	go func() {
 		defer close(run.done)
 		_ = sup.Run(ctx)
+		// Its last status must not come after the next run's first.
+		<-forwarded
 	}()
 }
 
 // roomsDown takes the interface down and waits until the server was told.
 func (s *Service) roomsDown() {
+	s.changingRooms.Lock()
+	defer s.changingRooms.Unlock()
+	s.stopRooms()
+}
+
+// stopRooms needs s.changingRooms held.
+func (s *Service) stopRooms() {
 	s.mu.Lock()
 	run := s.rooms
 	s.rooms = nil

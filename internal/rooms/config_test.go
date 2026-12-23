@@ -42,6 +42,13 @@ func TestAddressesTakeTheRoomsPrefix(t *testing.T) {
 	if _, err := Addresses([]string{"10.20.8.1/32"}, []string{"10.20.7.0/24"}); err == nil {
 		t.Fatal("accepted an address outside its room")
 	}
+	for address, route := range map[string]string{
+		"8.8.8.2/32": "8.8.8.0/24", "128.0.0.1/32": "128.0.0.0/1", "10.20.7.1/32": "10.20.0.0/16", "fd00::1/128": "fd00::/64",
+	} {
+		if got, err := Addresses([]string{address}, []string{route}); err == nil {
+			t.Errorf("accepted %v, which takes traffic that isn't a room's", got)
+		}
+	}
 	if _, err := Addresses([]string{"10.20.8.1/32"}, nil); err == nil {
 		t.Fatal("accepted mismatched lists")
 	}

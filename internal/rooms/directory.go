@@ -83,7 +83,8 @@ func (l *lan) inspect(pkt []byte) outcome {
 	case dst == DNSAddress:
 		return outcome{reply: l.answerDNS(p)}
 	case dst == limitedBroadcast || multicast.Contains(dst):
-		if _, isUDP := p.udp(); !isUDP {
+		// Every fragment goes, not only the first, which alone has the ports.
+		if p.proto() != ipProtoUDP {
 			return outcome{}
 		}
 		return outcome{replicas: l.replicate(p, nil)}

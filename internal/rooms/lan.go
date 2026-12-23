@@ -10,6 +10,9 @@ import (
 // roomsRange holds every room; an address in it is never a LAN endpoint.
 var roomsRange = netip.MustParsePrefix("10.20.0.0/16")
 
+// roomBits is the prefix length of one room.
+const roomBits = 24
+
 // skippedInterfaces are virtual links whose addresses no other PC reaches.
 var skippedInterfaces = []string{
 	InterfaceName, "docker", "br-", "veth", "virbr", "wg", "tailscale", "zt", "zerotier", "hamachi", "radmin", "openvpn", "vethernet",
