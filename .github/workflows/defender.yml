@@ -1,0 +1,56 @@
+name: Defender
+
+# Whether Microsoft Defender takes the Windows files for a virus, and which part of them it
+# dislikes: the published release against builds with one difference each.
+on:
+  push:
+    branches: [worktree-defender-detection]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Variants
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: sudo apt-get update -q && sudo apt-get install -yq nsis
+      - run: make wintun app-web
+      - run: sh build/defender/variants.sh variants
+      - name: The published release
+        run: |
+          gh release download v2.0.0 -p shade-windows-amd64.exe -p shade-setup-windows-amd64.exe -D variants
+          ls -l variants && sha256sum variants/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: variants
+          path: variants
+          retention-days: 7
+
+  scan:
+    name: Scan
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      # Zipped until Defender is on: the scan is of each file as it lands.
+      - uses: actions/download-artifact@v6
+        with:
+          name: variants
+          path: variants
+      - shell: pwsh
+        run: |
+          ./build/defender/scan.ps1 -Folder variants -Report report.md
+          Get-Content report.md >> $env:GITHUB_STEP_SUMMARY
