@@ -27,7 +27,7 @@ func TestWrongRoomCodesLeaveTheTunnelAlone(t *testing.T) {
 	if rec := as.serve(as.authed(t, http.MethodGet, "/v2/me", token, nil)); rec.Code != http.StatusOK {
 		t.Errorf("the account after wrong room codes = %d %q, want 200", rec.Code, rec.Body.String())
 	}
-	assertStatus(t, as.postAs(t, testToken, "/v2/lease", acquireRequest{PubKey: testPublicKey(1)}), http.StatusOK)
+	assertStatus(t, as.postAs(t, token, "/v2/lease", acquireRequest{PubKey: testPublicKey(1)}), http.StatusOK)
 	if rec := as.post(t, "/v2/auth/login-qr/redeem", loginQRRedeemRequest{Code: "unknown"}); rec.Code == http.StatusTooManyRequests {
 		t.Error("wrong room codes blocked the login QRs")
 	}

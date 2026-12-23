@@ -62,8 +62,8 @@ flowchart LR
 
     subgraph VPS["☁️ VPS · Docker"]
         WG["WireGuard wg0<br/>51820/udp"]
-        PROV["provisiond<br/>51821/tcp"]
-        CADDY["Caddy<br/>443/tcp · perfil panel"]
+        PROV["provisiond"]
+        CADDY["Caddy<br/>443/tcp"]
     end
 
     subgraph NUVEM["Serviços gerenciados"]
@@ -84,7 +84,7 @@ flowchart LR
     PROV -- "registra dispositivos, grava métricas,<br/>lê e grava para o painel" --> DB
     ADMIN -- "HTTPS" --> PANEL
     ADMIN -- "ao vivo, SSE 1/s" --> CADDY
-    PANEL -- "dados e ações:<br/>convites, dispositivos, histórico" --> CADDY
+    PANEL -- "dados e ações:<br/>chaves, contas, dispositivos, histórico" --> CADDY
     CADDY -- "/v2/*, /admin/*" --> PROV
 ```
 
@@ -92,9 +92,7 @@ flowchart LR
 
 1. O cliente gera um par de chaves **na memória** e pede um acesso ao
    `provisiond`, pelo Caddy, com a sessão da conta, o nome da máquina e o
-   usuário do sistema. (A v1 e um app Android sem conta pedem direto ao
-   `provisiond`, com o convite que vem no token de conexão, até o
-   [corte da v1](server/README.md#o-corte-da-v1).)
+   usuário do sistema.
 2. O `provisiond` confere o acesso, registra a máquina no MongoDB e registra a
    chave pública como um peer da `wg0`, com um endereço só dele.
 3. O cliente sobe o túnel e **fecha e reabre o Discord dentro dele**. No Linux
@@ -106,7 +104,7 @@ flowchart LR
 O painel fica ao lado, sem entrar no caminho do túnel: o `provisiond` grava
 métricas no Atlas e transmite o estado ao vivo direto para o navegador do
 administrador, passando pelo Caddy, que dá o certificado válido. O painel não
-conecta no Atlas: convites, dispositivos e histórico também passam pelo
+conecta no Atlas: chaves, contas, dispositivos e histórico também passam pelo
 `provisiond`. Detalhes em
 [`server/`](server/README.md) e [`panel/`](panel/README.md).
 
@@ -159,16 +157,10 @@ digite o código de 6 dígitos que chega no e-mail. No primeiro
 login o app pergunta como você quer ser chamado; dá para deixar para depois, mas
 só cria ou entra em sala quem tem apelido. Em outro PC, bastam o
 e-mail e o código. A sessão fica em `session.json`, na sua pasta de configuração
-(`%AppData%\shade` no Windows, `~/.config/shade` no Linux; uma pasta com nome
-antigo é movida na primeira vez), e o serviço só a pega emprestada para subir
+(`%AppData%\shade` no Windows, `~/.config/shade` no Linux), e o serviço só a pega emprestada para subir
 o túnel e as salas.
 
-Na v2 de PC, o túnel do Discord e as salas vêm só da conta: o token de conexão
-(`dgv1_`) e um `.conf` na pasta não valem mais. Quem vem da v1 com um token
-salvo só digita o e-mail e o código: o app usa o token no lugar da chave, sem
-mandá-lo a nenhum servidor além do que ele nomeia ([regras](server/README.md#quem-pode-criar-conta)).
-Um token de outro PC também pode ser colado no campo da chave. Quando a conta liga
-o túnel do Discord pela primeira vez, o token é apagado. As chaves
+No PC, o túnel do Discord e as salas vêm só da conta. As chaves
 WireGuard são geradas a cada conexão e descartadas ao sair. No painel, a
 máquina aparece pelo nome do computador e pelo usuário do sistema que abriu o
 Discord.
@@ -208,9 +200,7 @@ então o tráfego passa por ele. As sondas seguem, uma por segundo com tráfego 
 uma a cada 5 s sem, e só para quem tem ou já teve um caminho direto. Com 2 s sem resposta,
 repetindo a sonda a cada meio segundo, o tráfego vai pelo servidor: um jogo fica
 parado uns 3 a 4 segundos. Quem nunca responde mas continua mandando tráfego
-não é dado como perdido. Um PC com a v1, que não conhece as sondas, é reconhecido
-por isso e segue como antes: direto depois do handshake, com até 3 minutos para
-notar uma queda.
+não é dado como perdido.
 
 Para voltar ao direto, o caminho tem de responder por 5 s seguidos; a espera
 dobra a cada queda, até 5 minutos, e recomeça depois que o direto dura 5
@@ -304,12 +294,11 @@ pessoa ligar ou entrar de novo.
   quando o WebKitGTK 6 existe (`libwebkitgtk-6.0-4` no Debian e no Ubuntu
   24.04+, `webkitgtk6.0` no Fedora, `webkitgtk-6.0` no Arch); sem ele, diz no
   terminal e por notificação qual pacote instalar. O serviço não depende da
-  janela e sobe nos dois casos. Ainda não há v2 para Linux arm64.
+  janela e sobe nos dois casos. Ainda não há Shade para Linux arm64.
 - **Windows:** o app é o próprio `shade.exe`, que também é o serviço e se
   instala sozinho na primeira abertura. Precisa do WebView2, que já vem no
   Windows 10 e 11.
-- **Links:** os links de sala do painel abrem o app (`govpn://room/<código>`; o
-  app também abre `shade://`); colar o link da página em *Entrar com código*
+- **Links:** os links de sala do painel abrem o app (`shade://room/<código>`); colar o link da página em *Entrar com código*
   também funciona.
 - **Atualização:** a janela é o próprio executável, que o serviço atualiza
   (veja [Atualização automática](#atualização-automática)).
@@ -326,7 +315,7 @@ Uma renovação do acesso que falha aparece no app como o último erro. O
 supervisor trata como queda e reconecta, seguindo as mesmas regras, quando o
 acesso acabou: o servidor responde que ele expirou (acesso desconectado pelo
 painel, por exemplo) ou as renovações falham por todo o prazo de 3 minutos (como
-depois de revogar o convite).
+com o servidor fora do ar).
 
 ## Linux e Windows
 
@@ -352,27 +341,26 @@ curl -fsSL https://raw.githubusercontent.com/bumaruf/shade/main/install.sh | sud
 
 O `install.sh` baixa a versão mais nova e a entrega ao próprio
 programa (`shade system install`), que se põe em `/opt/shade/shade`, um
-arquivo só (uma release de antes do Shade ainda é instalada pelo script, em
-`/opt/govpn` e `govpn.service`), e cria:
+arquivo só, e cria:
 
 - **um serviço systemd** (`shade.service`), que roda o próprio `shade` como
   root e é o único que mexe na rede. Ele se atualiza sozinho e, quando alguém
   pede para conectar, cuida do acesso, do túnel e do Discord,
   aberto como o seu usuário, na sua sessão;
 - **uma entrada no menu de aplicativos**, que abre o [app](#o-app) e também os
-  links `shade://` e `govpn://`.
+  links `shade://`.
 
 Ao terminar, o `install.sh` abre o app na bandeja da sua sessão (instalando por
 SSH, sem sessão aberta, abra pelo menu); aberto uma vez, o app liga o próprio
 início no login (dá para desligar nas configurações).
 Sem o WebKitGTK 6, o serviço é instalado assim mesmo e o `install.sh` diz qual
-pacote instalar para a janela abrir. Em Linux arm64, onde a v2 ainda não existe,
+pacote instalar para a janela abrir. Em Linux arm64, onde ainda não há Shade,
 ele diz isso e para, sem mudar nada.
 
 Para remover: `sudo sh install.sh --uninstall`. Saem o programa, o serviço, a
 entrada de menu e os links; a sua conta e as configurações do app ficam, para
 uma reinstalação já entrar logada, e o início no login fica desligado até lá.
-`--purge` apaga também o token salvo pelo serviço.
+`--purge` apaga também os dados do serviço, como o canal de atualização.
 
 #### Por pacote
 
@@ -404,13 +392,7 @@ e a entrada de menu, e ficam a sua conta e as configurações do app. No Arch,
 sobre uma instalação feita pelo `install.sh`, o `pacman` recusa o
 `/opt/shade/shade` que já existe: rode `sudo sh install.sh --uninstall` antes.
 
-#### De um nome antigo
-
-Quem instalou com um nome antigo (`govpn` ou `discord-go-vpn`) não precisa
-fazer nada: quando o update automático traz a versão do Shade, o serviço
-passa a instalação para `shade.service` sozinho, com o token, e só remove o
-antigo quando o novo responde; se algo falhar, o antigo segue rodando. Rodar o
-`install.sh` de novo faz a mesma troca ([nomes antigos](docs/legacy.md)).
+Quem ainda tem a v1 (`govpn`): veja [nomes antigos](docs/legacy.md).
 
 ### Particularidades do Windows
 
@@ -427,7 +409,7 @@ antigo quando o novo responde; se algo falhar, o antigo segue rodando. Rodar o
   `C:\Program Files\Shade\shade.exe`; já instalado, abre direto, e uma cópia
   baixada de novo só reabre a instalação. O `service install` copia o
   programa para lá, registra o serviço, o atalho no menu Iniciar, os links
-  `shade://` e `govpn://` e a entrada na lista de apps do Windows, cujo
+  `shade://` e a entrada na lista de apps do Windows, cujo
   "Desinstalar" roda `shade.exe service uninstall`: ele fecha o app aberto e
   remove o programa, o serviço, o atalho, os links e a entrada. A pasta de
   configuração de cada pessoa (`%AppData%\shade`, com a sessão da conta e as
@@ -438,15 +420,9 @@ antigo quando o novo responde; se algo falhar, o antigo segue rodando. Rodar o
   qualquer programa seu poderia trocar o `.exe` e rodar como SYSTEM. O serviço segura o túnel do Discord e a rede
   das salas e abre o Discord na sua sessão. O app não pede elevação e fala com
   ele pelo pipe `\\.\pipe\shade`, que só aceita quem está logado no computador.
-  Quem tem o serviço `govpn` não precisa fazer nada: a versão do Shade, ao
-  subir, registra e sobe o serviço `shade` e só remove o `govpn` quando o
-  novo responde; se algo falhar, o `govpn` segue rodando
-  ([nomes antigos](docs/legacy.md)). Depois só sobra a instalação: o
-  `govpn.exe` que a pessoa baixou sai, e o `govpn-app.exe` ao lado sai no
-  login seguinte, já abrindo o Shade. O serviço da `v1.1.3` fica parado
-  depois dessa atualização até o próximo boot; o app mostra "Reiniciar
-  serviço" (pede o UAC) para a troca acontecer na hora, e `shade service
-  start` faz o mesmo pelo terminal.
+  Se o serviço estiver parado, o app mostra "Reiniciar serviço" (pede o UAC), e
+  `shade service start` faz o mesmo pelo terminal. Quem ainda tem a v1
+  (`govpn.exe`): veja [nomes antigos](docs/legacy.md).
 - **A rede das salas** usa o Wintun: o `.exe` oficial traz o `wintun.dll`
   embutido e o grava ao lado dele na primeira vez. A interface entra como rede
   Privada, com regras de firewall que liberam só a faixa das salas, menos o
@@ -485,9 +461,12 @@ O CI (`.github/workflows/ci.yml`) roda `make test`, os testes Go no Windows, `ma
 typecheck, Prettier, Vitest e build do painel em todo pull request e em todo
 push no `main`. O Shade de PC com a janela, os pacotes e o APK só são compilados na
 release (tag `v*`) e nos builds de teste
-([`test-build.yml`](.github/workflows/test-build.yml), por push na branch
-`test-build` ou em *Actions → Run workflow*): um erro que só aparece ao compilar
-a janela ou o Kotlin surge ali.
+([`test-build.yml`](.github/workflows/test-build.yml), em *Actions → Test build →
+Run workflow*, no branch que se quer testar): um erro que só aparece ao compilar
+a janela ou o Kotlin surge ali. O artefato `shade-test` traz o Shade de Linux e de
+Windows e o APK na versão `dev`, que nunca se atualiza. O APK se instala ao lado do
+app de verdade, como **Shade (teste)**; o de PC substitui o instalado, então teste-o
+numa VM ou em outro PC.
 
 ### Testes de ponta a ponta
 
@@ -502,9 +481,7 @@ por um proxy TLS no lugar do Caddy: o app pede a chave de acesso e o código
 do e-mail, o teste digita os dois, e a conta aparece no painel. Com a conta emprestada pelo app, um `Discord` falso,
 aberto pelo serviço, confere que só alcança o servidor pelo túnel; ao desligar,
 o lease é liberado, o namespace some e o Discord reabre fora do túnel. Também
-confere a conta suspensa e a máquina que vem da v1: o token salvo para o
-serviço vale no lugar da chave, e a conta criada com ele liga o túnel e apaga o
-token. As salas também sobem
+confere a conta suspensa. As salas também sobem
 (uma segunda interface no lugar da `wg1`, com o `rooms-firewall.sh`): dois
 "computadores", cada um num namespace de rede com o próprio serviço, entram na
 mesma sala, se alcançam direto, sem o relay, e trocam uma conexão TCP; com o
@@ -523,35 +500,12 @@ Um serviço no canal Beta recebe a versão beta de uma release servida pelo
 próprio teste, e continua nela ao voltar para o Estável; um no Estável não a
 recebe.
 
-Com `E2E_UPGRADE=1`, numa máquina com systemd (o CI liga; fora dele o teste é
-pulado, porque ele instala e depois apaga com `--purge` qualquer instalação da
-máquina), o upgrade também roda: a última release com o nome antigo
-(`v1.1.3`, compilada da tag, que o CI baixa) é instalada pelo
-`install.sh` dela e se atualiza por uma release servida pelo próprio teste,
-assinada com uma chave só do teste (`publicKey` e `releasesURL` trocados por
-`-X`). Ele confere que, quando o `shade.service` não sobe, o `govpn.service`
-continua com o túnel, e que, no boot seguinte, a instalação vira `shade`
-com o token, os atalhos e o túnel, e o `shade.service` volta sozinho no boot
-depois desse. O boot é simulado: o teste para a unidade e sobe o
-`multi-user.target`, como o systemd faz ao ligar, sem reiniciar a máquina do
-CI.
-
 No Windows, o job de testes do CI roda `go test -tags e2e ./e2e/winservice/`,
-com o `shade.exe` de janela que a release publica, no lugar do `govpn.exe` da
-`v1.1.3` (com o `govpn-app.exe` e o `govpn.exe.old` ao lado), na pasta onde a
-pessoa baixou o programa. Ele registra o serviço `govpn` como a `v1.1.3` fazia
-e confere a troca pelo `shade` no gerenciador de serviços de verdade, também
-com o pipe novo ocupado por outro processo; a troca parte da mesma função do
-botão "Reiniciar serviço" do app (`servicemove.StartElevated`). Também abre o
-`govpn.exe` à mão, com o serviço `govpn` parado e sem ele. Nos dois caminhos,
-confere que só sobra a instalação, igual à do `service install` (serviço,
-atalho, links e a entrada na lista de apps), que a pasta do `govpn.exe` fica
-vazia (depois da troca do serviço, só quando o app antigo, que virou cópia da
-instalação, roda como no login) e que o início com a sessão do app antigo
-passa a abrir a instalação.
+com o `shade.exe` de janela que a release publica, no gerenciador de serviços de
+verdade: a instalação (serviço, atalho, links e a entrada na lista de apps) e a
+desinstalação.
 
-O `shade.exe` instalado também se atualiza ali, no gerenciador de serviços de
-verdade, por releases que o teste publica com uma chave dele: duas seguidas, com
+O `shade.exe` instalado também se atualiza ali, por releases que o teste publica com uma chave dele: duas seguidas, com
 a janela se reabrindo em cada uma, e uma terceira que diz ser a versão antiga e
 só entra uma vez. No Linux, o `make e2e` faz o mesmo com o `shade`, sem ninguém
 conectado, e confere que a troca espera o Discord no túnel e um jogo nas salas.
@@ -563,14 +517,11 @@ o cliente):
   e o `shade.exe`), então nem o WebView2 no Windows, nem o WebKitGTK no Linux,
   nem a bandeja do app são exercitados. Use os binários do `test-build.yml`.
 - **O clique em qualquer ícone de bandeja.**
-- **A `v1.1.3` de verdade se atualizando:** o teste põe a v2 no lugar do
-  `govpn.exe` sem o atualizador da v1, e abre o `govpn.exe` sem o console da v1
-  que o relança segurando o `govpn.exe.old`. Fica para o ensaio da migração.
+- **A instalação no Linux com systemd de verdade:** os testes de
+  `internal/sysinstall` usam um systemd falso.
 - **O prompt do UAC:** o runner já é administrador, então o teste não vê o
   prompt nem a recusa, que deve manter o botão na tela.
-- **Um boot de verdade:** no Linux ele é simulado (sem a ordem do boot nem uma
-  sessão sem usuário); no Windows, o serviço da `v1.1.3` parado até o boot é
-  simulado parando o serviço à mão.
+- **Um boot de verdade**, no Linux e no Windows.
 
 O `make e2e` mexe na rede da máquina: rode só no CI ou numa máquina descartável, nunca
 no computador onde o cliente está em uso (ele liga o `ip_forward` e mexe no
@@ -599,7 +550,7 @@ A tag `production` é do Wails: sem ela, a janela abre as ferramentas de
 desenvolvedor e o menu do navegador. Para tê-las ao desenvolver, `make app
 DEVTOOLS=1` (ou `make window DEVTOOLS=1`), e botão direito → *Inspecionar*.
 
-O binário não embute token nem impressão digital: o acesso vem da conta, no
+O binário não embute credencial: o acesso vem da conta, no
 servidor padrão (`SERVER=host` no `make` compila para outro).
 
 O build é **reproduzível** (`-trimpath` e `-buildid=`): o mesmo código gera
@@ -705,7 +656,7 @@ Trocar de canal não atualiza nada na hora: a versão chega na próxima procura,
 como qualquer outra. Quem volta ao Estável fica na
 versão que tem até sair uma estável maior.
 
-- **Onde cada canal olha.** O Estável, como a v1, lê o `update.json` de
+- **Onde cada canal olha.** O Estável lê o `update.json` de
   `releases/latest`, e o GitHub nunca aponta `latest` para uma *prerelease*, o que
   toda beta tem de ser. O Beta lê também uma prerelease fixa, de tag `beta`, só com
   o `update.json` e a assinatura da beta mais nova; o executável vem da release da
@@ -747,11 +698,9 @@ atualiza pelo `shade-linux-amd64`, como qualquer outro.
 
 O `update.json` traz as plataformas `linux/amd64`, `windows/amd64` e
 `windows/arm64`, cada uma apontando para o seu executável; a lista está em
-`ReleaseFiles` (`internal/update/manifest.go`), que o `make sign` assina. A
-`v1.1.3` lê as mesmas chaves e é assim que ela chega na v2. O Linux arm64 ainda
-não tem v2: nenhuma release traz arquivo nem chave `linux/arm64`, o `install.sh`
-diz isso e para, e uma v1 que já está lá deixa de conectar no
-[`LEGACY_CUTOFF`](server/README.md#o-corte-da-v1).
+`ReleaseFiles` (`internal/update/manifest.go`), que o `make sign` assina. Não
+há Shade para Linux arm64: nenhuma release traz arquivo nem chave `linux/arm64`, e o
+`install.sh` diz isso e para.
 
 ### Publicando uma versão
 
@@ -774,9 +723,8 @@ git tag v1.2.3 && git push origin v1.2.3
 
 A tag é uma versão semântica, `vMAJOR.MINOR.PATCH`, e nunca uma data: suba o
 PATCH numa correção, o MINOR numa funcionalidade nova e o MAJOR quando algo
-deixar de ser compatível (um token de conexão antigo parar de funcionar, por
-exemplo). O cliente compara versões como semver e só sobe, então uma tag como
-`v2026.10.21` ficaria acima de todas as `v1.x` seguintes e travaria o
+deixar de ser compatível. O cliente compara versões como semver e só sobe, então uma tag como
+`v2026.10.21` ficaria acima de todas as versões seguintes e travaria o
 auto-update. O workflow recusa, antes de compilar, uma tag fora do formato, com
 zero à esquerda ou com cara de data. As tags `v2026.09.*` antigas são anteriores
 ao auto-update e não contam.
@@ -792,13 +740,13 @@ que os clientes recusariam.
 A landing page é um Worker só de arquivos estáticos, na mesma conta Cloudflare
 do painel, configurado em [`site/wrangler.jsonc`](site/wrangler.jsonc). O que está
 em `site/public/` vai ao ar como está; os cabeçalhos de segurança e de cache
-ficam em [`_headers`](site/public/_headers). O workflow
-[`deploy-site.yml`](.github/workflows/deploy-site.yml) publica:
+ficam em [`_headers`](site/public/_headers). Ela sai por dois workflows:
 
-- **Pull request** que muda `site/`: um Worker só dele, `shade-site-pr-<n>`, num
+- **Pull request** que muda `site/`
+  ([`preview.yml`](.github/workflows/preview.yml)): um Worker só dele, `shade-site-pr-<n>`, num
   endereço `workers.dev` comentado no PR. Ele é público, não conhece o domínio
   nem o Worker de produção, e some quando o PR fecha.
-- **Produção:** o Worker `shade-site`, em **`shade.bumaruf.dev`**. Um merge na
+- **Produção** ([`deploy.yml`](.github/workflows/deploy.yml)): o Worker `shade-site`, em **`shade.bumaruf.dev`**. Um merge na
   `main` não publica nada: o site sai por último no bloco, em *Actions → Deploy →
   Run workflow* ([`docs/process.md`](docs/process.md)).
 
@@ -814,9 +762,6 @@ A página do envio por link (`/share`) escolhe o servidor pelo próprio endereç
 Para testar um pull request, gere o app com `make app SERVER=<PREVIEW_DOMAIN>
 SITE=<endereço do preview do site>`. `npm run e2e` abre a página num Chromium de
 verdade contra o envio em Go.
-
-Os botões de download apontam para a última release com os nomes da v2: antes de a
-v2.0.0 sair, eles não abrem.
 
 Para ver o site no computador: `cd site && npm ci && npm run dev`.
 
@@ -875,17 +820,17 @@ internal/control/      o socket (Linux) ou pipe (Windows) local entre o serviço
 internal/desktop/      o que o app mostra e faz, fora da janela: conta, salas e o serviço
 internal/discord/      encontra, fecha e reabre o cliente do Discord
 internal/errtext/      traduz para pt-BR os erros mostrados a quem usa
-internal/connectiontoken/ lê, valida e guarda o token de conexão da v1
 internal/platform/     console e elevação do Windows, pasta de configuração, usuário do sistema
 internal/profile/      de onde vem a configuração: acesso do servidor ou, no Android, um .conf
-internal/provisiond/   o servidor de acessos por dentro: leases, convites, métricas, stream e ações do painel
+internal/provisiond/   o servidor de acessos por dentro: contas, leases, métricas, stream e ações do painel
 internal/rooms/        a interface das salas (shade0) com wireguard-go
 internal/roomsupervisor/ mantém a conexão de sala de pé, segue as mudanças de sala e reconecta
 internal/routing/      os modos de rota (netns, wiresock)
 internal/sharelink/    o envio por link: manda um arquivo, ou um .zip feito na hora, a um navegador por WebRTC (experimental)
 internal/service/      o serviço: segura o túnel com privilégio, atualiza e atende o app
 internal/servicemode/  a entrada do serviço (`shade service`), a mesma no shade do Linux e no shade.exe
-internal/sysinstall/   a instalação do Linux (unidade, /opt, menu) e a troca de uma instalação de nome antigo
+internal/serviceinstall/ a instalação do serviço do Windows, uma por vez
+internal/sysinstall/   a instalação do Linux (unidade, /opt, menu)
 internal/supervisor/   mantém o túnel de pé, reconecta e faz o fallback
 internal/statustext/   os nomes dos estados e os textos que o app de PC e o app Android mostram
 internal/transport/    põe o Discord no túnel: netns no Linux, WireSock no Windows, VpnService no Android
@@ -928,6 +873,7 @@ install.sh             o script de instalação do Linux: baixa a release e a en
 | [`android/README.md`](android/README.md) | instalar, usar e compilar o app Android |
 | [`docs/process.md`](docs/process.md) | a sequência de desenvolvimento: spec, tickets, TDD, revisão antes do PR, ponta a ponta com a `main` atual, preview e produção |
 | [`docs/glossary.md`](docs/glossary.md) | o nome em inglês de cada termo do domínio |
+| [`docs/legacy.md`](docs/legacy.md) | os nomes antigos que ficaram e o que fazer num PC com a v1 |
 | [`docs/discord-linux-h265.md`](docs/discord-linux-h265.md) | stream com "Error: 2012" no Discord Linux: o H265 e o hook de decodificação NVIDIA |
 
 ## Licença

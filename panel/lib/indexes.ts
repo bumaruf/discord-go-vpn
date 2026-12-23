@@ -14,7 +14,7 @@ const ROOM_EVENTS_TTL_SECONDS = 90 * 24 * 60 * 60
 
 /** Idempotent, so `npm run setup` can run again; returns the lines the script prints. */
 export async function ensureIndexes(db: Db): Promise<string[]> {
-  const { invites, devices, sessions, dailyUsage, auditLog } = COLLECTION
+  const { invites, devices, dailyUsage, auditLog } = COLLECTION
   const { accounts, loginRequests, accountSessions, loginQrs, rooms, roomMembers, roomEvents } =
     COLLECTION
   const done: string[] = []
@@ -35,9 +35,6 @@ export async function ensureIndexes(db: Db): Promise<string[]> {
   done.push(
     `${devices}.${FIELD.inviteId}+${FIELD.accountId}+${FIELD.name}+${FIELD.osUser} (unique, case-insensitive), ${devices}.${FIELD.accountId}+${FIELD.name}+${FIELD.osUser} (case-insensitive), ${devices}.${FIELD.lastSeenAt}`,
   )
-
-  await db.collection(sessions).createIndex({ [FIELD.deviceId]: 1, [FIELD.startedAt]: -1 })
-  done.push(`${sessions}.${FIELD.deviceId}+${FIELD.startedAt}`)
 
   await db.collection(dailyUsage).createIndex({ [FIELD.identity]: 1, [FIELD.day]: -1 })
   await db.collection(dailyUsage).createIndex({ [FIELD.day]: 1 })
@@ -121,15 +118,16 @@ async function ensureDeviceKeyIndex(db: Db): Promise<void> {
 }
 
 /**
- * What v1 left that would get in the way: its invites, which open nothing anymore, their index, and
- * the unique one on a login link's hash, which a request no longer has. Its devices and their usage
- * stay. Nothing is left to do after the first run.
+ * What v1 left that would get in the way: its invites, which open nothing anymore, and the
+ * indexes nothing uses, of which the unique one on a login link's hash would refuse a second
+ * login. Its devices and their usage stay. After the first run there is nothing left to do.
  */
 async function dropV1(db: Db): Promise<void> {
   const invites = db.collection(COLLECTION.invites)
   await invites.deleteMany({ tokenHash: { $exists: true } })
   await dropIndexIfPresent(invites, 'tokenHash_unique_when_present')
   await dropIndexIfPresent(db.collection(COLLECTION.loginRequests), 'linkHash_1')
+  await dropIndexIfPresent(db.collection('sessions'), 'deviceId_1_startedAt_-1')
 }
 
 /** Listing the indexes of a collection that doesn't exist yet, as on a new database, fails. */

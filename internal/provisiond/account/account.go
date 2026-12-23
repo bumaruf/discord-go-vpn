@@ -339,12 +339,12 @@ func (s *Service) signupFor(ctx context.Context, email string, in LoginInput) (*
 // EnterCode ends a login with the code the person typed: the account of a signup is created,
 // and the session is handed out, only once.
 func (s *Service) EnterCode(ctx context.Context, requestID, pollSecret, code string) (NewSession, error) {
-	r, err := s.requestFor(ctx, requestID, pollSecret)
-	if err != nil {
+	if err := s.checkRequest(ctx, requestID, pollSecret); err != nil {
 		return NewSession{}, err
 	}
 	// Counted before comparing, so codes sent at once can't pass the limit.
-	if r, err = s.store.TakeCodeAttempt(ctx, requestID, CodeAttempts, s.now()); err != nil {
+	r, err := s.store.TakeCodeAttempt(ctx, requestID, CodeAttempts, s.now())
+	if err != nil {
 		return NewSession{}, err
 	}
 	if r == nil {
@@ -429,16 +429,16 @@ type NewSession struct {
 	Account Account
 }
 
-// requestFor returns the request to the client that asked for it, the only one with its secret.
-func (s *Service) requestFor(ctx context.Context, requestID, pollSecret string) (*Request, error) {
+// checkRequest refuses anyone but the client that asked for the request, the only one with its secret.
+func (s *Service) checkRequest(ctx context.Context, requestID, pollSecret string) error {
 	r, err := s.store.FindRequest(ctx, requestID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if r == nil || subtle.ConstantTimeCompare([]byte(r.PollHash), []byte(Hash(pollSecret))) != 1 {
-		return nil, ErrRequestGone
+		return ErrRequestGone
 	}
-	return r, nil
+	return nil
 }
 
 // consume spends the request on a session of the account.

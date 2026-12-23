@@ -92,7 +92,7 @@ type roomyAccounts struct{ settings.Store }
 
 func (roomyAccounts) Settings(context.Context) (*settings.Settings, error) {
 	s := settings.Defaults()
-	s.AccountMaxLeases = 1000
+	s.AccountMaxLeases = 50
 	return &s, nil
 }
 
@@ -717,7 +717,8 @@ func TestWireguardCallsDontBlockOtherWork(t *testing.T) {
 		{"removing the peers of a suspended account", func(t *testing.T, ts *testServer) func() {
 			const session = "gvs_suspended-session"
 			ts.addSession(t, session)
-			id := ts.leases()[ts.acquireWith(t, session, heldKey).ID].AccountID
+			l := ts.acquireWith(t, session, heldKey)
+			id := ts.leases()[l.ID].AccountID
 			return func() { ts.registry.DisconnectAccount(id) }
 		}},
 		{"removing an expired peer", func(t *testing.T, ts *testServer) func() {

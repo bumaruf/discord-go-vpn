@@ -1,5 +1,5 @@
 // Package apiclient talks to provisiond's /v2 routes: account login, rooms and
-// the room connection. Unlike the v1 lease, the server has a domain with a
+// the room connection. The server has a domain with a
 // publicly trusted certificate, so nothing is pinned.
 package apiclient
 

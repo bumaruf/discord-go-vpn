@@ -22,6 +22,7 @@ func newAccountServer(t *testing.T) *accountServer {
 	t.Helper()
 	ts := newTestServer(t)
 	ts.settings = nil // the defaults
+	clear(ts.accountStore.Accounts)
 	ts.loginsByEmail = windowLimiter{max: loginsPerEmail, window: loginWindow}
 	ts.loginsByAddress = windowLimiter{max: loginsPerAddress, window: loginWindow}
 	ts.wrongCodesByAddress = windowLimiter{max: wrongCodesPerAddress, window: loginWindow}
