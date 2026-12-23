@@ -272,7 +272,6 @@ func TestAccountLeaseNeedsSession(t *testing.T) {
 	}
 }
 
-// v1 discards its saved token on a 401 or 403, and the person still signs up with it.
 func TestLegacyCutoffEndsTheTunnelAndKeepsTheToken(t *testing.T) {
 	as := newAccountServer(t)
 	as.legacyCutoff = as.clock.now().Add(time.Minute)

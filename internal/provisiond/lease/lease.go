@@ -93,7 +93,7 @@ func NewRegistry(wg wireguard.Interface, subnet netip.Prefix, now func() time.Ti
 // before Restore and Reaper.
 func (r *Registry) EndInvitesAt(t time.Time) { r.invitesEndAt = t }
 
-func (r *Registry) ended(l *Lease, now time.Time) bool {
+func (r *Registry) inviteEnded(l *Lease, now time.Time) bool {
 	return l.AccountID == "" && !r.invitesEndAt.IsZero() && !now.Before(r.invitesEndAt)
 }
 
@@ -322,7 +322,7 @@ func (r *Registry) freeIP(onInterface map[string]bool) (string, error) {
 // behind, and the invite leases once they ended.
 func (r *Registry) ExpireStale() {
 	now := r.now()
-	for _, l := range r.removeWhere(func(_ string, l *Lease) bool { return now.After(l.ExpiresAt) || r.ended(l, now) }) {
+	for _, l := range r.removeWhere(func(_ string, l *Lease) bool { return now.After(l.ExpiresAt) || r.inviteEnded(l, now) }) {
 		log.Printf("lease expired: %s at %s", wireguard.ShortKey(l.PubKey), l.IP)
 	}
 }

@@ -106,7 +106,7 @@ func (r *Registry) adopt(saved map[string]Lease, peers map[string]wireguard.Peer
 			log.Printf("saved lease not restored: %s at %s", wireguard.ShortKey(l.PubKey), l.IP)
 			continue
 		}
-		if r.ended(&l, now) {
+		if r.inviteEnded(&l, now) {
 			ended = append(ended, l)
 			continue
 		}

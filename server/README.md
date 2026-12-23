@@ -438,16 +438,17 @@ cria a conta da v2: quem vem da v1 só digita o e-mail e o código.
 |---|---|
 | `/lease`, `/renew` e `/release` com um token | `410` com o aviso para atualizar e entrar com o e-mail. Um `401` faria a v1 apagar o token salvo, que ainda serve para criar a conta |
 | `/v2/auth/pass` (o token no lugar da chave) | igual a antes: vale para um convite ativo, com o mesmo limite de tentativas |
-| Um túnel da v1 de pé | cai no deploy que liga o corte: o `provisiond` não readota o acesso e tira o peer da `wg0`. Com uma data futura, cai em até 30 s depois dela. O programa da v1 percebe na renovação seguinte, em até 60 s, tenta mais três vezes em uns 10 s e devolve o Discord à rede normal |
+| Um túnel da v1 de pé | cai no deploy que liga o corte: o `provisiond` não readota o acesso e tira o peer da `wg0`. Com uma data futura, cai em até 30 s depois dela. O programa da v1 percebe na renovação seguinte, em até 60 s, tenta mais três vezes em uns 10 s e devolve o Discord à rede normal. Se o `provisiond` anterior caiu sem gravar o `leases.json`, o túnel dura até essa renovação, e o peer sai depois, na limpeza de [peers órfãos](#tempos-e-limites) |
 | Contas: túneis e salas | nada muda, também para quem entrou com a conta no app da `v1.1.3` ou da `v1.1.4` |
 | Tokens novos no painel | recusados com `409` |
 
 **No dia do lançamento, nesta ordem:**
 
-1. Faça o deploy da `main` (*Actions → Deploy*) com o `LEGACY_CUTOFF` ainda
-   vazio, para o servidor já responder `410`, e não `401`, quando o corte valer.
+1. Faça o deploy do servidor e do painel (*Actions → Deploy* na `main`, com o
+   site desmarcado) e o `LEGACY_CUTOFF` ainda vazio, para o servidor já responder `410`, e não `401`, quando o corte valer.
 2. Marque a tag `v2.0.0` e espere a release sair como a mais recente
-   (*latest*), com o `update.json`: é por ela que a v1 se atualiza ao abrir.
+   (*latest*), com o `update.json`: é por ela que a v1 se atualiza ao abrir. Aí faça o
+   deploy do site: os downloads dele apontam para os arquivos dessa release.
 3. No environment `vps`, ponha em `LEGACY_CUTOFF` a data do dia (uma data já
    passada também serve; a data sozinha é a meia-noite UTC, 21h do dia anterior
    em Brasília) e rode *Actions → Deploy server* na `main`. A v1 cai aí.

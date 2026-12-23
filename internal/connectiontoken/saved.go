@@ -13,7 +13,7 @@ import (
 const (
 	MalformedHelp = "Isso não parece um token de conexão. Ele começa com dgv1_ e vem inteiro, numa linha só."
 	RefusedHelp   = "Esse token não foi aceito: o acesso pode ter sido revogado."
-	EndedHelp     = "O token não conecta mais. Entre com a sua conta: se ainda não tem uma, basta o seu e-mail, porque o token vale como chave de acesso."
+	EndedHelp     = "O token não conecta mais. Entre com a sua conta: se ainda não tem uma, basta o seu e-mail, porque um token ainda ativo vale como chave de acesso."
 )
 
 type Validation int
