@@ -231,13 +231,23 @@ func TestARefusedRenewalIsAnAccountRefusal(t *testing.T) {
 		return fmt.Errorf("não consegui renovar o acesso: %w", &profile.StatusError{StatusCode: code})
 	}
 	account := &Session{account: "gvs_test"}
-	if account.accountRefusal(renewal(http.StatusUnauthorized)) == nil {
+	if account.refusal(renewal(http.StatusUnauthorized)) == nil {
 		t.Error("a 401 on a renewal isn't a refusal")
 	}
-	if err := account.accountRefusal(renewal(http.StatusServiceUnavailable)); err != nil {
+	if err := account.refusal(renewal(http.StatusServiceUnavailable)); err != nil {
 		t.Errorf("a 503 on a renewal = %v, want no refusal", err)
 	}
-	if err := (&Session{}).accountRefusal(renewal(http.StatusUnauthorized)); err != nil {
+	if err := (&Session{}).refusal(renewal(http.StatusUnauthorized)); err != nil {
 		t.Errorf("without an account = %v, want no refusal", err)
+	}
+}
+
+func TestTokensEndingWhileRunningEndsTheSession(t *testing.T) {
+	gone := &profile.StatusError{StatusCode: http.StatusGone}
+	if err := (&Session{}).refusal(fmt.Errorf("não consegui obter um acesso: %w", gone)); err != errEnded {
+		t.Errorf("a lease refused with 410 = %v, want EndedHelp", err)
+	}
+	if err := (&Session{}).refusal(fmt.Errorf("%w: %w", profile.ErrLeaseLost, gone)); err != nil {
+		t.Errorf("a lease lost = %v, want a new attempt", err)
 	}
 }

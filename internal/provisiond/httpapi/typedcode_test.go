@@ -9,11 +9,12 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account/accounttest"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/auth"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/mail"
+	"github.com/bumaruf/discord-go-vpn/internal/provisiond/store"
 )
 
 // startTyped asks for a login whose code is typed, and returns the request to answer it with, the
@@ -164,27 +165,47 @@ type failingMail struct{}
 
 func (failingMail) Send(context.Context, mail.Message) error { return errors.New("timed out") }
 
-// A v1 token gives a pass its email signs up with, while the token still works.
+// A v1 token gives a pass its email signs up with, also once it no longer connects.
 func TestAnInvitePassStandsForTheKey(t *testing.T) {
+	for name, passed := range map[string]bool{"before the cutoff": false, "after the cutoff": true} {
+		t.Run(name, func(t *testing.T) {
+			as := newAccountServer(t)
+			if passed {
+				as.legacyCutoff = as.clock.now()
+			}
+			as.store.AddInvite(accounttest.Invite{Key: "v1", ID: testTokenInviteID})
+
+			rec := as.post(t, "/v2/auth/pass", invitePassRequest{Token: testToken, Email: "bia@exemplo.com"})
+			if rec.Code != http.StatusOK {
+				t.Fatalf("/v2/auth/pass = %d %q", rec.Code, rec.Body.String())
+			}
+			entered := as.startTyped(t, loginRequest{Email: "bia@exemplo.com", AccessKey: decode[invitePassResponse](t, rec.Body.Bytes()).AccessKey})
+			if rec := as.post(t, "/v2/auth/code", entered); rec.Code != http.StatusOK {
+				t.Errorf("signing up with the pass = %d %q", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestAnInvitePassNeedsAnActiveInvite(t *testing.T) {
 	as := newAccountServer(t)
-	as.store.AddInvite(accounttest.Invite{Key: "v1", ID: testTokenInviteID})
-	ask := invitePassRequest{Token: testToken, Email: "bia@exemplo.com"}
+	as.legacyCutoff = as.clock.now()
+	const revoked = "vpn_revoked"
+	as.addInvite(revoked, "65f1a2b3c4d5e6f7a8b9c0d1")
+	record := as.invites.records[auth.HashToken(revoked)]
+	record.Status = store.InviteRevoked
+	as.invites.records[auth.HashToken(revoked)] = record
 
-	rec := as.post(t, "/v2/auth/pass", ask)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("/v2/auth/pass = %d %q", rec.Code, rec.Body.String())
+	ask := func(token string) int {
+		return as.post(t, "/v2/auth/pass", invitePassRequest{Token: token, Email: "bia@exemplo.com"}).Code
 	}
-	entered := as.startTyped(t, loginRequest{Email: "bia@exemplo.com", AccessKey: decode[invitePassResponse](t, rec.Body.Bytes()).AccessKey})
-	if rec := as.post(t, "/v2/auth/code", entered); rec.Code != http.StatusOK {
-		t.Errorf("signing up with the pass = %d %q", rec.Code, rec.Body.String())
+	if got := ask(revoked); got != http.StatusUnauthorized {
+		t.Errorf("a revoked invite = %d, want 401", got)
 	}
-
-	if rec := as.post(t, "/v2/auth/pass", invitePassRequest{Token: "vpn_unknown", Email: "bia@exemplo.com"}); rec.Code != http.StatusUnauthorized {
-		t.Errorf("an unknown token = %d, want 401", rec.Code)
+	for range maxFailures {
+		ask("vpn_unknown")
 	}
-	as.legacyCutoff = as.clock.now().Add(time.Minute)
-	as.clock.advance(time.Minute)
-	if rec := as.post(t, "/v2/auth/pass", ask); rec.Code != http.StatusUnauthorized {
-		t.Errorf("a token after the cutoff = %d, want 401", rec.Code)
+	if got := ask(testToken); got != http.StatusTooManyRequests {
+		t.Errorf("after too many wrong tokens = %d, want 429", got)
 	}
 }

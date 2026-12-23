@@ -31,16 +31,17 @@ check "a govpn release gives govpn" "$(pick_asset "$tmp/SHA256SUMS" shade-linux-
 check "and its v1 app" "$(pick_asset "$tmp/SHA256SUMS" govpn-app)" govpn-app
 
 release_files x86_64
-check "amd64 looks for v2, then v1, in the latest release" "$assets / $app_assets / $base / ${notice:-}" \
-	"shade-linux-amd64 govpn / govpn-app / https://github.com/$REPO/releases/latest/download / "
-release_files aarch64
-check "arm64 looks only for v1, in $V1_RELEASE" "$assets / ${app_assets:-} / $base" \
-	"govpn-arm64 /  / https://github.com/$REPO/releases/download/$V1_RELEASE"
-case $notice in
-*"v2 não tem versão para Linux arm64"*) echo "ok: arm64 learns v2 isn't there" ;;
-*) echo "FAIL: arm64 is told: $notice"; failed=1 ;;
-esac
-check "another machine has no files" "$(release_files riscv64 && echo some || echo none)" none
+check "amd64 looks for v2, then v1, in the latest release" "$assets / $app_assets / $base" \
+	"shade-linux-amd64 govpn / govpn-app / https://github.com/$REPO/releases/latest/download"
+for machine in aarch64 arm64; do
+	told=$( (release_files $machine) 2>&1 && echo "and it went on" || true)
+	case $told in
+	*"and it went on"*) echo "FAIL: $machine goes on"; failed=1 ;;
+	*"ainda não há Shade v2 para Linux arm64"*) echo "ok: $machine stops, told v2 isn't there" ;;
+	*) echo "FAIL: $machine is told: $told"; failed=1 ;;
+	esac
+done
+check "another machine has no files" "$( (release_files riscv64) 2>/dev/null && echo some || echo none)" none
 
 sums shade-linux-amd64 shade-windows-amd64.exe govpn-like
 check "a shade release gives shade-linux-amd64" "$(pick_asset "$tmp/SHA256SUMS" shade-linux-amd64 govpn)" shade-linux-amd64

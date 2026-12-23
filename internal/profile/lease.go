@@ -318,6 +318,13 @@ func IsRefusal(err error) bool {
 		(status.StatusCode == http.StatusUnauthorized || status.StatusCode == http.StatusForbidden)
 }
 
+// TokensEnded reports whether err is a lease refused because the server stopped connecting by
+// token. A 410 on a renewal only says that lease is gone.
+func TokensEnded(err error) bool {
+	var status *StatusError
+	return errors.As(err, &status) && status.StatusCode == http.StatusGone && !errors.Is(err, ErrLeaseLost)
+}
+
 // ErrSignedOut is an account's session the server no longer takes: the person signs in
 // again, no connection token helps.
 var ErrSignedOut = errors.New("sua sessão expirou; entre de novo")

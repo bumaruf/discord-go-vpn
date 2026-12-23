@@ -13,6 +13,7 @@ import (
 const (
 	MalformedHelp = "Isso não parece um token de conexão. Ele começa com dgv1_ e vem inteiro, numa linha só."
 	RefusedHelp   = "Esse token não foi aceito: o acesso pode ter sido revogado."
+	EndedHelp     = "O token não conecta mais. Entre com a sua conta: se ainda não tem uma, basta o seu e-mail, porque um token ainda ativo vale como chave de acesso."
 )
 
 type Validation int
@@ -21,6 +22,8 @@ const (
 	Accepted Validation = iota
 	Refused
 	Unavailable
+	// Ended is a server that no longer connects by token, which still stands for an access key.
+	Ended
 )
 
 // Validate checks a token by acquiring a real lease. On Accepted the caller owns the
@@ -35,6 +38,9 @@ func Validate(prov profile.Provisioning) (Validation, *profile.Source) {
 	// count as one.
 	if profile.IsRefusal(err) {
 		return Refused, nil
+	}
+	if profile.TokensEnded(err) {
+		return Ended, nil
 	}
 	return Unavailable, nil
 }
