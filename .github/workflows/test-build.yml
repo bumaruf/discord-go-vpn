@@ -1,8 +1,8 @@
 name: Test build
 
-# Clients of a branch, to try before a release: they install beside the released ones and never
-# update themselves. TEST_SERVER, TEST_PAGES and TEST_SITE, as repository variables or inputs, point
-# them at another server.
+# Clients of a branch, to try before a release (docs/development.md): only the APK installs beside
+# the released one, and none updates itself. TEST_SERVER, TEST_PAGES and TEST_SITE, as repository
+# variables or inputs, point them at another server.
 on:
   workflow_dispatch:
     inputs:

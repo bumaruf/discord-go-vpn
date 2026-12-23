@@ -2,8 +2,8 @@ name: Preview
 
 # A pull request's own copy of what it changes: provisiond on the preview server beside production
 # (server/README.md, Ambiente de preview), a Workers Preview of the panel (panel/README.md,
-# Publicando na Cloudflare) and a Worker of the site (README.md, Publicando o site), with their URLs
-# commented. Closing the pull request deletes the last two.
+# Publicando na Cloudflare) and a Worker of the site (site/README.md, Publicando o site), with their
+# URLs commented. Closing the pull request deletes the last two.
 on:
   pull_request:
     # One that drops every change here after its preview deployed leaves that preview to delete by hand.

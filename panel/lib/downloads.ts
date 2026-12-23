@@ -1,4 +1,4 @@
-// The fixed names in README.md → "Arquivos da release", shared with the landing page's test.
+// The fixed names in docs/releases.md → "Arquivos da release", shared with the landing page's test.
 import RELEASE_FILES from './release-files.json'
 
 /** The newest release on GitHub, the one the auto-update reads too, with the files of every system. */

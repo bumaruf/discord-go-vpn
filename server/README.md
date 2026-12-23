@@ -22,7 +22,7 @@ uma banda só seus.
 - [Migrando um servidor que já está no ar](#migrando-um-servidor-que-já-está-no-ar)
 - [Deploy contínuo](#deploy-contínuo)
 - [Quem pode criar conta](#quem-pode-criar-conta)
-- [As salas no host](#as-salas-no-host)
+- [Ligando as salas](#ligando-as-salas)
 - [Ambiente de preview](#ambiente-de-preview)
 - [Referência](#referência)
 - [Por que é assim](#por-que-é-assim)
@@ -196,6 +196,10 @@ PANEL_DOMAIN=vpn-api.seudominio.com
 PANEL_ORIGIN=https://painel.seudominio.com    # a URL do painel, para o CORS
 MONGODB_URI=mongodb+srv://...                  # usuário do Atlas só do servidor
 VPN_LIVE_SECRET=...                            # openssl rand -base64 32
+ADMIN_EMAILS=voce@seudominio.com               # quem entra no painel como admin
+APP_URL=https://painel.seudominio.com          # as páginas públicas, que o painel serve
+RESEND_API_KEY=...                             # envia o código de entrada por e-mail
+MAIL_FROM=Shade <login@seudominio.com>         # obrigatório com RESEND_API_KEY, como o APP_URL
 # VPN_PANEL_SECRET vazio: é gerada e guardada no volume
 ```
 
@@ -345,30 +349,34 @@ Só duas coisas criam uma conta; quem já tem a sua entra só com o e-mail:
 - **Estar no `ADMIN_EMAILS`.** No painel se entra só por e-mail, com uma conta de
   administrador: sem o seu e-mail ali, você fica de fora.
 
-## As salas no host
+## Ligando as salas
 
-No `docker-compose.host.yml` as salas vêm desligadas (`ROOMS=0`): o `provisiond`
-sobe só com a `wg0`, mesmo que a `wg1` exista. Para ligá-las, copie o
-[`rooms-firewall.sh`](rooms-firewall.sh) para `/usr/local/bin/`, gere as
-chaves com `wg genkey | tee rooms-private.key | wg pubkey > rooms-public.key`
-em `/etc/wireguard` (com `umask 077`) e crie o `/etc/wireguard/wg1.conf`:
+No Compose com o WireGuard em contêiner (`docker-compose.yml`), as salas já vêm
+ligadas. No modo com a `wg0` no host (`docker-compose.host.yml`), elas vêm
+desligadas (`ROOMS=0`): o `provisiond` sobe só com a `wg0`, mesmo que a `wg1`
+exista. Para ligá-las:
 
-```ini
-[Interface]
-Address = 10.20.0.1/16
-ListenPort = 51822
-PrivateKey = <o conteúdo de rooms-private.key>
-PostUp = /usr/local/bin/rooms-firewall.sh up %i
-PostDown = /usr/local/bin/rooms-firewall.sh down %i
-```
+1. Copie o [`rooms-firewall.sh`](rooms-firewall.sh) para `/usr/local/bin/` e gere
+   as chaves em `/etc/wireguard` (com `umask 077`):
+   `wg genkey | tee rooms-private.key | wg pubkey > rooms-public.key`.
+2. Crie o `/etc/wireguard/wg1.conf`:
 
-Suba com `sudo systemctl enable --now wg-quick@wg1`, libere a 51822/udp
-([passo 4](#4-libere-as-portas)), ponha a variável `ROOMS` em `1` no environment
-`vps` do GitHub e rode o *Deploy* só do servidor (editar o `.env` à mão não dura
-até o próximo deploy). As regras do `rooms-firewall.sh` só pegam o tráfego da
-`wg1`; a `wg0` não muda.
+   ```ini
+   [Interface]
+   Address = 10.20.0.1/16
+   ListenPort = 51822
+   PrivateKey = <o conteúdo de rooms-private.key>
+   PostUp = /usr/local/bin/rooms-firewall.sh up %i
+   PostDown = /usr/local/bin/rooms-firewall.sh down %i
+   ```
 
-Para desligar de novo, volte a variável para `0` (ou apague) e rode o *Deploy*; os
+3. Suba com `sudo systemctl enable --now wg-quick@wg1` e libere a 51822/udp
+   ([passo 4](#4-libere-as-portas)).
+4. Ponha a variável `ROOMS` em `1` no environment `vps` do GitHub e rode *Actions →
+   Deploy* só com o servidor. Editar o `.env` à mão não dura até o próximo deploy.
+
+As regras do `rooms-firewall.sh` só pegam o tráfego da `wg1`; a `wg0` não muda.
+Para desligar, volte `ROOMS` para `0` (ou apague) e rode o *Deploy* do servidor; os
 peers que já estavam na `wg1` só saem com `sudo systemctl stop wg-quick@wg1`.
 
 ## Ambiente de preview
@@ -427,7 +435,7 @@ Resend. O código sai no log dele, na VPS:
 `sudo docker compose -p govpn-preview logs provisiond`.
 
 Para clientes de teste entrarem no preview, libere também 51830/udp e 51832/udp
-([passo 4](#4-libere-as-portas)) e gere os [builds de teste](../README.md#compilando)
+([passo 4](#4-libere-as-portas)) e gere os [builds de teste](../docs/development.md#compilando)
 com `server` apontando para o `PREVIEW_DOMAIN`; o painel não precisa delas.
 
 Para desligar: `sudo docker compose -p govpn-preview down` na VPS (o volume
@@ -597,7 +605,7 @@ público do domínio.
 O `provisiond` usa `wg set`, que é incremental: adicionar uma pessoa não encosta
 em quem já está conectado, e nenhum perfil distribuído precisa ser trocado. Por que
 cada cliente gera a própria chave está em
-[Decisões de projeto](../README.md#decisões-de-projeto).
+[Decisões de projeto](../docs/architecture.md#decisões-de-projeto).
 
 </details>
 
