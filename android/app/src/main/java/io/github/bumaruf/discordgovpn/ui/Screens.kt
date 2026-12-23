@@ -57,7 +57,7 @@ import java.time.format.DateTimeFormatter
 
 /** What the screen asks of the activity. */
 interface ScreenActions {
-    /** token is a freshly typed one; null uses the saved token or .conf. */
+    /** token is a freshly typed one; null uses the access the phone has. */
     fun connect(token: String?)
     fun disconnect()
     fun reconnect()
