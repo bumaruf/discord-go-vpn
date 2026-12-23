@@ -4,7 +4,7 @@ Interface web de administração do Shade: criar chaves de acesso, ver quem est�
 conectado, bloquear dispositivos e suspender contas. **Next.js num Cloudflare Worker
 (OpenNext), MongoDB no Atlas.**
 
-- Arquitetura do projeto inteiro, com diagrama: [`../README.md`](../README.md#arquitetura)
+- Arquitetura do projeto inteiro, com diagrama: [`../docs/architecture.md`](../docs/architecture.md)
 - O lado do servidor (Caddy, secrets, rotas): [`../server/README.md`](../server/README.md)
 
 ## Sumário
@@ -192,12 +192,12 @@ O workflow [`deploy-panel.yml`](../.github/workflows/deploy-panel.yml) publica:
   Previews são **públicos** (o login do painel continua valendo); para fechá-los,
   ponha o Cloudflare Access na frente.
 - **Produção:** um merge na `main` não publica nada. A produção sai em blocos de
-  PRs, quando o dono roda *Actions → Deploy → Run workflow*
+  PRs, por *Actions → Deploy → Run workflow*
   ([`deploy.yml`](../.github/workflows/deploy.yml)), sempre depois do servidor
   ([`docs/process.md`](../docs/process.md)).
 
 A landing page usa a mesma conta e os mesmos secrets:
-[Publicando o site](../README.md#publicando-o-site).
+[Publicando o site](../site/README.md#publicando-o-site).
 
 ### Montando do zero
 

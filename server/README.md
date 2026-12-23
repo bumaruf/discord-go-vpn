@@ -1,8 +1,8 @@
 # Servidor
 
 O que roda na VPS: o **WireGuard** e o **`provisiond`**, que entrega acessos
-temporários a quem roda o cliente. Opcionalmente, o **Caddy**, que dá certificado
-válido para o painel.
+temporários a quem roda o cliente. O **Caddy** dá certificado
+válido ao painel e às contas da v2: sem ele, só um token da v1 conecta.
 
 **Por que um servidor próprio:** os IPs de VPN pública gratuita são
 compartilhados por muita gente e vivem saturados. Um servidor seu tem um IP e
@@ -21,7 +21,9 @@ uma banda só seus.
 - [Painel (perfil `panel`)](#painel-perfil-panel)
 - [Migrando um servidor que já está no ar](#migrando-um-servidor-que-já-está-no-ar)
 - [Deploy contínuo](#deploy-contínuo)
-- [Liberando a v2 aos poucos](#liberando-a-v2-aos-poucos)
+- [Quem pode criar conta](#quem-pode-criar-conta)
+- [Builds de teste](#builds-de-teste)
+- [Ligando as salas](#ligando-as-salas)
 - [O corte da v1](#o-corte-da-v1)
 - [Ambiente de preview](#ambiente-de-preview)
 - [Referência](#referência)
@@ -45,7 +47,8 @@ flowchart TB
     end
 
     CLI -- "51820/udp · túnel" --> WG
-    CLI -- "51821/tcp · /lease /renew /release<br/>certificado autoassinado, fixado" --> PROV
+    CLI -- "443/tcp · /v2/*<br/>Let's Encrypt" --> CADDY
+    CLI -. "51821/tcp · clientes com token da v1<br/>certificado autoassinado, fixado" .-> PROV
     ADM -- "443/tcp · /admin/*<br/>Let's Encrypt" --> CADDY
     CADDY -- "localhost:51821" --> PROV
     PROV -- "wg set / wg show" --> WG
@@ -58,8 +61,9 @@ flowchart TB
 - **`provisiond`** roda com `network_mode: "service:wireguard"`: compartilha a
   pilha de rede do vizinho e enxerga a **mesma** `wg0`, que manipula com
   `wg set`. Por isso todas as portas são publicadas no serviço `wireguard`.
-- **`caddy`** (só com `--profile panel`) repassa `/admin/*` para o
-  `provisiond`. As rotas dos clientes não passam por ele.
+- **`caddy`** (só com `--profile panel`) repassa `/admin/*` (painel) e
+  `/v2/*` (contas, túneis e salas da v2) para o `provisiond`. Só as rotas da v1
+  (`/lease`, `/renew`, `/release`) não passam por ele.
 - **O volume `dgb-wg-data`** guarda chaves, secrets e certificado. **Apagá-lo
   invalida todos os tokens de conexão já distribuídos**, que fixam a impressão
   digital do certificado — é o único comando destrutivo por aqui.
@@ -138,9 +142,9 @@ Compose tenta de novo. Na primeira subida o container gera o que falta e
 | Porta | Para quê | Quando |
 |---|---|---|
 | **51820/udp** | o túnel | sempre |
-| **51821/tcp** | clientes pedirem acesso | sempre |
+| **51821/tcp** | clientes com um token da v1 | sempre |
 | **51822/udp** | as salas | sempre |
-| **80/tcp e 443/tcp** | Caddy e Let's Encrypt | só com o painel |
+| **80/tcp e 443/tcp** | Caddy e Let's Encrypt | com o painel e as contas da v2 |
 
 Na Oracle há **duas barreiras**, e o sintoma das duas é o mesmo: o handshake
 nunca acontece, sem mensagem de erro.
@@ -221,7 +225,7 @@ sudo docker compose --profile panel up -d
 | `VPN_PANEL_SECRET` | `sudo docker compose exec provisiond cat /etc/wireguard/panel-actions.token` (num volume antigo, veja [Arquivos no volume](#arquivos-no-volume)) |
 | `VPN_LIVE_SECRET` | o valor que você definiu no `.env` |
 
-O Caddy expõe só `/admin/*`, sem buffer (o stream precisa disso); qualquer outro
+O Caddy expõe só `/admin/*` e `/v2/*`, sem buffer (os streams precisam disso); qualquer outro
 caminho responde 404.
 
 > **O Mongo não é só métrica.** É nele que o `provisiond` confere os convites e
@@ -263,8 +267,7 @@ outros peers e o serviço de metadata da nuvem (`169.254.169.254`).
 
 Vale para o servidor no modo acima (`docker-compose.host.yml`). Um merge na
 `main` não faz deploy: a produção sai em blocos de PRs
-([`docs/process.md`](../docs/process.md)), quando o dono roda *Actions → Deploy
-→ Run workflow* ([`deploy.yml`](../.github/workflows/deploy.yml)). Esse workflow
+([`docs/process.md`](../docs/process.md)), por *Actions → Deploy → Run workflow* ([`deploy.yml`](../.github/workflows/deploy.yml)). Esse workflow
 confere que o CI passou no commit (`make e2e` incluso) e chama o
 [`deploy-server.yml`](../.github/workflows/deploy-server.yml) antes do painel:
 
@@ -363,70 +366,50 @@ Só três coisas criam uma conta; quem já tem a sua entra só com o e-mail:
   o token: até o [corte](#o-corte-da-v1), os outros PCs e o app Android seguem com ele.
 - **Estar no `ADMIN_EMAILS`.**
 
-## Liberando a v2 aos poucos
+## Builds de teste
 
-A v2 entra no servidor de produção sem mudar nada para quem usa a v1. Os tokens
-`dgv1_`, a rota `/lease` e a `wg0` seguem iguais (com o `LEGACY_CUTOFF`
-vazio). Quem entra na v2 é quem tem uma chave ou um token; as salas ficam atrás de
-uma variável do ambiente `vps` do GitHub, que o deploy grava no `.env` (editar o
-`.env` à mão não dura até o próximo deploy):
-
-- **`ROOMS`**: no `docker-compose.host.yml` ela vem desligada (`0`). O
-  `provisiond` sobe só com a `wg0`, e as salas ficam fora do ar, mesmo com a
-  `wg1` de pé, até você ligar a chave. Para desligar de novo, volte a
-  variável para `0` (ou apague) e rode o *Deploy server*; os peers que já
-  estavam na `wg1` só saem com `sudo systemctl stop wg-quick@wg1`.
-
-Os clientes da v1 só mudam quando sai uma release: **não marque tag** enquanto
-a v2 estiver em teste. Quem testa usa os builds de teste (abaixo), que nunca se
-atualizam sozinhos.
-
-**1. Antes do merge da v2 na `main`**, que publica o servidor e o painel,
-cadastre as [configurações no GitHub](#configurações-pelo-github): pelo menos
-`ADMIN_EMAILS`, `APP_URL` (o painel, que tem a página das salas e a do botão do
-e-mail da v1), `MAIL_FROM` e `RESEND_API_KEY`, e
-reinstale o `deploy.sh` na VPS ([Preparação](#preparação-uma-vez)). O deploy
-cria os índices novos, instala o `Caddyfile` que serve `/v2/*` e recarrega o
-Caddy.
-
-No painel se entra só por e-mail, com uma conta de administrador: sem o seu
-e-mail em `ADMIN_EMAILS`, você fica de fora.
-
-**2. Clientes de teste.** `git push origin main:test-build` roda o
+`git push origin main:test-build` roda o
 [`test-build.yml`](../.github/workflows/test-build.yml), que gera o artefato
 `shade-test`: o Shade de Linux (o executável e os pacotes), o de Windows (o
-`.exe` e o instalador) e o APK, com a versão `dev`, que nunca se atualiza. O
-APK se instala ao lado do app de verdade, como **Shade (teste)**. Num PC que
-usa a v1, não rode o `install.sh`, um pacote, o instalador nem o `shade.exe`
-da v2 (que se instala sozinho ao abrir): eles substituem o cliente instalado;
-teste a v2 numa VM ou em outro PC. Os dois clientes usam a mesma
-interface no PC, então pare o túnel da v1 antes de subir o da v2.
+`.exe` e o instalador) e o APK, com a versão `dev`, que nunca se atualiza. O APK
+se instala ao lado do app de verdade, como **Shade (teste)**. No PC, um build de
+teste substitui o Shade instalado, e o `shade.exe` se instala sozinho ao abrir:
+teste numa VM ou em outro PC.
 
-**3. Salas.** Elas precisam da `wg1` no host. Copie o
-[`rooms-firewall.sh`](rooms-firewall.sh) para `/usr/local/bin/`, gere as
-chaves com `wg genkey | tee rooms-private.key | wg pubkey > rooms-public.key`
-em `/etc/wireguard` (com `umask 077`) e crie o `/etc/wireguard/wg1.conf`:
+## Ligando as salas
 
-```ini
-[Interface]
-Address = 10.20.0.1/16
-ListenPort = 51822
-PrivateKey = <o conteúdo de rooms-private.key>
-PostUp = /usr/local/bin/rooms-firewall.sh up %i
-PostDown = /usr/local/bin/rooms-firewall.sh down %i
-```
+No Compose com o WireGuard em contêiner (`docker-compose.yml`), as salas já vêm
+ligadas. No modo com a `wg0` no host (`docker-compose.host.yml`), elas vêm
+desligadas (`ROOMS=0`) e precisam de uma `wg1` no host:
 
-Suba com `sudo systemctl enable --now wg-quick@wg1`, libere a 51822/udp
-([passo 4](#4-libere-as-portas)), ponha a variável `ROOMS` em `1` no ambiente
-`vps` do GitHub e rode o workflow *Deploy server*. As regras
-do `rooms-firewall.sh` só pegam o tráfego da `wg1`; a `wg0` não muda.
+1. Copie o [`rooms-firewall.sh`](rooms-firewall.sh) para `/usr/local/bin/` e gere
+   as chaves em `/etc/wireguard` (com `umask 077`):
+   `wg genkey | tee rooms-private.key | wg pubkey > rooms-public.key`.
+2. Crie o `/etc/wireguard/wg1.conf`:
 
-**4. Abrindo para todos:** siga [o corte da v1](#o-corte-da-v1).
+   ```ini
+   [Interface]
+   Address = 10.20.0.1/16
+   ListenPort = 51822
+   PrivateKey = <o conteúdo de rooms-private.key>
+   PostUp = /usr/local/bin/rooms-firewall.sh up %i
+   PostDown = /usr/local/bin/rooms-firewall.sh down %i
+   ```
+
+3. Suba com `sudo systemctl enable --now wg-quick@wg1` e libere a 51822/udp
+   ([passo 4](#4-libere-as-portas)).
+4. Ponha a variável `ROOMS` em `1` no environment `vps` do GitHub e rode *Actions →
+   Deploy server*. Editar o `.env` à mão não dura até o próximo deploy.
+
+As regras do `rooms-firewall.sh` só pegam o tráfego da `wg1`; a `wg0` não muda.
+Para desligar, volte `ROOMS` para `0` (ou apague) e rode o *Deploy server*; os
+peers que já estavam na `wg1` só saem com `sudo systemctl stop wg-quick@wg1`.
 
 ## O corte da v1
 
 A partir do `LEGACY_CUTOFF`, um token `dgv1_` não liga mais o túnel, mas ainda
-cria a conta da v2: quem vem da v1 só digita o e-mail e o código.
+cria a conta da v2: quem vem da v1 só digita o e-mail e o código. No servidor
+oficial, o corte vale desde 23/12/2026, o dia da `v2.0.0`.
 
 | O quê | Depois do corte |
 |---|---|
@@ -435,23 +418,26 @@ cria a conta da v2: quem vem da v1 só digita o e-mail e o código.
 | Um túnel da v1 de pé | cai no deploy que liga o corte: o `provisiond` não readota o acesso e tira o peer da `wg0`. Com uma data futura, cai em até 30 s depois dela. O programa da v1 percebe na renovação seguinte, em até 60 s, tenta mais três vezes em uns 10 s e devolve o Discord à rede normal. Se o `provisiond` anterior caiu sem gravar o `leases.json`, o túnel dura até essa renovação, e o peer sai depois, na limpeza de [peers órfãos](#tempos-e-limites) |
 | Contas: túneis e salas | nada muda, também para quem entrou com a conta no app da `v1.1.3` ou da `v1.1.4` |
 
-**No dia do lançamento, nesta ordem:**
+<details>
+<summary><b>Ligando o corte em outro servidor</b></summary>
 
-1. Faça o deploy do servidor e do painel (*Actions → Deploy* na `main`, com o
-   site desmarcado) e o `LEGACY_CUTOFF` ainda vazio, para o servidor já responder `410`, e não `401`, quando o corte valer.
-2. Marque a tag `v2.0.0` e espere a release sair como a mais recente
-   (*latest*), com o `update.json`: é por ela que a v1 se atualiza ao abrir. Aí faça o
-   deploy do site: os downloads dele apontam para os arquivos dessa release.
-3. No environment `vps`, ponha em `LEGACY_CUTOFF` a data do dia (uma data já
+1. Faça o deploy do servidor e do painel (*Actions → Deploy* na `main`) com o
+   `LEGACY_CUTOFF` ainda vazio, para o servidor já responder `410`, e não `401`,
+   quando o corte valer. Antes, cadastre as
+   [configurações no GitHub](#configurações-pelo-github): sem `ADMIN_EMAILS`,
+   `APP_URL`, `MAIL_FROM` e `RESEND_API_KEY`, ninguém recebe o código, e você fica
+   fora do painel.
+2. No environment `vps`, ponha em `LEGACY_CUTOFF` a data do dia (uma data já
    passada também serve; a data sozinha é a meia-noite UTC, 21h do dia anterior
    em Brasília) e rode *Actions → Deploy server* na `main`. A v1 cai aí.
-4. Confira: um PC com a v1, fechado e aberto, vira v2 e cria a conta só com o
+3. Confira: um PC com a v1, fechado e aberto, vira v2 e cria a conta só com o
    e-mail e o código.
-5. Só então apague as releases antigas, se quiser. **Mantenha a tag `v1.1.3` no
-   git**: o `make e2e` compila a v1 a partir dela.
+
+</details>
 
 Para voltar atrás, esvazie o `LEGACY_CUTOFF` e rode o *Deploy server*: os
-tokens continuam salvos e a v1 volta a conectar sozinha.
+tokens continuam salvos e a v1 volta a conectar sozinha. **Mantenha a tag
+`v1.1.3` no git**: o `make e2e` compila a v1 a partir dela.
 
 ## Ambiente de preview
 
@@ -696,7 +682,7 @@ distribuído, e por isso o painel usa o Caddy em vez de mudar o certificado.
 O `provisiond` usa `wg set`, que é incremental: adicionar uma pessoa não encosta
 em quem já está conectado, e nenhum perfil distribuído precisa ser trocado. Por que
 cada cliente gera a própria chave está em
-[Decisões de projeto](../README.md#decisões-de-projeto).
+[Decisões de projeto](../docs/architecture.md#decisões-de-projeto).
 
 </details>
 
