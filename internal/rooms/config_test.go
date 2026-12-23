@@ -80,6 +80,18 @@ func TestRoomChangeTouchesOnlyAllowedIPs(t *testing.T) {
 	}
 }
 
+func TestARestartedPeerStartsOver(t *testing.T) {
+	relay := Peer{PublicKey: key(2), Endpoint: "203.0.113.1:51822"}
+	peer := Peer{PublicKey: key(3), Endpoint: "192.168.0.11:4000", AllowedIPs: prefixes("10.21.7.3/32")}
+	prev := Config{PrivateKey: key(1), Peers: []Peer{relay, peer}}
+	peer.Restarts = 1
+	got, _ := uapiDelta(prev, Config{PrivateKey: key(1), Peers: []Peer{relay, peer}}, noResolve)
+	want := "public_key=" + hexKey(3) + "\nremove=true\npublic_key=" + hexKey(3) + "\nendpoint=192.168.0.11:4000\nreplace_allowed_ips=true\nallowed_ip=10.21.7.3/32\npersistent_keepalive_interval=25\n"
+	if got != want {
+		t.Fatalf("uapi:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 func TestGonePeersAreRemoved(t *testing.T) {
 	prev := Config{PrivateKey: key(1), Peers: []Peer{{PublicKey: key(2)}, {PublicKey: key(3)}}}
 	got, _ := uapiDelta(prev, Config{PrivateKey: key(1), Peers: []Peer{{PublicKey: key(2)}}}, noResolve)

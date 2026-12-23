@@ -1,6 +1,7 @@
 package rooms
 
 import (
+	"math/rand/v2"
 	"net/netip"
 	"slices"
 	"sort"
@@ -46,13 +47,20 @@ type Handshake struct {
 }
 
 const (
-	// candidateTime is how long one endpoint gets to answer: wireguard-go
-	// retries a handshake every 5 s.
-	candidateTime = 5 * time.Second
+	// candidateTime is how long one endpoint gets to answer: the handshake its turn starts with,
+	// and wireguard-go's retry 5 to 5.33 s later, whose jitter parts two devices whose first
+	// handshakes crossed.
+	candidateTime = 6 * time.Second
+	// candidateSpread is what a turn may last more, at random: two devices that change turns
+	// together would have every handshake of theirs cross.
+	candidateSpread = 2 * time.Second
+	// unprovenAfter is how long a session on a path that never worked has to bring an answer or
+	// show a v1 client, before it is taken for one the member doesn't have.
+	unprovenAfter = 30 * time.Second
 	// directFor is how long a handshake keeps a session. Keepalives make
 	// wireguard-go handshake again every 2 minutes; past 3 minutes it is gone.
 	directFor = 3 * time.Minute
-	// tryingFor goes a few times around the candidates: networks that let a direct path
+	// tryingFor goes a few times around the usual two candidates: networks that let a direct path
 	// through do it by then.
 	tryingFor = 30 * time.Second
 
@@ -90,13 +98,17 @@ type Paths struct {
 	members map[string]*path
 	onLAN   func(netip.Addr) bool
 	updated time.Time
+	spread  func() time.Duration
 }
 
 type path struct {
 	Member
 	candidate int
 	tried     time.Time
-	direct    bool
+	spread    time.Duration
+	// restarts counts the turns that started the handshake over.
+	restarts int
+	direct   bool
 	// since is when the path last became direct or stopped being, or the member appeared.
 	since time.Time
 	kind  PathKind
@@ -148,7 +160,7 @@ func NewPaths(onLAN func(netip.Addr) bool) *Paths {
 	if onLAN == nil {
 		onLAN = OnLAN
 	}
-	return &Paths{members: map[string]*path{}, onLAN: onLAN}
+	return &Paths{members: map[string]*path{}, onLAN: onLAN, spread: func() time.Duration { return rand.N(candidateSpread) }}
 }
 
 // SetMembers replaces the member list, keeping the state of those that stay.
@@ -167,13 +179,13 @@ func (p *Paths) SetMembers(members []Member, now time.Time) {
 			}
 			// One still listed stays too: its answer may have just come.
 			if old.candidate = slices.Index(m.Endpoints, current); old.candidate < 0 {
-				old.candidate, old.tried = 0, now
+				old.startTurn(0, p.spread(), !old.session, now)
 			}
 			old.Member = m
 			next[m.PublicKey] = old
 			continue
 		}
-		next[m.PublicKey] = &path{Member: m, tried: now, since: now, kind: PathTrying}
+		next[m.PublicKey] = &path{Member: m, tried: now, spread: p.spread(), since: now, kind: PathTrying}
 	}
 	p.members = next
 }
@@ -219,13 +231,20 @@ func (p *Paths) Update(handshakes map[string]Handshake, heard map[netip.Addr]Hea
 		}
 		if m.direct || !m.answering.IsZero() {
 			m.tried = now
-		} else if len(m.Endpoints) > 1 && now.Sub(m.tried) >= candidateTime {
-			m.candidate = (m.candidate + 1) % len(m.Endpoints)
-			m.tried = now
+		} else if now.Sub(m.tried) >= candidateTime+m.spread {
+			doubted := !m.worked && now.Sub(last.At) >= unprovenAfter
+			m.startTurn((m.candidate+1)%len(m.Endpoints), p.spread(), !m.session || doubted, now)
 			changed = true
 		}
 	}
 	return changed
+}
+
+func (m *path) startTurn(candidate int, spread time.Duration, restart bool, now time.Time) {
+	m.candidate, m.tried, m.spread = candidate, now, spread
+	if restart {
+		m.restarts++
+	}
 }
 
 // listen takes note of what changed since the last Update.
@@ -395,7 +414,7 @@ func (p *Paths) Peers() []Peer {
 		m := p.members[key]
 		peer := Peer{
 			PublicKey: key, Endpoint: m.Endpoints[m.candidate], AllowedIPs: directIPs(m.Addresses),
-			Members: m.Addresses, Direct: m.direct, Plain: m.direct && m.v1,
+			Members: m.Addresses, Direct: m.direct, Plain: m.direct && m.v1, Restarts: m.restarts,
 		}
 		if peer.Plain {
 			for _, a := range m.Addresses {
