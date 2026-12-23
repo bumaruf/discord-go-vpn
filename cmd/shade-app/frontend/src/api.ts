@@ -24,7 +24,7 @@ export type Discord = {
   label: string
   healthy: boolean
   tunneled: boolean
-  /** The service went away with Discord in its tunnel, which may have no network since. */
+  /** The service went away with Discord in its tunnel and hasn't reopened it, so it may have no network. */
   left_in_tunnel: boolean
   progress?: string
   error?: string

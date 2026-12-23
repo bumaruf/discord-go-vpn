@@ -67,7 +67,20 @@ describe('tunnelStatus', () => {
       'the service gone with Discord in the tunnel',
       withDiscord({ left_in_tunnel: true }, noService),
       'off',
-      'O Discord pode estar sem internet até o serviço voltar. Se ele não voltar, feche o Discord por completo, também na bandeja, e abra de novo.',
+      'O Discord estava no túnel e pode estar sem internet. Se o serviço não voltar, feche o Discord por completo, também na bandeja, e abra de novo.',
+    ],
+    ['the service back, with Discord still where it was left', withDiscord({ left_in_tunnel: true }), 'off', 'Desligado. O Discord pode estar sem internet: feche-o por completo, também na bandeja, e abra de novo.'],
+    [
+      'a failed start, with Discord still where it was left',
+      withDiscord({ left_in_tunnel: true, error: 'o servidor não respondeu' }),
+      'failed',
+      'Não ligou: o servidor não respondeu. O Discord pode estar sem internet: feche-o por completo, também na bandeja, e abra de novo.',
+    ],
+    [
+      'given up for now, with Discord still where it was left',
+      withDiscord({ ...gaveUp, left_in_tunnel: true }),
+      'outside',
+      'O app segue tentando. O Discord pode estar sem internet: feche-o por completo, também na bandeja, e abra de novo. Motivo: o servidor não respondeu.',
     ],
   ])('%s', (_, state, kind, line) => {
     expect(tunnelStatus(state, { now })).toMatchObject({ kind, line })

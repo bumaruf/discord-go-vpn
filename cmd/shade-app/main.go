@@ -191,7 +191,7 @@ func followTray(app *application.App, tray *application.SystemTray) {
 		case st.Discord.Phase != "idle":
 			c = busyColor
 		}
-		label := st.TrayLabel()
+		label := st.TrayTooltip()
 		if label != last {
 			last = label
 			tray.SetTooltip(label)

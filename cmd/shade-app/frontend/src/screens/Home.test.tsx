@@ -164,7 +164,7 @@ it('locks every switch while the service is stopped, with the restart where the 
 it('says Discord may be offline, readable, when the service goes away with it in the tunnel', async () => {
   await open()
   await now({ discord: { ...discordOff, left_in_tunnel: true }, network: { state: 'no_service' } })
-  expect(card().textContent).toContain('O Discord pode estar sem internet até o serviço voltar.')
+  expect(card().textContent).toContain('O Discord estava no túnel e pode estar sem internet.')
   expect(card().classList).not.toContain('locked')
   expect(tunnelSwitch().disabled).toBe(true)
   await now({ discord: discordOff })
