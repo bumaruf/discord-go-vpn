@@ -50,6 +50,7 @@ export default {
   done: board({ ...folder, last: { ...done, bytes: folder.size } }),
   'no-path': board({ ...link, last: { ...done, outcome: 'no_path', bytes: 0, seconds: 0, connection: undefined, browser: undefined } }),
   dropped: board({ ...link, last: { ...done, outcome: 'dropped', bytes: 300 * MB } }),
+  stalled: board({ ...link, last: { ...done, outcome: 'stalled', bytes: 2 * MB, seconds: 400 } }),
   changed: board({ ...folder, last: { ...done, outcome: 'file_changed', bytes: 300 * MB, changed: 'fotos-da-viagem/praia/IMG_0412.jpg' } }),
   cancelled: board({ ...link, stage: 'ended', url: undefined, last: { ...done, outcome: 'cancelled', bytes: 300 * MB } }),
   'too-large': board({ ...link, last: { ...done, outcome: 'too_large', bytes: 0, seconds: 0, browser: 'Firefox 146, Linux' } }),

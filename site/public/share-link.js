@@ -52,7 +52,7 @@ const isSize = (n) => Number.isSafeInteger(n) && n >= 0
 const known = {
   file: ({ name, size, files = 1 }) => typeof name === 'string' && name !== '' && isSize(size) && isSize(files) && files > 0,
   end: ({ sha256 }) => /^[0-9a-f]{64}$/.test(sha256),
-  stop: ({ reason }) => ['cancelled', 'replaced', 'file_changed'].includes(reason),
+  stop: ({ reason }) => ['cancelled', 'replaced', 'file_changed', 'stalled'].includes(reason),
 }
 
 /** A message of the app, or null when it isn't one: whoever made the link may send anything. */
@@ -139,13 +139,19 @@ export class Download {
     this.#writing ??= this.#writeAll().finally(() => (this.#writing = null))
   }
 
+  /** About a block, even with more waiting, so that a slow disk still acknowledges often. */
+  #nextBlock() {
+    let count = 0
+    for (let bytes = 0; count < this.#pending.length && bytes < block; count++) bytes += this.#pending[count].byteLength
+    return this.#pending.splice(0, count)
+  }
+
   async #writeAll() {
     let written = this.#received - this.#pendingBytes
     try {
       while (!this.#over && this.#pendingBytes >= (this.#ended ? 1 : block)) {
-        const data = new Blob(this.#pending)
-        this.#pending = []
-        this.#pendingBytes = 0
+        const data = new Blob(this.#nextBlock())
+        this.#pendingBytes -= data.size
         await this.#sink.write(data)
         written += data.size
         if (!this.#over) this.#tell(say.ack(written))
@@ -167,6 +173,38 @@ export class Download {
       // After this write is over, or stop would wait for itself.
       queueMicrotask(() => this.stop('disk'))
     }
+  }
+}
+
+// Shorter than the app's, whose last bytes may still be on their way.
+const slowWindow = 150_000
+const slowAdvance = 512 * 1024
+// After a silence this long it was the connection that fell, or this PC that slept.
+const silence = 30_000
+
+/** How the file came over the last minutes; its numbers follow internal/sharelink/pace.go. */
+export class Arrival {
+  #samples
+
+  constructor(now) {
+    this.#samples = [{ at: now, received: 0 }]
+  }
+
+  note(received, now) {
+    // One every 5 s, and always the latest.
+    if (now - this.#samples.at(-2)?.at < 5000) this.#samples.pop()
+    this.#samples.push({ at: now, received })
+    while (this.#samples[1]?.at <= now - slowWindow) this.#samples.shift()
+  }
+
+  /**
+   * Whether the file had barely been coming when the connection ended: on such a network the app's
+   * "stalled" waits behind the file and doesn't arrive.
+   */
+  barelyMoved(received, now) {
+    if (now - this.#samples.at(-1).at > silence) return false
+    const from = this.#samples.findLast(({ at }) => at <= now - slowWindow)
+    return from !== undefined && received - from.received < slowAdvance
   }
 }
 

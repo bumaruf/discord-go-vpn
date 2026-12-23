@@ -39,9 +39,11 @@ const (
 	OutcomeCancelled Outcome = "cancelled"
 	OutcomeRefused   Outcome = "refused"
 	// OutcomeLeft: the page closed, or the link was opened again, before any download.
-	OutcomeLeft        Outcome = "left"
-	OutcomeNoPath      Outcome = "no_path"
-	OutcomeDropped     Outcome = "dropped"
+	OutcomeLeft    Outcome = "left"
+	OutcomeNoPath  Outcome = "no_path"
+	OutcomeDropped Outcome = "dropped"
+	// OutcomeStalled: the browser was there, but the download barely advanced.
+	OutcomeStalled     Outcome = "stalled"
 	OutcomeFileChanged Outcome = "file_changed"
 	OutcomeDisk        Outcome = "disk"
 	OutcomeTooLarge    Outcome = "too_large"
@@ -64,6 +66,7 @@ type Result struct {
 var (
 	errNoPath     = errors.New("no direct path to the browser")
 	errDropped    = errors.New("the connection to the browser dropped")
+	errStalled    = errors.New("the download barely advanced")
 	errRefused    = errors.New("the page stopped the download")
 	errDisk       = errors.New("the page could not write the file")
 	errTooLarge   = errors.New("the page can't hold a file this large")
@@ -100,11 +103,11 @@ type limits struct {
 	answer time.Duration
 	// connect is how long the answer may take to become a connection.
 	connect time.Duration
-	// stall ends a download that neither the network nor the page's disk moves.
+	// stall is how long a download may take to advance leastAdvance.
 	stall time.Duration
 }
 
-var defaultLimits = limits{answer: 8 * time.Second, connect: 20 * time.Second, stall: time.Minute}
+var defaultLimits = limits{answer: 8 * time.Second, connect: 20 * time.Second, stall: 3 * time.Minute}
 
 func newVisit(content Content, l limits, engine webrtc.SettingEngine, stun []string) (*visit, error) {
 	config := webrtc.Configuration{}
@@ -227,6 +230,8 @@ func (v *visit) outcome(err error) Outcome {
 		return OutcomeCancelled
 	case errors.Is(err, errDisk):
 		return OutcomeDisk
+	case errors.Is(err, errStalled):
+		return OutcomeStalled
 	case errors.Is(err, errTooLarge):
 		return OutcomeTooLarge
 	case v.started.IsZero():
@@ -245,6 +250,8 @@ func sayStop(dc *webrtc.DataChannel, err error) {
 		reason = stopCancelled
 	case errors.Is(err, errReplaced):
 		reason = stopReplaced
+	case errors.Is(err, errStalled):
+		reason = stopStalled
 	case errors.As(err, new(changedError)):
 		reason = stopFileChanged
 	default:
@@ -371,12 +378,14 @@ type delivery struct {
 
 	sent, written int64
 	ended, done   bool
-	// moved is when the file last advanced.
-	moved time.Time
+	pace          *pace
 }
 
 func newDelivery(v *visit, dc *webrtc.DataChannel) *delivery {
-	d := &delivery{v: v, dc: dc, drained: make(chan struct{}, 1), tick: time.NewTicker(v.limits.stall / 20), moved: time.Now()}
+	d := &delivery{
+		v: v, dc: dc, drained: make(chan struct{}, 1), tick: time.NewTicker(v.limits.stall / 20),
+		pace: newPace(v.content.Size, v.limits.stall, time.Now()),
+	}
 	dc.SetBufferedAmountLowThreshold(sendBuffer / 2)
 	dc.OnBufferedAmountLow(func() {
 		select {
@@ -404,11 +413,13 @@ func (d *delivery) wait(ctx context.Context) error {
 		return err
 	}
 	if delivered := max(d.sent-int64(d.dc.BufferedAmount()), d.written); delivered > d.v.result.Bytes {
-		d.v.result.Bytes, d.moved = delivered, time.Now()
+		d.v.result.Bytes = delivered
 		d.v.onProgress(delivered)
 	}
-	if time.Since(d.moved) > d.v.limits.stall {
-		return errDropped
+	now := time.Now()
+	d.pace.advanced(d.v.result.Bytes, d.written, now)
+	if !d.done && d.pace.stalled(now) {
+		return errStalled
 	}
 	return nil
 }
@@ -421,7 +432,7 @@ func (d *delivery) heard(m message, err error) error {
 		d.done, d.written = true, d.sent
 		return nil
 	case m.Type == msgAck && m.Bytes > d.written && m.Bytes <= d.sent:
-		d.written, d.moved = m.Bytes, time.Now()
+		d.written = m.Bytes
 		return nil
 	}
 	return errBadMessage

@@ -108,7 +108,7 @@ export type CodeRefusal = { error: string; over: boolean }
 export type LoginQR = { code: string; expires_at: string }
 export type Link = { code: string; server: string; server_host: string }
 
-export type ShareOutcome = 'done' | 'cancelled' | 'refused' | 'no_path' | 'dropped' | 'file_changed' | 'disk' | 'too_large'
+export type ShareOutcome = 'done' | 'cancelled' | 'refused' | 'no_path' | 'dropped' | 'stalled' | 'file_changed' | 'disk' | 'too_large'
 
 /** How a download through a share link went, for the person's report. */
 export type ShareResult = {

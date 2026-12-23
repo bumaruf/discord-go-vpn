@@ -1,5 +1,6 @@
 import {
   answerMAC,
+  Arrival,
   browserName,
   contentText,
   diskSink,
@@ -49,6 +50,12 @@ const endings = {
     text: 'O PC de quem enviou saiu do ar, ou uma das redes caiu. O download recomeça do início.',
     retry: true,
     outcome: 'a conexão caiu',
+  },
+  stalled: {
+    title: 'O download quase não avançava',
+    text: 'Quase nada chegou ou foi gravado por alguns minutos, e o envio parou. Tente de novo, em outra rede se der. O download recomeça do início.',
+    retry: true,
+    outcome: 'o download quase não avançava',
   },
   disk: {
     title: 'Não deu para gravar o arquivo',
@@ -107,6 +114,7 @@ class Visit {
   #file
   #download
   #startedAt
+  #arrival
   #sha256
   #samples = []
   #ended = false
@@ -206,6 +214,7 @@ class Visit {
     this.#download = new Download({ size: this.#file.size, sink, tell: (message) => this.#tell(message) })
     this.#download.finished.then((how) => this.end(how))
     this.#startedAt = performance.now()
+    this.#arrival = new Arrival(this.#startedAt)
     show('downloading', this.#file.name, 'Deixe esta página aberta até acabar.', ['cancel'])
     this.#progress()
     this.#tell(say.start(browser))
@@ -214,6 +223,7 @@ class Visit {
   #progress() {
     const now = performance.now()
     const received = this.#download?.received ?? 0
+    this.#arrival?.note(received, now)
     const last = this.#samples.at(-1)
     if (last && now - last.at < 200 && received < this.#file.size) return
     this.#samples.push({ at: now, received })
@@ -240,7 +250,8 @@ class Visit {
 
   #lost() {
     // Before the file's name there was never a connection.
-    this.end(this.#file ? 'dropped' : 'no_path')
+    if (!this.#file) return this.end('no_path')
+    this.end(this.#arrival?.barelyMoved(this.#download.received, performance.now()) ? 'stalled' : 'dropped')
   }
 
   #finish(how) {

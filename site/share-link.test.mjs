@@ -56,10 +56,13 @@ test('acknowledges only what is written, in blocks', async () => {
   await settled()
   assert.deepEqual(said, [{ ...messages.ack, bytes: 4 * MB }])
   d.end()
-  writes[1].resolve()
-  await settled()
+  for (const i of [1, 2]) {
+    writes[i].resolve()
+    await settled()
+  }
   assert.equal(await d.finished, 'done')
-  assert.deepEqual(said.slice(1), [{ ...messages.ack, bytes: 9 * MB }, messages.done])
+  assert.deepEqual(writes.map((w) => w.size), [4 * MB, 4 * MB, MB])
+  assert.deepEqual(said.slice(1), [{ ...messages.ack, bytes: 8 * MB }, { ...messages.ack, bytes: 9 * MB }, messages.done])
   assert.deepEqual(calls, ['close'])
 })
 
@@ -90,6 +93,21 @@ test('an app that sends more than was written is cut off', async () => {
   for (let i = 0; i < 10; i++) d.chunk(new ArrayBuffer(5 * MB))
   writes[0].resolve()
   assert.equal(await d.finished, 'broken')
+})
+
+test('tells a connection that fell from a file that had barely been coming', () => {
+  const minute = 60_000
+  const after = (rate, minutes, silence = 0) => {
+    const arrival = new share.Arrival(0)
+    let received = 0
+    for (let at = 1000; at <= minutes * minute; at += 1000) arrival.note((received += rate), at)
+    return arrival.barelyMoved(received, (minutes + silence) * minute)
+  }
+  assert.equal(after(1024, 4), true)
+  assert.equal(after(1024, 1), false, 'too early to say')
+  assert.equal(after(8 * 1024, 4), false)
+  assert.equal(after(MB, 60, 0.25), false)
+  assert.equal(after(MB, 60, 3), false, 'a PC that slept')
 })
 
 test('a name can’t hide its real ending', () => {
@@ -152,7 +170,7 @@ test('speaks the messages of the contract', () => {
   assert.deepEqual(share.say.start(messages.start.browser), messages.start)
   assert.deepEqual(share.say.ack(messages.ack.bytes), messages.ack)
   assert.deepEqual(share.say.stop('too_large', messages.page_stop.browser), messages.page_stop)
-  for (const m of [messages.file, messages.zip, messages.end, messages.stop]) assert.deepEqual(share.readMessage(JSON.stringify(m)), m)
+  for (const m of [messages.file, messages.zip, messages.end, messages.stop, messages.stalled]) assert.deepEqual(share.readMessage(JSON.stringify(m)), m)
 })
 
 test('refuses what the app would never say', () => {

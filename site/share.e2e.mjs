@@ -259,13 +259,15 @@ test('without access to the disk, the browser downloads it from memory', { skip:
   assert.deepEqual(problems, [])
 })
 
-/** Lets a test speak to the page as an app that isn't ours, and change what ours says. */
-async function hostile(context) {
+/** Lets a test speak to the page as the app, or as one that isn't ours, and end its connection. */
+async function speakAsApp(context) {
   await context.addInitScript(() => {
     const create = RTCPeerConnection.prototype.createDataChannel
     RTCPeerConnection.prototype.createDataChannel = function (...args) {
       const channel = create.apply(this, args)
       window.hear = (message) => channel.onmessage({ data: JSON.stringify(message) })
+      window.hearByte = () => channel.onmessage({ data: new ArrayBuffer(1) })
+      window.lose = () => channel.onclose()
       return channel
     }
   })
@@ -274,7 +276,7 @@ async function hostile(context) {
 test('what the app would never say does not fool the page', async (t) => {
   await newLink()
   const { page, context } = await browse(t)
-  await hostile(context)
+  await speakAsApp(context)
   const heading = page.locator('#title')
   for (const message of [
     { type: 'stop', reason: 'done' },
@@ -349,6 +351,7 @@ test('a wrong secret is refused and the link still works', async (t) => {
 async function stuck(t) {
   await newLink()
   const browser = await browse(t)
+  await speakAsApp(browser.context)
   await browser.context.addInitScript(() => {
     window.showSaveFilePicker = async () => ({
       createWritable: async () => ({ write: () => new Promise((resolve) => setTimeout(resolve, 3000)), close: async () => {}, abort: async () => {} }),
@@ -366,6 +369,34 @@ test('whoever downloads cancels', async (t) => {
   await page.getByRole('button', { name: 'Cancelar' }).click()
   await title(page, 'Download cancelado')
   assert.equal((await heard('ended')).outcome, 'refused')
+})
+
+/** The page's clock runs this much ahead of the app's, for waits of minutes. */
+const later = (page, ms) => page.evaluate((ms) => { const now = performance.now.bind(performance); performance.now = () => now() + ms }, ms)
+
+test('a download that barely moved says so on the page and offers another try', async (t) => {
+  const { page, context } = await stuck(t)
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.evaluate(() => window.hear({ type: 'stop', reason: 'stalled' }))
+  await title(page, 'O download quase não avançava')
+  await page.getByRole('button', { name: 'Copiar detalhes' }).click()
+  assert.match(await page.evaluate(() => navigator.clipboard.readText()), /Resultado: o download quase não avançava/)
+  await heard('ended')
+  await page.getByRole('button', { name: 'Tentar de novo' }).click()
+  await title(page, name)
+})
+
+test('the page knows a download barely moved even when the app could not say it', async (t) => {
+  const { page } = await stuck(t)
+  await later(page, 4 * 60_000)
+  await page.evaluate(() => (window.hearByte(), window.lose()))
+  await title(page, 'O download quase não avançava')
+})
+
+test('a connection that falls is still called that', async (t) => {
+  const { page } = await stuck(t)
+  await page.evaluate(() => window.lose())
+  await title(page, 'A conexão caiu')
 })
 
 test('the sender cancels', async (t) => {

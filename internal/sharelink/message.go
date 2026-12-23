@@ -24,6 +24,8 @@ const (
 	stopReplaced = "replaced"
 	// stopFileChanged: the file is not the one the link offers anymore.
 	stopFileChanged = "file_changed"
+	// stopStalled: the download barely advanced, and the link goes back to waiting for a visit.
+	stopStalled = "stalled"
 	// stopDisk: the page could not write the file.
 	stopDisk = "disk"
 	// stopTooLarge: the browser can't write to the disk, and the file doesn't fit in its memory.

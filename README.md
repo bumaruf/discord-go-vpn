@@ -259,7 +259,10 @@ app diz qual foi.
 É um recurso em teste, e o app e a página dizem isso. O que saber antes:
 
 - O app precisa ficar aberto até o download acabar. Fechar o app encerra o link,
-  que vale por até 24 horas. É um link e um download por vez.
+  que vale por até 24 horas. É um link e um download por vez. Quem só abriu a
+  página e ainda não clicou em **Baixar** dá o lugar a quem abrir depois.
+- Um download que passa 3 minutos quase sem avançar para, e os dois lados leem
+  isso. O link continua valendo para outra tentativa.
 - Os dois lados veem o IP um do outro, e o servidor STUN da Cloudflare vê o de
   ambos.
 - Sem caminho direto, não funciona, e os dois lados leem isso em até 30
