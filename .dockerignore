@@ -6,5 +6,4 @@ build
 *.exe
 *.syso
 *.conf
-discord-go-vpn
 **/node_modules

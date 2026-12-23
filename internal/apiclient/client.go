@@ -1,6 +1,4 @@
-// Package apiclient talks to provisiond's /v2 routes: account login, rooms and
-// the room connection. The server has a domain with a
-// publicly trusted certificate, so nothing is pinned.
+// Package apiclient talks to provisiond's /v2 routes: account login, rooms and the room connection.
 package apiclient
 
 import (

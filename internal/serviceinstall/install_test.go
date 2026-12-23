@@ -130,6 +130,22 @@ func TestReinstallRestartsTheServiceWithTheNewBinary(t *testing.T) {
 	}
 }
 
+func TestInstallRemovesTheV1ServiceFirst(t *testing.T) {
+	w := newWorld(t, "govpn")
+	if err := w.in.Install(false); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"stop govpn", "delete govpn", "create shade", "start shade"}; !slices.Equal(w.scm.calls, want) {
+		t.Errorf("calls = %v, want %v", w.scm.calls, want)
+	}
+
+	w = newWorld(t, "govpn")
+	w.scm.failOn = "delete govpn"
+	if err := w.in.Install(false); err == nil || w.scm.Exists("shade") {
+		t.Errorf("Install with a v1 service that can't go = %v, shade registered %v; want an error and no service", err, w.scm.Exists("shade"))
+	}
+}
+
 // The person opened shade.exe twice, or ran the installer meanwhile: the install starts from
 // whatever the other left when its lock came free, by finishing or by dying.
 func TestInstallAfterWaitingForAnotherProcess(t *testing.T) {
@@ -229,8 +245,8 @@ func TestExeOfAServiceCommandLine(t *testing.T) {
 		`"C:\Program Files\Shade\shade.exe" service`: `C:\Program Files\Shade\shade.exe`,
 		`C:\Users\bia\Downloads\shade.exe service`:   `C:\Users\bia\Downloads\shade.exe`,
 	} {
-		if got := ExeOf(command); got != want {
-			t.Errorf("ExeOf(%q) = %q", command, got)
+		if got := exeOf(command); got != want {
+			t.Errorf("exeOf(%q) = %q", command, got)
 		}
 	}
 }

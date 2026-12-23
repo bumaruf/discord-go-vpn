@@ -16,6 +16,9 @@ import (
 // Name is the service's.
 const Name = "shade"
 
+// v1Name is v1's service, which would hold the pipe Service answers on (docs/legacy.md).
+const v1Name = "govpn"
+
 // SCM is the part of the Service Control Manager an install drives. Starting a running service,
 // and stopping or deleting one that is gone, succeed: another process may have just done it.
 type SCM interface {
@@ -49,6 +52,11 @@ type Installer struct {
 // Install puts the service in place, replacing a running one. waited says another process
 // installed until now (Acquire): a service it left serving this release stays as it is.
 func (in *Installer) Install(waited bool) error {
+	if in.SCM.Exists(v1Name) {
+		if err := errors.Join(in.SCM.Stop(v1Name), in.SCM.Delete(v1Name)); err != nil {
+			return err
+		}
+	}
 	fresh := !in.SCM.Exists(in.Service.Name)
 	if waited && !fresh {
 		if version, answers := in.Answers(); answers && version == in.Version {
@@ -152,8 +160,8 @@ func SamePath(a, b string) (bool, error) {
 	return os.SameFile(ia, ib), nil
 }
 
-// ExeOf is the executable of a service's command line, quoted or not.
-func ExeOf(command string) string {
+// exeOf is the executable of a service's command line, quoted or not.
+func exeOf(command string) string {
 	if rest, ok := strings.CutPrefix(command, `"`); ok {
 		exe, _, _ := strings.Cut(rest, `"`)
 		return exe

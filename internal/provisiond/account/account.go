@@ -122,8 +122,7 @@ type Session struct {
 
 // SignupInvite is the part of an invite a signup checks.
 type SignupInvite struct {
-	ID    string
-	Label string
+	ID string
 }
 
 // Store is what accounts read and write in the database.

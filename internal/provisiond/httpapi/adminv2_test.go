@@ -26,7 +26,7 @@ type fakeAdmin struct {
 
 func (f *fakeAdmin) InsertAccessKey(_ context.Context, k store.NewAccessKey) error {
 	f.keys = append(f.keys, k)
-	inv := accounttest.Invite{Key: k.Key, Label: k.Label}
+	inv := accounttest.Invite{Key: k.Key}
 	if k.MaxSignups != nil {
 		inv.MaxSignups = *k.MaxSignups
 	}

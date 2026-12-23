@@ -62,7 +62,7 @@ export const FIELD = STORED_NAMES.field
 
 export const INVITE_STATUS = STORED_NAMES.inviteStatus
 
-/** Organizational only: provisiond treats both kinds alike. */
+/** An individual key signs up one person. */
 export const INVITE_KIND = STORED_NAMES.inviteKind
 
 export const AUDIT_ACTION = STORED_NAMES.auditAction

@@ -17,7 +17,10 @@ mesmo PR, até o dono decidir que todo mundo migrou:
 - o `applicationId` do Android: outro seria outro app, que não atualiza o instalado;
 - as variáveis `VPN_*` e os domínios;
 - o `ProgramName`, a classe da janela e o id de instância única do app, todos `govpn`;
-- o projeto `govpn-preview` do Compose.
+- o projeto `govpn-preview` do Compose e a pasta `/usr/local/share/govpn/server` da
+  imagem do servidor;
+- o prefixo dos arquivos temporários da atualização (`.discord-go-vpn-update-*`) e o
+  tema `Theme.DiscordGoVpn` do Android.
 
 O GitHub redireciona o repositório `bumaruf/discord-go-vpn` para `bumaruf/shade`.
 **Nunca crie outro repositório com o nome antigo**: isso acaba com o
@@ -29,7 +32,7 @@ A v1 não conecta mais. Quem a tem precisa instalar o Shade e entrar com a conta
 conta, precisa de uma chave de acesso.
 
 - **Windows:** baixar e rodar o instalador. O `shade.exe service install` apaga antes
-  o serviço `govpn`, a única coisa da v1 que o código ainda trata: parado ou não, ele
+  o serviço `govpn`, a única coisa da v1 que o Shade ainda trata no PC: parado ou não, ele
   ocuparia o pipe `\\.\pipe\shade`, e o serviço novo não responderia. O `govpn.exe` e
   o `govpn-app.exe` ficam onde a pessoa os deixou, e podem ser apagados.
 - **Linux:** rodar o `install.sh`, que instala o `shade.service` ao lado. O que é da
@@ -42,6 +45,15 @@ conta, precisa de uma chave de acesso.
   rm -f ~/.config/autostart/go-vpn.desktop
   sudo systemctl daemon-reload
   ```
+
+## O que o servidor ainda trata da v1
+
+- O `setup` do banco apaga os convites da v1 e os índices que só ela usava (`dropV1`, em
+  `panel/lib/indexes.ts`). Depois de um deploy em produção e um no preview, ele pode
+  sair do código.
+- Os dispositivos que só usaram token e os links de cadastro antigos continuam no
+  banco e ficam fora do painel (`internal/provisiond/store/panel.go`). O índice único
+  dos dispositivos ainda começa pelo `inviteId` que os adotados da v1 guardam.
 
 ## O que a v2.0.0 deixou
 

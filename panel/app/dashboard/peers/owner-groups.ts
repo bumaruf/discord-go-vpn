@@ -19,10 +19,6 @@ export function isAccountKey(key: string): boolean {
   return key.startsWith(ACCOUNT_KEY)
 }
 
-export function ownerChip(key: string, label: string): string {
-  return key ? `Conta: ${label}` : label
-}
-
 /**
  * A missing label is an account deleted from the database whose devices remain. Without the
  * database, `labels` is `null` and nothing tells whether the account still exists.

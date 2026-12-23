@@ -56,8 +56,9 @@ func StartInstalled(args, env []string) error {
 	return cmd.Start()
 }
 
-// reopen starts the installed window. Elevated, as when opened as administrator, it has the shell start it as the person instead, without args: an elevated
-// window is out of reach of their links and file drops.
+// reopen starts the installed window. Elevated, as when opened as administrator, it has the shell
+// start it as the person instead, without args: an elevated window is out of reach of their links
+// and file drops.
 func reopen(installed string, args []string) error {
 	if console.IsElevated() && shellRunning() {
 		return exec.Command("explorer.exe", installed).Start()

@@ -197,7 +197,7 @@ PANEL_ORIGIN=https://painel.seudominio.com    # a URL do painel, para o CORS
 MONGODB_URI=mongodb+srv://...                  # usuário do Atlas só do servidor
 VPN_LIVE_SECRET=...                            # openssl rand -base64 32
 ADMIN_EMAILS=voce@seudominio.com               # quem entra no painel como admin
-APP_URL=https://painel.seudominio.com          # as páginas públicas, que o painel serve
+APP_URL=https://painel.seudominio.com          # o painel, de onde vem o ícone dos e-mails
 RESEND_API_KEY=...                             # envia o código de entrada por e-mail
 MAIL_FROM=Shade <login@seudominio.com>         # obrigatório com RESEND_API_KEY, como o APP_URL
 # VPN_PANEL_SECRET vazio: é gerada e guardada no volume
@@ -214,7 +214,7 @@ sudo docker compose --profile panel up -d
 | No painel (Cloudflare) | Vem de |
 |---|---|
 | `PROVISIOND_URL` | `https://` + `PANEL_DOMAIN` |
-| `VPN_PANEL_SECRET` | `sudo docker compose exec provisiond cat /etc/wireguard/panel-actions.token` (num volume antigo, veja [Arquivos no volume](#arquivos-no-volume)) |
+| `VPN_PANEL_SECRET` | `sudo docker compose exec provisiond cat /etc/wireguard/panel-actions.token` |
 | `VPN_LIVE_SECRET` | o valor que você definiu no `.env` |
 
 O Caddy expõe só `/v2/*` e `/admin/*`, sem buffer (os streams precisam disso); qualquer outro

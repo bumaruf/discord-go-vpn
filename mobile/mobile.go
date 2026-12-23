@@ -49,7 +49,8 @@ type Host interface {
 	OpenDiscord()
 	// Update receives every status change, from a Go thread.
 	Update(status *Status)
-	// Refused receives why the server stopped taking the account, from a Go thread. The session is ending by itself then.
+	// Refused receives why the server stopped taking the account, from a Go thread. The session is
+	// ending by itself then.
 	Refused(reason string)
 }
 
@@ -77,7 +78,7 @@ func Init(filesDir string) error {
 
 func StateLabel(state int) string { return statustext.StateLabel(supervisor.State(state)) }
 
-// Duration formats an elapsed time in milliseconds as the desktop screen does.
+// Duration formats an elapsed time in milliseconds.
 func Duration(ms int64) string { return statustext.Duration(time.Duration(ms) * time.Millisecond) }
 
 // Session is one run of the supervisor, from Connect to Stop.
@@ -133,7 +134,8 @@ func (s *Session) start(opts supervisor.Options, host Host, origin string) {
 	}()
 }
 
-// refusal is nil unless err says the server no longer takes the account. The supervisor reports a refused attempt as ErrSignedOut, and a refused renewal as it came.
+// refusal is nil unless err says the server no longer takes the account. The supervisor reports a
+// refused attempt as ErrSignedOut, and a refused renewal as it came.
 func (s *Session) refusal(err error) error {
 	switch {
 	case s.account == "":

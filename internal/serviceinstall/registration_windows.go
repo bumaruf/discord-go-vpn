@@ -10,7 +10,7 @@ import (
 
 // Stopped says the service is registered but not running, read with the rights any user has.
 func Stopped() bool {
-	s, ok := open(Name)
+	s, ok := open()
 	if !ok {
 		return false
 	}
@@ -19,9 +19,9 @@ func Stopped() bool {
 	return windows.QueryServiceStatus(s, &st) == nil && st.CurrentState == windows.SERVICE_STOPPED
 }
 
-// Executable is the registered service's binary.
-func Executable() (string, error) {
-	s, ok := open(Name)
+// executable is the registered service's binary.
+func executable() (string, error) {
+	s, ok := open()
 	if !ok {
 		return "", windows.ERROR_SERVICE_DOES_NOT_EXIST
 	}
@@ -35,13 +35,13 @@ func Executable() (string, error) {
 	if err := windows.QueryServiceConfig(s, cfg, needed, &needed); err != nil {
 		return "", err
 	}
-	return ExeOf(windows.UTF16PtrToString(cfg.BinaryPathName)), nil
+	return exeOf(windows.UTF16PtrToString(cfg.BinaryPathName)), nil
 }
 
 // StartElevated runs the registered service's own binary as administrator to start it, as
 // a person can't; it returns once that process is launched.
 func StartElevated() error {
-	exe, err := Executable()
+	exe, err := executable()
 	if err != nil {
 		return err
 	}
@@ -51,20 +51,20 @@ func StartElevated() error {
 // Registered says the service is registered, with the rights any user has: the SCM an
 // Installer drives needs an administrator's.
 func Registered() bool {
-	s, ok := open(Name)
+	s, ok := open()
 	if ok {
 		_ = windows.CloseServiceHandle(s)
 	}
 	return ok
 }
 
-func open(name string) (windows.Handle, bool) {
+func open() (windows.Handle, bool) {
 	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
 	if err != nil {
 		return 0, false
 	}
 	defer func() { _ = windows.CloseServiceHandle(m) }()
-	n, _ := windows.UTF16PtrFromString(name)
+	n, _ := windows.UTF16PtrFromString(Name)
 	s, err := windows.OpenService(m, n, windows.SERVICE_QUERY_STATUS|windows.SERVICE_QUERY_CONFIG)
 	return s, err == nil
 }

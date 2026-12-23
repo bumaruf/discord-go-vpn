@@ -28,11 +28,7 @@ type unixGate struct {
 
 // listen opens the Unix socket, letting in root and opts.User.
 func listen(opts *Options) (net.Listener, gate, error) {
-	socket := cmp.Or(opts.Socket, control.SocketPath)
-	// The unit's own folder comes first: v2.0.0's unit lists another after it.
-	if dir, _, _ := strings.Cut(os.Getenv("RUNTIME_DIRECTORY"), ":"); opts.Socket == "" && dir != "" {
-		socket = filepath.Join(dir, "control.sock")
-	}
+	socket := cmp.Or(opts.Socket, socketIn(os.Getenv("RUNTIME_DIRECTORY")))
 	u, err := user.Lookup(opts.User)
 	if err != nil {
 		return nil, nil, fmt.Errorf("o usuário %q não existe: %w", opts.User, err)
@@ -55,6 +51,16 @@ func listen(opts *Options) (net.Listener, gate, error) {
 	// Anyone may connect; acceptable checks who, by the socket's credentials.
 	_ = os.Chmod(socket, 0o666)
 	return ln, &unixGate{uid: uid, socket: socket}, nil
+}
+
+// socketIn is the socket in the unit's own folder, the first of its RuntimeDirectory: v2.0.0's
+// unit lists another after it.
+func socketIn(runtimeDirectory string) string {
+	dir, _, _ := strings.Cut(runtimeDirectory, ":")
+	if dir == "" {
+		return control.SocketPath
+	}
+	return filepath.Join(dir, "control.sock")
 }
 
 // acceptable lets in root and the owner.

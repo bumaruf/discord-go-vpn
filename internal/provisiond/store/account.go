@@ -163,7 +163,6 @@ func openInvite(now time.Time) bson.M {
 // signupInviteDoc is the part of an access key a signup checks.
 type signupInviteDoc struct {
 	ID          bson.ObjectID `bson:"_id"`
-	Label       string        `bson:"label"`
 	MaxSignups  *int          `bson:"maxSignups"` // nil for any number
 	SignupCount int           `bson:"signupCount"`
 }
@@ -198,7 +197,7 @@ func (m *Mongo) FindSignupInvite(ctx context.Context, key string, now time.Time)
 	if doc == nil || err != nil {
 		return nil, err
 	}
-	return &account.SignupInvite{ID: doc.ID.Hex(), Label: doc.Label}, nil
+	return &account.SignupInvite{ID: doc.ID.Hex()}, nil
 }
 
 // takeSignup counts one signup of the invite, or returns account.ErrInvalidInvite.

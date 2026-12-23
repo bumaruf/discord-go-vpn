@@ -14,7 +14,6 @@ import (
 type Invite struct {
 	ID         string
 	Key        string
-	Label      string
 	Revoked    bool
 	ExpiresAt  time.Time // zero means no expiry
 	MaxSignups int       // 0 means no cap
@@ -118,7 +117,7 @@ func signupInvite(inv *Invite, now time.Time) *account.SignupInvite {
 	if inv == nil || !usable(inv, now) {
 		return nil
 	}
-	return &account.SignupInvite{ID: inv.ID, Label: inv.Label}
+	return &account.SignupInvite{ID: inv.ID}
 }
 
 func (s *Store) inviteByID(id string) *Invite {

@@ -198,11 +198,6 @@ func installService(args []string) int {
 	}
 	// Reporting waits for the person, so it comes after the lock.
 	if err := withServiceLock(func(waited bool) error {
-		// A v1 service would hold the pipe the new one needs to answer on.
-		if v1 := (scm{m}); v1.Exists("govpn") {
-			_ = v1.Stop("govpn")
-			_ = v1.Delete("govpn")
-		}
 		if err := installer.Install(waited); err != nil {
 			return err
 		}

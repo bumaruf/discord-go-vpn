@@ -42,9 +42,20 @@ func TestInstallAndUninstall(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Remove(session) })
 
+	// v1's service, which would hold the pipe.
+	s, err := mc.m.CreateService("govpn", downloaded, mgr.Config{StartType: mgr.StartManual}, "service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Close()
+	t.Cleanup(func() { stopAndDelete(mc.m, "govpn") })
+
 	run(t, downloaded, "service", "install", "-quiet")
 	serving(t, mc.m)
 	mc.installed(t)
+	if exists(mc.m, "govpn") {
+		t.Error("the v1 service is still registered")
+	}
 
 	// As Windows' list of apps runs it: from the install, whose executable is in use.
 	run(t, mc.exe, "service", "uninstall", "-quiet")

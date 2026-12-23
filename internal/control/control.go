@@ -52,7 +52,7 @@ type Request struct {
 	Rooms   *AccountSession `json:"rooms,omitempty"`
 	Account *AccountSession `json:"account,omitempty"`
 	// SwitchedOff comes with OpRoomsUp and OpRoomsSelect: the ids of every room turned off.
-	// None, or a client from before it, means every room on.
+	// None means every room on.
 	SwitchedOff []string `json:"switched_off,omitempty"`
 	// UpdateChannel comes with OpUpdateChannel.
 	UpdateChannel update.Channel `json:"update_channel,omitempty"`
@@ -126,7 +126,7 @@ const (
 type Hello struct {
 	Version string `json:"version"`
 	Phase   string `json:"phase"`
-	// UpdateChannel is this computer's; empty comes only from a service from before channels.
+	// UpdateChannel is this computer's.
 	UpdateChannel update.Channel `json:"update_channel,omitempty"`
 }
 

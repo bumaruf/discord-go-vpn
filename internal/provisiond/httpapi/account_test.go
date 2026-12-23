@@ -2,8 +2,10 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/contracttest"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
@@ -191,4 +193,33 @@ func (as *accountServer) sessionFor(t *testing.T, email string) string {
 	t.Helper()
 	res := decode[sessionResponse](t, as.post(t, "/v2/auth/code", as.startLogin(t, loginRequest{Email: email})).Body.Bytes())
 	return res.SessionToken
+}
+
+// An outage must not sign anyone out: a 401 would.
+func TestAnOutageSignsNobodyOut(t *testing.T) {
+	as := newAccountServer(t)
+	as.store.AddAccount(account.Account{Email: "bia@exemplo.com"})
+	token := as.sessionFor(t, "bia@exemplo.com")
+	up := decode[acquireResponse](t, as.postAs(t, token, "/v2/lease", acquireRequest{PubKey: testPublicKey(1)}).Body.Bytes())
+	captureLog(t)
+
+	as.store.Err = errors.New("atlas down")
+	assertStatus(t, as.postAs(t, token, "/v2/renew", leaseIDRequest{ID: up.ID}), http.StatusOK) // cached
+
+	as.clock.advance(time.Minute)
+	for path, body := range map[string]any{
+		"/v2/lease":   acquireRequest{PubKey: testPublicKey(2)},
+		"/v2/renew":   leaseIDRequest{ID: up.ID},
+		"/v2/release": leaseIDRequest{ID: up.ID},
+	} {
+		if rec := as.postAs(t, token, path, body); rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s during the outage = %d, want 503", path, rec.Code)
+		}
+	}
+	if len(as.leases()) != 1 {
+		t.Errorf("leases = %v, want the one from before kept", as.leases())
+	}
+
+	as.store.Err = nil
+	assertStatus(t, as.postAs(t, token, "/v2/renew", leaseIDRequest{ID: up.ID}), http.StatusOK)
 }

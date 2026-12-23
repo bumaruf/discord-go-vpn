@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupByOwner, ownerChip } from './owner-groups'
+import { groupByOwner } from './owner-groups'
 import type { ListedDevice } from './listed-devices'
 
 function device(id: string, accountId: string): ListedDevice {
@@ -36,12 +36,5 @@ describe('groupByOwner', () => {
 
   it('returns no groups without devices', () => {
     expect(groupByOwner([], {})).toEqual([])
-  })
-})
-
-describe('ownerChip', () => {
-  it('says that the filter is an account', () => {
-    expect(ownerChip('account:acc1', 'Ana')).toBe('Conta: Ana')
-    expect(ownerChip('', 'Sem conta')).toBe('Sem conta')
   })
 })

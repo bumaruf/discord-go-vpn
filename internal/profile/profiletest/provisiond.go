@@ -13,7 +13,8 @@ import (
 // Session is the account session Provisiond takes; any other gets a 401.
 const Session = "gvs_test"
 
-// Provisiond answers /v2/lease, /v2/renew and /v2/release and records every request body by path. Set the exported knobs before the first request.
+// Provisiond answers /v2/lease, /v2/renew and /v2/release and records every request body by path.
+// Set the exported knobs before the first request.
 type Provisiond struct {
 	URL string
 

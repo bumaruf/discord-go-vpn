@@ -23,7 +23,6 @@ const (
 const (
 	fieldStatus         = "status"
 	fieldRevokedAt      = "revokedAt"
-	fieldInviteID       = "inviteId"
 	fieldDeviceID       = "deviceId"
 	fieldName           = "name"
 	fieldOSUser         = "osUser"

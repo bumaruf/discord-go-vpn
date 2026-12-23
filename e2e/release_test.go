@@ -104,17 +104,12 @@ func (r *release) publish(t *testing.T, place, version, bin string) {
 func buildRelease(t *testing.T, r *release, version string) string {
 	t.Helper()
 	bin := filepath.Join(env.work, "shade-"+version)
-	goBuild(t, "..", bin, r.ldflags(version), "./cmd/shade")
-	return bin
-}
-
-func goBuild(t *testing.T, dir, out, ldflags, pkg string) {
-	t.Helper()
-	cmd := exec.Command("go", "build", "-buildvcs=false", "-ldflags", ldflags, "-o", out, pkg)
-	cmd.Dir = dir
+	cmd := exec.Command("go", "build", "-buildvcs=false", "-ldflags", r.ldflags(version), "-o", bin, "./cmd/shade")
+	cmd.Dir = ".."
 	if output, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("building %s in %s: %v\n%s", pkg, dir, err, output)
+		t.Fatalf("building shade %s: %v\n%s", version, err, output)
 	}
+	return bin
 }
 
 // waitHello waits until the service that dial reaches answers as version.

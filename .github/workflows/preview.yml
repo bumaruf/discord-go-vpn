@@ -55,8 +55,11 @@ jobs:
               echo "$name=true" >> "$GITHUB_OUTPUT"
             fi
           }
-          changed panel panel
-          changed site site
+          shared=".github/workflows/preview.yml .github/actions"
+          # shellcheck disable=SC2086 # two paths
+          changed panel panel $shared
+          # shellcheck disable=SC2086
+          changed site site $shared
           # What server/Dockerfile builds from.
           changed server go.mod go.sum cmd/provisiond internal/provisiond server ':!server/README.md' \
             panel/scripts/setup.ts panel/lib/indexes.ts panel/lib/mongo-names.ts

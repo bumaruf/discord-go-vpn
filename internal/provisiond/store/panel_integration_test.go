@@ -56,7 +56,7 @@ func TestPanelDataWithDatabase(t *testing.T) {
 		bson.M{fieldAccountID: owner, fieldName: "PC-ANA", fieldOSUser: "ana", fieldLastIP: "203.0.113.7", fieldCreatedAt: day(1), fieldLastSeenAt: day(3), fieldAccessCount: 4},
 		bson.M{fieldAccountID: owner, fieldName: "CELULAR", fieldCreatedAt: day(1), fieldLastSeenAt: day(2), fieldAccessCount: 1},
 		// Left behind by a v1 token: no account.
-		bson.M{fieldInviteID: nil, fieldName: "", fieldCreatedAt: day(1), fieldLastSeenAt: day(1), fieldAccessCount: 1},
+		bson.M{fieldName: "", fieldCreatedAt: day(1), fieldLastSeenAt: day(1), fieldAccessCount: 1},
 	)
 
 	t.Run("invites, newest first", func(t *testing.T) {

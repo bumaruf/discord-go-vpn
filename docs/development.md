@@ -162,7 +162,6 @@ internal/sharelink/    o envio por link: manda um arquivo, ou um .zip feito na h
 internal/service/      o serviço: segura o túnel com privilégio, atualiza e atende o app
 internal/servicemode/  a entrada do serviço (`shade service`), a mesma no shade do Linux e no shade.exe
 internal/serviceinstall/ a instalação do serviço do Windows, uma por vez
-internal/serviceinstall/ a instalação do serviço do Windows, uma por vez
 internal/sysinstall/   a instalação do Linux (unidade, /opt, menu)
 internal/supervisor/   mantém o túnel de pé, reconecta e faz o fallback
 internal/statustext/   os nomes dos estados e os textos que o app de PC e o app Android mostram
@@ -179,4 +178,3 @@ e2e/                   os testes de ponta a ponta: o cliente real contra um prov
 docs/                  os guias, um por assunto
 install.sh             o script de instalação do Linux: baixa a release e a entrega ao programa (internal/sysinstall)
 ```
- 
