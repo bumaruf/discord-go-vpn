@@ -64,11 +64,7 @@ class TunnelService : VpnService(), Host {
             val conf = Profiles.conf(this)
             val label = Profiles.deviceLabel(this)
             try {
-                Tunnel.session = when {
-                    conf != null -> Mobile.connectFile(conf.path, this)
-                    token == null && Account.info.value != null -> Mobile.connectAccount(label, this)
-                    else -> Mobile.connect(token ?: Mobile.savedToken(), label, this)
-                }
+                Tunnel.session = Mobile.connect(conf?.path.orEmpty(), token.orEmpty(), label, this)
             } catch (e: Exception) {
                 // A .conf that fails to open fails the same way every time.
                 if (conf != null) Profiles.forgetConf(this)
@@ -137,6 +133,12 @@ class TunnelService : VpnService(), Host {
         Tunnel.requestDiscord()
     }
 
+    override fun refused(reason: String) {
+        Account.reload()
+        Tunnel.reportConnectError(reason)
+        if (!stopping) stop()
+    }
+
     override fun update(status: Status) {
         if (stopping) return
         val snapshot = TunnelStatus.from(status)
@@ -200,7 +202,7 @@ class TunnelService : VpnService(), Host {
         fun intent(context: Context, action: String): Intent =
             Intent(context, TunnelService::class.java).setAction(action)
 
-        /** token is a freshly typed one; null leases with the saved token or the .conf. */
+        /** token is a freshly typed one; null leaves the choice to Mobile.connect. */
         fun connectIntent(context: Context, token: String?): Intent =
             intent(context, ACTION_CONNECT).apply { token?.let { putExtra(EXTRA_TOKEN, it) } }
     }

@@ -36,6 +36,11 @@ object Account {
         reload()
     }
 
+    private fun signedIn() {
+        reload()
+        Tunnel.reportConnectError(null)
+    }
+
     private fun load(): AccountInfo? {
         val raw = Mobile.accountJSON()
         if (raw.isEmpty()) return null
@@ -51,7 +56,7 @@ object Account {
         val refusal = login.enterCode(code)
         if (refusal == null) {
             Account.login.value = null
-            reload()
+            signedIn()
         }
         refusal
     }
@@ -82,7 +87,7 @@ object Account {
             withContext(Dispatchers.IO) {
                 runCatching {
                     Mobile.redeemLoginQR(link.server, link.code, device)
-                    reload()
+                    signedIn()
                 }
             }
         } finally {

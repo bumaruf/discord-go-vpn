@@ -61,9 +61,9 @@ data class TunnelStatus(
 }
 
 /**
- * The tunnel as the rest of the app sees it. TunnelService is its only writer; the
- * screen, the tile and the notification only read it, like the desktop UI reads the
- * supervisor's snapshots.
+ * The tunnel as the rest of the app sees it. TunnelService alone writes its status and
+ * session, which the others only read, like the desktop UI reads the supervisor's
+ * snapshots; whoever asks for a connection may also write connectError.
  */
 object Tunnel {
     private val _status = MutableStateFlow<TunnelStatus?>(null)
@@ -71,7 +71,7 @@ object Tunnel {
     /** null while no session runs. */
     val status: StateFlow<TunnelStatus?> = _status
 
-    private val _connectError = MutableStateFlow<String?>(null)
+    private val _connectError = MutableStateFlow(Mobile.lastRefusal().ifEmpty { null })
 
     /** Why the last Connect failed, such as a refused token. */
     val connectError: StateFlow<String?> = _connectError

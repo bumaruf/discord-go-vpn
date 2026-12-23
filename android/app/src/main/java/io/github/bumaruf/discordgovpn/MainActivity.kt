@@ -123,7 +123,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
         Tunnel.reportConnectError(null)
     }
 
-    override fun hasProfile(): Boolean = Profiles.hasAny(this) || Account.info.value != null
+    override fun hasProfile(): Boolean = Profiles.hasAny(this)
 
     override fun deviceLabel(): String = Profiles.deviceLabel(this)
 }
