@@ -114,6 +114,7 @@ export const sampleApi: Partial<Api> = {
   takeLink: async () => null,
   reopenedScreen: async () => '',
   setScreen: async () => {},
+  setEditing: async () => {},
   autostart: async () => true,
   copyText: async () => true,
   frameless: async () => false,

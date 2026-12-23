@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/bumaruf/discord-go-vpn/internal/discord"
+	"github.com/bumaruf/discord-go-vpn/internal/platform/tasklist"
 	"github.com/bumaruf/discord-go-vpn/internal/transport/wiresock"
 	"github.com/bumaruf/discord-go-vpn/internal/wg"
 )
@@ -35,6 +36,12 @@ func (w *wsTransport) Ready() error {
 
 func (w *wsTransport) Open(discordPath string) (string, error) {
 	return discord.RestartAsUser(discordPath)
+}
+
+// Empty looks for the only processes the filter captures.
+func (w *wsTransport) Empty() bool {
+	running, err := tasklist.Find(discord.WindowsProcessNames()...)
+	return err == nil && !running
 }
 
 func (w *wsTransport) Close() {

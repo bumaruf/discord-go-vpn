@@ -54,9 +54,9 @@ func Run(args []string) int {
 		console.AttachParentConsole()
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
-		return serve(ctx)
+		return serve(ctx, update.New())
 	}
-	// Services installed by earlier versions lack the flag, and would stay stopped after updating.
+	// Services installed by earlier versions would stay stopped after updating, or take longer.
 	if m, err := mgr.Connect(); err == nil {
 		for _, name := range servicemove.Names {
 			if s, err := m.OpenService(name); err == nil {
@@ -77,18 +77,21 @@ func underSCM() bool {
 	return err == nil && isService
 }
 
-func serve(ctx context.Context) int {
+// restartCode is the exit code of a service leaving for the release it installed: nonzero, so
+// the recovery action installService sets starts the new binary.
+const restartCode = 3
+
+func serve(ctx context.Context, updates *update.Updater) int {
 	restart, err := service.Run(ctx, service.Options{
-		Mode: routing.ModeWiresock, Version: update.Version, InstallUpdate: update.Install,
+		Mode: routing.ModeWiresock, Version: update.Version, Updates: newerReleases(updates),
 	})
 	if err != nil {
 		log.Printf("service: %v", err)
 		return 1
 	}
+	update.Settled()
 	if restart != nil {
-		// The new binary is in place; the recovery action installService sets
-		// starts it.
-		return 3
+		return restartCode
 	}
 	return 0
 }
@@ -101,13 +104,20 @@ func (handler) Execute(_ []string, requests <-chan svc.ChangeRequest, status cha
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan int, 1)
 	go func() {
+		updates := update.New()
+		if updates.Rescue(ctx) != nil {
+			update.Settled()
+			done <- restartCode
+			return
+		}
 		// Before serving, which opens the current pipe the new service needs. The install this
 		// may wait for stops this service, so requests are answered meanwhile.
 		if moveService(ctx) || ctx.Err() != nil {
+			update.Settled()
 			done <- 0
 			return
 		}
-		done <- serve(ctx)
+		done <- serve(ctx, updates)
 	}()
 
 	for {
@@ -429,11 +439,6 @@ func (c scm) Create(sv servicemove.Service) error {
 		return err
 	}
 	defer s.Close()
-	_ = s.SetRecoveryActions([]mgr.RecoveryAction{
-		{Type: mgr.ServiceRestart, Delay: 2 * time.Second},
-		{Type: mgr.ServiceRestart, Delay: 10 * time.Second},
-		{Type: mgr.ServiceRestart, Delay: 30 * time.Second},
-	}, uint32((24 * time.Hour).Seconds()))
 	restartAfterUpdates(s)
 	return nil
 }
@@ -489,9 +494,20 @@ func (c scm) Stop(name string) error {
 	}), windows.ERROR_SERVICE_DOES_NOT_EXIST)
 }
 
+const failuresReset = 10 * time.Minute
+
 // restartAfterUpdates lets the recovery actions start the new binary: an update exits with a
-// nonzero code, which the SCM counts as a failure only with this flag.
+// nonzero code, which the SCM counts as a failure only with this flag. The count starts over
+// after failuresReset without one, so an update is always the first and comes back in 2 s, while a
+// service that keeps crashing waits longer each time.
 func restartAfterUpdates(s *mgr.Service) {
+	if err := s.SetRecoveryActions([]mgr.RecoveryAction{
+		{Type: mgr.ServiceRestart, Delay: 2 * time.Second},
+		{Type: mgr.ServiceRestart, Delay: 10 * time.Second},
+		{Type: mgr.ServiceRestart, Delay: 30 * time.Second},
+	}, uint32(failuresReset.Seconds())); err != nil {
+		log.Printf("service: the restarts stay as they were: %v", err)
+	}
 	if err := s.SetRecoveryActionsOnNonCrashFailures(true); err != nil {
 		log.Printf("service: the restart after updates stays off: %v", err)
 	}

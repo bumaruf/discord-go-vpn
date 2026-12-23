@@ -119,6 +119,10 @@ func (d *Device) Probe(from netip.Addr, p Probe) {
 // Heard counts what passed with each member, by address.
 func (d *Device) Heard() map[netip.Addr]Heard { return d.hooks.direct.heard() }
 
+// Packets counts what passed between this PC and the members, without the probes, WireGuard's own
+// and the broadcasts this PC sends, which Windows does with nobody at it.
+func (d *Device) Packets() uint64 { return d.hooks.packets.Load() }
+
 // SetDirectory updates who is in each room, for broadcasts and .shade names.
 func (d *Device) SetDirectory(dir Directory) { d.hooks.lan.set(dir) }
 

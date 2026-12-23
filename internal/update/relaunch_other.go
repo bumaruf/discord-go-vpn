@@ -15,6 +15,9 @@ func (i *Installed) Relaunch() error {
 	return fmt.Errorf("a versão %s foi instalada, mas não consegui reabrir o programa (abra de novo): %w", i.Version, err)
 }
 
-// Relaunched reports whether Relaunch started this process, until Install
-// runs in it.
-func Relaunched() bool { return os.Getenv(relaunchedEnv) != "" }
+// Relaunched reports, once, whether Relaunch started this process.
+func Relaunched() bool {
+	relaunched := os.Getenv(relaunchedEnv) != ""
+	_ = os.Unsetenv(relaunchedEnv)
+	return relaunched
+}

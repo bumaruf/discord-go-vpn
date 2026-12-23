@@ -4,6 +4,7 @@ package service
 
 import (
 	"context"
+	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
@@ -17,6 +18,20 @@ type roomsRun struct {
 	sup    *roomsupervisor.Supervisor
 }
 
+// up says the interface is up or trying to be: a run ends by itself when the session or the
+// server's rooms do.
+func (r *roomsRun) up() bool {
+	if r == nil {
+		return false
+	}
+	select {
+	case <-r.done:
+		return false
+	default:
+		return true
+	}
+}
+
 func (s *Service) roomsUp(req *control.AccountSession, switchedOff []string) {
 	if req == nil || req.Session == "" {
 		return
@@ -24,6 +39,12 @@ func (s *Service) roomsUp(req *control.AccountSession, switchedOff []string) {
 	s.changingRooms.Lock()
 	defer s.changingRooms.Unlock()
 	s.stopRooms()
+	s.mu.Lock()
+	leaving := s.restart != nil
+	s.mu.Unlock()
+	if leaving {
+		return
+	}
 
 	api := roomsupervisor.API(&apiclient.Client{Server: req.Server, Session: req.Session})
 	if s.opts.RoomsAPI != nil {
@@ -34,6 +55,7 @@ func (s *Service) roomsUp(req *control.AccountSession, switchedOff []string) {
 	run := &roomsRun{cancel: cancel, done: make(chan struct{}), sup: sup}
 	s.mu.Lock()
 	s.rooms = run
+	s.updates.rooms.start(time.Now())
 	s.mu.Unlock()
 
 	forwarded := make(chan struct{})
@@ -48,10 +70,11 @@ func (s *Service) roomsUp(req *control.AccountSession, switchedOff []string) {
 		}
 	}()
 	go func() {
-		defer close(run.done)
 		_ = sup.Run(ctx)
 		// Its last status must not come after the next run's first.
 		<-forwarded
+		close(run.done)
+		s.reconsiderUpdate()
 	}()
 }
 

@@ -20,6 +20,7 @@ func (d *Device) Handshakes() map[string]Handshake { return nil }
 func (d *Device) Traffic() (wg.Traffic, error)     { return wg.Traffic{}, nil }
 func (d *Device) Closed() <-chan struct{}          { return nil }
 func (d *Device) ListenPort() int                  { return 0 }
+func (d *Device) Packets() uint64                  { return 0 }
 func (d *Device) SetDirectory(Directory)           {}
 func (d *Device) Probe(netip.Addr, Probe)          {}
 func (d *Device) Heard() map[netip.Addr]Heard      { return nil }

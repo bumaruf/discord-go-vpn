@@ -9,14 +9,20 @@ import (
 	"strings"
 )
 
-// Running reports whether a process with one of names runs. A single
-// /FI IMAGENAME filter matches only one name, so it lists every process.
+// Running reports whether a process with one of names runs.
 func Running(names ...string) bool {
+	running, err := Find(names...)
+	return err == nil && running
+}
+
+// Find is Running, or why the processes couldn't be listed. A single
+// /FI IMAGENAME filter matches only one name, so it lists every process.
+func Find(names ...string) (bool, error) {
 	out, err := exec.Command("tasklist", "/FO", "CSV", "/NH").Output()
 	if err != nil {
-		return false
+		return false, err
 	}
-	return has(string(out), names)
+	return has(string(out), names), nil
 }
 
 // has reports whether the output of "tasklist /FO CSV /NH" lists a process

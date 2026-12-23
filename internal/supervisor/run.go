@@ -36,14 +36,18 @@ func (s *Supervisor) Run(ctx context.Context) {
 	defer s.closeUpdates()
 
 	var current *session
+	// closed says Discord didn't open in the last tunnel, which had closed it.
+	closed := false
 	defer func() {
 		current.close()
 		if s.initial != nil {
 			s.initial.Close()
 		}
+		outside := s.Status().HandedBack() && !closed
 		s.set(func(st *Status) { st.State = StateStopped })
-
-		_, _ = s.restartDiscord(s.opts.DiscordPath)
+		if !outside && !s.leaveClosed.Load() {
+			_, _ = s.restartDiscord(s.opts.DiscordPath)
+		}
 	}()
 
 	backoff := backoffStart
@@ -103,9 +107,15 @@ func (s *Supervisor) Run(ctx context.Context) {
 		// Discord is never inside a new session yet: after a drop it is still in
 		// the closed netns on Linux, and on Windows its connections left through
 		// the normal network while no filter was up.
-		s.set(func(st *Status) { st.OpeningDiscord = true })
-		_, err = sess.tr.Open(s.opts.DiscordPath)
-		s.set(func(st *Status) { st.DiscordTunneled, st.OpeningDiscord = err == nil, false })
+		if s.leaveClosed.Swap(false) {
+			// As it was when the person quit it in the tunnel.
+			s.set(func(st *Status) { st.DiscordTunneled = true })
+		} else {
+			s.set(func(st *Status) { st.OpeningDiscord = true })
+			_, err = sess.tr.Open(s.opts.DiscordPath)
+			closed = err != nil
+			s.set(func(st *Status) { st.DiscordTunneled, st.OpeningDiscord = err == nil, false })
+		}
 
 		s.set(func(st *Status) {
 			st.State = StateHealthy
@@ -129,6 +139,9 @@ func (s *Supervisor) Run(ctx context.Context) {
 		// take the replacement tunnel down, and the lease would stay held.
 		current.close()
 		current = nil
+		if ctx.Err() == nil && s.opts.Leave != nil && s.opts.Leave() {
+			return
+		}
 	}
 }
 

@@ -121,7 +121,7 @@ function ChannelRow({ state }: { state: State }) {
 
 function channelHint(channel: State['update_channel'], version: string) {
   if (channel === 'beta')
-    return 'As novidades chegam antes, quando você liga o Discord, e podem ter falhas; ao sair, você fica na versão que tem até a próxima estável.'
+    return 'As novidades chegam antes e podem ter falhas; ao sair, você fica na versão que tem até a próxima estável.'
   // A version with a suffix isn't stable: someone who left Beta.
   if (channel === 'stable' && version.includes('-')) return 'Você fica nesta versão de teste até sair uma estável mais nova.'
   return 'Você recebe só as versões prontas. No Beta, as novidades chegam antes e podem ter falhas; ao sair, você fica na versão que tem até a próxima estável.'

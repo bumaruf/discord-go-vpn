@@ -9,7 +9,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
 
-// The service of a computer on Beta updates to the beta at its next start, keeps the channel in
+// The service of a computer on Beta updates to the beta at its next tunnel start, keeps the channel in
 // the new version, and stays in it after going back to Stable; on Stable the beta never comes.
 func TestOnlyAComputerOnBetaGetsTheBeta(t *testing.T) {
 	const stable, beta = "v9.8.0", "v9.9.0-beta.1"
@@ -63,8 +63,5 @@ func TestOnlyAComputerOnBetaGetsTheBeta(t *testing.T) {
 
 	app = dialService(t)
 	choose(app, update.Stable)
-	// The first start after an update never looks for another.
-	for range 2 {
-		staysAt(app, beta, update.Stable)
-	}
+	staysAt(app, beta, update.Stable)
 }

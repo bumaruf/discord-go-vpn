@@ -5,6 +5,7 @@ package rooms
 import (
 	"os"
 	"sync"
+	"sync/atomic"
 
 	"golang.zx2c4.com/wireguard/tun"
 )
@@ -24,6 +25,8 @@ type hookedTUN struct {
 	tun.Device
 	lan    *lan
 	direct *directLinks
+	// packets counts what the system and the members sent each other.
+	packets atomic.Uint64
 
 	mu      sync.Mutex
 	pending [][]byte
@@ -115,6 +118,7 @@ func (h *hookedTUN) takeArrived(n int, bufs [][]byte, sizes []int, offset int) i
 			}
 			sizes[kept] = copy(bufs[kept][offset:], pkt)
 			kept++
+			h.packets.Add(1)
 		case out.reply != nil:
 			h.writeBack(out.reply, offset)
 		case len(out.replicas) > 0:
@@ -185,6 +189,7 @@ func (h *hookedTUN) Write(bufs [][]byte, offset int) (int, error) {
 	if len(kept) == 0 {
 		return len(bufs), nil
 	}
+	h.packets.Add(uint64(len(kept)))
 	return h.Device.Write(kept, offset)
 }
 

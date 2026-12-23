@@ -41,12 +41,21 @@ func (s *Supervisor) Reading() Reading {
 	return r
 }
 
-// useMeter points Reading at tr, or at nothing. It must be cleared before the
+// Empty reports whether the tunnel is up with nothing running inside, as when the person quit
+// Discord. It is false when in doubt.
+func (s *Supervisor) Empty() bool {
+	s.meterMu.Lock()
+	defer s.meterMu.Unlock()
+	return s.vacant != nil && s.vacant.Empty()
+}
+
+// useMeter points Reading and Empty at tr, or at nothing. It must be cleared before the
 // transport closes: holding meterMu, no Traffic call can race the Close.
 func (s *Supervisor) useMeter(tr transport.Transport) {
 	m, _ := tr.(transport.Meter)
 	s.meterMu.Lock()
 	s.meter = m
+	s.vacant, _ = tr.(transport.Vacant)
 	if m == nil {
 		s.rtt = 0
 	}

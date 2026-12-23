@@ -6,6 +6,7 @@ package supervisor
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/discord"
@@ -71,6 +72,11 @@ type Status struct {
 	Address  string
 }
 
+// HandedBack says Discord is on the normal network while the supervisor waits to try again.
+func (s Status) HandedBack() bool {
+	return s.State == StateFallback && !s.DiscordTunneled
+}
+
 // Uptime is how long the current state has lasted.
 func (s Status) Uptime() time.Duration {
 	if s.Since.IsZero() {
@@ -101,6 +107,13 @@ type Options struct {
 	// in the tunnel some other way, as on Android; nil keeps the desktop ones.
 	NewTransport   func(mode routing.Mode, report transport.Reporter) (transport.Transport, error)
 	RestartDiscord func(explicit string) (string, error)
+
+	// DiscordClosed brings the first tunnel up without opening Discord in it, for one restored
+	// after LeaveClosed.
+	DiscordClosed bool
+	// Leave is asked after a tunnel that was up drops, before the next one: true ends Run. A
+	// drop already ended the calls, and the next tunnel reopens Discord anyway.
+	Leave func() bool
 }
 
 const (
@@ -135,7 +148,11 @@ type Supervisor struct {
 	// never delays a status update.
 	meterMu sync.Mutex
 	meter   transport.Meter
+	vacant  transport.Vacant
 	rtt     time.Duration
+
+	// leaveClosed says the person quit Discord, so ending doesn't open it.
+	leaveClosed atomic.Bool
 
 	// Dependencies New wires to the real implementations; tests replace them.
 	openProfile    func(path string, prov profile.Provisioning) (*profile.Source, error)
@@ -173,8 +190,12 @@ func New(opts Options) *Supervisor {
 	if opts.RestartDiscord != nil {
 		s.restartDiscord = opts.RestartDiscord
 	}
+	s.leaveClosed.Store(opts.DiscordClosed)
 	return s
 }
+
+// LeaveClosed has Run end without opening Discord, which the person quit.
+func (s *Supervisor) LeaveClosed() { s.leaveClosed.Store(true) }
 
 // Updates delivers a snapshot whenever something changes.
 func (s *Supervisor) Updates() <-chan Status { return s.updates }

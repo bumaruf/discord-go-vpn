@@ -3,10 +3,10 @@
 package service
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/update"
@@ -26,33 +26,42 @@ func greetedChannel(t *testing.T, socket string) update.Channel {
 }
 
 func TestTheServiceUpdatesToTheChannelChosen(t *testing.T) {
-	asked := make(chan update.Channel, 4)
-	socket := serve(t, Options{InstallUpdate: func(_ context.Context, c update.Channel, _ update.Progress) (*update.Installed, error) {
-		asked <- c
-		return nil, nil
-	}})
+	found := &releases{}
+	socket := serve(t, Options{Updates: found})
 	if got := greetedChannel(t, socket); got != update.Stable {
 		t.Errorf("a computer where nobody chose is on %q", got)
 	}
 
 	app := dialWhenUp(t, socket)
+	waitLooks(t, found, 1) // the service's start
+	looks := 1
 	for _, channel := range []update.Channel{update.Beta, update.Stable} {
 		if got := setChannel(t, app, channel); got.Channel != channel || got.Error != "" {
 			t.Fatalf("choosing %s answered %+v", channel, got)
 		}
+		if found.count() != looks {
+			t.Error("the choice alone looked for an update")
+		}
 		if got := greetedChannel(t, socket); got != channel {
 			t.Errorf("the next client is told %q, want %q", got, channel)
 		}
-		if len(asked) != 0 {
-			t.Error("the choice alone looked for an update")
-		}
 		connect(t, app, control.Request{Op: control.OpConnect})
-		if got := <-asked; got != channel {
+		looks = found.count()
+		if got := found.channels[looks-1]; got != channel {
 			t.Errorf("the start updated to %q, want %q", got, channel)
 		}
 		nextEvent(t, app, "the idle phase", func(e control.Event) bool {
 			return e.Hello != nil && e.Hello.Phase == control.PhaseIdle
 		})
+	}
+}
+
+func waitLooks(t *testing.T, found *releases, n int) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); found.count() != n; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d looks, want %d", found.count(), n)
+		}
 	}
 }
 

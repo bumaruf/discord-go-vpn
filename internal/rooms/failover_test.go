@@ -16,6 +16,7 @@ import (
 
 	"golang.zx2c4.com/wireguard/conn"
 	"golang.zx2c4.com/wireguard/device"
+	"golang.zx2c4.com/wireguard/tun"
 	"golang.zx2c4.com/wireguard/tun/tuntest"
 
 	"github.com/bumaruf/discord-go-vpn/internal/wg"
@@ -404,3 +405,37 @@ func TestTheHookDropsTheTunnelsOwnDatagrams(t *testing.T) {
 		t.Error("the tunnel's own datagram went into the tunnel")
 	}
 }
+
+func TestTheHookCountsOnlyWhatMembersAndThisPCSendEachOther(t *testing.T) {
+	h := newHookedTUN(discardTUN{tuntest.NewChannelTUN().TUN()})
+	defer h.Close()
+	h.direct.set(configOf(rafaAddr, biaAddr))
+	h.lan.set(Directory{Rooms: []DirectoryRoom{{
+		Network: netip.MustParsePrefix("10.20.7.0/24"), Self: rafaAddr, Members: []DirectoryMember{{Address: biaAddr}},
+	}}})
+	send := func(pkt []byte) {
+		h.sizes[0] = copy(h.bufs[0], pkt)
+		h.takeArrived(1, [][]byte{make([]byte, maxPacket)}, make([]int, 1), 0)
+	}
+	receive := func(pkt []byte) {
+		if _, err := h.Write([][]byte{pkt}, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send(buildUDP(netip.AddrPortFrom(rafaAddr, 137), netip.AddrPortFrom(limitedBroadcast, 137), []byte("x")))
+	send(buildUDP(netip.AddrPortFrom(rafaAddr, 4000), netip.AddrPortFrom(DNSAddress, 53), []byte("x")))
+	receive(buildProbe(probeAsk, directSource(biaAddr), directDestination(rafaAddr), 1))
+	if got := h.packets.Load(); got != 0 {
+		t.Errorf("%d packets counted with nobody at it", got)
+	}
+	send(tcpSegment(rafaAddr, biaAddr))
+	receive(tcpSegment(biaAddr, rafaAddr))
+	if got := h.packets.Load(); got != 2 {
+		t.Errorf("%d packets counted, want 2", got)
+	}
+}
+
+// discardTUN takes what is written to the system.
+type discardTUN struct{ tun.Device }
+
+func (discardTUN) Write(bufs [][]byte, _ int) (int, error) { return len(bufs), nil }

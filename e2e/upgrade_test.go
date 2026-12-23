@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -220,6 +221,8 @@ type release struct {
 	dir    string // each release's files, in a folder named by its version
 	// manifests is the version whose manifest each place serves: latest, and the tag beta.
 	manifests map[string]string
+	// pace, in the ldflags, has the service look for updates faster; empty is as people get it.
+	pace string
 }
 
 func startRelease(t *testing.T) *release {
@@ -228,11 +231,12 @@ func startRelease(t *testing.T) *release {
 	if err != nil {
 		t.Fatal(err)
 	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	// On every address: the pcs of pc_test.go reach it on the server's public one.
+	listener, err := net.Listen("tcp4", ":0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &release{url: "http://" + listener.Addr().String(), key: key, public: base64.StdEncoding.EncodeToString(pub), dir: t.TempDir(), manifests: map[string]string{}}
+	r := &release{url: fmt.Sprintf("http://%s:%d", serverPublic, listener.Addr().(*net.TCPAddr).Port), key: key, public: base64.StdEncoding.EncodeToString(pub), dir: t.TempDir(), manifests: map[string]string{}}
 	// GitHub's layout: latest/download/<file> and download/<tag>/<file>.
 	mux := http.NewServeMux()
 	mux.HandleFunc("/latest/download/{file}", func(w http.ResponseWriter, req *http.Request) {
@@ -255,7 +259,7 @@ func startRelease(t *testing.T) *release {
 func (r *release) ldflags(version string) string {
 	return "-X " + updatePkg + ".Version=" + version +
 		" -X " + updatePkg + ".publicKey=" + r.public +
-		" -X " + updatePkg + ".releasesURL=" + r.url
+		" -X " + updatePkg + ".releasesURL=" + r.url + r.pace
 }
 
 // publish serves bin as version's release, under the name the release files carry, and its

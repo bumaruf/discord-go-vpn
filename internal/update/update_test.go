@@ -1,9 +1,11 @@
 package update
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,6 +13,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 const testPlatform = "linux/amd64"
@@ -78,6 +82,40 @@ func newKey(t *testing.T) (string, ed25519.PrivateKey) {
 
 func testUpdater(url, version, pub string) updater {
 	return updater{client: http.DefaultClient, releasesURL: url, version: version, publicKey: pub, platform: testPlatform}
+}
+
+// installer updates exe, a file of its own holding contents, from url, with a config folder of
+// its own.
+func installer(t *testing.T, u updater, contents string) *Updater {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("APPDATA", os.Getenv("XDG_CONFIG_HOME"))
+	exe := filepath.Join(t.TempDir(), "shade")
+	if err := os.WriteFile(exe, []byte(contents), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return &Updater{build: u, exe: exe}
+}
+
+func (up *Updater) downloads(t *testing.T, channel Channel, want string) {
+	t.Helper()
+	if got, err := up.Download(context.Background(), channel, nil); err != nil || got != want {
+		t.Fatalf("Download = %q, %v; want %q", got, err, want)
+	}
+}
+
+func (up *Updater) installs(t *testing.T, want string) {
+	t.Helper()
+	if got, err := up.Install(); err != nil || got == nil || got.Version != want {
+		t.Fatalf("Install = %+v, %v; want %s", got, err, want)
+	}
+}
+
+func (up *Updater) holds(t *testing.T, want string) {
+	t.Helper()
+	if got, _ := os.ReadFile(up.exe); string(got) != want {
+		t.Fatalf("the executable holds %q, want %q", got, want)
+	}
 }
 
 func TestCheckFindsNewerRelease(t *testing.T) {
@@ -201,7 +239,7 @@ func TestRemoveLeftoversDeletesInterruptedDownloads(t *testing.T) {
 		}
 	}
 
-	removeLeftovers(exe)
+	removeLeftovers(exe, nil)
 
 	var names []string
 	entries, _ := os.ReadDir(dir)
@@ -248,20 +286,19 @@ func TestAnOldNameUpdatesInPlaceFromTheNewAsset(t *testing.T) {
 	}
 	url := serve(t, release{manifest, signature, map[string][]byte{"v2.1.0/" + name: []byte("new")}})
 
-	installDir := t.TempDir()
-	exe := filepath.Join(installDir, "govpn")
-	for path, data := range map[string]string{exe: "old", filepath.Join(installDir, "govpn-app"): "old app"} {
-		if err := os.WriteFile(path, []byte(data), 0o755); err != nil {
-			t.Fatal(err)
-		}
+	up := installer(t, testUpdater(url, "v1.1.3", pub), "old")
+	exe := filepath.Join(filepath.Dir(up.exe), "govpn")
+	if err := os.Rename(up.exe, exe); err != nil {
+		t.Fatal(err)
 	}
-	installed, err := testUpdater(url, "v1.1.3", pub).installOver(context.Background(), exe, nil)
-	if err != nil || installed == nil || installed.Version != "v2.1.0" {
-		t.Fatalf("installOver = %+v, %v", installed, err)
+	up.exe = exe
+	installDir := filepath.Dir(exe)
+	if err := os.WriteFile(filepath.Join(installDir, "govpn-app"), []byte("old app"), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	if got, _ := os.ReadFile(exe); string(got) != "new" {
-		t.Errorf("govpn = %q", got)
-	}
+	up.downloads(t, Stable, "v2.1.0")
+	up.installs(t, "v2.1.0")
+	up.holds(t, "new")
 	if got, _ := os.ReadFile(filepath.Join(installDir, "govpn-app")); string(got) != "old app" {
 		t.Errorf("govpn-app = %q, want it left alone", got)
 	}
@@ -276,5 +313,199 @@ func TestAnOldNameUpdatesInPlaceFromTheNewAsset(t *testing.T) {
 	}
 	if len(left) != 2 {
 		t.Errorf("the update left %v, want only govpn and govpn-app", left)
+	}
+}
+
+func TestADownloadedReleaseWaitsUntilItIsInstalled(t *testing.T) {
+	pub, key := newKey(t)
+	first, second := newRelease(t, "v1.1.0", []byte("first"), key), newRelease(t, "v1.2.0", []byte("second"), key)
+	up := installer(t, testUpdater(serve(t, first), "v1.0.0", pub), "old")
+	files := func() int {
+		entries, _ := os.ReadDir(filepath.Dir(up.exe))
+		return len(entries)
+	}
+	if installed, err := up.Install(); installed != nil || err != nil {
+		t.Fatalf("Install before any download = %+v, %v", installed, err)
+	}
+
+	up.downloads(t, Stable, "v1.1.0")
+	up.holds(t, "old")
+	// The release is gone, and another look finds what it already has.
+	delete(first.binaries, "v1.1.0/discord-go-vpn")
+	up.build.releasesURL = serve(t, first)
+	up.downloads(t, Stable, "v1.1.0")
+
+	up.build.releasesURL = "http://127.0.0.1:1"
+	if _, err := up.Download(context.Background(), Stable, nil); err == nil {
+		t.Fatal("no error without GitHub")
+	}
+	if files() != 2 {
+		t.Fatal("a failed look dropped the release waiting")
+	}
+
+	up.build.releasesURL = serve(t, second)
+	up.downloads(t, Stable, "v1.2.0")
+	if files() != 2 {
+		t.Error("the release a newer one replaced was left behind")
+	}
+	exe := up.exe
+	up.exe = filepath.Join(filepath.Dir(exe), "gone", "shade")
+	if _, err := up.Install(); err == nil {
+		t.Fatal("replaced a file in no folder")
+	}
+	up.exe = exe
+	up.installs(t, "v1.2.0")
+	up.holds(t, "second")
+}
+
+func TestAReleaseTakenBackIsNotInstalled(t *testing.T) {
+	pub, key := newKey(t)
+	up := installer(t, testUpdater(serve(t, newRelease(t, "v1.1.0", []byte("bad"), key)), "v1.0.0", pub), "old")
+	up.downloads(t, Stable, "v1.1.0")
+	up.build.releasesURL = serve(t, newRelease(t, "v1.0.0", []byte("old"), key))
+	up.downloads(t, Stable, "")
+	if installed, _ := up.Install(); installed != nil {
+		t.Errorf("installed %+v", installed)
+	}
+}
+
+// Each step is a new process of the same old version, as when a release's binary reports it.
+func TestAReleaseThatDoesNotTakeIsNotInstalledAgain(t *testing.T) {
+	pub, key := newKey(t)
+	r := newRelease(t, "v1.1.0", []byte("still says v1.0.0"), key)
+	url := serve(t, r)
+	up := installer(t, testUpdater(url, "v1.0.0", pub), "old")
+	again := func() *Updater { return &Updater{build: up.build, exe: up.exe} }
+	up.downloads(t, Stable, "v1.1.0")
+	up.installs(t, "v1.1.0")
+
+	t.Run("by its executable alone", func(t *testing.T) {
+		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		t.Setenv("APPDATA", os.Getenv("XDG_CONFIG_HOME"))
+		again().downloads(t, Stable, "")
+	})
+	t.Run("with the old executable put back", func(t *testing.T) {
+		if err := os.WriteFile(up.exe, []byte("old"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		again().downloads(t, Stable, "")
+		asset := Asset{SHA256: hashOf(t, []byte("still says v1.0.0"))}
+		if now := time.Now(); !installedBefore(up.exe, asset, now.Add(23*time.Hour)) || installedBefore(up.exe, asset, now.Add(25*time.Hour)) {
+			t.Error("it waits a day for another try")
+		}
+	})
+	t.Run("the next release comes", func(t *testing.T) {
+		next := again()
+		next.build.releasesURL = serve(t, newRelease(t, "v1.2.0", []byte("fixed"), key))
+		next.downloads(t, Stable, "v1.2.0")
+		next.installs(t, "v1.2.0")
+		next.holds(t, "fixed")
+	})
+}
+
+func hashOf(t *testing.T, data []byte) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "data")
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sum, err := hashFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sum
+}
+
+// slowBody sends one byte each pause, and nothing after the first when stuck.
+type slowBody struct {
+	ctx   context.Context
+	left  int
+	pause time.Duration
+}
+
+func (b *slowBody) RoundTrip(req *http.Request) (*http.Response, error) {
+	b.ctx = req.Context()
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(b), Request: req}, nil
+}
+
+func (b *slowBody) Read(p []byte) (int, error) {
+	if b.left == 0 {
+		return 0, io.EOF
+	}
+	select {
+	case <-b.ctx.Done():
+		return 0, b.ctx.Err()
+	case <-time.After(b.pause):
+		b.left--
+		return copy(p, "x"), nil
+	}
+}
+
+func TestASlowDownloadFinishesAndAStuckOneEnds(t *testing.T) {
+	const size = 20
+	asset := Asset{Name: "shade", Size: size, SHA256: hashOf(t, bytes.Repeat([]byte("x"), size))}
+	for _, tc := range []struct {
+		name  string
+		pause time.Duration
+		ok    bool
+		takes time.Duration
+	}{
+		{"slow", 50 * time.Second, true, size * 50 * time.Second},
+		{"stuck", 24 * time.Hour, false, time.Minute},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				start := time.Now()
+				u := updater{client: &http.Client{Transport: &slowBody{left: size, pause: tc.pause}}}
+				_, err := u.download(t.Context(), "v1.1.0", asset, t.TempDir(), nil)
+				if (err == nil) != tc.ok || time.Since(start) != tc.takes {
+					t.Errorf("after %s: %v", time.Since(start), err)
+				}
+			})
+		})
+	}
+}
+
+func TestAStartAfterOneThatDidNotLastLooksForAnUpdateFirst(t *testing.T) {
+	pub, key := newKey(t)
+	up := installer(t, testUpdater(serve(t, newRelease(t, "v1.1.0", []byte("fixed"), key)), "v1.0.0", pub), "broken")
+
+	if installed := up.Rescue(context.Background()); installed != nil {
+		t.Fatalf("the first start installed %+v before serving", installed)
+	}
+	Settled()
+	if installed := up.Rescue(context.Background()); installed != nil {
+		t.Fatalf("a start after one that worked installed %+v before serving", installed)
+	}
+	installed := up.Rescue(context.Background())
+	if installed == nil || installed.Version != "v1.1.0" {
+		t.Fatalf("a start after one that didn't last installed %+v", installed)
+	}
+	up.holds(t, "fixed")
+}
+
+func TestAServiceThatKeepsFailingLooksOnceAMinute(t *testing.T) {
+	installer(t, updater{}, "")
+	start := time.Now()
+	for _, tc := range []struct {
+		after time.Duration
+		want  bool
+	}{{0, false}, {3 * time.Second, true}, {6 * time.Second, false}, {62 * time.Second, false}, {64 * time.Second, true}, {67 * time.Second, false}} {
+		if got := rescueDue(start.Add(tc.after)); got != tc.want {
+			t.Errorf("after %s: due = %v", tc.after, got)
+		}
+	}
+}
+
+func TestAServiceThatCannotKeepRecordsLooksAtEveryStart(t *testing.T) {
+	installer(t, updater{}, "")
+	// A file where the folder goes: root writes through permissions.
+	if err := os.WriteFile(filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "shade"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if !rescueDue(time.Now()) {
+			t.Error("not due")
+		}
 	}
 }

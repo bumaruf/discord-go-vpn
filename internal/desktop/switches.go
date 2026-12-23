@@ -31,7 +31,13 @@ func (a *App) DiscordConnect() error {
 		return err
 	}
 	if err := a.connectDiscord(); err != nil {
-		return err
+		a.mu.Lock()
+		updating := a.serviceUpdating()
+		a.mu.Unlock()
+		if !updating {
+			return err
+		}
+		// The service that comes back takes the choice.
 	}
 	return a.rememberDiscord(true)
 }
