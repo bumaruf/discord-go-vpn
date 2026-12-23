@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity(), ScreenActions {
     }
 
     private fun handleIntent(intent: Intent?) {
-        if (intent?.getBooleanExtra(EXTRA_CONNECT, false) == true && Tunnel.status.value == null) {
+        if (ConnectActivity.takeRequest() && Tunnel.status.value == null) {
             connect(null)
         }
         // Reopened from the recents, the intent still holds a link already redeemed.
@@ -126,8 +126,4 @@ class MainActivity : ComponentActivity(), ScreenActions {
     override fun hasProfile(): Boolean = Profiles.hasAny(this) || Account.info.value != null
 
     override fun deviceLabel(): String = Profiles.deviceLabel(this)
-
-    companion object {
-        const val EXTRA_CONNECT = "connect"
-    }
 }
