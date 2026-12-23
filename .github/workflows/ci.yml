@@ -99,6 +99,10 @@ jobs:
       - run: sudo env "PATH=$PATH" "HOME=$HOME" E2E_UPGRADE=1 make e2e
         # Below the job's limit: a step that times out fails and keeps its log, a cancelled job doesn't.
         timeout-minutes: 18
+      - run: go test -count=1 -v -run WithDatabase ./internal/provisiond/store/
+        env:
+          MONGODB_INTEGRATION: "1"
+          MONGODB_URI: mongodb://localhost:27017
       - name: What was left running
         if: failure()
         run: |

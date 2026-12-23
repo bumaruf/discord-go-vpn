@@ -62,7 +62,7 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | página pública | public page | Uma página do painel que qualquer um abre por link, sem login: link de sala (`/s`) e o botão do e-mail de login de um app da v1 (`/auth`). |
 | sala | room | Rede privada de um grupo, como uma LAN: a sala *n* é a `/24` `10.20.n.0/24` na `wg1`, e os membros só alcançam quem está na mesma sala. |
 | membro | member | Uma conta dentro de uma sala, com um endereço fixo nela (`host` de 1 a 253). |
-| dono | owner | O membro que criou a sala, ou para quem ela foi passada: expulsa, troca o código, muda o limite e apaga. |
+| dono | owner | O membro que criou a sala, ou para quem ela foi passada: expulsa (o que também troca o código), troca o código, muda o limite e apaga. |
 | código da sala | room code | Seis letras e números sem os que se confundem (`K7Q-4MX`) para entrar na sala; trocar o código invalida o anterior. |
 | link de sala | room link | O link `/s/<código>` que o app copia no convite: uma página pública que mostra o código e abre a sala no app. |
 | conexão de sala | room connection | O peer de um dispositivo na `wg1`, com os endereços da conta só nas salas ligadas; existe mesmo com todas desligadas. Uma por conta: conectar em outro PC derruba a anterior. |
@@ -76,6 +76,6 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | configurações do app | app settings | As preferências locais da tela Configurações do app, aberta pelo menu da conta, como iniciar com o sistema. O mesmo arquivo (`app.json`) guarda como cada conta deixou o túnel e as salas. Não confundir com as configurações do servidor. |
 | suspender (conta) | suspend | Bloquear uma conta: sessões, túneis e conexão de sala caem na hora, e ela não entra de novo até ser reativada. |
 | rede das salas, interface das salas | room interface | A interface `shade0` que o serviço cria com wireguard-go: um endereço por sala e o servidor como peer de todas. O app a liga com `OpRoomsUp`, desliga com `OpRoomsDown` e, com ela de pé, troca as salas desligadas com `OpRoomsSelect`. |
-| nome na sala | room name | `apelido.shade`: o nome DNS de um membro, respondido pelo próprio cliente em `10.20.255.53`. Em cada sala é de um membro só, o que entrou primeiro; os outros com o mesmo nome têm `name_taken`. |
+| nome na sala | room name | `apelido.shade`: o nome DNS de um membro, respondido pelo próprio cliente em `10.20.255.53`. É de uma conta só no servidor inteiro: quem escolhe um apelido que dá o mesmo nome precisa escolher outro. `name_taken` marca, numa sala, quem ainda tem um nome repetido de antes dessa regra. |
 | envio por link | share link | O jeito de o app de PC mandar arquivos: para um navegador, sem conta nem instalação do outro lado, direto por WebRTC. Um arquivo vai como está; uma pasta ou vários arquivos, em um `.zip` montado durante o envio. Experimental. O link é `https://shade.bumaruf.dev/share#<id>.<segredo>`; o segredo fica depois do `#` e nunca chega ao servidor. |
 | visita | visit | Um navegador que abriu um envio por link, da oferta WebRTC até a conexão acabar. O link atende um download por vez. |

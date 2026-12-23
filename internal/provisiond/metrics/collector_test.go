@@ -325,6 +325,31 @@ func TestCollectorQueuesUnsavedUsageWhenItStops(t *testing.T) {
 	}
 }
 
+func TestALeaseThatEndsKeepsItsLastUsage(t *testing.T) {
+	wg := wireguardtest.NewFake()
+	registry := lease.NewRegistry(wg, config.DefaultWGSubnet, time.Now, 50)
+	grantLease(t, registry, "lease", "key", "")
+	wg.Stats = map[string]wireguard.PeerStat{"key": {PubKey: "key", RxBytes: 1000, TxBytes: 2000, Handshake: time.Now()}}
+
+	st := &recordingStore{}
+	writer := store.NewWriter(st)
+	c := NewCollector(wg, registry, writer, time.Now, func(Snapshot) {})
+	c.measure(1)
+	registry.Release("lease", "")
+	c.measure(1)
+	c.measure(1)
+	writer.Close(context.Background())
+
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if len(st.usage) != 1 || st.usage[0].RxBytes != 1000 || st.usage[0].TxBytes != 2000 {
+		t.Errorf("daily usage sent = %+v, want 1000 rx and 2000 tx, once", st.usage)
+	}
+	if len(st.sessions) != 1 || st.sessions[0].Online {
+		t.Errorf("sessions sent = %+v, want the lease's, offline", st.sessions)
+	}
+}
+
 func TestResumedLeaseStartsFromThePeerCounters(t *testing.T) {
 	wg := wireguardtest.NewFake()
 	registry := lease.NewRegistry(wg, config.DefaultWGSubnet, time.Now, 50)

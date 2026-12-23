@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -28,8 +29,18 @@ func visitorSignature(secret, addr string, exp int64) string {
 	return e + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
-// visitorAddr is the address the limits count: the panel's visitor when the panel signed it,
-// otherwise whoever made the request.
+// visitorNetwork is what the limits count: visitorAddr, or its /64 for IPv6, since one person holds all
+// of its addresses.
+func (s *server) visitorNetwork(r *http.Request) string {
+	addr := s.visitorAddr(r)
+	ip, err := netip.ParseAddr(addr)
+	if err != nil || ip.Unmap().Is4() {
+		return addr
+	}
+	return netip.PrefixFrom(ip.WithZone(""), 64).Masked().String()
+}
+
+// visitorAddr is the panel's visitor when the panel signed it, otherwise whoever made the request.
 func (s *server) visitorAddr(r *http.Request) string {
 	addr, signature := r.Header.Get(visitorAddrHeader), r.Header.Get(visitorSignatureHeader)
 	e, _, _ := strings.Cut(signature, ".")

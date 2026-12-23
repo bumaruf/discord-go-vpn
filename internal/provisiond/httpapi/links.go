@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"net/netip"
 	"slices"
 	"time"
 
@@ -131,7 +130,7 @@ func (s *server) handleAnswerVisit(w http.ResponseWriter, r *http.Request) {
 // account. It answers once the app does. Only who has a link gets past the first check, so a
 // stranger costs one lookup and can't spend the limits of anyone, not even behind the same address.
 func (s *server) handleOffer(w http.ResponseWriter, r *http.Request) {
-	visitor := visitorNetwork(s.visitorAddr(r))
+	visitor := s.visitorNetwork(r)
 	id := r.PathValue("id")
 	if !s.links.Known(id) {
 		s.linkFailed(w, links.ErrNotFound)
@@ -163,15 +162,6 @@ func (s *server) handleOffer(w http.ResponseWriter, r *http.Request) {
 	default:
 		respond(w, signedDescription{SDP: a.SDP, MAC: a.MAC})
 	}
-}
-
-// visitorNetwork is what the limits of a link count: an IPv6 visitor has a whole /64 of addresses.
-func visitorNetwork(addr string) string {
-	ip, err := netip.ParseAddr(addr)
-	if err != nil || ip.Unmap().Is4() {
-		return addr
-	}
-	return netip.PrefixFrom(ip.WithZone(""), 64).Masked().String()
 }
 
 func (s *server) linkFailed(w http.ResponseWriter, err error) bool {

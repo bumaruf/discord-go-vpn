@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
+	"github.com/bumaruf/discord-go-vpn/internal/roomname"
 )
 
 type Invite struct {
@@ -155,6 +156,9 @@ func (s *Store) CreateAccount(_ context.Context, n account.NewAccount) (account.
 			return account.Account{}, account.ErrEmailTaken
 		}
 	}
+	if s.holder(n.Nickname) != "" {
+		return account.Account{}, account.ErrNicknameTaken
+	}
 	if n.InviteID != "" {
 		inv := s.inviteByID(n.InviteID)
 		if inv == nil || !usable(inv, n.CreatedAt) {
@@ -173,10 +177,30 @@ func (s *Store) SetNickname(_ context.Context, accountID, nickname string) error
 	if s.Err != nil {
 		return s.Err
 	}
+	if holder := s.holder(nickname); holder != "" && holder != accountID {
+		return account.ErrNicknameTaken
+	}
 	if a, ok := s.Accounts[accountID]; ok {
 		a.Nickname = nickname
 	}
 	return nil
+}
+
+func (s *Store) RoomNameHolder(_ context.Context, roomName string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.holder(roomName), s.Err
+}
+
+// holder is the account whose nickname gives the same room name. The caller holds s.mu.
+func (s *Store) holder(nickname string) string {
+	label := roomname.Label(nickname)
+	for id, a := range s.Accounts {
+		if label != "" && roomname.Label(a.Nickname) == label {
+			return id
+		}
+	}
+	return ""
 }
 
 func (s *Store) InsertRequest(_ context.Context, r account.Request) error {
