@@ -46,6 +46,18 @@ func (r *recorder) last(name string) (any, bool) {
 	return list[len(list)-1], true
 }
 
+// awaitNext waits for one more event of that name.
+func (r *recorder) awaitNext(t *testing.T, name string) {
+	t.Helper()
+	count := func() int {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return len(r.events[name])
+	}
+	seen := count()
+	eventually(t, func() bool { return count() > seen })
+}
+
 // fakeService is the service's end of the control channel.
 type fakeService struct {
 	conn     *control.Conn

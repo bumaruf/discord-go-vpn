@@ -54,6 +54,9 @@ const lines = {
   off: 'Desligado. O Discord está na rede normal.',
   stopping: 'Desligando… o Discord volta para a rede normal.',
   connecting: 'Conectando… abrindo o túnel e reabrindo o Discord dentro dele.',
+  noService: 'Sem o serviço do Shade, o túnel do Discord não liga.',
+  leftInTunnel:
+    'O Discord pode estar sem internet até o serviço voltar. Se ele não voltar, feche o Discord por completo, também na bandeja, e abra de novo.',
 }
 
 /** The tunnel as the card shows it; callError is why the last click failed. */
@@ -62,7 +65,7 @@ export function tunnelStatus(
   { ask = null, callError = '', now = Date.now() }: { ask?: TunnelAsk | null; callError?: string; now?: number } = {},
 ): TunnelStatus {
   const at = (kind: TunnelKind, line: string, failed = false) => ({ kind, line, failed })
-  if (serviceDown(state)) return at('off', lines.off)
+  if (serviceDown(state)) return at('off', state.discord.left_in_tunnel ? lines.leftInTunnel : lines.noService)
   if (ask) return ask.on ? at('connecting', lines.connecting) : at('stopping', lines.stopping)
   if (phaseOf(state) === 'idle') {
     const why = callError || state.discord.error

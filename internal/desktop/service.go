@@ -57,6 +57,13 @@ type Discord struct {
 	Metered bool    `json:"metered"`
 	Down    float64 `json:"down"`
 	Up      float64 `json:"up"`
+
+	// LeftInTunnel says the service went away with Discord in its tunnel. Until it is back nobody
+	// knows whether Discord has a network: on Linux its namespace outlives the service without
+	// one, while on Windows WireSock's filter goes with the service.
+	LeftInTunnel bool `json:"left_in_tunnel"`
+	// opening is control.Status.OpeningDiscord.
+	opening bool
 }
 
 // meter turns the service's counters into rates.
@@ -114,7 +121,9 @@ func (a *App) followService(ctx context.Context) {
 		a.serviceStopped = stopped && stoppedBefore
 		stoppedBefore = stopped
 		a.network = Network{State: NetworkNoService}
-		a.discord = Discord{Phase: control.PhaseIdle, Label: statustext.StateLabel(supervisor.StateStopped)}
+		left := a.discord.LeftInTunnel || a.discord.Tunneled || a.discord.opening
+		a.discord = idleDiscord("")
+		a.discord.LeftInTunnel = left
 		a.connectSent, a.discordRestored = false, false
 		a.updateChannel = control.UpdateChannel{}
 		a.mu.Unlock()
@@ -276,7 +285,7 @@ func discordFrom(prev Discord, st control.Status) Discord {
 		d.Phase = control.PhaseRunning
 	}
 	d.Label, d.Healthy = statustext.StateLabel(st.State), st.State == supervisor.StateHealthy
-	d.Tunneled, d.Progress = st.DiscordTunneled, st.Progress
+	d.Tunneled, d.opening, d.Progress = st.DiscordTunneled, st.OpeningDiscord, st.Progress
 	d.Error, d.Warning = st.LastError, st.Warning
 	d.Since = ""
 	if !st.Since.IsZero() {

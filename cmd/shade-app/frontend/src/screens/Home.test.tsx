@@ -161,6 +161,17 @@ it('locks every switch while the service is stopped, with the restart where the 
   expect(button('Reiniciar serviço')).toBeUndefined()
 })
 
+it('says Discord may be offline, readable, when the service goes away with it in the tunnel', async () => {
+  await open()
+  await now({ discord: { ...discordOff, left_in_tunnel: true }, network: { state: 'no_service' } })
+  expect(card().textContent).toContain('O Discord pode estar sem internet até o serviço voltar.')
+  expect(card().classList).not.toContain('locked')
+  expect(tunnelSwitch().disabled).toBe(true)
+  await now({ discord: discordOff })
+  expect(card().textContent).toContain('Sem o serviço do Shade, o túnel do Discord não liga.')
+  expect(card().classList).toContain('locked')
+})
+
 it('tells the person to restart the PC only once the service stays away', async () => {
   vi.useFakeTimers()
   await open({ discord: discordOff, network: { state: 'no_service' } })

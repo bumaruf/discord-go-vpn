@@ -123,6 +123,10 @@ const names = new Intl.ListFormat('pt-BR')
 
 /** A room's switch in words, with what the person gets from it now. */
 export function roomConnection(room: Room, state: State): { state: RoomSwitchState; text: string; detail: string } {
+  if (serviceDown(state))
+    return turnedOff(room, state)
+      ? { state: 'off', text: 'Desligada', detail: 'Só liga com o serviço do Shade' }
+      : { state: 'off', text: 'Fora do ar', detail: 'Volta junto com o serviço do Shade' }
   const me = state.account.id
   const others = room.members.filter((m) => m.account_id !== me && m.online)
   switch (roomSwitch(room, state)) {

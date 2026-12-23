@@ -61,7 +61,14 @@ describe('tunnelStatus', () => {
     ],
     ['going down', withDiscord({ ...discordOn, healthy: false, label: 'desligado' }), 'stopping', 'Desligando… o Discord volta para a rede normal.'],
     ['off after a start that failed', withDiscord({ error: 'o servidor não respondeu' }), 'failed', 'Não ligou: o servidor não respondeu.'],
-    ['off while the service is missing', withDiscord({}, noService), 'off', 'Desligado. O Discord está na rede normal.'],
+    ['the service missing', withDiscord({}, noService), 'off', 'Sem o serviço do Shade, o túnel do Discord não liga.'],
+    ['the service stopped', withDiscord({}, { ...noService, service_stopped: true }), 'off', 'Sem o serviço do Shade, o túnel do Discord não liga.'],
+    [
+      'the service gone with Discord in the tunnel',
+      withDiscord({ left_in_tunnel: true }, noService),
+      'off',
+      'O Discord pode estar sem internet até o serviço voltar. Se ele não voltar, feche o Discord por completo, também na bandeja, e abra de novo.',
+    ],
   ])('%s', (_, state, kind, line) => {
     expect(tunnelStatus(state, { now })).toMatchObject({ kind, line })
   })

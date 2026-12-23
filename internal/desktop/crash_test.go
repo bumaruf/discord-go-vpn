@@ -6,6 +6,7 @@ import (
 
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
+	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
 )
 
 // tunneledApp is ana with the rooms and Discord's tunnel up.
@@ -95,6 +96,47 @@ func TestATunnelThePersonTurnedOffStaysOffAfterACrash(t *testing.T) {
 		svc.expect(t, control.OpRoomsUp)
 		svc.quiet(t)
 	})
+}
+
+func TestAServiceThatIsGoneLeavesDiscordWhereItWas(t *testing.T) {
+	for name, c := range map[string]struct {
+		last control.Event
+		want bool
+	}{
+		"in the tunnel":         {control.Event{Status: &control.Status{State: supervisor.StateHealthy, DiscordTunneled: true}}, true},
+		"in a tunnel that fell": {control.Event{Status: &control.Status{State: supervisor.StateDegraded, DiscordTunneled: true}}, true},
+		"opening in it":         {control.Event{Status: &control.Status{State: supervisor.StateStarting, OpeningDiscord: true}}, true},
+		"given up for now":      {control.Event{Status: &control.Status{State: supervisor.StateFallback}}, false},
+		"off":                   {control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, rec, svc := newSignedInApp(t, Settings{})
+			svc.phase(t, app, control.PhaseRunning)
+			svc.send(t, c.last)
+			svc.crash(t, app)
+			for range 3 {
+				rec.awaitNext(t, EventState)
+				if got := app.State().Discord.LeftInTunnel; got != c.want {
+					t.Fatalf("left in tunnel = %v, want %v", got, c.want)
+				}
+			}
+			svc.comeBack(t, control.PhaseIdle)
+			eventually(t, func() bool { return app.State().Network.State == NetworkOff && !app.State().Discord.LeftInTunnel })
+		})
+	}
+}
+
+func TestTheTraySaysTheServiceIsGoneAndNotThatDiscordIsOff(t *testing.T) {
+	discord := idleDiscord("")
+	for want, st := range map[string]State{
+		"Shade · Discord desligado":  {Discord: discord, Network: Network{State: NetworkOff}},
+		"Shade · serviço fora do ar": {Discord: discord, Network: Network{State: NetworkNoService}},
+		"Shade · serviço parado":     {Discord: discord, Network: Network{State: NetworkNoService}, ServiceStopped: true},
+	} {
+		if got := st.TrayLabel(); got != want {
+			t.Errorf("label = %q, want %q", got, want)
+		}
+	}
 }
 
 func TestACrashTurnsNoTunnelOnWithoutAnAccountThatLeftItOn(t *testing.T) {

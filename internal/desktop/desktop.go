@@ -230,6 +230,17 @@ type State struct {
 	UpdateChannel update.Channel `json:"update_channel"`
 }
 
+// TrayLabel is the tray's tooltip.
+func (s State) TrayLabel() string {
+	switch {
+	case s.Network.State != NetworkNoService:
+		return "Shade · Discord " + s.Discord.Label
+	case s.ServiceStopped:
+		return "Shade · serviço parado"
+	}
+	return "Shade · serviço fora do ar"
+}
+
 func (a *App) State() State {
 	a.mu.Lock()
 	defer a.mu.Unlock()
