@@ -223,7 +223,7 @@ it('asks about a link’s server only once, even if the server is edited after',
   const link = { code: 'K7Q4MX', server: 'https://casa.exemplo.com', server_host: 'casa.exemplo.com' }
   await open({ takeLink: async () => link })
   await click('Confio, continuar')
-  await click('servidor: casa.exemplo.com')
+  await click('Trocar o servidor: casa.exemplo.com')
   await fill('Servidor', 'https://casa.exemplo.co')
   expect(title()).toBe('Entrar no Shade')
 })
