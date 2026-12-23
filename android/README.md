@@ -55,8 +55,8 @@ Por baixo roda o mesmo código Go do cliente desktop, empacotado com o
 - **Supervisor:** o mesmo do desktop. Ele reconecta com intervalo crescente,
   de 3 s até 30 s, e depois de 3 falhas seguidas devolve o Discord à rede normal
   enquanto continua tentando.
-- **`.conf`:** como no desktop, um arquivo `.conf` de qualquer servidor
-  WireGuard substitui o token.
+- **`.conf`:** um arquivo `.conf` de qualquer servidor WireGuard substitui a conta e
+  o token. Só o app Android aceita um.
 
 O código do app em si (`android/`) só desenha a tela e cuida da VPN do
 Android; a lógica fica no Go.
@@ -92,8 +92,7 @@ O app precisa do Android 8 ou mais novo e do Discord instalado.
 | **sem túnel** | 3 falhas seguidas: o Discord voltou para a rede normal enquanto o app continua tentando |
 | **parado** | desconectado; **Conectar** usa o `.conf`, a conta ou o token salvo, nessa ordem |
 
-Se o servidor recusar o token ou parar de responder, a tela pede um token novo,
-como a tela do desktop.
+Se o servidor recusar o token ou parar de responder, a tela pede um token novo.
 
 ### Entrar pelo QR do PC
 

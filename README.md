@@ -39,7 +39,7 @@ Clique no seu sistema para ver o passo a passo:
 
 1. Baixe o instalador da tabela acima e abra o arquivo. Se não souber qual, é o x64.
 2. Aceite o pedido de administrador do Windows. Ele aparece uma vez só.
-3. O Shade abre sozinho, pronto para entrar na conta.
+3. No fim, deixe **Abrir o Shade** marcado e clique em **Concluir**.
 
 O Windows avisou que o arquivo é desconhecido? Veja
 [por que isso acontece e como conferir o arquivo](docs/install.md#quando-o-windows-acusa-o-executável).
@@ -214,12 +214,13 @@ direto abrir, o Shade troca sozinho.
 </details>
 
 <details>
-<summary><b>Com uma sala ligada, os aparelhos da minha casa não se acham mais</b></summary>
+<summary><b>Com uma sala ligada, um PC da minha casa não acha mais o outro</b></summary>
 
 <br>
 
 Com uma sala ligada, a procura por outros PCs na rede local (como no Steam
 In-Home Streaming) vai para a sala. Desligue as salas para ela voltar.
+[Mais detalhes](docs/rooms.md#uma-sala-ligada-fica-com-os-broadcasts).
 
 </details>
 

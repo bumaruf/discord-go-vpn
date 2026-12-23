@@ -1,7 +1,7 @@
 name: Test build
 
-# Clients for the beta: they install beside the released ones and never update
-# themselves (server/README.md, Builds de teste). A push to the test-build
+# Clients for testing: only the APK installs beside the released one, and none updates
+# itself (server/README.md, Builds de teste). A push to the test-build
 # branch builds them; TEST_SERVER, TEST_PAGES and TEST_SITE, as repository variables or inputs,
 # point them at another server. The manual run exists only once this file is on the
 # default branch.

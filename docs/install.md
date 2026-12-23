@@ -167,7 +167,7 @@ disparam a heurística.
 **Não desligue o antivírus nem crie uma exclusão às cegas.** Confira o arquivo:
 
 ```powershell
-Get-FileHash .\shade-windows-amd64.exe -Algorithm SHA256
+Get-FileHash .\shade-setup-windows-amd64.exe -Algorithm SHA256
 ```
 
 O resultado tem de bater com a linha do `SHA256SUMS` publicado junto do binário.

@@ -59,6 +59,10 @@ auto-update. O workflow recusa, antes de compilar, uma tag fora do formato, com
 zero à esquerda ou com cara de data. As tags `v2026.09.*` antigas são anteriores
 ao auto-update e não contam.
 
+Quando o site ou o servidor mudam junto com a versão, o servidor vai antes da tag e
+o site, só depois que a release sair como a mais recente (*latest*), com o
+`update.json`: os downloads dele apontam para os arquivos dela.
+
 O workflow `.github/workflows/release.yml` roda `make test`, compila com
 `make dist VERSION=<tag>`, assina com `make sign` e publica a release com os
 binários, os instaladores do Windows, os pacotes do Linux, o APK do Android, o `SHA256SUMS`, o `update.json` e a assinatura. O `make sign` falha se o

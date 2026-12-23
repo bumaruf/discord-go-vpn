@@ -120,8 +120,7 @@ versão que tem até sair uma estável maior.
 - **Se um dos dois falhar**, ou a publicação parar no meio e a assinatura não
   bater, vale o que o outro oferecer.
 - **Builds `v2.0.0-rc.N`**, feitos à mão para teste, ficam entre a
-  `v2.0.0-beta.N` e a `v2.0.0`: nos dois canais recebem a `v2.0.0` quando ela
-  sair; no Beta, também uma beta de versão maior, como a `v2.0.1-beta.1`, mas
+  `v2.0.0-beta.N` e a `v2.0.0`: nos dois canais recebem a `v2.0.0`; no Beta, também uma beta de versão maior, como a `v2.0.1-beta.1`, mas
   nunca uma `v2.0.0-beta.N`.
 
 </details>

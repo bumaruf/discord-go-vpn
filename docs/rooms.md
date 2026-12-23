@@ -58,3 +58,11 @@ de uma pessoa só no servidor: quem escolhe um apelido que dá um nome já usado
 avisado e precisa escolher outro. No Linux o domínio é configurado no
 systemd-resolved; no Windows, por uma regra NRPT que sai quando a rede das
 salas desliga.
+
+## Uma sala ligada fica com os broadcasts
+
+Com pelo menos uma sala ligada, o
+que vai para `255.255.255.255` vai para as salas e não para a rede física da
+casa: a descoberta entre dois PCs da mesma casa (Steam In-Home Streaming, por
+exemplo) para. Ela volta quando a pessoa desliga todas as salas, e não é
+afetada numa conta sem salas.

@@ -1,12 +1,8 @@
 # O app e a conta
 
-O Shade de PC é um programa só, com janela: o `shade` no Linux (instale pelo
-`install.sh` ou pelo pacote da sua distro, em [Instalando no Linux](install.md#instalando-no-linux))
-e o `shade.exe` no Windows (pelo instalador, `shade-setup-windows-amd64.exe` ou
-`-arm64.exe`, ou pelo próprio `shade.exe`: duplo clique e aceite o aviso de
-administrador, e ele se instala e abre já instalado, veja [Particularidades do Windows](install.md#particularidades-do-windows)).
-Quem mexe na rede é um serviço em segundo plano, com privilégio, que o mesmo
-arquivo roda; a janela só conversa com ele. Não há tela de terminal nem
+O Shade de PC é um programa só, com janela: o `shade` no Linux e o `shade.exe` no
+Windows ([instalação](install.md)). Quem mexe na rede é um serviço em segundo
+plano, com privilégio, que o mesmo arquivo roda. Não há tela de terminal nem
 comandos para o dia a dia: tudo fica no [app](#o-app).
 
 ## Entrar na conta

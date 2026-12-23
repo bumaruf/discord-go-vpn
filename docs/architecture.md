@@ -142,11 +142,8 @@ acesso morre junto.
 
 ## Limites conhecidos
 
-- **Uma sala ligada fica com os broadcasts.** Com pelo menos uma sala ligada, o
-  que vai para `255.255.255.255` vai para as salas e não para a rede física da
-  casa: a descoberta entre dois PCs da mesma casa (Steam In-Home Streaming, por
-  exemplo) para. Ela volta quando a pessoa desliga todas as salas, e não é
-  afetada numa conta sem salas.
+- **Uma sala ligada fica com os broadcasts** da rede da casa: veja
+  [Salas](rooms.md#uma-sala-ligada-fica-com-os-broadcasts).
 - **A qualidade depende da saída.** IPs de VPN pública gratuita costumam ser
   compartilhados e saturados; um servidor próprio dá banda dedicada (veja
   [`server/`](../server/README.md)).

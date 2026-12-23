@@ -19,7 +19,7 @@ make android  # APK do app Android em dist/ (precisa do Android SDK e do NDK)
 ```
 
 O CI (`.github/workflows/ci.yml`) roda `make test`, os testes Go no Windows, `make lint`, `make e2e` e o lint,
-typecheck, Prettier, Vitest e build do painel em todo pull request e em todo
+typecheck, Prettier, Vitest e build do painel, os testes da interface do app e os do site em todo pull request e em todo
 push no `main`. O Shade de PC com a janela, os pacotes e o APK só são compilados na
 release (tag `v*`) e nos builds de teste
 ([`test-build.yml`](../.github/workflows/test-build.yml), por push na branch
@@ -110,7 +110,7 @@ o cliente):
 - **O clique em qualquer ícone de bandeja.**
 - **A `v1.1.3` de verdade se atualizando:** o teste põe a v2 no lugar do
   `govpn.exe` sem o atualizador da v1, e abre o `govpn.exe` sem o console da v1
-  que o relança segurando o `govpn.exe.old`. Fica para o ensaio da migração.
+  que o relança segurando o `govpn.exe.old`.
 - **O prompt do UAC:** o runner já é administrador, então o teste não vê o
   prompt nem a recusa, que deve manter o botão na tela.
 - **Um boot de verdade:** no Linux ele é simulado (sem a ordem do boot nem uma
@@ -200,6 +200,7 @@ panel/                 painel de administração (Next.js num Cloudflare Worker)
 server/                o que roda na VPS (Docker Compose, Caddy, scripts)
 site/                  a landing page e a página do envio por link: arquivos estáticos em public/, sem etapa de build, num Cloudflare Worker
 testdata/contracts/    os formatos de rede que o Go, o painel e o site conferem
-docs/                  os guias: instalação, app, salas, atualização, desenvolvimento, glossário
+e2e/                   os testes de ponta a ponta: o cliente real contra um provisiond real
+docs/                  os guias, um por assunto
 install.sh             o script de instalação do Linux: baixa a release e a entrega ao programa (internal/sysinstall)
 ```

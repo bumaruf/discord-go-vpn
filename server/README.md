@@ -208,6 +208,10 @@ PANEL_DOMAIN=vpn-api.seudominio.com
 PANEL_ORIGIN=https://painel.seudominio.com    # a URL do painel, para o CORS
 MONGODB_URI=mongodb+srv://...                  # usuário do Atlas só do servidor
 VPN_LIVE_SECRET=...                            # openssl rand -base64 32
+ADMIN_EMAILS=voce@seudominio.com               # quem entra no painel como admin
+APP_URL=https://painel.seudominio.com          # as páginas públicas, que o painel serve
+RESEND_API_KEY=...                             # envia o código de entrada por e-mail
+MAIL_FROM=Shade <login@seudominio.com>         # obrigatório com RESEND_API_KEY, como o APP_URL
 # VPN_PANEL_SECRET vazio: é gerada e guardada no volume
 ```
 
@@ -424,14 +428,16 @@ oficial, o corte vale desde 23/12/2026, o dia da `v2.0.0`.
 1. Faça o deploy do servidor e do painel (*Actions → Deploy* na `main`) com o
    `LEGACY_CUTOFF` ainda vazio, para o servidor já responder `410`, e não `401`,
    quando o corte valer. Antes, cadastre as
-   [configurações no GitHub](#configurações-pelo-github): sem `ADMIN_EMAILS`,
-   `APP_URL`, `MAIL_FROM` e `RESEND_API_KEY`, ninguém recebe o código, e você fica
-   fora do painel.
+   [configurações no GitHub](#configurações-pelo-github): sem `RESEND_API_KEY`, o
+   código de entrada só sai no log; com ela e sem `MAIL_FROM` ou `APP_URL`, o
+   `provisiond` não sobe; sem `ADMIN_EMAILS`, você fica fora do painel.
 2. No environment `vps`, ponha em `LEGACY_CUTOFF` a data do dia (uma data já
    passada também serve; a data sozinha é a meia-noite UTC, 21h do dia anterior
    em Brasília) e rode *Actions → Deploy server* na `main`. A v1 cai aí.
-3. Confira: um PC com a v1, fechado e aberto, vira v2 e cria a conta só com o
-   e-mail e o código.
+3. Distribua um cliente compilado para o seu servidor (`make dist SERVER=<PANEL_DOMAIN>`).
+   A v1 se atualiza pelas releases oficiais, que entram no servidor oficial.
+4. Confira nesse cliente: um PC que tinha a v1 cria a conta só com o e-mail e o
+   código.
 
 </details>
 
