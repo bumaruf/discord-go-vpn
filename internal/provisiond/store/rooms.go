@@ -137,10 +137,14 @@ func (m *Mongo) CountOwnedRooms(ctx context.Context, accountID string) (int, err
 	return int(n), err
 }
 
-func (m *Mongo) Members(ctx context.Context, roomID string) ([]rooms.Member, error) {
+func (m *Mongo) Members(ctx context.Context, roomIDs ...string) ([]rooms.Member, error) {
+	if len(roomIDs) == 0 {
+		return nil, nil
+	}
 	ctx, cancel := context.WithTimeout(ctx, clientRequestTimeout)
 	defer cancel()
-	cursor, err := m.db.Collection(roomMembersCollection).Find(ctx, bson.M{fieldRoomID: roomID}, options.Find().SetSort(bson.D{{Key: fieldHost, Value: 1}}))
+	cursor, err := m.db.Collection(roomMembersCollection).Find(ctx, bson.M{fieldRoomID: bson.M{"$in": roomIDs}},
+		options.Find().SetSort(bson.D{{Key: fieldRoomID, Value: 1}, {Key: fieldHost, Value: 1}}))
 	if err != nil {
 		return nil, err
 	}
@@ -190,29 +194,42 @@ func (m *Mongo) RenameMember(ctx context.Context, accountID, nickname string) er
 	return nil
 }
 
-func (m *Mongo) RoomsOf(ctx context.Context, accountID string) ([]rooms.Room, error) {
+func (m *Mongo) HostsOf(ctx context.Context, accountID string) (map[string]int, error) {
 	ctx, cancel := context.WithTimeout(ctx, clientRequestTimeout)
 	defer cancel()
-	cursor, err := m.db.Collection(roomMembersCollection).Find(ctx, bson.M{fieldAccountID: accountID}, options.Find().SetProjection(bson.M{fieldRoomID: 1}))
+	cursor, err := m.db.Collection(roomMembersCollection).Find(ctx, bson.M{fieldAccountID: accountID},
+		options.Find().SetProjection(bson.M{fieldRoomID: 1, fieldHost: 1}))
 	if err != nil {
 		return nil, err
 	}
-	var memberships []struct {
-		RoomID string `bson:"roomId"`
-	}
-	if err := cursor.All(ctx, &memberships); err != nil {
+	var docs []memberDoc
+	if err := cursor.All(ctx, &docs); err != nil {
 		return nil, err
 	}
-	ids := make([]bson.ObjectID, 0, len(memberships))
-	for _, ms := range memberships {
-		if oid, err := bson.ObjectIDFromHex(ms.RoomID); err == nil {
+	hosts := make(map[string]int, len(docs))
+	for _, d := range docs {
+		hosts[d.RoomID] = d.Host
+	}
+	return hosts, nil
+}
+
+func (m *Mongo) RoomsOf(ctx context.Context, accountID string) ([]rooms.Room, error) {
+	hosts, err := m.HostsOf(ctx, accountID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]bson.ObjectID, 0, len(hosts))
+	for id := range hosts {
+		if oid, err := bson.ObjectIDFromHex(id); err == nil {
 			ids = append(ids, oid)
 		}
 	}
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	cursor, err = m.db.Collection(roomsCollection).Find(ctx, bson.M{"_id": bson.M{"$in": ids}}, options.Find().SetSort(bson.D{{Key: fieldIndex, Value: 1}}))
+	ctx, cancel := context.WithTimeout(ctx, clientRequestTimeout)
+	defer cancel()
+	cursor, err := m.db.Collection(roomsCollection).Find(ctx, bson.M{"_id": bson.M{"$in": ids}}, options.Find().SetSort(bson.D{{Key: fieldIndex, Value: 1}}))
 	if err != nil {
 		return nil, err
 	}

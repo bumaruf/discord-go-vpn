@@ -98,12 +98,12 @@ func (s *Store) CountOwnedRooms(_ context.Context, accountID string) (int, error
 	return n, nil
 }
 
-func (s *Store) Members(_ context.Context, roomID string) ([]rooms.Member, error) {
+func (s *Store) Members(_ context.Context, roomIDs ...string) ([]rooms.Member, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []rooms.Member
 	for _, m := range s.members {
-		if m.RoomID == roomID {
+		if slices.Contains(roomIDs, m.RoomID) {
 			out = append(out, m)
 		}
 	}
@@ -161,6 +161,18 @@ func (s *Store) RoomsOf(_ context.Context, accountID string) ([]rooms.Room, erro
 	}
 	slices.SortFunc(out, func(a, b rooms.Room) int { return a.Index - b.Index })
 	return out, nil
+}
+
+func (s *Store) HostsOf(_ context.Context, accountID string) (map[string]int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	hosts := map[string]int{}
+	for _, m := range s.members {
+		if m.AccountID == accountID {
+			hosts[m.RoomID] = m.Host
+		}
+	}
+	return hosts, nil
 }
 
 func (s *Store) AddEvent(_ context.Context, e rooms.Event) error {

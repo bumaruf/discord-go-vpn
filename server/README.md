@@ -582,7 +582,7 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `GET` | `/v2/room-codes/{código}` | `Bearer gvs_…` | o que a tela de entrar mostra antes de entrar: nome, dono, membros e limite |
 | `POST` | `/v2/rooms/join` | `Bearer gvs_…` | entra pelo código `{code}`; aqui e ao criar, `409` para uma conta sem apelido |
 | `GET`, `PATCH`, `DELETE` | `/v2/rooms/{id}` | `Bearer gvs_…` | lê (só membros), renomeia ou muda o limite, apaga (só o dono) |
-| `POST` | `/v2/rooms/{id}/leave`, `/kick`, `/transfer`, `/code` | `Bearer gvs_…` | sair; expulsar e passar a sala `{account_id}` e trocar o código (só o dono) |
+| `POST` | `/v2/rooms/{id}/leave`, `/kick`, `/transfer`, `/code` | `Bearer gvs_…` | sair; expulsar e passar a sala `{account_id}` e trocar o código (só o dono); passar para quem já é dono do máximo de salas recebe `409` |
 | `POST` | `/v2/rooms/connection` | `Bearer gvs_…` | põe o peer do dispositivo na `wg1` `{pubkey, label, p2p, lan_endpoints, switched_off}` → endereços e rotas das salas ligadas, chave e endpoint da `wg1`; `switched_off` são os ids das salas desligadas naquele PC, e sem ele todas ficam ligadas; derruba a conexão anterior da conta; `409` para uma chave que outra conta ou a própria `wg1` usa; `423` para um dispositivo bloqueado da conta com o mesmo nome, qualquer que seja o usuário do sistema |
 | `POST` | `/v2/rooms/connection/renew`, `/close` | `Bearer gvs_…` | `{id, direct, switched_off}`; a renovação devolve os endereços atuais das salas ligadas, então salas novas aparecem sem reconectar; `switched_off` troca as salas desligadas (ausente mantém, vazio liga todas, id que não é de uma sala da conta é ignorado), e `direct` conta para o painel com quem o app fala direto |
 | `GET` | `/v2/rooms/peers` | `Bearer gvs_…` | quem a conta alcança nas suas salas, com os endereços das salas ligadas dos dois lados e, se os dois lados deixam, endpoints para a conexão direta |
@@ -604,7 +604,7 @@ delas não está configurada.
 
 ### Salas (`wg1`)
 
-A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 51820) e usa `10.20.0.0/16`: a sala *n* é `10.20.n.0/24`, até 254 salas e 253 membros cada. Ela não tem NAT e não alcança a internet nem a `wg0`; o `rooms-firewall.sh` só encaminha pacotes dentro da mesma `/24`, e os allowed IPs de cada peer, que o `provisiond` define, já prendem a origem aos endereços daquela conta. Sem a `wg1` no ar, o `provisiond` sobe com as salas desligadas e as rotas delas respondem `404`.
+A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 51820) e usa `10.20.0.0/16`: a sala *n* é `10.20.n.0/24`, até 254 salas e 253 membros cada. Ela não tem NAT e não alcança a internet, a `wg0` nem os serviços do próprio servidor (o host com `wg1` própria precisa da cópia atual do `rooms-firewall.sh`); o `rooms-firewall.sh` só encaminha pacotes dentro da mesma `/24`, e os allowed IPs de cada peer, que o `provisiond` define, já prendem a origem aos endereços daquela conta. Sem a `wg1` no ar, o `provisiond` sobe com as salas desligadas e as rotas delas respondem `404`.
 
 **Conexão direta.** O servidor só apresenta os PCs: a cada 2 s ele lê na `wg1` de onde ouve cada um (o mapeamento do NAT dele) e manda esse endereço, mais os IPs da rede local que o app informou, para os colegas de sala conectados pelo `/v2/events`. Os apps então abrem o caminho direto entre si; enquanto ele não sai, o tráfego vai pela `wg1`. Quem desliga a conexão direta no app não tem os endereços mostrados nem recebe os dos outros.
 
@@ -622,18 +622,19 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 | Leitura dos endpoints na `wg1` | a cada 2 s |
 | Feed de atividade (`room_events`) | apagado depois de 90 dias |
 | Validade de um pedido de login (código ou link) | 10 min, uma vez só |
-| Pedidos de login | 5 e-mails por endereço de e-mail e 20 pedidos por IP a cada 15 min |
-| Códigos digitados | 5 por pedido, certos ou errados. Errados: 20 por IP a cada 15 min e 20 por e-mail por hora, somando todos os IPs; daí em diante esse e-mail não recebe código por até uma hora (quem já entrou continua dentro, e um código certo zera a conta). Quem insiste o dia inteiro em adivinhar o código de alguém tem perto de 1 chance em 2 mil por dia, e manda uns 100 e-mails para a pessoa |
+| Pedidos de login | 5 e-mails por endereço de e-mail e 20 pedidos por rede (o IPv4, ou o `/64` do IPv6) a cada 15 min |
+| Códigos digitados | 5 por pedido, certos ou errados. Errados: 20 por rede a cada 15 min e 20 por e-mail por hora, somando todos os IPs; daí em diante esse e-mail não recebe código por até uma hora (quem já entrou continua dentro, e um código certo zera a conta). Quem insiste o dia inteiro em adivinhar o código de alguém tem perto de 1 chance em 2 mil por dia, e manda uns 100 e-mails para a pessoa |
 | Validade de um QR de entrada | 2 min, uma vez só |
 | Duração de um acesso | 180 s, renovado pelo cliente a cada 60 s |
 | Limpeza de acessos vencidos | a cada 30 s (um cliente morto sai em ~3,5 min) |
 | Restart | ao parar (`SIGTERM`), o `provisiond` grava os acessos em `leases.json`; o seguinte readota os que não venceram e cujo peer continua na `wg0` com o mesmo endereço, e ninguém reconecta. O tráfego dos segundos em que nenhum dos dois roda não entra no consumo |
 | Peers órfãos | um restart sem `leases.json` (queda, `kill -9`) deixa na `wg0`, sem acesso, os peers de quem está conectado: o próximo `/renew` deles recebe `410` e o cliente reconecta; o endereço antigo não vai para ninguém, e a limpeza remove o peer quando o último handshake passa de 15 min |
+| Peers órfãos na `wg1` | 3 min depois de subir, e a cada 30 s, saem os peers que nenhuma conexão de salas tem: sem isso, um peer deixado por uma queda continuaria nas salas mesmo depois de uma expulsão ou suspensão |
 | Acessos simultâneos | 50 no total (`-max`) — acima disso, `429` |
 | Conexões por convite | o limite do convite, definido no painel (sem limite quando vazio) — acima dele, `429`; baixar o limite não derruba quem já está conectado |
 | Dispositivo bloqueado | `423` no `/lease` e no `/v2/rooms/connection`, que não apaga o token guardado no cliente (um `401` ou `403` apagaria); ele segue tentando e volta sozinho ao ser desbloqueado. Com o banco fora do ar a checagem não acontece e o acesso é concedido |
-| Tokens recusados | 20 por minuto por IP em `/lease`, `/renew`, `/release` e `/v2/auth/pass`; depois disso, `429` sem consultar o banco até o minuto acabar. Um token fora do formato `vpn_…` é recusado sem consulta |
-| Segredos recusados na v2 | 20 por minuto por IP para cada tipo, contados à parte: sessões de conta, links de entrada, QRs de entrada, códigos de sala. Errar um código de sala não trava o túnel nem a entrada. Nas rotas que o painel chama do Worker, o IP contado é o do visitante, que o painel manda em `X-Visitor-Addr` com uma assinatura feita com o `VPN_PANEL_SECRET` e válida por até 5 minutos (`X-Visitor-Signature`); sem assinatura válida, vale o endereço da conexão |
+| Tokens recusados | 20 por minuto por rede em `/lease`, `/renew`, `/release` e `/v2/auth/pass`; depois disso, `429` sem consultar o banco até o minuto acabar. Um token fora do formato `vpn_…` é recusado sem consulta |
+| Segredos recusados na v2 | 20 por minuto por rede (o IPv4, ou o `/64` do IPv6) para cada tipo, contados à parte: sessões de conta, links de entrada, QRs de entrada, códigos de sala. Os códigos de sala contam também por conta, então trocar de IP não dá mais tentativas; errar um não trava o túnel nem a entrada. Nas rotas que o painel chama do Worker, o IP contado é o do visitante, que o painel manda em `X-Visitor-Addr` com uma assinatura feita com o `VPN_PANEL_SECRET` e válida por até 5 minutos (`X-Visitor-Signature`); sem assinatura válida, vale o endereço da conexão |
 | Faixa de endereços | `.10` a `.250` de `WG_SUBNET` (`10.9.0.10` a `10.9.0.250` no padrão) — esgotada, `503` |
 | Cache de convites | 60 s (revogar, apagar ou mudar o limite pelo painel limpa na hora; falha do banco não entra no cache) |
 | Métricas | leitura a cada 1 s; gravação no Mongo a cada 5 s (servidor) e 30 s (por máquina), em segundo plano |

@@ -48,9 +48,9 @@ describe('ensureIndexes', () => {
 
     expect(lines).toEqual([
       'invites.tokenHash (unique where present), invites.status+createdAt',
-      'devices.inviteId+accountId+name+osUser (unique, case-insensitive), devices.lastSeenAt',
+      'devices.inviteId+accountId+name+osUser (unique, case-insensitive), devices.accountId+name+osUser (case-insensitive), devices.lastSeenAt',
       'sessions.deviceId+startedAt',
-      'daily_usage.identity+day',
+      'daily_usage.identity+day, daily_usage.day',
       'audit_log.at',
       'accounts.email (unique, case-insensitive)',
       'login_requests.expiresAt (TTL), login_requests.linkHash (unique)',
@@ -106,9 +106,10 @@ describe('ensureIndexes', () => {
         },
       ],
       [{ lastSeenAt: -1 }],
+      [{ accountId: 1, name: 1, osUser: 1 }, { collation: { locale: 'en', strength: 2 } }],
     ])
     expect(indexes('sessions')).toEqual([[{ deviceId: 1, startedAt: -1 }]])
-    expect(indexes('daily_usage')).toEqual([[{ identity: 1, day: -1 }]])
+    expect(indexes('daily_usage')).toEqual([[{ identity: 1, day: -1 }], [{ day: 1 }]])
     expect(indexes('audit_log')).toEqual([[{ at: -1 }]])
     expect(database.listCollections).toHaveBeenCalledWith({ name: 'samples' })
     expect(database.createCollection).not.toHaveBeenCalled()

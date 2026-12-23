@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/netip"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -33,15 +35,17 @@ const (
 )
 
 var (
-	ErrNotFound       = errors.New("room not found")
-	ErrNotOwner       = errors.New("only the owner can do this")
-	ErrNotMember      = errors.New("not a member of the room")
-	ErrInvalidName    = errors.New("invalid room name")
-	ErrInvalidLimit   = errors.New("invalid member limit")
-	ErrFull           = errors.New("room full")
-	ErrTooManyRooms   = errors.New("too many rooms")
-	ErrNoFreeRoom     = errors.New("no free room network")
-	ErrOwnerCantLeave = errors.New("the owner must transfer or delete the room")
+	ErrNotFound     = errors.New("room not found")
+	ErrNotOwner     = errors.New("only the owner can do this")
+	ErrNotMember    = errors.New("not a member of the room")
+	ErrInvalidName  = errors.New("invalid room name")
+	ErrInvalidLimit = errors.New("invalid member limit")
+	ErrFull         = errors.New("room full")
+	ErrTooManyRooms = errors.New("too many rooms")
+	// ErrNewOwnerTooManyRooms refuses a transfer that would take the new owner past its limit.
+	ErrNewOwnerTooManyRooms = errors.New("the new owner has too many rooms")
+	ErrNoFreeRoom           = errors.New("no free room network")
+	ErrOwnerCantLeave       = errors.New("the owner must transfer or delete the room")
 	// ErrNotAllowed: only admins create rooms on this server.
 	ErrNotAllowed = errors.New("room creation is limited to admins")
 	// ErrNoNickname keeps every member named.
@@ -97,7 +101,8 @@ type Store interface {
 	DeleteRoom(ctx context.Context, id string) error
 	CountOwnedRooms(ctx context.Context, accountID string) (int, error)
 
-	Members(ctx context.Context, roomID string) ([]Member, error)
+	// Members returns the members of the rooms, by host within each.
+	Members(ctx context.Context, roomIDs ...string) ([]Member, error)
 	// InsertMember returns ErrConflict when the host is taken or the account is a member.
 	InsertMember(ctx context.Context, m Member) error
 	DeleteMember(ctx context.Context, roomID, accountID string) (bool, error)
@@ -105,6 +110,8 @@ type Store interface {
 	RenameMember(ctx context.Context, accountID, nickname string) error
 	// RoomsOf returns the rooms the account is a member of.
 	RoomsOf(ctx context.Context, accountID string) ([]Room, error)
+	// HostsOf returns the account's host in each of its rooms, by room id.
+	HostsOf(ctx context.Context, accountID string) (map[string]int, error)
 	// AllRooms returns every room, for the panel.
 	AllRooms(ctx context.Context) ([]Room, error)
 
@@ -115,9 +122,10 @@ type Store interface {
 
 // Network changes are what a membership change asks of the connected peers.
 type Notifier interface {
-	// MembershipChanged is called after an account joined or left a room, so its connected
-	// peer's addresses follow.
-	MembershipChanged(accountID, roomID string)
+	// Joined and Left are called after the database has the change, so the addresses of the
+	// account's connected peer follow.
+	Joined(accountID, roomID string)
+	Left(accountID, roomID string)
 }
 
 // Policy holds the limits the panel sets.
@@ -141,6 +149,10 @@ type Options struct {
 }
 
 type Service struct {
+	// changing serializes what reads a room and then writes it, so two changes at once don't undo
+	// each other and creations at once don't pass the owner's limit.
+	changing sync.Mutex
+
 	store    Store
 	notifier Notifier
 	broker   *Broker
@@ -184,6 +196,8 @@ func (s *Service) Create(ctx context.Context, a Account, name string, maxMembers
 	if maxMembers < 2 || maxMembers > MaxHosts {
 		return RoomWithMembers{}, ErrInvalidLimit
 	}
+	s.changing.Lock()
+	defer s.changing.Unlock()
 	owned, err := s.store.CountOwnedRooms(ctx, a.ID)
 	if err != nil {
 		return RoomWithMembers{}, err
@@ -224,7 +238,7 @@ func (s *Service) Create(ctx context.Context, a Account, name string, maxMembers
 		_ = s.store.DeleteRoom(ctx, room.ID)
 		return RoomWithMembers{}, err
 	}
-	s.changed(a.ID, room.ID)
+	s.joined(a.ID, room.ID)
 	s.record(ctx, Event{RoomID: room.ID, Kind: EventCreated, ActorID: a.ID, ActorNickname: a.Nickname}, []Member{m})
 	return RoomWithMembers{Room: room, Members: []Member{m}}, nil
 }
@@ -294,7 +308,7 @@ func (s *Service) Join(ctx context.Context, a Account, code string) (RoomWithMem
 		if err != nil {
 			return RoomWithMembers{}, err
 		}
-		s.changed(a.ID, room.ID)
+		s.joined(a.ID, room.ID)
 		members = append(members, m)
 		s.record(ctx, Event{RoomID: room.ID, Kind: EventJoined, ActorID: a.ID, ActorNickname: a.Nickname}, members)
 		return RoomWithMembers{Room: *room, Members: members}, nil
@@ -308,15 +322,32 @@ func (s *Service) List(ctx context.Context, accountID string) ([]RoomWithMembers
 	if err != nil {
 		return nil, err
 	}
-	out := make([]RoomWithMembers, 0, len(rooms))
-	for _, r := range rooms {
-		members, err := s.store.Members(ctx, r.ID)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, RoomWithMembers{Room: r, Members: members})
+	return s.withMembers(ctx, rooms)
+}
+
+// withMembers reads the members of all the rooms at once.
+func (s *Service) withMembers(ctx context.Context, rooms []Room) ([]RoomWithMembers, error) {
+	members, err := s.store.Members(ctx, roomIDs(rooms)...)
+	if err != nil {
+		return nil, err
+	}
+	byRoom := make(map[string][]Member, len(rooms))
+	for _, m := range members {
+		byRoom[m.RoomID] = append(byRoom[m.RoomID], m)
+	}
+	out := make([]RoomWithMembers, len(rooms))
+	for i, r := range rooms {
+		out[i] = RoomWithMembers{Room: r, Members: byRoom[r.ID]}
 	}
 	return out, nil
+}
+
+func roomIDs(rooms []Room) []string {
+	ids := make([]string, len(rooms))
+	for i, r := range rooms {
+		ids[i] = r.ID
+	}
+	return ids
 }
 
 // All returns every room with its members, for the panel.
@@ -325,15 +356,7 @@ func (s *Service) All(ctx context.Context) ([]RoomWithMembers, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := make([]RoomWithMembers, 0, len(all))
-	for _, r := range all {
-		members, err := s.store.Members(ctx, r.ID)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, RoomWithMembers{Room: r, Members: members})
-	}
-	return out, nil
+	return s.withMembers(ctx, all)
 }
 
 // Get returns the room when a is a member of it.
@@ -346,6 +369,8 @@ func (s *Service) Get(ctx context.Context, accountID, roomID string) (RoomWithMe
 }
 
 func (s *Service) Leave(ctx context.Context, accountID, roomID string) error {
+	s.changing.Lock()
+	defer s.changing.Unlock()
 	room, members, err := s.memberView(ctx, accountID, roomID)
 	if err != nil {
 		return err
@@ -362,6 +387,8 @@ func (s *Service) Leave(ctx context.Context, accountID, roomID string) error {
 
 // Kick removes a member; only the owner can, and not themselves.
 func (s *Service) Kick(ctx context.Context, ownerID, roomID, accountID string) error {
+	s.changing.Lock()
+	defer s.changing.Unlock()
 	room, members, err := s.owned(ctx, ownerID, roomID)
 	if err != nil {
 		return err
@@ -388,12 +415,14 @@ func (s *Service) removeMember(ctx context.Context, roomID, accountID string) er
 	if !removed {
 		return ErrNotMember
 	}
-	s.changed(accountID, roomID)
+	s.left(accountID, roomID)
 	return nil
 }
 
 // RotateCode gives the room a new code; the old one stops working.
 func (s *Service) RotateCode(ctx context.Context, ownerID, roomID string) (Room, error) {
+	s.changing.Lock()
+	defer s.changing.Unlock()
 	room, members, err := s.owned(ctx, ownerID, roomID)
 	if err != nil {
 		return Room{}, err
@@ -412,6 +441,8 @@ func (s *Service) RotateCode(ctx context.Context, ownerID, roomID string) (Room,
 
 // Update renames the room or changes its limit; a zero or empty value keeps the current one.
 func (s *Service) Update(ctx context.Context, ownerID, roomID, name string, maxMembers int) (Room, error) {
+	s.changing.Lock()
+	defer s.changing.Unlock()
 	room, members, err := s.owned(ctx, ownerID, roomID)
 	if err != nil {
 		return Room{}, err
@@ -449,12 +480,23 @@ func (s *Service) Update(ctx context.Context, ownerID, roomID, name string, maxM
 
 // Transfer makes another member the owner.
 func (s *Service) Transfer(ctx context.Context, ownerID, roomID, accountID string) (Room, error) {
+	s.changing.Lock()
+	defer s.changing.Unlock()
 	room, members, err := s.owned(ctx, ownerID, roomID)
 	if err != nil {
 		return Room{}, err
 	}
 	if !slices.ContainsFunc(members, func(m Member) bool { return m.AccountID == accountID }) {
 		return Room{}, ErrNotMember
+	}
+	if accountID != ownerID {
+		has, err := s.store.CountOwnedRooms(ctx, accountID)
+		if err != nil {
+			return Room{}, err
+		}
+		if has >= s.policy(ctx).RoomsPerAccount {
+			return Room{}, ErrNewOwnerTooManyRooms
+		}
 	}
 	room.OwnerID = accountID
 	if err := s.store.UpdateRoom(ctx, *room); err != nil {
@@ -470,14 +512,23 @@ func (s *Service) Transfer(ctx context.Context, ownerID, roomID, accountID strin
 
 // Delete removes the room and every membership in it.
 func (s *Service) Delete(ctx context.Context, ownerID, roomID string) error {
+	s.changing.Lock()
+	defer s.changing.Unlock()
 	if _, _, err := s.owned(ctx, ownerID, roomID); err != nil {
 		return err
 	}
-	return s.ForceDelete(ctx, roomID)
+	return s.remove(ctx, roomID)
 }
 
 // ForceDelete removes a room whoever owns it, for the panel.
 func (s *Service) ForceDelete(ctx context.Context, roomID string) error {
+	s.changing.Lock()
+	defer s.changing.Unlock()
+	return s.remove(ctx, roomID)
+}
+
+// remove needs s.changing held.
+func (s *Service) remove(ctx context.Context, roomID string) error {
 	room, err := s.store.FindRoom(ctx, roomID)
 	if err != nil {
 		return err
@@ -493,7 +544,7 @@ func (s *Service) ForceDelete(ctx context.Context, roomID string) error {
 		return err
 	}
 	for _, m := range members {
-		s.changed(m.AccountID, roomID)
+		s.left(m.AccountID, roomID)
 	}
 	s.signal(members)
 	return nil
@@ -505,16 +556,15 @@ func (s *Service) Addresses(ctx context.Context, accountID string) ([]Membership
 	if err != nil {
 		return nil, err
 	}
+	hosts, err := s.store.HostsOf(ctx, accountID)
+	if err != nil {
+		return nil, err
+	}
 	var out []Membership
 	for _, r := range rooms {
-		members, err := s.store.Members(ctx, r.ID)
-		if err != nil {
-			return nil, err
-		}
-		for _, m := range members {
-			if m.AccountID == accountID {
-				out = append(out, Membership{RoomID: r.ID, Address: r.Address(m.Host), Subnet: r.Subnet()})
-			}
+		// A room joined or left between the two reads is in only one of them.
+		if host, ok := hosts[r.ID]; ok {
+			out = append(out, Membership{RoomID: r.ID, Address: r.Address(host), Subnet: r.Subnet()})
 		}
 	}
 	return out, nil
@@ -522,19 +572,15 @@ func (s *Service) Addresses(ctx context.Context, accountID string) ([]Membership
 
 // MemberIDs returns the accounts in any of the rooms.
 func (s *Service) MemberIDs(ctx context.Context, roomIDs []string) ([]string, error) {
-	var out []string
-	for _, id := range roomIDs {
-		members, err := s.store.Members(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		for _, m := range members {
-			if !slices.Contains(out, m.AccountID) {
-				out = append(out, m.AccountID)
-			}
-		}
+	members, err := s.store.Members(ctx, roomIDs...)
+	if err != nil {
+		return nil, err
 	}
-	return out, nil
+	ids := make(map[string]struct{}, len(members))
+	for _, m := range members {
+		ids[m.AccountID] = struct{}{}
+	}
+	return slices.Collect(maps.Keys(ids)), nil
 }
 
 // Membership is the account's place in one room's network.
@@ -574,9 +620,15 @@ func (s *Service) owned(ctx context.Context, ownerID, roomID string) (*Room, []M
 	return room, members, nil
 }
 
-func (s *Service) changed(accountID, roomID string) {
+func (s *Service) joined(accountID, roomID string) {
 	if s.notifier != nil {
-		s.notifier.MembershipChanged(accountID, roomID)
+		s.notifier.Joined(accountID, roomID)
+	}
+}
+
+func (s *Service) left(accountID, roomID string) {
+	if s.notifier != nil {
+		s.notifier.Left(accountID, roomID)
 	}
 }
 
