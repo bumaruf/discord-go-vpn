@@ -310,6 +310,25 @@ type StatusError struct {
 	reason     string
 }
 
+func (e *StatusError) ReportCause() string { return fmt.Sprintf("http %d", e.StatusCode) }
+
+// Expected reports whether err is provisiond doing its job: an account or a token turned down, a
+// blocked device or a limit reached.
+func Expected(err error) bool {
+	var status *StatusError
+	if errors.Is(err, ErrSignedOut) {
+		return true
+	}
+	if !errors.As(err, &status) {
+		return false
+	}
+	switch status.StatusCode {
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusGone, http.StatusLocked, http.StatusTooManyRequests:
+		return true
+	}
+	return false
+}
+
 // IsRefusal reports whether err carries a 401 or 403: provisiond refused the
 // token itself, as opposed to failing to answer.
 func IsRefusal(err error) bool {

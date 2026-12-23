@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/discord"
+	"github.com/bumaruf/discord-go-vpn/internal/errorreport"
 	"github.com/bumaruf/discord-go-vpn/internal/profile"
 	"github.com/bumaruf/discord-go-vpn/internal/routing"
 	"github.com/bumaruf/discord-go-vpn/internal/transport"
@@ -115,6 +116,8 @@ type Options struct {
 	// drop already ended the calls, and the next tunnel reopens Discord anyway. closed says
 	// nothing ran in the tunnel, as after the person quit Discord.
 	Leave func(closed bool) bool
+
+	Reports *errorreport.Reporter // nil reports nothing
 }
 
 const (

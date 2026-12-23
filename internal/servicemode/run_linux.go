@@ -32,6 +32,7 @@ func Run(args []string) int {
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer cancel()
+	reports := reporting(ctx)
 	updates := update.New()
 	if installed := updates.Rescue(ctx); installed != nil {
 		return relaunch(installed)
@@ -44,6 +45,7 @@ func Run(args []string) int {
 		Mode:        routing.ModeNetns,
 		Version:     update.Version,
 		Updates:     newerReleases(updates),
+		Reports:     reports,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "service:", errtext.Translate(err))

@@ -49,6 +49,7 @@ export const signedIn: State = {
   service_stopped: false,
   saved_connection_token: false,
   update_channel: 'stable',
+  error_reports: 'on',
 }
 
 /** Someone who hasn't chosen a nickname, as right after the first sign-in. */

@@ -97,6 +97,8 @@ func (e *Error) Error() string {
 	return fmt.Sprintf("o servidor respondeu %d", e.Status)
 }
 
+func (e *Error) ReportCause() string { return fmt.Sprintf("http %d", e.Status) }
+
 // IsSignedOut reports whether the session is no longer valid, so the person must log in again.
 func IsSignedOut(err error) bool { return statusOf(err) == http.StatusUnauthorized }
 

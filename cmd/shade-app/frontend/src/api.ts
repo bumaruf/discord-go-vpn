@@ -60,6 +60,8 @@ export type State = {
   saved_connection_token: boolean
   /** Empty while the service, which keeps it, isn't there. */
   update_channel: UpdateChannel | ''
+  /** not_told until the person answers the notice; empty while no service sends any. */
+  error_reports: 'not_told' | 'on' | 'off' | ''
 }
 
 export type UpdateChannel = 'stable' | 'beta'
@@ -176,6 +178,8 @@ export const api = {
   discordDisconnect: (): Promise<void> => core('DiscordDisconnect'),
   /** Resolves once the service saved it. */
   setUpdateChannel: (channel: UpdateChannel): Promise<void> => core('SetUpdateChannel', channel),
+  /** The same for this computer's error reports. */
+  setErrorReports: (on: boolean): Promise<void> => core('SetErrorReports', on),
   restartService: (): Promise<void> => core('RestartService'),
   currentShareLink: (): Promise<ShareLink | null> => core('CurrentShareLink'),
   startShareLink: (paths: string[]): Promise<void> => core('StartShareLink', paths),

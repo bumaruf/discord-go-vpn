@@ -20,6 +20,7 @@ import (
 	"golang.org/x/sys/windows/svc/mgr"
 
 	"github.com/bumaruf/discord-go-vpn/internal/control"
+	"github.com/bumaruf/discord-go-vpn/internal/errorreport"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/platform/console"
 	"github.com/bumaruf/discord-go-vpn/internal/product"
@@ -54,7 +55,7 @@ func Run(args []string) int {
 		console.AttachParentConsole()
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
-		return serve(ctx, update.New())
+		return serve(ctx, update.New(), reporting(ctx))
 	}
 	// Services installed by earlier versions would stay stopped after updating, or take longer.
 	if m, err := mgr.Connect(); err == nil {
@@ -81,9 +82,9 @@ func underSCM() bool {
 // (restartAfterUpdates).
 const restartCode = 3
 
-func serve(ctx context.Context, updates *update.Updater) int {
+func serve(ctx context.Context, updates *update.Updater, reports *errorreport.Reporter) int {
 	restart, err := service.Run(ctx, service.Options{
-		Mode: routing.ModeWiresock, Version: update.Version, Updates: newerReleases(updates),
+		Mode: routing.ModeWiresock, Version: update.Version, Updates: newerReleases(updates), Reports: reports,
 	})
 	if err != nil {
 		log.Printf("service: %v", err)
@@ -104,6 +105,7 @@ func (handler) Execute(_ []string, requests <-chan svc.ChangeRequest, status cha
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan int, 1)
 	go func() {
+		reports := reporting(ctx)
 		updates := update.New()
 		if updates.Rescue(ctx) != nil {
 			update.Settled()
@@ -117,7 +119,7 @@ func (handler) Execute(_ []string, requests <-chan svc.ChangeRequest, status cha
 			done <- 0
 			return
 		}
-		done <- serve(ctx, updates)
+		done <- serve(ctx, updates, reports)
 	}()
 
 	for {

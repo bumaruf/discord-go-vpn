@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -41,7 +42,7 @@ type Choice string
 
 const (
 	// NotTold keeps the reports on the device until the person was told about them.
-	NotTold Choice = ""
+	NotTold Choice = "not_told"
 	On      Choice = "on"
 	// Off also deletes the reports still waiting.
 	Off Choice = "off"
@@ -82,8 +83,9 @@ type Reporter struct {
 	to   endpoint
 	wake chan struct{}
 
-	sending sync.Mutex // one Flush at a time; taken before mu
-	mu      sync.Mutex // the folder, account and notBefore
+	asking  atomic.Bool // ReportOnline is asking Sentry
+	sending sync.Mutex  // one Flush at a time; taken before mu
+	mu      sync.Mutex  // the folder, account and notBefore
 	account string
 	// notBefore is when Sentry takes reports again.
 	notBefore time.Time
@@ -139,6 +141,29 @@ func (r *Reporter) Report(code Code, step string, err error) {
 	r.queue(failure{code: code, step: step, cause: Cause(err)})
 }
 
+// ReportOnline is Report for a failure that being without internet also causes, which is no defect:
+// it is dropped unless Sentry answers now. Before the person was told nothing may reach Sentry, so
+// it is kept unasked.
+func (r *Reporter) ReportOnline(code Code, step string, err error) {
+	if r == nil {
+		return
+	}
+	f := failure{code: code, step: step, cause: Cause(err)}
+	if r.opts.Choice() != On {
+		r.queue(f)
+		return
+	}
+	if r.repeated(f) || !r.asking.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		defer r.asking.Store(false)
+		if r.to.answers(r.opts.Client) {
+			r.queue(f)
+		}
+	}()
+}
+
 // Panic queues what recover returned, with the stack of the call that deferred it.
 func (r *Reporter) Panic(step string, value any) {
 	if r == nil || value == nil {
@@ -163,20 +188,31 @@ func (f failure) fingerprint() []string {
 	return print
 }
 
+func (f failure) key() string { return strings.Join(f.fingerprint(), "|") }
+
+// within says the day since at isn't over. A clock set back counts as over, or the error would
+// stay silent until it catches up.
+func within(at, now time.Time) bool {
+	gone := now.Sub(at)
+	return gone >= 0 && gone < repeatAfter
+}
+
+func (r *Reporter) repeated(f failure) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return within(r.sent()[f.key()], r.opts.Now())
+}
+
 func (r *Reporter) queue(f failure) {
-	if r == nil {
-		return
-	}
-	if r.opts.Choice() == Off {
+	if r == nil || r.opts.Choice() == Off {
 		return
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	now := r.opts.Now()
 	sent := r.sent()
-	key := strings.Join(f.fingerprint(), "|")
-	// A clock set back counts as a day gone by, or the error would stay silent until it catches up.
-	if gone := now.Sub(sent[key]); gone >= 0 && gone < repeatAfter {
+	key := f.key()
+	if within(sent[key], now) {
 		return
 	}
 	if len(r.waiting()) >= maxWaiting {
@@ -196,6 +232,10 @@ func (r *Reporter) queue(f failure) {
 	if ledger, err := json.Marshal(sent); err == nil {
 		_ = r.write(sentFile, ledger)
 	}
+	r.poke()
+}
+
+func (r *Reporter) poke() {
 	select {
 	case r.wake <- struct{}{}:
 	default:
@@ -222,12 +262,8 @@ func (r *Reporter) Run(ctx context.Context) {
 
 // ChoiceChanged has Run act on the person's new choice now.
 func (r *Reporter) ChoiceChanged() {
-	if r == nil {
-		return
-	}
-	select {
-	case r.wake <- struct{}{}:
-	default:
+	if r != nil {
+		r.poke()
 	}
 }
 

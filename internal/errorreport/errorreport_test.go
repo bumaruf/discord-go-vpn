@@ -206,6 +206,47 @@ func TestTheQueueIsBounded(t *testing.T) {
 	}
 }
 
+// Without internet the tunnel fails too, and that is no defect.
+func TestAFailureOfAComputerWithoutInternetIsDropped(t *testing.T) {
+	d := newDevice(t)
+	r := d.start()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go r.Run(ctx)
+	r.ReportOnline(errorreport.TunnelGaveUp, "lease", errors.New("x"))
+	if n := len(d.sentry.Wait("tunnel_gave_up", 1, 2*time.Second)); n != 1 {
+		t.Fatalf("received %d events with internet, want 1", n)
+	}
+
+	offline := newDevice(t)
+	offline.sentry.Close()
+	r = offline.start()
+	r.ReportOnline(errorreport.TunnelGaveUp, "lease", errors.New("x"))
+	time.Sleep(200 * time.Millisecond)
+	if waiting, _ := filepath.Glob(filepath.Join(offline.opts.Dir, "*.json")); len(waiting) != 0 {
+		t.Errorf("kept %v", waiting)
+	}
+}
+
+func TestTheChoiceIsKept(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("APPDATA", os.Getenv("XDG_CONFIG_HOME"))
+	if got := errorreport.SavedChoice(); got != errorreport.NotTold {
+		t.Errorf("a computer where nobody was told has %q", got)
+	}
+	for _, choice := range []errorreport.Choice{errorreport.Off, errorreport.On} {
+		if err := errorreport.SaveChoice(choice); err != nil {
+			t.Fatal(err)
+		}
+		if got := errorreport.SavedChoice(); got != choice {
+			t.Errorf("saved %q, read %q", choice, got)
+		}
+	}
+	if got := errorreport.ParseChoice("whatever"); got != errorreport.NotTold {
+		t.Errorf("an unknown choice reads as %q", got)
+	}
+}
+
 func TestADevelopmentBuildReportsNothing(t *testing.T) {
 	d := newDevice(t)
 	for _, opts := range []errorreport.Options{{Release: "v1.0.0", Dir: d.opts.Dir}, {DSN: d.sentry.DSN(), Release: "dev", Dir: d.opts.Dir}} {
@@ -214,6 +255,8 @@ func TestADevelopmentBuildReportsNothing(t *testing.T) {
 			t.Errorf("New(%+v) reports", opts)
 		}
 		r.Report(errorreport.TunnelGaveUp, "lease", errors.New("x"))
+		r.ReportOnline(errorreport.TunnelGaveUp, "lease", errors.New("x"))
+		r.ChoiceChanged()
 		r.CatchCrashes()
 		r.SetAccount("a")
 		r.Flush(t.Context())

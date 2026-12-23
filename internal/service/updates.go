@@ -37,6 +37,10 @@ const (
 	// after it.
 	startWait = 30 * time.Second
 
+	// reportFailures is how many failures in a row are more than a bad moment: with retryFirst
+	// doubling, half an hour of them.
+	reportFailures = 5
+
 	updatesTick = time.Minute
 	// The rooms are quiet after quietFor without a game: roomPacketsInUse a second, over a tick.
 	// Less than that is what idle PCs chat, or something that survives the seconds of an update.
@@ -147,7 +151,11 @@ func (s *Service) lookForUpdate() {
 	go func() {
 		version, err := s.opts.Updates.Download(ctx, channel, s.tellDownload)
 		s.mu.Lock()
-		s.updates.finish(version, err, ctx.Err() != nil)
+		dropped := ctx.Err() != nil
+		s.updates.finish(version, err, dropped)
+		if err != nil && !dropped && s.updates.failures >= reportFailures {
+			s.reportUpdate("download", err)
+		}
 		s.mu.Unlock()
 		cancel()
 		close(l.done)
@@ -269,6 +277,9 @@ func (s *Service) installUpdate(when moment, closed bool) bool {
 	if err != nil || installed == nil {
 		_ = tookDiscordClosed()
 		s.updates.finish("", err, err == nil)
+		if err != nil && s.updates.failures >= reportFailures {
+			s.reportUpdate("install", err)
+		}
 		s.mu.Unlock()
 		return false
 	}

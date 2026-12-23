@@ -121,6 +121,16 @@ func cutLast(s, sep string) (before, after string, found bool) {
 	return s[:i], s[i+len(sep):], true
 }
 
+// answers says Sentry can be reached, whatever it answers.
+func (to endpoint) answers(client *http.Client) bool {
+	res, err := client.Head(to.url)
+	if err != nil {
+		return false
+	}
+	_ = res.Body.Close()
+	return true
+}
+
 // send says whether the report is over with, delivered or refused, or how long to wait before the
 // next try.
 func (to endpoint) send(ctx context.Context, client *http.Client, data []byte, now time.Time) (done bool, wait time.Duration) {

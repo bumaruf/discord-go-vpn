@@ -5,6 +5,9 @@ import (
 	"errors"
 	"time"
 
+	"github.com/bumaruf/discord-go-vpn/internal/discord"
+	"github.com/bumaruf/discord-go-vpn/internal/errorreport"
+	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/profile"
 	"github.com/bumaruf/discord-go-vpn/internal/transport"
 	"github.com/bumaruf/discord-go-vpn/internal/wg"
@@ -57,7 +60,7 @@ func (s *Supervisor) Run(ctx context.Context) {
 			return
 		}
 
-		sess, err := s.connect(ctx)
+		sess, step, err := s.connect(ctx)
 		if err != nil {
 			if ctx.Err() != nil {
 				return
@@ -80,6 +83,9 @@ func (s *Supervisor) Run(ctx context.Context) {
 				}
 				st.TokenAsk = tokenAsk(byToken, err, st.Failures >= s.opts.MaxFailures)
 			})
+			if s.Status().State == StateFallback && !profile.Expected(err) {
+				s.opts.Reports.ReportOnline(errorreport.TunnelGaveUp, step, err)
+			}
 
 			if s.Status().State == StateFallback && s.Status().DiscordTunneled {
 				if _, err := s.restartDiscord(s.opts.DiscordPath); err == nil {
@@ -114,7 +120,15 @@ func (s *Supervisor) Run(ctx context.Context) {
 			s.set(func(st *Status) { st.OpeningDiscord = true })
 			_, err = sess.tr.Open(s.opts.DiscordPath)
 			closed = err != nil
-			s.set(func(st *Status) { st.DiscordTunneled, st.OpeningDiscord = err == nil, false })
+			s.set(func(st *Status) {
+				st.DiscordTunneled, st.OpeningDiscord = err == nil, false
+				if err != nil {
+					st.Warning = "não consegui abrir o Discord no túnel: " + errtext.Translate(err)
+				}
+			})
+			if err != nil && !errors.Is(err, discord.ErrNotFound) {
+				s.opts.Reports.Report(errorreport.DiscordNotOpened, "open", err)
+			}
 		}
 
 		s.set(func(st *Status) {
@@ -181,39 +195,38 @@ type statusReporter struct{ s *Supervisor }
 func (r statusReporter) Progress(msg string) { r.s.set(func(st *Status) { st.Progress = msg }) }
 func (r statusReporter) Warn(msg string)     { r.s.set(func(st *Status) { st.Warning = msg }) }
 
-// connect brings up one attempt: profile, transport, route check.
-func (s *Supervisor) connect(ctx context.Context) (*session, error) {
+// connect brings up one attempt: profile, transport, route check. step is the one that failed.
+func (s *Supervisor) connect(ctx context.Context) (sess *session, step string, err error) {
 	s.set(func(st *Status) { st.State, st.Progress, st.Warning = StateStarting, "", "" })
 	defer s.set(func(st *Status) { st.Progress = "" })
 
 	source := s.initial
 	s.initial = nil
 	if source == nil {
-		var err error
 		if source, err = s.openProfile(s.opts.ConfigPath, s.currentProvision()); err != nil {
-			return nil, err
+			return nil, "lease", err
 		}
 	}
 
 	tr, err := s.newTransport(s.opts.Mode, statusReporter{s})
 	if err != nil {
 		source.Close()
-		return nil, err
+		return nil, "transport", err
 	}
 
 	if err := tr.Start(source.Config); err != nil {
 		source.Close()
-		return nil, err
+		return nil, "start", err
 	}
 
-	sess := &session{source: source, tr: tr}
+	sess = &session{source: source, tr: tr}
 
 	if err := tr.Ready(); err != nil {
 		sess.close()
-		return nil, err
+		return nil, "ready", err
 	}
 
-	return sess, nil
+	return sess, "", nil
 }
 
 // watch probes the live tunnel and returns as soon as it stops answering.
