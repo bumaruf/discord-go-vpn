@@ -3,7 +3,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { PageHeader } from '@/components/ui/page-header'
 import { listAccounts } from '@/lib/accounts'
 import { listRecentInvites } from '@/lib/invites'
-import { requireAdmin } from '@/lib/require-admin'
+import { requireAdminPage } from '@/lib/require-admin'
 import { ROUTES } from '../routes'
 import { AccountList, type AccountRow } from './account-list'
 
@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic'
 const shortDate = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' })
 
 export default async function AccountsPage() {
-  const admin = await requireAdmin()
+  const admin = await requireAdminPage()
   const rows = await loadAccountRows()
 
   if (!rows) {
@@ -30,7 +30,7 @@ export default async function AccountsPage() {
     )
   }
 
-  return <AccountList accounts={rows} selfId={admin.ok ? admin.user.id : ''} />
+  return <AccountList accounts={rows} selfId={admin.id ?? ''} />
 }
 
 async function loadAccountRows(): Promise<AccountRow[] | null> {
