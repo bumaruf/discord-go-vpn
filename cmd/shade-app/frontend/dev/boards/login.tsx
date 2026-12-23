@@ -44,6 +44,7 @@ export default {
   offline: board({ startLogin: refuse('não consegui falar com o servidor; confira a sua internet') }, ask),
   v1: board(v1),
   room: board({ takeLink: async () => ({ code: 'K7Q4MX', server: signedOut.default_server, server_host: 'shade.exemplo.com' }) }),
+  'room-elsewhere': board({ takeLink: async () => ({ code: 'K7Q4MX', server: 'https://casa.exemplo.com', server_host: 'casa.exemplo.com' }) }),
   server: board({}, (actor) => actor.click('Trocar o servidor: shade.exemplo.com')),
   'tip-server': board({}, (actor) => actor.hover('Trocar o servidor: shade.exemplo.com')),
   key: board({ startLogin: newEmail() }, ask),

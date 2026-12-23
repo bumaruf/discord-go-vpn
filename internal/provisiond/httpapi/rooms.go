@@ -172,14 +172,14 @@ func (s *server) handleCreateRoom(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) handleJoinRoom(w http.ResponseWriter, r *http.Request) {
 	var p joinRoomRequest
-	if !decodeRequest(w, r, &p) || !s.allowCodeAttempt(w, r, &s.guesses.roomCodes) {
+	if !decodeRequest(w, r, &p) || !s.allowRoomCode(w, r) {
 		return
 	}
 	s.nicknames.RLock()
 	defer s.nicknames.RUnlock()
 	room, err := s.rooms.Join(r.Context(), s.enteringAccount(r), p.Code)
 	if errors.Is(err, rooms.ErrNotFound) {
-		s.guesses.roomCodes.fail(s.visitorAddr(r), s.now())
+		s.roomCodeFailed(r)
 	}
 	if s.roomFailed(w, err) {
 		return
@@ -188,12 +188,12 @@ func (s *server) handleJoinRoom(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handlePreviewRoom(w http.ResponseWriter, r *http.Request) {
-	if !s.allowCodeAttempt(w, r, &s.guesses.roomCodes) {
+	if !s.allowRoomCode(w, r) {
 		return
 	}
 	p, err := s.rooms.Preview(r.Context(), r.PathValue("code"))
 	if errors.Is(err, rooms.ErrNotFound) {
-		s.guesses.roomCodes.fail(s.visitorAddr(r), s.now())
+		s.roomCodeFailed(r)
 	}
 	if s.roomFailed(w, err) {
 		return
@@ -423,6 +423,8 @@ func (s *server) roomFailed(w http.ResponseWriter, err error) bool {
 		status, message = http.StatusConflict, "a sala está cheia"
 	case errors.Is(err, rooms.ErrTooManyRooms):
 		status, message = http.StatusConflict, "você já é dono do máximo de salas; apague uma para criar outra"
+	case errors.Is(err, rooms.ErrNewOwnerTooManyRooms):
+		status, message = http.StatusConflict, "essa pessoa já é dona do máximo de salas"
 	case errors.Is(err, rooms.ErrNoFreeRoom):
 		status, message = http.StatusServiceUnavailable, "o servidor está sem espaço para salas novas"
 	case errors.Is(err, rooms.ErrNotAllowed):
@@ -436,11 +438,25 @@ func (s *server) roomFailed(w http.ResponseWriter, err error) bool {
 	return true
 }
 
-// allowCodeAttempt answers 429 to an address that sent too many unknown codes of one kind.
-func (s *server) allowCodeAttempt(w http.ResponseWriter, r *http.Request, codes *failureLimiter) bool {
-	if codes.blocked(s.visitorAddr(r), s.now()) {
-		http.Error(w, "tentativas demais com um código inválido; tente de novo em um minuto", http.StatusTooManyRequests)
-		return false
+// roomCodeGuessers are who a wrong room code counts against: the account too, so changing address
+// doesn't buy it more guesses.
+func (s *server) roomCodeGuessers(r *http.Request) []string {
+	return []string{s.visitorNetwork(r), "account:" + s.roomAccount(r).ID}
+}
+
+func (s *server) roomCodeFailed(r *http.Request) {
+	for _, guesser := range s.roomCodeGuessers(r) {
+		s.guesses.roomCodes.fail(guesser, s.now())
+	}
+}
+
+// allowRoomCode answers 429 to who sent too many unknown room codes.
+func (s *server) allowRoomCode(w http.ResponseWriter, r *http.Request) bool {
+	for _, guesser := range s.roomCodeGuessers(r) {
+		if s.guesses.roomCodes.blocked(guesser, s.now()) {
+			http.Error(w, "tentativas demais com um código inválido; tente de novo em um minuto", http.StatusTooManyRequests)
+			return false
+		}
 	}
 	return true
 }

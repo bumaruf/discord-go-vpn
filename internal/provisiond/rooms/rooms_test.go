@@ -49,7 +49,8 @@ func newFixtureWith(t *testing.T, notifier func(*rooms.Connections) rooms.Notifi
 // syncNotifier refreshes in the test's goroutine, so the assertions don't race the refresh.
 type syncNotifier struct{ c *rooms.Connections }
 
-func (n syncNotifier) MembershipChanged(accountID, _ string) { n.c.Refresh(accountID) }
+func (n syncNotifier) Joined(accountID, _ string) { n.c.Refresh(accountID) }
+func (n syncNotifier) Left(accountID, _ string)   { n.c.Refresh(accountID) }
 
 func TestCreateAndJoin(t *testing.T) {
 	ctx := context.Background()
@@ -353,7 +354,7 @@ func TestPeersAndEndpoints(t *testing.T) {
 	if sig := sub.Take(); sig != 0 {
 		t.Errorf("a stranger connecting signalled %v", sig)
 	}
-	connect(lucas, true, "192.168.0.10:51900", "8.8.8.8:51900", "nonsense", "192.168.0.10:51900")
+	connect(lucas, true, "192.168.0.10:51900", "8.8.8.8:51900", "10.20.1.2:51900", "nonsense", "192.168.0.10:51900")
 	if sig := sub.Take(); sig&rooms.SignalPeers == 0 {
 		t.Error("a room-mate connecting didn't signal peers")
 	}

@@ -83,6 +83,7 @@ const (
 	fieldHost           = "host"
 	fieldRole           = "role"
 	fieldNickname       = "nickname"
+	fieldRoomName       = "roomName"
 	fieldActorNickname  = "actorNickname"
 	fieldTargetID       = "targetId"
 	fieldTargetNickname = "targetNickname"

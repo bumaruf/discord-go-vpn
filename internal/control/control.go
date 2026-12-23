@@ -7,7 +7,9 @@ package control
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"sync"
@@ -207,13 +209,35 @@ func RoomsStatusFrom(s roomsupervisor.Status) RoomsStatus {
 // Conn is one end of the socket, safe to Send on from several goroutines.
 type Conn struct {
 	conn net.Conn
+	in   *capped
 	mu   sync.Mutex
 	enc  *json.Encoder
 	dec  *json.Decoder
 }
 
 func NewConn(c net.Conn) *Conn {
-	return &Conn{conn: c, enc: json.NewEncoder(c), dec: json.NewDecoder(bufio.NewReader(c))}
+	in := &capped{r: c}
+	return &Conn{conn: c, in: in, enc: json.NewEncoder(c), dec: json.NewDecoder(bufio.NewReader(in))}
+}
+
+// maxMessage is far above any message; without it, one without an end would fill the memory of
+// the service, which runs as root.
+const maxMessage = 1 << 20
+
+var errMessageTooLong = errors.New("mensagem longa demais no canal do serviço")
+
+type capped struct {
+	r    io.Reader
+	left int
+}
+
+func (c *capped) Read(b []byte) (int, error) {
+	if c.left <= 0 {
+		return 0, errMessageTooLong
+	}
+	n, err := c.r.Read(b[:min(len(b), c.left)])
+	c.left -= n
+	return n, err
 }
 
 // Send writes v as one line.
@@ -227,7 +251,10 @@ func (c *Conn) Send(v any) error {
 }
 
 // Receive reads the next line into v.
-func (c *Conn) Receive(v any) error { return c.dec.Decode(v) }
+func (c *Conn) Receive(v any) error {
+	c.in.left = maxMessage
+	return c.dec.Decode(v)
+}
 
 func (c *Conn) Close() error { return c.conn.Close() }
 

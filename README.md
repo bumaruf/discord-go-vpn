@@ -234,10 +234,9 @@ endereço dele (o socket do jogo, ouvindo em `0.0.0.0`, recebe igual). E cada
 membro tem nome: `apelido.shade` (minúsculo, sem acento, espaço vira hífen)
 responde com o IP dele em cada sala em comum, por um DNS que roda dentro do
 próprio cliente em `10.20.255.53`. O apelido muda na própria sala ou em
-**Configurações**, que mostram o endereço antes de salvar. Se dois apelidos de uma sala dão o mesmo
-nome, ele é de quem entrou primeiro nela: quem entrou depois continua com o IP e
-vê o aviso na sala, e ninguém consegue trocar para um apelido cujo nome já é de
-outra pessoa numa das suas salas. No Linux o domínio é configurado no
+**Configurações**, que mostram o endereço antes de salvar. Cada nome é
+de uma pessoa só no servidor: quem escolhe um apelido que dá um nome já usado é
+avisado e precisa escolher outro. No Linux o domínio é configurado no
 systemd-resolved; no Windows, por uma regra NRPT que sai quando a rede das
 salas desliga.
 
@@ -447,7 +446,9 @@ antigo quando o novo responde; se algo falhar, o antigo segue rodando. Rodar o
   start` faz o mesmo pelo terminal.
 - **A rede das salas** usa o Wintun: o `.exe` oficial traz o `wintun.dll`
   embutido e o grava ao lado dele na primeira vez. A interface entra como rede
-  Privada, com uma regra de firewall que libera só a faixa das salas.
+  Privada, com regras de firewall que liberam só a faixa das salas, menos o
+  compartilhamento de arquivos, a área de trabalho remota e a administração remota
+  (RPC e WinRM) do Windows.
 - **Ícone na bandeja:** o do app mostra se o túnel do Discord está de pé.
 - O Discord é aberto direto pelo `Discord.exe` da versão mais recente, sem
   passar pelo `Update.exe` — essa execução não busca atualização.

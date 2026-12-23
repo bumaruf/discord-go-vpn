@@ -168,7 +168,7 @@ Três armadilhas que custam uma tarde:
   definido: o login mostra "Entrar com usuário e senha". Ela não passa pelo
   banco, então entra mesmo com o Atlas ou o `provisiond` fora do ar. As
   tentativas erradas são contadas no Workers KV `LOGIN_ATTEMPTS`: 10 falhas do
-  mesmo IP bloqueiam o login dele por 15 min. Tire a variável para desligar a
+  mesmo IP (no IPv6, da mesma rede `/64`) bloqueiam o login dele por 15 min. Tire a variável para desligar a
   senha.
 - **O hash sai em base64 de propósito.** O Next expande `$VAR` dentro de
   arquivos `.env`, e um hash argon2 é cheio de `$`. Colado cru, ele chega
@@ -324,7 +324,7 @@ lib/
   invites.ts, devices.ts  repositórios: páginas, rotas e ações leem e gravam os dados só
                           por eles, que chamam as rotas de dados do provisiond
   audit.ts                grava a auditoria das ações
-  login-attempts.ts       conta as falhas de login por IP no Workers KV
+  login-attempts.ts       conta as falhas de login por rede no Workers KV
   provisiond.ts           o único lugar que conhece a secret do painel e fala com o provisiond
   provisiond-url.ts       monta as URLs do provisiond a partir de `PROVISIOND_URL`
   ticket.ts               assina o tíquete do stream (o Go confere)
@@ -363,9 +363,10 @@ colar se quebra em horas, então ele protegeria pouco.
 build quebra.
 
 **Proxy é roteamento, não autorização.** O `proxy.ts` decide o que a navegação
-mostra. As Server Actions, as rotas de API do painel e o layout de `/dashboard`
-revalidam a sessão com `requireAdmin()`, porque é a Server Action que segura a
-secret.
+mostra. As Server Actions e as rotas de API do painel revalidam a sessão com
+`requireAdmin()`, porque é a Server Action que segura a secret. Cada página de
+`/dashboard` faz o mesmo com `requireAdminPage()`: navegar entre elas não
+renderiza o layout de novo, então a checagem dele não basta.
 
 **Revogar acontece no servidor primeiro.** O painel chama o `provisiond`, que
 derruba os acessos e só então grava "revogado" no banco. Na ordem inversa, uma

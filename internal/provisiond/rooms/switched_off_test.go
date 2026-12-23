@@ -69,7 +69,11 @@ func TestWg1AcceptsOnlyTheRoomsTurnedOn(t *testing.T) {
 	if err := f.svc.Kick(ctx, otavio.ID, x.ID, lucas.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Join(ctx, lucas, x.Code); err != nil {
+	kicked, err := f.svc.Get(ctx, otavio.ID, x.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Join(ctx, lucas, kicked.Code); err != nil {
 		t.Fatal(err)
 	}
 	f.assertAllowed(t, "joined x again after being kicked", key, "10.20.1.2/32", "10.20.3.1/32")
@@ -77,7 +81,8 @@ func TestWg1AcceptsOnlyTheRoomsTurnedOn(t *testing.T) {
 
 type heldNotifier struct{}
 
-func (heldNotifier) MembershipChanged(string, string) {}
+func (heldNotifier) Joined(string, string) {}
+func (heldNotifier) Left(string, string)   {}
 
 func TestRenewSwitchesOffARoomTheRefreshHasNotSeen(t *testing.T) {
 	ctx := context.Background()
@@ -98,7 +103,11 @@ func TestRenewSwitchesOffARoomTheRefreshHasNotSeen(t *testing.T) {
 
 func TestJoiningAgainStartsOnEvenWhenTheRefreshFails(t *testing.T) {
 	ctx := context.Background()
-	f := newFixtureWith(t, func(c *rooms.Connections) rooms.Notifier { return c })
+	var notifier *setupNotifier
+	f := newFixtureWith(t, func(c *rooms.Connections) rooms.Notifier {
+		notifier = &setupNotifier{Connections: c}
+		return notifier
+	})
 	x, _ := f.svc.Create(ctx, otavio, "X", 5)
 	if _, err := f.svc.Join(ctx, lucas, x.Code); err != nil {
 		t.Fatal(err)
@@ -106,6 +115,7 @@ func TestJoiningAgainStartsOnEvenWhenTheRefreshFails(t *testing.T) {
 	if _, err := f.conns.Connect(ctx, rooms.ConnectRequest{ID: "c1", AccountID: lucas.ID, PubKey: "key-lucas", SwitchedOff: []string{x.ID}}); err != nil {
 		t.Fatal(err)
 	}
+	notifier.ready = true
 	f.wg.AddErr = errors.New("wg failed")
 	if err := f.svc.Leave(ctx, lucas.ID, x.ID); err != nil {
 		t.Fatal(err)

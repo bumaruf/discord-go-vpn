@@ -3,6 +3,7 @@ package rooms
 import (
 	"encoding/binary"
 	"net/netip"
+	"slices"
 	"sync/atomic"
 )
 
@@ -87,9 +88,30 @@ type directTable struct {
 	tallies map[netip.Addr]*tally
 	// send holds the addresses whose packets go directly.
 	send map[netip.Addr]bool
+	// own are this device's addresses, with their rooms' prefix.
+	own []netip.Prefix
 }
 
-type directLinks struct{ table atomic.Pointer[directTable] }
+type directLinks struct {
+	table atomic.Pointer[directTable]
+	// port is where wireguard-go listens; zero in tests without one.
+	port uint16
+}
+
+// tunnel says pkt is one of wireguard-go's own datagrams. A member whose endpoint is a room
+// address would have them come back in here and be wrapped again, without end.
+func (l *directLinks) tunnel(p ipv4) bool {
+	udp, ok := p.udp()
+	return ok && l.port != 0 && (binary.BigEndian.Uint16(udp[0:2]) == l.port || binary.BigEndian.Uint16(udp[2:4]) == l.port)
+}
+
+// forThisDevice says p goes from a room to this device's address in the same room. WireGuard only
+// checks who sends, and a direct peer doesn't pass through the relay's firewall: without this a
+// member would reach the other rooms, and any address this PC answers on.
+func (t *directTable) forThisDevice(p ipv4) bool {
+	src, dst := p.src(), p.dst()
+	return slices.ContainsFunc(t.own, func(a netip.Prefix) bool { return a.Addr() == dst && a.Contains(src) })
+}
 
 func (l *directLinks) current() *directTable {
 	if t := l.table.Load(); t != nil {
@@ -98,11 +120,11 @@ func (l *directLinks) current() *directTable {
 	return &directTable{}
 }
 
-// set takes the members' peers. Its caller has no other set running.
-func (l *directLinks) set(peers []Peer) {
+// set takes this device's addresses and the members' peers. Its caller has no other set running.
+func (l *directLinks) set(cfg Config) {
 	old := l.current()
-	next := &directTable{tallies: map[netip.Addr]*tally{}, send: map[netip.Addr]bool{}}
-	for _, p := range peers {
+	next := &directTable{tallies: map[netip.Addr]*tally{}, send: map[netip.Addr]bool{}, own: cfg.Addresses}
+	for _, p := range cfg.Peers {
 		for _, a := range p.Members {
 			t := old.tallies[a]
 			if t == nil || t.key != p.PublicKey {
@@ -124,36 +146,48 @@ func (l *directLinks) heard() map[netip.Addr]Heard {
 	return out
 }
 
-// outgoing readdresses pkt, in place, when it goes to a member directly.
-func (l *directLinks) outgoing(pkt []byte) {
+// outgoing readdresses pkt, in place, when it goes to a member directly, and says whether it goes
+// at all.
+func (l *directLinks) outgoing(pkt []byte) (keep bool) {
 	p, ok := parseIPv4(pkt)
 	if !ok {
-		return
+		return true
+	}
+	if l.tunnel(p) {
+		return false
 	}
 	table := l.current()
 	to := p.dst()
 	t := table.tallies[to]
 	if t == nil {
-		return
+		return true
 	}
 	t.sent.Add(1)
 	if table.send[to] && roomsRange.Contains(p.src()) {
 		p[13], p[17] = directSrcOctet, directDestOctet
 	}
+	return true
 }
 
 // incoming gives pkt, when it came through a direct peer, its room addresses back, in place. It
 // says whether the system gets it, and returns what answers a member's probe.
 func (l *directLinks) incoming(pkt []byte) (keep bool, answer []byte) {
 	p, ok := parseIPv4(pkt)
-	if !ok || p[12] != 10 || p[13] != directSrcOctet && p[13] != directDestOctet {
-		return true, nil
+	if !ok || l.tunnel(p) {
+		return false, nil
+	}
+	table := l.current()
+	if p[12] != 10 || p[13] != directSrcOctet && p[13] != directDestOctet {
+		return table.forThisDevice(p), nil
 	}
 	if p[13] != directSrcOctet || p[16] != 10 || p[17] != directDestOctet {
 		return false, nil
 	}
 	p[13], p[17] = roomOctet, roomOctet
-	t := l.current().tallies[p.src()]
+	if !table.forThisDevice(p) {
+		return false, nil
+	}
+	t := table.tallies[p.src()]
 	if p.proto() != ipProtoProbe {
 		if t != nil {
 			t.received.Add(1)

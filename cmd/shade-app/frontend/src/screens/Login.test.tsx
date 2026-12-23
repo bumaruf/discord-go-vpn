@@ -219,12 +219,33 @@ it('goes back to the email it had', async () => {
   expect(field('email')!.value).toBe(email)
 })
 
+it('asks about a link’s server only once, even if the server is edited after', async () => {
+  const link = { code: 'K7Q4MX', server: 'https://casa.exemplo.com', server_host: 'casa.exemplo.com' }
+  await open({ takeLink: async () => link })
+  await click('Confio, continuar')
+  await click('servidor: casa.exemplo.com')
+  await fill('Servidor', 'https://casa.exemplo.co')
+  expect(title()).toBe('Entrar no Shade')
+})
+
+it('sends nothing to the server of a link the person doesn’t trust', async () => {
+  const link = { code: 'K7Q4MX', server: 'https://casa.exemplo.com', server_host: 'casa.exemplo.com' }
+  await open({ takeLink: async () => link })
+  await click('Não usar esse servidor')
+  expect(page()).toContain('servidor: shade.exemplo.com')
+  await ask()
+  expect(startLogin).toHaveBeenLastCalledWith({ server: signedOut.server, email, access_key: '' })
+})
+
 it('keeps a room link through signing up, on the room’s server', async () => {
   const link = { code: 'K7Q4MX', server: 'https://casa.exemplo.com', server_host: 'casa.exemplo.com' }
   let state = signedOut
   startLogin.mockImplementation(async (form) => unknown(form))
   await open({ state: async () => state, takeLink: async () => link })
+  expect(title()).toBe('Link de outro servidor')
   expect(page()).toContain('K7Q-4MX')
+  expect(field('email')).toBeNull()
+  await click('Confio, continuar')
   expect(page()).toContain('servidor: casa.exemplo.com')
   await ask()
   await fill('Chave de acesso', key)

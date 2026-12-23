@@ -21,6 +21,19 @@ func TestAllowMembersScriptReplacesEveryRuleName(t *testing.T) {
 	}
 }
 
+func TestMembersDontReachWindowsOwnServices(t *testing.T) {
+	script := allowMembersScript("shade0")
+	allow := strings.Index(script, "-Action Allow")
+	for _, want := range []string{"-Protocol TCP -LocalPort 135,139,445,3389,5985,5986", "-Protocol UDP -LocalPort 137,138,3389"} {
+		if at := strings.Index(script, want); at < 0 || at > allow {
+			t.Errorf("%q isn't blocked before the rooms are let in:\n%s", want, script)
+		}
+	}
+	if n := strings.Count(script, "-Action Block -InterfaceAlias 'shade0'"); n != len(blockedPorts) {
+		t.Errorf("%d rules block on the rooms' interface only, want %d", n, len(blockedPorts))
+	}
+}
+
 func TestClearDNSScriptRemovesEveryComment(t *testing.T) {
 	script := clearDNSScript()
 	for _, comment := range []string{"Shade salas", "Go VPN salas"} {

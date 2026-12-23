@@ -1,7 +1,6 @@
-import { redirect } from 'next/navigation'
 import { LiveProvider } from '@/components/live-provider'
 import { Toaster } from '@/components/ui/sonner'
-import { requireAdmin } from '@/lib/require-admin'
+import { requireAdminPage } from '@/lib/require-admin'
 import { readDevices } from '@/lib/devices'
 import { v1Invites, readInvites } from '@/lib/invites'
 import { Header } from './header'
@@ -10,8 +9,7 @@ import type { Registry } from './v1/v1-usage'
 
 /** Checked here too: the proxy only routes, and its matcher can change. */
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
-  const admin = await requireAdmin()
-  if (!admin.ok) redirect('/login')
+  await requireAdminPage()
 
   return (
     <LiveProvider>

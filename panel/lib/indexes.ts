@@ -19,9 +19,9 @@ const OLD_TOKEN_HASH_INDEX = `${FIELD.tokenHash}_1`
 /** Case-insensitive, like the queries provisiond's `accountCollation` sends. */
 const ACCOUNT_COLLATION: CollationOptions = { locale: 'en', strength: 2 }
 
-/** Idempotent, so `npm run setup` can run again; returns the lines the script prints. */
 const ROOM_EVENTS_TTL_SECONDS = 90 * 24 * 60 * 60
 
+/** Idempotent, so `npm run setup` can run again; returns the lines the script prints. */
 export async function ensureIndexes(db: Db): Promise<string[]> {
   const { invites, devices, sessions, dailyUsage, auditLog } = COLLECTION
   const { accounts, loginRequests, accountSessions, loginQrs, rooms, roomMembers, roomEvents } =
@@ -37,8 +37,15 @@ export async function ensureIndexes(db: Db): Promise<string[]> {
 
   await ensureDeviceKeyIndex(db)
   await db.collection(devices).createIndex({ [FIELD.lastSeenAt]: -1 })
+  // provisiond looks an account's devices up without an invite, which the unique index starts with.
+  await db
+    .collection(devices)
+    .createIndex(
+      { [FIELD.accountId]: 1, [FIELD.name]: 1, [FIELD.osUser]: 1 },
+      { collation: DEVICE_COLLATION },
+    )
   done.push(
-    `${devices}.${FIELD.inviteId}+${FIELD.accountId}+${FIELD.name}+${FIELD.osUser} (unique, case-insensitive), ${devices}.${FIELD.lastSeenAt}`,
+    `${devices}.${FIELD.inviteId}+${FIELD.accountId}+${FIELD.name}+${FIELD.osUser} (unique, case-insensitive), ${devices}.${FIELD.accountId}+${FIELD.name}+${FIELD.osUser} (case-insensitive), ${devices}.${FIELD.lastSeenAt}`,
   )
 
   // npm run merge-devices moves sessions by device.
@@ -46,7 +53,8 @@ export async function ensureIndexes(db: Db): Promise<string[]> {
   done.push(`${sessions}.${FIELD.deviceId}+${FIELD.startedAt}`)
 
   await db.collection(dailyUsage).createIndex({ [FIELD.identity]: 1, [FIELD.day]: -1 })
-  done.push(`${dailyUsage}.${FIELD.identity}+${FIELD.day}`)
+  await db.collection(dailyUsage).createIndex({ [FIELD.day]: 1 })
+  done.push(`${dailyUsage}.${FIELD.identity}+${FIELD.day}, ${dailyUsage}.${FIELD.day}`)
 
   await db.collection(auditLog).createIndex({ [FIELD.at]: -1 })
   done.push(`${auditLog}.${FIELD.at}`)
@@ -54,7 +62,16 @@ export async function ensureIndexes(db: Db): Promise<string[]> {
   await db
     .collection(accounts)
     .createIndex({ [FIELD.email]: 1 }, { unique: true, collation: ACCOUNT_COLLATION })
-  done.push(`${accounts}.${FIELD.email} (unique, case-insensitive)`)
+  // Unique so nickname.shade leads to one person whatever rooms they share.
+  await db
+    .collection(accounts)
+    .createIndex(
+      { [FIELD.roomName]: 1 },
+      { unique: true, partialFilterExpression: { [FIELD.roomName]: { $exists: true } } },
+    )
+  done.push(
+    `${accounts}.${FIELD.email} (unique, case-insensitive), ${accounts}.${FIELD.roomName} (unique where present)`,
+  )
 
   // Expired login requests go away on their own; a link is looked up by its hash.
   await db

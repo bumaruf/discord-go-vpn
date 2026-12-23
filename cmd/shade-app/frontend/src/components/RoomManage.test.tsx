@@ -237,7 +237,7 @@ it('shows the name, the limit, who left and the new owner while the list is late
 it('takes someone out only after asking in their row, and stays open', async () => {
   await manage()
   await click('Tirar Duda da sala')
-  expect(errors()).toEqual(['Tirar Duda da sala?'])
+  expect(errors()).toEqual(['Tirar Duda da sala? O código muda, e os convites antigos param de funcionar.'])
   expect(document.activeElement).toBe(button('Cancelar'))
   await click('Cancelar')
   expect(kickMember).not.toHaveBeenCalled()
@@ -248,7 +248,7 @@ it('takes someone out only after asking in their row, and stays open', async () 
   expect(kickMember.mock.calls).toEqual([[mine.id, 'duda']])
   expect(button('Tirar Duda da sala')).toBeUndefined()
   expect(drawer()).not.toBeNull()
-  expect(shownToast()?.text).toBe('Duda saiu da sala')
+  expect(shownToast()?.text).toBe('Duda saiu da sala, e o código agora é outro')
 })
 
 it('does not take a double click on what asks as the answer', async () => {
@@ -256,9 +256,9 @@ it('does not take a double click on what asks as the answer', async () => {
   await click('Tirar Duda da sala')
   await act(async () => button('Tirar')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })))
   expect(kickMember).not.toHaveBeenCalled()
-  expect(errors()).toEqual(['Tirar Duda da sala?'])
+  expect(errors()).toEqual(['Tirar Duda da sala? O código muda, e os convites antigos param de funcionar.'])
   await act(async () => button('Cancelar')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })))
-  expect(errors()).toEqual(['Tirar Duda da sala?'])
+  expect(errors()).toEqual(['Tirar Duda da sala? O código muda, e os convites antigos param de funcionar.'])
 })
 
 it('asks one thing at a time', async () => {
@@ -349,7 +349,7 @@ it('keeps the question until its answer comes back', async () => {
   expect(updateRoom).not.toHaveBeenCalled()
 
   await act(async () => fail(new Error('o servidor não respondeu')))
-  expect(errors()).toEqual(['Tirar Duda da sala?', 'O servidor não respondeu.'])
+  expect(errors()).toEqual(['Tirar Duda da sala? O código muda, e os convites antigos param de funcionar.', 'O servidor não respondeu.'])
   expect(button('Cancelar')!.disabled).toBe(false)
 })
 

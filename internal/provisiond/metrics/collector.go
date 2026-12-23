@@ -66,6 +66,8 @@ type accumulator struct {
 	unsavedRx            uint64
 	unsavedTx            uint64
 	unsavedOnlineSeconds int
+
+	last peerMeasurement
 }
 
 type Collector struct {
@@ -216,17 +218,14 @@ func (c *Collector) measure(elapsed float64) {
 		if !p.Handshake.IsZero() {
 			m.Handshake = p.Handshake
 		}
+		a.last = m
 		measurements = append(measurements, m)
 	}
 
 	active := len(leases)
 	limit := c.leases.MaxActive()
 
-	for id := range c.accumulators {
-		if !alive[id] {
-			delete(c.accumulators, id)
-		}
-	}
+	c.closeSessions(now, alive)
 
 	slices.SortFunc(measurements, func(a, b peerMeasurement) int { return compareIP(a.IP, b.IP) })
 
@@ -248,6 +247,23 @@ func (c *Collector) measure(elapsed float64) {
 
 	c.tick++
 	c.enqueueWrites(now, measurements, totalDown, totalUp)
+}
+
+// closeSessions saves what the leases that ended measured since the last save, and forgets them.
+func (c *Collector) closeSessions(now time.Time, alive map[string]bool) {
+	var ended []peerMeasurement
+	for id, a := range c.accumulators {
+		if !alive[id] {
+			a.last.Online = false
+			ended = append(ended, a.last)
+		}
+	}
+	if c.writer != nil {
+		c.saveSessions(now, ended)
+	}
+	for _, m := range ended {
+		delete(c.accumulators, m.LeaseID)
+	}
 }
 
 // delta treats a counter lower than the previous reading as a peer recreated from zero,

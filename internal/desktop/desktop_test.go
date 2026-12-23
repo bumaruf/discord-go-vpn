@@ -361,7 +361,7 @@ func TestParseLink(t *testing.T) {
 			t.Errorf("ParseLink(%q) = %+v, %v, want %+v", raw, got, ok, want)
 		}
 	}
-	for _, raw := range []string{"shade://room/abc?server=ftp://x", "shade://x/abc", "shade://room/", "govpn://x/abc", "govpn://room/", "ftp://s/abc", "https://a.b/s/abc/extra", "shade://invite/abc", "https://vpn.bumaruf.dev/i/abc"} {
+	for _, raw := range []string{"shade://room/abc?server=ftp://x", "shade://room/abc?server=http://x", "shade://x/abc", "shade://room/", "govpn://x/abc", "govpn://room/", "ftp://s/abc", "https://a.b/s/abc/extra", "shade://invite/abc", "https://vpn.bumaruf.dev/i/abc"} {
 		if _, ok := ParseLink(raw); ok {
 			t.Errorf("ParseLink(%q) accepted", raw)
 		}

@@ -103,7 +103,7 @@ func (p *Provisiond) handle(w http.ResponseWriter, r *http.Request) {
 			"id":            "lease-1",
 			"address":       "10.8.0.7/32",
 			"dns":           "10.8.0.1",
-			"server_pubkey": "c2VydmVyLXB1YmxpYy1rZXktcGxhY2Vob2xkZXI=",
+			"server_pubkey": "c2VydmVyLXB1YmxpYy1rZXktcGxhY2Vob2xkZXItMzI=",
 			"endpoint":      "203.0.113.10:51820",
 			"ttl_seconds":   p.TTLSeconds,
 		})

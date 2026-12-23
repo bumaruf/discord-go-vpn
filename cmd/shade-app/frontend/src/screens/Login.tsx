@@ -25,6 +25,7 @@ import {
   requestExpired,
   resendText,
   resendWaitMs,
+  sameServer,
   serverLabel,
 } from '../login'
 
@@ -44,17 +45,21 @@ export function Login({ state, roomLink }: { state: State; roomLink?: Link }) {
   // What the server said, or what is wrong with the key: it goes under the last field.
   const [error, setError] = useState('')
   const [sent, setSent] = useState<Sent | null>(null)
+  // The last server of a link the person decided about.
+  const [answeredServer, setAnsweredServer] = useState('')
   const roomServer = roomLink?.server
   const changeServer = `Trocar o servidor: ${serverLabel(server, state.default_server)}`
   const serverTip = useTip(changeServer)
+  // Anyone can write a link, and its server would get the code that opens the account.
+  const unknownServer = roomLink && ![state.server, state.default_server, answeredServer].some((s) => sameServer(s, roomLink.server))
   const keyAsked = keyFor !== '' && email.trim() === keyFor
   // Counts the asks, so an answer that comes after the person went back is dropped.
   const asks = useRef(0)
 
   // The account of a waiting room is on that room's server.
   useEffect(() => {
-    if (roomServer) setServer(roomServer)
-  }, [roomServer])
+    if (roomServer && sameServer(roomServer, state.default_server)) setServer(roomServer)
+  }, [roomServer, state.default_server])
 
   async function send(form: LoginForm): Promise<boolean> {
     const askedAt = Date.now()
@@ -119,13 +124,40 @@ export function Login({ state, roomLink }: { state: State; roomLink?: Link }) {
     )
   }
 
+  if (unknownServer) {
+    return (
+      <Centered steady className="max-w-[380px] gap-5 text-center">
+        <EclipseSign />
+        <div className="flex flex-col items-center gap-1.5" role="alert">
+          <h1 className="text-[26px] leading-8 font-semibold tracking-[-0.03em]">Link de outro servidor</h1>
+          <p className="text-pretty wrap-anywhere text-muted-foreground">
+            A sala <span className="font-mono text-foreground">{showCode(roomLink.code)}</span> fica em{' '}
+            <b className="font-semibold text-foreground">{roomLink.server_host}</b>, que não é o servidor do Shade. Quem cuida dele
+            recebe o seu e-mail e o código de entrada: só continue se você confia nessa pessoa.
+          </p>
+        </div>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button autoFocus onClick={() => setAnsweredServer(roomLink.server)}>
+            Não usar esse servidor
+          </Button>
+          <Button variant="outline" onClick={() => {
+              setAnsweredServer(roomLink.server)
+              setServer(roomLink.server)
+            }}>
+            Confio, continuar
+          </Button>
+        </div>
+      </Centered>
+    )
+  }
+
   return (
     <Centered steady className="max-w-[340px] gap-5">
       <EclipseSign />
       <div className="flex flex-col items-center gap-1.5 text-center">
         <h1 className="text-[26px] leading-8 font-semibold tracking-[-0.03em]">{keyAsked ? 'Criar sua conta' : 'Entrar no Shade'}</h1>
         <p className="min-h-10 text-balance text-muted-foreground" aria-live="polite">
-          {loginIntro({ keyAsked, v1: state.saved_connection_token, room: roomLink && showCode(roomLink.code) })}
+          {loginIntro({ keyAsked, v1: state.saved_connection_token, room: roomLink && sameServer(roomLink.server, server) ? showCode(roomLink.code) : undefined })}
         </p>
       </div>
       <form onSubmit={submit} noValidate className="flex w-full flex-col gap-1.5">

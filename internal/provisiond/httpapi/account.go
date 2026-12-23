@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"log"
 	"maps"
 	"net"
@@ -155,7 +154,7 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := s.now()
-	if !s.loginsByAddress.take(s.visitorAddr(r), now) || !s.loginsByEmail.take(email, now) {
+	if !s.loginsByAddress.take(s.visitorNetwork(r), now) || !s.loginsByEmail.take(email, now) {
 		http.Error(w, "muitos pedidos de entrada; espere alguns minutos", http.StatusTooManyRequests)
 		return
 	}
@@ -217,7 +216,7 @@ func (s *server) handleCode(w http.ResponseWriter, r *http.Request) {
 	if !decodeRequest(w, r, &p) {
 		return
 	}
-	addr, now := s.visitorAddr(r), s.now()
+	addr, now := s.visitorNetwork(r), s.now()
 	if s.wrongCodesByAddress.blocked(addr, now) {
 		http.Error(w, "códigos errados demais; espere alguns minutos", http.StatusTooManyRequests)
 		return
@@ -290,7 +289,7 @@ func (s *server) handleLink(w http.ResponseWriter, r *http.Request) {
 	}
 	info, err := s.accounts.Link(r.Context(), p.Token)
 	if errors.Is(err, account.ErrRequestGone) {
-		s.guesses.loginLinks.fail(s.visitorAddr(r), s.now())
+		s.guesses.loginLinks.fail(s.visitorNetwork(r), s.now())
 	}
 	if s.requestFailed(w, err) {
 		return
@@ -311,7 +310,7 @@ func (s *server) handleConfirm(w http.ResponseWriter, r *http.Request) {
 	}
 	err := s.accounts.Confirm(r.Context(), p.Token)
 	if errors.Is(err, account.ErrRequestGone) {
-		s.guesses.loginLinks.fail(s.visitorAddr(r), s.now())
+		s.guesses.loginLinks.fail(s.visitorNetwork(r), s.now())
 	}
 	if s.requestFailed(w, err) {
 		return
@@ -321,7 +320,7 @@ func (s *server) handleConfirm(w http.ResponseWriter, r *http.Request) {
 
 // allowLinkAttempt answers 429 to an address that sent too many unknown link tokens.
 func (s *server) allowLinkAttempt(w http.ResponseWriter, r *http.Request) bool {
-	if s.guesses.loginLinks.blocked(s.visitorAddr(r), s.now()) {
+	if s.guesses.loginLinks.blocked(s.visitorNetwork(r), s.now()) {
 		http.Error(w, "tentativas demais com um link inválido; tente de novo em um minuto", http.StatusTooManyRequests)
 		return false
 	}
@@ -377,10 +376,11 @@ func (s *server) handleUpdateAccount(w http.ResponseWriter, r *http.Request) {
 	ctx := context.WithoutCancel(r.Context())
 	s.nicknames.Lock()
 	defer s.nicknames.Unlock()
-	if s.rooms != nil {
-		if s.nicknameFailed(w, s.rooms.CheckNickname(ctx, a.ID, nickname)) || s.nicknameFailed(w, s.rooms.Rename(ctx, a.ID, nickname)) {
-			return
-		}
+	if s.nicknameFailed(w, s.accounts.CheckNickname(ctx, a.ID, nickname)) {
+		return
+	}
+	if s.rooms != nil && s.nicknameFailed(w, s.rooms.Rename(ctx, a.ID, nickname)) {
+		return
 	}
 	a, err := s.accounts.SetNickname(ctx, a, nickname)
 	if s.nicknameFailed(w, err) {
@@ -391,14 +391,13 @@ func (s *server) handleUpdateAccount(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) nicknameFailed(w http.ResponseWriter, err error) bool {
-	var taken *rooms.NameTakenError
 	switch {
 	case err == nil:
 		return false
 	case errors.Is(err, account.ErrInvalidNickname):
 		http.Error(w, invalidNicknameMessage, http.StatusBadRequest)
-	case errors.As(err, &taken):
-		http.Error(w, fmt.Sprintf("o endereço %s já é de outra pessoa na sala %s; escolha outro apelido", taken.Name, taken.Room), http.StatusConflict)
+	case errors.Is(err, account.ErrNicknameTaken):
+		http.Error(w, "outra pessoa já usa esse apelido ou um igual no endereço; escolha outro", http.StatusConflict)
 	default:
 		log.Printf("changing a nickname: %v", err)
 		http.Error(w, "não consegui salvar o apelido agora; tente de novo em instantes", http.StatusServiceUnavailable)
@@ -410,7 +409,7 @@ func (s *server) nicknameFailed(w http.ResponseWriter, err error) bool {
 // in the request's context.
 func (s *server) requireSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		addr := s.visitorAddr(r)
+		addr := s.visitorNetwork(r)
 		if s.guesses.accountSessions.blocked(addr, s.now()) {
 			http.Error(w, "tentativas demais com uma sessão inválida; tente de novo em um minuto", http.StatusTooManyRequests)
 			return

@@ -28,7 +28,7 @@ func TestANewNicknameMovesTheRoomName(t *testing.T) {
 	pcB.waitName(t, "nina.shade", address)
 
 	refused := nina.next(t, "rename", "Ótto")
-	if code := refused.exitCode(t); code == 0 || !strings.Contains(refused.out.String(), "otto.shade já é de outra pessoa na sala Jogo") {
+	if code := refused.exitCode(t); code == 0 || !strings.Contains(refused.out.String(), "outra pessoa já usa esse apelido") {
 		t.Fatalf("taking a room-mate's name exited %d:\n%s", code, refused.out.String())
 	}
 

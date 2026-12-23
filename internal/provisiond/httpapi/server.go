@@ -340,7 +340,7 @@ func (s *server) legacyPassed() bool {
 // identifyInvite resolves token to its invite. When it can't, it answers 401 with refusal,
 // 503 when the database couldn't answer, or 429 to an address refused too often.
 func (s *server) identifyInvite(w http.ResponseWriter, r *http.Request, token, refusal string) (invite auth.Invite, ok bool) {
-	addr := s.visitorAddr(r)
+	addr := s.visitorNetwork(r)
 	if s.guesses.connectionTokens.blocked(addr, s.now()) {
 		http.Error(w, "tentativas demais com um token inválido; tente de novo em um minuto", http.StatusTooManyRequests)
 		return auth.Invite{}, false

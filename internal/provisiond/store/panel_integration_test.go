@@ -73,7 +73,7 @@ func TestPanelDataWithDatabase(t *testing.T) {
 	})
 
 	t.Run("invite labels", func(t *testing.T) {
-		labels, err := m.InviteLabels(ctx, 200)
+		labels, err := m.InviteLabels(ctx, []string{older.Hex(), newer.Hex()})
 		if err != nil {
 			t.Fatal(err)
 		}

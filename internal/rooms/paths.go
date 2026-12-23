@@ -233,7 +233,10 @@ func (m *path) listen(heard map[netip.Addr]Heard, now time.Time) {
 	var h Heard
 	for _, a := range m.Addresses {
 		one := heard[a]
-		h.Answered = max(h.Answered, one.Answered)
+		// An answer to a probe not sent yet proves nothing.
+		if one.Answered <= m.lastProbe {
+			h.Answered = max(h.Answered, one.Answered)
+		}
 		h.Asked += one.Asked
 		h.Received += one.Received
 		h.Sent += one.Sent
@@ -273,8 +276,15 @@ func (m *path) tellV1(last Handshake, now time.Time) bool {
 	return m.v1
 }
 
+// maxHandshakes is more bytes of them than fit between two Updates. Without it any large multiple
+// of 4 would pass, and WireGuard's counts all are.
+const maxHandshakes = 8 * 148
+
 // onlyHandshakes says whether some handshakes, of 148 bytes and answers of 92, add up to n.
 func onlyHandshakes(n uint64) bool {
+	if n > maxHandshakes {
+		return false
+	}
 	for ; ; n -= 148 {
 		if n%92 == 0 {
 			return true

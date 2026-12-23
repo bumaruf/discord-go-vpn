@@ -124,6 +124,7 @@ function Create({ state, onEntered, onClose }: Dialog) {
         <Limits value={max} onChange={setMax} offerServerDefault />
         <span className="text-xs leading-4 text-faint">Padrão é o que o servidor definir. Dá para mudar depois.</span>
       </div>
+      <AddressNotice />
       <Failure>{error}</Failure>
     </Modal>
   )
@@ -256,7 +257,18 @@ function Join({ rooms, link, onEntered, onClose }: Dialog & { link?: Link; rooms
       <div id={statusId} aria-live="polite" className="flex h-[58px] flex-col justify-center">
         <Status status={status} error={error} onRetry={lookAgain} />
       </div>
+      <AddressNotice />
     </Modal>
+  )
+}
+
+/** A direct connection gives each PC the other's address. */
+function AddressNotice() {
+  return (
+    <p className="flex items-start gap-2 text-xs leading-4 text-faint">
+      <Info aria-hidden className="size-4 flex-none" />
+      Quem está na sala recebe o IP da sua internet, para os PCs se conectarem direto. Entre só com quem você confia.
+    </p>
   )
 }
 

@@ -33,6 +33,45 @@ func TestWrongRoomCodesLeaveTheTunnelAlone(t *testing.T) {
 	}
 }
 
+// A new address is cheap, an account isn't: the guesses count against both.
+func TestRoomCodeGuessesFollowTheAccount(t *testing.T) {
+	as := newAccountServer(t)
+	as.withRooms()
+	as.store.AddAccount(account.Account{Email: "bia@exemplo.com"})
+	token := as.sessionFor(t, "bia@exemplo.com")
+	guess := func(i int) int {
+		req := as.authed(t, http.MethodPost, "/v2/rooms/join", token, joinRoomRequest{Code: fmt.Sprintf("WRONG%d", i)})
+		req.RemoteAddr = fmt.Sprintf("203.0.113.%d:4000", i+1)
+		return as.serve(req).Code
+	}
+	for i := range maxFailures {
+		if code := guess(i); code != http.StatusNotFound {
+			t.Fatalf("guess %d = %d, want 404", i, code)
+		}
+	}
+	if code := guess(maxFailures); code != http.StatusTooManyRequests {
+		t.Errorf("a guess from yet another address = %d, want 429", code)
+	}
+}
+
+func TestAnIPv6VisitorIsItsNetwork(t *testing.T) {
+	as := newAccountServer(t)
+	unlock := func(addr string) int {
+		req := postRequest(t, "/v2/auth/link", linkRequest{Token: "unknown"})
+		req.RemoteAddr = "[" + addr + "]:4000"
+		return as.serve(req).Code
+	}
+	for i := range maxFailures {
+		unlock(fmt.Sprintf("2001:db8:0:1::%x", i+1))
+	}
+	if code := unlock("2001:db8:0:1:ffff::1"); code != http.StatusTooManyRequests {
+		t.Errorf("another address of the same /64 = %d, want 429", code)
+	}
+	if code := unlock("2001:db8:0:2::1"); code == http.StatusTooManyRequests {
+		t.Error("another network was blocked")
+	}
+}
+
 type visitorFixture struct {
 	Secret, Addr, Signature string
 	Exp                     int64

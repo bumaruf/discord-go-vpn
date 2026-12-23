@@ -14,7 +14,8 @@ import (
 type PanelData interface {
 	// ListInvites returns the newest invites first, each with its device count.
 	ListInvites(ctx context.Context, limit int) ([]InviteSummary, error)
-	InviteLabels(ctx context.Context, limit int) (map[string]string, error)
+	// InviteLabels returns the labels of these invites, by id.
+	InviteLabels(ctx context.Context, ids []string) (map[string]string, error)
 	// ListDevices returns the most recently seen devices first.
 	ListDevices(ctx context.Context, limit int) ([]DeviceSummary, error)
 	// UsageByDay sums the daily usage from day from on, oldest day first: of every device, or of
@@ -167,12 +168,18 @@ func (m *Mongo) countDevicesByInvite(ctx context.Context, ids []bson.ObjectID) (
 	return counts, nil
 }
 
-func (m *Mongo) InviteLabels(ctx context.Context, limit int) (map[string]string, error) {
+func (m *Mongo) InviteLabels(ctx context.Context, ids []string) (map[string]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, panelReadTimeout)
 	defer cancel()
 
-	cursor, err := m.db.Collection(invitesCollection).Find(ctx, bson.M{},
-		options.Find().SetProjection(bson.M{fieldLabel: 1}).SetLimit(int64(limit)))
+	oids := make([]bson.ObjectID, 0, len(ids))
+	for _, id := range ids {
+		if oid, err := bson.ObjectIDFromHex(id); err == nil {
+			oids = append(oids, oid)
+		}
+	}
+	cursor, err := m.db.Collection(invitesCollection).Find(ctx, bson.M{"_id": bson.M{"$in": oids}},
+		options.Find().SetProjection(bson.M{fieldLabel: 1}))
 	if err != nil {
 		return nil, err
 	}

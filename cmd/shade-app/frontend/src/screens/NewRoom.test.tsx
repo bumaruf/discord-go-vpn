@@ -79,6 +79,7 @@ it.each([
   expect(title()).toBe(name)
   expect(dialog()!.contains(document.activeElement)).toBe(true)
   expect(document.activeElement?.tagName).toBe('INPUT')
+  expect(dialog()!.textContent).toContain('Quem está na sala recebe o IP da sua internet')
 })
 
 it('shows the room before joining it, and opens it after', async () => {
@@ -216,6 +217,7 @@ it('explains a link from another server and offers to sign out, onto that server
   )
   await click('Sair da conta')
   expect(logout).toHaveBeenCalled()
+  await click('Confio, continuar')
   expect(document.body.textContent).toContain('servidor: outro.exemplo.net')
   await send('state', { ...signedIn, server: foreign.server, server_host: foreign.server_host })
   expect(title()).toBe('Entrar com código')

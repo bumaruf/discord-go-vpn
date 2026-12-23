@@ -604,3 +604,17 @@ func peerOf(c rooms.Config, key string) (rooms.Peer, bool) {
 	}
 	return rooms.Peer{}, false
 }
+
+func TestAMembersEndpointInARoomIsNeverTried(t *testing.T) {
+	all := func(netip.Addr) bool { return true }
+	m := member(apiclient.Peer{
+		PubKey: "k", Addresses: []string{"10.20.7.3"}, Endpoint: "203.0.113.9:4000",
+		LANEndpoints: []string{"10.20.7.3:4000", "192.168.0.9:4000"},
+	}, all)
+	if want := []string{"192.168.0.9:4000", "203.0.113.9:4000"}; !slices.Equal(m.Endpoints, want) || !slices.Equal(m.LANEndpoints, want[:1]) {
+		t.Errorf("endpoints %v, LAN %v; want %v", m.Endpoints, m.LANEndpoints, want)
+	}
+	if m := member(apiclient.Peer{PubKey: "k", Addresses: []string{"10.20.7.3"}, Endpoint: "10.20.7.3:4000"}, all); m.Endpoints != nil {
+		t.Errorf("endpoints = %v, want none", m.Endpoints)
+	}
+}

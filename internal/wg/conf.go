@@ -12,8 +12,10 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // DefaultMTU is WireGuard's: 1420 fits a 1500-byte Ethernet frame after the
@@ -104,7 +106,7 @@ func Parse(r io.Reader) (*Config, error) {
 		return nil, err
 	}
 
-	if err := cfg.validate(); err != nil {
+	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
 	if len(cfg.DNS) == 0 {
@@ -161,7 +163,9 @@ func (c *Config) set(section, key, value string) error {
 	return nil
 }
 
-func (c *Config) validate() error {
+// Validate refuses what can't work and what could add lines to the text Conf writes, since part of
+// a config comes from a server.
+func (c *Config) Validate() error {
 	switch {
 	case c.PrivateKey == "":
 		return errors.New("falta PrivateKey na seção [Interface]")
@@ -184,8 +188,19 @@ func (c *Config) validate() error {
 			return fmt.Errorf("campo PresharedKey inválido: %w", err)
 		}
 	}
+	if host, _, err := net.SplitHostPort(c.Peer.Endpoint); err != nil || host == "" || strings.ContainsFunc(c.Peer.Endpoint, notInALine) {
+		return fmt.Errorf("campo Endpoint inválido: %q", c.Peer.Endpoint)
+	}
+	for _, a := range slices.Concat(c.Addresses, c.DNS) {
+		// A zone is free text.
+		if strings.ContainsFunc(a.Zone(), notInALine) {
+			return fmt.Errorf("endereço inválido: %q", a)
+		}
+	}
 	return nil
 }
+
+func notInALine(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }
 
 // UAPI builds the wireguard-go device config, where keys are hex. It resolves
 // the Endpoint outside the tunnel: resolving the tunnel's own server through
@@ -290,7 +305,8 @@ func splitList(value string) []string {
 // never completes into an error that says why.
 func decodeKey(value string) ([]byte, error) {
 	raw, err := base64.StdEncoding.DecodeString(value)
-	if err != nil {
+	// The decoder skips line breaks.
+	if err != nil || strings.ContainsFunc(value, notInALine) {
 		return nil, fmt.Errorf("não é base64 válido")
 	}
 	if len(raw) != 32 {
