@@ -202,7 +202,7 @@ func buildConfig(priv, serverPub, address, dns, endpoint string) (*wg.Config, er
 		resolver = wg.DefaultDNS
 	}
 
-	return &wg.Config{
+	cfg := &wg.Config{
 		PrivateKey: priv,
 		Addresses:  []netip.Addr{prefix.Addr()},
 		DNS:        []netip.Addr{resolver},
@@ -213,7 +213,11 @@ func buildConfig(priv, serverPub, address, dns, endpoint string) (*wg.Config, er
 			AllowedIPs: wg.DefaultAllowedIPs(),
 			Keepalive:  keepaliveSeconds,
 		},
-	}, nil
+	}
+	if err := cfg.Validate(); err != nil {
+		return nil, fmt.Errorf("o servidor mandou um acesso inválido: %w", err)
+	}
+	return cfg, nil
 }
 
 func (c *Client) leaseID(id string) map[string]string {

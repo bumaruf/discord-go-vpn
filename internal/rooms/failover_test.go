@@ -127,8 +127,13 @@ func newRoomMate(t *testing.T, addr string, port int, bind conn.Bind) *roomMate 
 	if err := dev.Up(); err != nil {
 		t.Fatal(err)
 	}
-	m.dev = &Device{hooks: hooks, dev: dev}
+	// With its address applied already, Apply asks nothing of the system.
+	m.dev = &Device{hooks: hooks, dev: dev, applied: Config{Addresses: m.addresses()}}
 	return m
+}
+
+func (m *roomMate) addresses() []netip.Prefix {
+	return []netip.Prefix{netip.PrefixFrom(m.self, roomBits)}
 }
 
 func freePort(t *testing.T) int {
@@ -156,7 +161,7 @@ func (m *roomMate) configure(t *testing.T, direct bool) {
 	t.Helper()
 	peers := append([]Peer{m.relay}, m.paths.Peers()...)
 	peers[1].Direct = direct
-	if err := m.dev.Apply(Config{PrivateKey: m.priv, Peers: peers}); err != nil {
+	if err := m.dev.Apply(Config{PrivateKey: m.priv, Addresses: m.addresses(), Peers: peers}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -179,7 +184,7 @@ func (m *roomMate) supervise(t *testing.T) {
 			m.mu.Lock()
 			if m.paths.Update(m.dev.Handshakes(), m.dev.Heard(), time.Now()) {
 				peers := append([]Peer{m.relay}, m.paths.Peers()...)
-				if err := m.dev.Apply(Config{PrivateKey: m.priv, Peers: peers}); err != nil {
+				if err := m.dev.Apply(Config{PrivateKey: m.priv, Addresses: m.addresses(), Peers: peers}); err != nil {
 					t.Error(err)
 				}
 			}
@@ -262,7 +267,7 @@ func TestAV1ClientIsStillReached(t *testing.T) {
 	r := newRoom(t)
 	old := r.b.paths.Peers()[0]
 	old.AllowedIPs, old.Members = []netip.Prefix{netip.PrefixFrom(r.a.self, 32)}, nil
-	if err := r.b.dev.Apply(Config{PrivateKey: r.b.priv, Peers: []Peer{r.b.relay, old}}); err != nil {
+	if err := r.b.dev.Apply(Config{PrivateKey: r.b.priv, Addresses: r.b.addresses(), Peers: []Peer{r.b.relay, old}}); err != nil {
 		t.Fatal(err)
 	}
 	r.a.supervise(t)
@@ -386,5 +391,16 @@ func TestADeadDirectPathCostsAFewSeconds(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestTheHookDropsTheTunnelsOwnDatagrams(t *testing.T) {
+	h := newHookedTUN(tuntest.NewChannelTUN().TUN())
+	defer h.Close()
+	h.direct.port = 51900
+	mine := buildUDP(netip.AddrPortFrom(rafaAddr, 51900), netip.AddrPortFrom(biaAddr, 4000), []byte("x"))
+	h.sizes[0] = copy(h.bufs[0], mine)
+	if kept := h.takeArrived(1, [][]byte{make([]byte, maxPacket)}, make([]int, 1), 0); kept != 0 {
+		t.Error("the tunnel's own datagram went into the tunnel")
 	}
 }

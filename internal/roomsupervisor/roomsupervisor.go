@@ -590,8 +590,10 @@ func turnedOn(list []apiclient.Room, switchedOff []string) func(netip.Addr) bool
 // member turns one of the server's peers into a direct-path candidate, with its addresses in
 // the rooms turned on: LAN endpoints first, which work behind the same router, then the public one.
 func member(p apiclient.Peer, on func(netip.Addr) bool) rooms.Member {
-	m := rooms.Member{PublicKey: p.PubKey, LANEndpoints: p.LANEndpoints, Endpoints: append(slices.Clone(p.LANEndpoints), p.Endpoint)}
-	if p.Endpoint == "" {
+	// The member writes its LAN endpoints; one in a room would send the tunnel through itself.
+	lan := slices.DeleteFunc(slices.Clone(p.LANEndpoints), inARoom)
+	m := rooms.Member{PublicKey: p.PubKey, LANEndpoints: lan, Endpoints: append(slices.Clone(lan), p.Endpoint)}
+	if p.Endpoint == "" || inARoom(p.Endpoint) {
 		// Without a public address the member has no direct path turned on.
 		m.Endpoints = nil
 	}
@@ -601,6 +603,11 @@ func member(p apiclient.Peer, on func(netip.Addr) bool) rooms.Member {
 		}
 	}
 	return m
+}
+
+func inARoom(endpoint string) bool {
+	a, err := netip.ParseAddrPort(endpoint)
+	return err == nil && rooms.IsRoomAddress(a.Addr())
 }
 
 // ownAddressFor is this device's address in the room of a member's address. It has none in a room
@@ -633,7 +640,7 @@ func directory(list []apiclient.Room, addresses []netip.Prefix) rooms.Directory 
 		}
 		r := rooms.DirectoryRoom{Network: network, Self: self}
 		for _, m := range room.Members {
-			if a, err := netip.ParseAddr(m.Address); err == nil {
+			if a, err := netip.ParseAddr(m.Address); err == nil && network.Contains(a) {
 				r.Members = append(r.Members, rooms.DirectoryMember{Nickname: m.Nickname, Address: a, NameTaken: m.NameTaken})
 			}
 		}

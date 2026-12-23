@@ -72,6 +72,10 @@ type Service struct {
 	sup     *supervisor.Supervisor
 	restart *update.Installed
 
+	// changingRooms lets one request at a time end a room interface and start another, or two
+	// clients at once would leave one running that nobody can stop. It is taken before mu.
+	changingRooms sync.Mutex
+
 	rooms       *roomsRun
 	roomsStatus *control.RoomsStatus
 

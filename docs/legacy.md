@@ -20,13 +20,14 @@ recusa um "Go VPN" novo fora desses pontos.
 Não mudam de nome: o módulo Go, a imagem no ghcr, o Worker, as
 coleções do Mongo, o `applicationId` do Android, o prefixo `dgv1_`, os domínios
 e os nomes internos que ninguém lê (variáveis `VPN_*`, arquivos de trava, a
-classe da janela e da bandeja, o namespace e o túnel do Discord, o arquivo
-temporário `govpn.conf` e o `ProgramName` do registro do app no Windows).
+classe da janela e da bandeja, o namespace e o túnel do Discord e o
+`ProgramName` do registro do app no Windows).
 
 | Antigo | Novo | Onde o antigo continua valendo |
 |---|---|---|
 | pasta de configuração `govpn` (token, sessão, ajustes do app) | `shade` | `appdir.Path` move para `shade` a pasta antiga mais nova que achar (`govpn`, depois `discord-go-vpn`) na primeira leitura; se não consegue mover, segue lendo a antiga. O `install.sh` ainda grava o token em `/var/lib/govpn/govpn` (o binário da release atual só lê ali) e não mexe nele se já existe `/var/lib/govpn/shade/token`. |
 | link do app `govpn://` | `shade://` | Os apps abrem os dois esquemas, registrados no Windows pela instalação (e, para cada pessoa, pelo próprio app ao abrir) e no Linux pela entrada de menu do `install.sh`. O painel e os e-mails continuam gerando `govpn://`, o único que os apps anteriores ao Shade conhecem, até a limpeza do legado. |
+| arquivo temporário `govpn.conf` (Windows) | `shade-<aleatório>.conf` | Nada lê o antigo; o serviço só apaga o que uma versão anterior deixou. |
 | socket `/run/govpn/control.sock` | `/run/shade/control.sock` | `control.Dial` tenta o novo e depois os antigos. O serviço escuta em cada pasta que a unidade lista em `RuntimeDirectory`, e a `shade.service` lista `shade govpn`. |
 | unidade `govpn.service`, `/opt/govpn`, `/var/lib/govpn` | `shade.service`, `/opt/shade`, `/var/lib/shade` | O serviço de uma release instalado como `govpn` (ou `discord-go-vpn`), ao subir ocioso (no boot, não no relançamento de um update), grava a instalação nova ao lado e chama `shade system handoff` por `systemd-run`. O handoff para o serviço antigo, copia de novo o estado, sobe o novo e só remove o antigo quando o novo responde no socket. Se falhar, ele desfaz o novo, grava a versão em `shade-migration-failed` na pasta de estado antiga (para não tentar de novo nessa versão) e volta o antigo. Rodar o `install.sh` de novo faz o mesmo handoff. `/opt/govpn/govpn` fica como link para o `/opt/shade/shade`; o `/opt/govpn/govpn-app` sai, porque a janela vem no próprio `shade`. |
 | comando `/usr/local/bin/govpn` | `/usr/local/bin/shade` | Fica como link para `/opt/shade/shade`, como o `discord-go-vpn`. |
