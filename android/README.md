@@ -152,6 +152,8 @@ android/app/src/main/java/io/github/bumaruf/discordgovpn/
   MainActivity.kt   pede as permissões e liga a tela ao serviço
   TunnelService.kt  a VpnService: cria a interface, roda a sessão Go, mostra a notificação
   TunnelTile.kt     o bloco rápido
+  ConnectActivity.kt
+                    abre a tela já conectando, a pedido do bloco rápido
   Tunnel.kt         o estado que a tela, o bloco e a notificação leem
   Profiles.kt       o .conf importado e o nome do aparelho
   ui/               tema (os tokens do painel), componentes e telas

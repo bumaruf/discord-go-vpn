@@ -41,6 +41,14 @@
             </intent-filter>
         </activity>
 
+        <!-- For the tile. The empty affinity keeps it in a task of its own. -->
+        <activity
+            android:name=".ConnectActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <!-- Foreground, so the supervisor keeps retrying while no interface is up. -->
         <service
             android:name=".TunnelService"
