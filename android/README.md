@@ -39,7 +39,10 @@ Por baixo roda o mesmo código Go do cliente desktop, empacotado com o
 
 - **Token de conexão:** o `dgv1_…` da v1, que o painel não gera mais. O app valida o
   token pedindo um acesso de verdade, guarda o token se o servidor aceitar ou
-  não responder, e apaga o token salvo se o servidor recusar.
+  não responder, e apaga o token salvo se o servidor recusar. Depois do
+  [corte da v1](../server/README.md#o-corte-da-v1) o token não conecta mais: o
+  app para, pede para entrar com a conta e guarda o token, que vale como chave
+  de acesso.
 - **Acesso temporário:** cada conexão gera um par de chaves novo e pede um
   endereço ao `provisiond`, renovado a cada 60 s e devolvido ao desconectar. No
   painel o celular aparece com o nome definido nas configurações do Android, ou

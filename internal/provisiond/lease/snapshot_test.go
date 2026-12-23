@@ -247,3 +247,50 @@ func TestSaveWritesAPrivateFileAndNoLeftovers(t *testing.T) {
 		t.Errorf("files in the directory = %d, want only leases.json", len(entries))
 	}
 }
+
+// grantAccount is grant for an account's lease.
+func (ts *testRegistry) grantAccount(t *testing.T, id, publicKey string) {
+	t.Helper()
+	l := ts.grant(t, id, publicKey)
+	l.InviteID, l.AccountID = "", "account-1"
+	ts.Grant(id, l)
+}
+
+func TestRestoreAfterTheInvitesEndedKeepsOnlyAccounts(t *testing.T) {
+	ts := newTestRegistry(t)
+	ts.grant(t, "v1", "key-v1")
+	ts.grantAccount(t, "account", "key-account")
+	path := snapshotPath(t)
+	if err := ts.Save(path); err != nil {
+		t.Fatal(err)
+	}
+
+	next := ts.restart(t)
+	next.EndInvitesAt(next.now())
+	if ids := restore(t, next, path); !slices.Equal(ids, []string{"account"}) {
+		t.Errorf("restored ids = %v, want only the account's", ids)
+	}
+	if _, ok := next.Leases()["v1"]; ok {
+		t.Error("the invite lease came back")
+	}
+	if !slices.Equal(next.wg.Removed, []string{"key-v1"}) {
+		t.Errorf("peers removed = %v, want only the invite lease's", next.wg.Removed)
+	}
+}
+
+func TestInvitesEndWithoutARestart(t *testing.T) {
+	ts := newTestRegistry(t)
+	ts.grant(t, "v1", "key-v1")
+	ts.grantAccount(t, "account", "key-account")
+
+	ts.EndInvitesAt(ts.now().Add(time.Second))
+	ts.ExpireStale()
+	if len(ts.Leases()) != 2 {
+		t.Fatalf("leases before the end = %v, want both", ts.Leases())
+	}
+	ts.EndInvitesAt(ts.now())
+	ts.ExpireStale()
+	if _, ok := ts.Leases()["account"]; !ok || len(ts.Leases()) != 1 || !slices.Equal(ts.wg.Removed, []string{"key-v1"}) {
+		t.Errorf("leases = %v, peers removed = %v; want only the account's left", ts.Leases(), ts.wg.Removed)
+	}
+}

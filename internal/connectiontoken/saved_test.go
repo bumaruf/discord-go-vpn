@@ -63,6 +63,7 @@ func TestValidateClassifiesByStatusCode(t *testing.T) {
 		{name: "accepted", status: http.StatusOK, want: Accepted},
 		{name: "unauthorized", status: http.StatusUnauthorized, want: Refused},
 		{name: "forbidden", status: http.StatusForbidden, body: "acesso negado", want: Refused},
+		{name: "tokens ended", status: http.StatusGone, want: Ended},
 		{name: "too many requests", status: http.StatusTooManyRequests, want: Unavailable},
 		{name: "server error mentioning 401", status: http.StatusBadGateway, body: "upstream answered 401", want: Unavailable},
 		{name: "unreachable", status: http.StatusOK, unreachable: true, want: Unavailable},

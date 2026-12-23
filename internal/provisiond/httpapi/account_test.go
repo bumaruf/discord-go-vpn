@@ -4,7 +4,9 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -270,14 +272,37 @@ func TestAccountLeaseNeedsSession(t *testing.T) {
 	}
 }
 
-func TestLegacyCutoff(t *testing.T) {
-	ts := newTestServer(t)
-	ts.legacyCutoff = ts.clock.now().Add(time.Hour)
-	ts.acquire(t, testPublicKey(1))
+func TestLegacyCutoffEndsTheTunnelAndKeepsTheToken(t *testing.T) {
+	as := newAccountServer(t)
+	as.legacyCutoff = as.clock.now().Add(time.Minute)
+	up := as.acquire(t, testPublicKey(1))
+	as.store.AddAccount(account.Account{Email: "ana@exemplo.com"})
+	session := as.sessionFor(t, "ana@exemplo.com")
+	byAccount := func(path string, body any) *httptest.ResponseRecorder {
+		return as.serve(as.authed(t, http.MethodPost, path, session, body))
+	}
+	accountUp := decode[acquireResponse](t, byAccount("/v2/lease", accountLeaseRequest{PubKey: testPublicKey(2)}).Body.Bytes())
+	expires := as.leases()[up.ID].ExpiresAt
 
-	ts.clock.advance(time.Hour)
-	if rec := ts.post(t, "/lease", acquireRequest{Token: testToken, PubKey: testPublicKey(2)}); rec.Code != http.StatusUnauthorized {
-		t.Errorf("/lease after the cutoff = %d, want 401", rec.Code)
+	as.clock.advance(time.Minute)
+	for path, body := range map[string]any{
+		"/lease":   acquireRequest{Token: testToken, PubKey: testPublicKey(3)},
+		"/renew":   idRequest{Token: testToken, ID: up.ID},
+		"/release": idRequest{Token: testToken, ID: up.ID},
+	} {
+		if rec := as.post(t, path, body); rec.Code != http.StatusGone || !strings.Contains(rec.Body.String(), "entre com o seu e-mail") {
+			t.Errorf("%s after the cutoff = %d %q, want 410 saying to sign in", path, rec.Code, rec.Body.String())
+		}
+	}
+	if got := as.leases()[up.ID].ExpiresAt; !got.Equal(expires) {
+		t.Errorf("the refused renewal moved the expiry from %v to %v", expires, got)
+	}
+
+	if rec := byAccount("/v2/renew", idRequest{ID: accountUp.ID}); rec.Code != http.StatusOK {
+		t.Errorf("an account's renewal after the cutoff = %d %q", rec.Code, rec.Body.String())
+	}
+	if rec := byAccount("/v2/lease", accountLeaseRequest{PubKey: testPublicKey(4)}); rec.Code != http.StatusOK {
+		t.Errorf("an account's lease after the cutoff = %d %q", rec.Code, rec.Body.String())
 	}
 }
 

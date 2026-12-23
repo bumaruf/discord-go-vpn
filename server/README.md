@@ -22,6 +22,7 @@ uma banda só seus.
 - [Migrando um servidor que já está no ar](#migrando-um-servidor-que-já-está-no-ar)
 - [Deploy contínuo](#deploy-contínuo)
 - [Liberando a v2 aos poucos](#liberando-a-v2-aos-poucos)
+- [O corte da v1](#o-corte-da-v1)
 - [Ambiente de preview](#ambiente-de-preview)
 - [Referência](#referência)
 - [Por que é assim](#por-que-é-assim)
@@ -171,11 +172,12 @@ Quem usa entra com uma conta, criada com uma **chave de acesso** que o
 [painel](#painel-perfil-panel) gera e que dá para mandar com a mensagem pronta
 (veja [Quem pode criar conta](#quem-pode-criar-conta)).
 
-O acesso da v1 era um **token de conexão** (`dgv1_…`), com o endereço de `/lease`,
-a impressão digital do certificado e um convite. O painel não cria nem revoga mais
-nenhum. O servidor ainda aceita os que existem, até o
-[`LEGACY_CUTOFF`](#variáveis-de-ambiente): no `/lease`, para a v1 e o app Android, e
-no lugar da chave de acesso, para o app criar a conta de quem vem da v1.
+O **token de conexão** (`dgv1_…`) é o acesso da v1 e de um app Android sem conta. O painel não
+cria nem revoga mais nenhum, e os que existem só ligam o túnel até o
+[corte da v1](#o-corte-da-v1). O Shade v2 de PC não aceita token: entra com uma conta, criada
+com uma **chave de acesso** que o painel gera. Quem vem da v1 não precisa de uma:
+o app acha o token que ficou no PC e o usa no lugar dela (veja
+[Quem pode criar conta](#quem-pode-criar-conta)).
 
 ### 6. Confira
 
@@ -356,9 +358,9 @@ Só três coisas criam uma conta; quem já tem a sua entra só com o e-mail:
   próprio token nomeia, com o certificado conferido, e recebe um passe que vale
   10 minutos e só para aquele e-mail. O convite não dá mais do que dava como
   token: o individual cria **uma** conta; o de grupo, tantas quanto o seu limite
-  de conexões, ou quantas forem se ele não tem limite. Revogado, vencido ou
-  depois do `LEGACY_CUTOFF`, não cria nenhuma. Criar a conta não gasta nem revoga
-  o token: os outros PCs e o app Android seguem com ele.
+  de conexões, ou quantas forem se ele não tem limite. Revogado ou vencido, não
+  cria nenhuma; o `LEGACY_CUTOFF` não muda isso. Criar a conta não gasta nem revoga
+  o token: até o [corte](#o-corte-da-v1), os outros PCs e o app Android seguem com ele.
 - **Estar no `ADMIN_EMAILS`.**
 
 ## Liberando a v2 aos poucos
@@ -419,10 +421,37 @@ Suba com `sudo systemctl enable --now wg-quick@wg1`, libere a 51822/udp
 `vps` do GitHub e rode o workflow *Deploy server*. As regras
 do `rooms-firewall.sh` só pegam o tráfego da `wg1`; a `wg0` não muda.
 
-**4. Abrindo para todos:** marque a tag `v2.0.0`. A v1 só para quando a variável
-`LEGACY_CUTOFF` tem uma data no ambiente `vps` e o *Deploy server* roda: sem ela,
-os tokens `dgv1_` continuam valendo, e o painel não tem mais como revogar um. A
-partir da data, um token também não cria mais conta.
+**4. Abrindo para todos:** siga [o corte da v1](#o-corte-da-v1).
+
+## O corte da v1
+
+A partir do `LEGACY_CUTOFF`, um token `dgv1_` não liga mais o túnel, mas ainda
+cria a conta da v2: quem vem da v1 só digita o e-mail e o código.
+
+| O quê | Depois do corte |
+|---|---|
+| `/lease`, `/renew` e `/release` com um token | `410` com o aviso para atualizar e entrar com o e-mail. Um `401` faria a v1 apagar o token salvo, que ainda serve para criar a conta |
+| `/v2/auth/pass` (o token no lugar da chave) | igual a antes: vale para um convite ativo, com o mesmo limite de tentativas |
+| Um túnel da v1 de pé | cai no deploy que liga o corte: o `provisiond` não readota o acesso e tira o peer da `wg0`. Com uma data futura, cai em até 30 s depois dela. O programa da v1 percebe na renovação seguinte, em até 60 s, tenta mais três vezes em uns 10 s e devolve o Discord à rede normal. Se o `provisiond` anterior caiu sem gravar o `leases.json`, o túnel dura até essa renovação, e o peer sai depois, na limpeza de [peers órfãos](#tempos-e-limites) |
+| Contas: túneis e salas | nada muda, também para quem entrou com a conta no app da `v1.1.3` ou da `v1.1.4` |
+
+**No dia do lançamento, nesta ordem:**
+
+1. Faça o deploy do servidor e do painel (*Actions → Deploy* na `main`, com o
+   site desmarcado) e o `LEGACY_CUTOFF` ainda vazio, para o servidor já responder `410`, e não `401`, quando o corte valer.
+2. Marque a tag `v2.0.0` e espere a release sair como a mais recente
+   (*latest*), com o `update.json`: é por ela que a v1 se atualiza ao abrir. Aí faça o
+   deploy do site: os downloads dele apontam para os arquivos dessa release.
+3. No environment `vps`, ponha em `LEGACY_CUTOFF` a data do dia (uma data já
+   passada também serve; a data sozinha é a meia-noite UTC, 21h do dia anterior
+   em Brasília) e rode *Actions → Deploy server* na `main`. A v1 cai aí.
+4. Confira: um PC com a v1, fechado e aberto, vira v2 e cria a conta só com o
+   e-mail e o código.
+5. Só então apague as releases antigas, se quiser. **Mantenha a tag `v1.1.3` no
+   git**: o `make e2e` compila a v1 a partir dela.
+
+Para voltar atrás, esvazie o `LEGACY_CUTOFF` e rode o *Deploy server*: os
+tokens continuam salvos e a v1 volta a conectar sozinha.
 
 ## Ambiente de preview
 
@@ -512,7 +541,7 @@ Só o `MONGODB_URI` é obrigatório; o [`.env.example`](.env.example) é um mode
 | `ADMIN_EMAILS` | — | e-mails, separados por vírgula, que criam conta sem chave de acesso e sempre têm papel de admin |
 | `RESEND_API_KEY` | — | envia os e-mails de login pelo [Resend](https://resend.com); sem ela, o código só aparece no log (serve para testes) |
 | `RESEND_API_URL` | API do Resend | outro endereço para a API do Resend; só os testes de ponta a ponta usam, apontando para um Resend falso |
-| `LEGACY_CUTOFF` | — | data (`AAAA-MM-DD`, meia-noite UTC) em que os tokens `dgv1_` da v1 deixam de valer; vazia, continuam valendo |
+| `LEGACY_CUTOFF` | — | data (`AAAA-MM-DD`, meia-noite UTC) ou hora RFC 3339 em que os tokens `dgv1_` da v1 deixam de ligar o túnel; eles ainda criam a conta ([o corte da v1](#o-corte-da-v1)). Vazia, continuam ligando |
 | `MAIL_FROM` | — | remetente dos e-mails, ex.: `Shade <login@seudominio.com>`; obrigatório com `RESEND_API_KEY` |
 \* `PANEL=0` **não** desliga as rotas por completo: uma rota continua ativa se
 a secret dela for definida explicitamente, e `/admin/live` depende só de
@@ -543,7 +572,7 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 
 | Método | Rota | Autenticação | O que faz |
 |---|---|---|---|
-| `POST` | `/lease` | convite (individual ou global) no corpo; recusado com `401` depois do `LEGACY_CUTOFF` | cria um acesso e registra a máquina: `{token, pubkey, label, os_user}` → endereço, chave do servidor, endpoint e `ttl_seconds` |
+| `POST` | `/lease` | convite (individual ou global) no corpo; recusado com `410` depois do `LEGACY_CUTOFF`, como em `/renew` e `/release` | cria um acesso e registra a máquina: `{token, pubkey, label, os_user}` → endereço, chave do servidor, endpoint e `ttl_seconds` |
 | `POST` | `/renew` | o mesmo token do `/lease` | renova o acesso; `410` se já expirou ou se o acesso é de outro convite |
 | `POST` | `/release` | idem | devolve o acesso na hora; `ok` sem efeito se ele não existe ou é de outro convite |
 | `GET` | `/health` | nenhuma | `200` enquanto o `wg` lê a interface, `503` quando não; não consulta o Mongo |
@@ -569,7 +598,7 @@ HTTPS na porta 51821. Pelo Caddy, as `/admin/*` (painel) e as `/v2/*` (app da v2
 | `GET` | `/admin/overview` | `Bearer VPN_PANEL_SECRET` | contas, salas, conexões de sala, caminhos diretos e o `LEGACY_CUTOFF` (`null` sem data) |
 | `POST` | `/v2/auth/login` | nenhuma | começa um login: `{email, device_name, typed_code, access_key?, nickname?}` → `request_id` e `poll_secret`; manda o e-mail com um código de 6 dígitos, que nunca vai na resposta. Um e-mail sem conta e sem chave recebe só `access_key_required`. Sem `nickname`, a conta nova fica sem apelido (`""`) até um `PATCH /v2/me`. Sem `typed_code` (os clientes da v1), o e-mail leva o botão Autorizar, a resposta traz o código de 4 dígitos que o app mostra, a chave pode vir em `invite_code` e sem conta e sem chave é `404`. `410` chave que não vale; `429` nos [limites](#tempos-e-limites) |
 | `POST` | `/v2/auth/code` | `poll_secret` no corpo | `{request_id, poll_secret, code}`: o código digitado; cria a conta no cadastro e devolve a sessão `gvs_`, como o `poll` aprovado. `422` código errado; `410` na última tentativa errada, vencido, já usado ou de um pedido com botão; `429` nos [limites](#tempos-e-limites) |
-| `POST` | `/v2/auth/pass` | o convite da v1 no corpo | `{token, email}` → `access_key`: um passe que vale como chave só para esse e-mail, por 10 min. O app chama no endereço do token (`:51821`), com o certificado conferido; `401` revogado ou depois do `LEGACY_CUTOFF` |
+| `POST` | `/v2/auth/pass` | o convite da v1 no corpo | `{token, email}` → `access_key`: um passe que vale como chave só para esse e-mail, por 10 min. O app chama no endereço do token (`:51821`), com o certificado conferido; `401` revogado; vale também depois do `LEGACY_CUTOFF` |
 | `POST` | `/v2/auth/poll` | `poll_secret` no corpo | só os clientes da v1: `pending` até o link ser confirmado; depois `approved` com o token `gvs_` da sessão, entregue uma vez só; `410` expirado ou já usado |
 | `POST` | `/v2/auth/link` | token do link no corpo | o que a página do botão Autorizar mostra (e-mail, PC, código); não muda nada |
 | `POST` | `/v2/auth/confirm` | token do link no corpo | aprova o pedido e cria a conta no cadastro |
@@ -626,7 +655,7 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 | Validade de um QR de entrada | 2 min, uma vez só |
 | Duração de um acesso | 180 s, renovado pelo cliente a cada 60 s |
 | Limpeza de acessos vencidos | a cada 30 s (um cliente morto sai em ~3,5 min) |
-| Restart | ao parar (`SIGTERM`), o `provisiond` grava os acessos em `leases.json`; o seguinte readota os que não venceram e cujo peer continua na `wg0` com o mesmo endereço, e ninguém reconecta. O tráfego dos segundos em que nenhum dos dois roda não entra no consumo |
+| Restart | ao parar (`SIGTERM`), o `provisiond` grava os acessos em `leases.json`; o seguinte readota os que não venceram e cujo peer continua na `wg0` com o mesmo endereço, e ninguém reconecta (menos os acessos de token depois do [corte da v1](#o-corte-da-v1), que caem). O tráfego dos segundos em que nenhum dos dois roda não entra no consumo |
 | Peers órfãos | um restart sem `leases.json` (queda, `kill -9`) deixa na `wg0`, sem acesso, os peers de quem está conectado: o próximo `/renew` deles recebe `410` e o cliente reconecta; o endereço antigo não vai para ninguém, e a limpeza remove o peer quando o último handshake passa de 15 min |
 | Peers órfãos na `wg1` | 3 min depois de subir, e a cada 30 s, saem os peers que nenhuma conexão de salas tem: sem isso, um peer deixado por uma queda continuaria nas salas mesmo depois de uma expulsão ou suspensão |
 | Acessos simultâneos | 50 no total (`-max`) — acima disso, `429` |
