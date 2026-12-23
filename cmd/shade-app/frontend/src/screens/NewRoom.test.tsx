@@ -79,6 +79,7 @@ it.each([
   expect(title()).toBe(name)
   expect(dialog()!.contains(document.activeElement)).toBe(true)
   expect(document.activeElement?.tagName).toBe('INPUT')
+  expect(dialog()!.textContent).toContain('Quem está na sala recebe o IP da sua internet')
 })
 
 it('shows the room before joining it, and opens it after', async () => {
