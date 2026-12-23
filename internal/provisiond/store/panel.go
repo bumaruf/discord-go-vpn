@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/bumaruf/discord-go-vpn/internal/accesskey"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
@@ -70,7 +71,9 @@ func (m *Mongo) ListInvites(ctx context.Context, limit int) ([]InviteSummary, er
 	ctx, cancel := context.WithTimeout(ctx, panelReadTimeout)
 	defer cancel()
 
-	cursor, err := m.db.Collection(invitesCollection).Find(ctx, bson.M{},
+	cursor, err := m.db.Collection(invitesCollection).Find(ctx,
+		// The signup links from before access keys have a code too, which opens nothing.
+		bson.M{fieldCode: bson.M{"$regex": "^" + accesskey.Prefix}},
 		options.Find().SetSort(bson.D{{Key: fieldCreatedAt, Value: -1}}).SetLimit(int64(limit)))
 	if err != nil {
 		return nil, err

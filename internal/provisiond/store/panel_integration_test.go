@@ -47,6 +47,8 @@ func TestPanelDataWithDatabase(t *testing.T) {
 	older, newer := bson.NewObjectID(), bson.NewObjectID()
 	mustInsert(invitesCollection,
 		bson.M{"_id": older, fieldLabel: "ana", fieldKind: InviteIndividual, fieldCode: "SHADE-AAAA-AAAA-AAAA", fieldStatus: InviteRevoked, fieldCreatedAt: day(1), fieldMaxSignups: 1, fieldSignupCount: 1},
+		// A signup link from before access keys.
+		bson.M{fieldLabel: "link", fieldKind: InviteGlobal, fieldCode: "k7qm4xa2pz", fieldStatus: InviteActive, fieldCreatedAt: day(3)},
 		bson.M{"_id": newer, fieldLabel: "Família", fieldKind: InviteGlobal, fieldCode: "SHADE-RE5T-SMNJ-H8QB", fieldStatus: InviteActive, fieldCreatedAt: day(2)},
 	)
 	owner := bson.NewObjectID()

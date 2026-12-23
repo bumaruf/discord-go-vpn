@@ -45,6 +45,10 @@ conta, precisa de uma chave de acesso.
 
 ## O que a v2.0.0 deixou
 
+No Linux, uma v1 que se atualizou para a v2.0.0 só vira `shade.service` no boot
+seguinte, e só a v2.0.0 faz essa troca. Se uma versão mais nova chegar antes desse
+boot, a janela não acha o serviço: rode o `install.sh`, como num PC com a v1.
+
 Uma instalação feita pela v2.0.0 continua funcionando e se atualizando. Sobram
 nela, sem efeito: `govpn` na `RuntimeDirectory` da unidade, os links
 `/usr/local/bin/govpn` e `/usr/local/bin/discord-go-vpn` e, no Windows, o registro dos
