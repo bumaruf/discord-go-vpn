@@ -41,7 +41,7 @@ type Device struct {
 	AccountID  string
 	Label      string
 	OSUser     string
-	AppVersion string // empty when the client sent none
+	AppVersion string
 	Origin     string
 	LastSeenAt time.Time
 }

@@ -220,7 +220,7 @@ func (s *server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 		AccountID:  accountID,
 		Label:      cleanLabel(p.Label),
 		OSUser:     cleanLabel(p.OSUser),
-		AppVersion: validAppVersion(p.AppVersion),
+		AppVersion: cleanAppVersion(p.AppVersion),
 	}
 
 	// The request's address, since the peer's endpoint only shows up after its first handshake.
@@ -306,9 +306,9 @@ func cleanLabel(raw string) string {
 	return strings.TrimSpace(b.String())
 }
 
-// validAppVersion returns raw, or empty when it can't be a version: a lease is never refused
+// cleanAppVersion returns raw, or empty when it can't be a version: a lease is never refused
 // over it.
-func validAppVersion(raw string) string {
+func cleanAppVersion(raw string) string {
 	const maxAppVersion = 32
 
 	unprintable := func(r rune) bool { return r < 0x20 || r > 0x7e }

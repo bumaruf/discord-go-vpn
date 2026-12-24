@@ -47,7 +47,7 @@ type DeviceSummary struct {
 	AccountID   string
 	Name        string
 	OSUser      string
-	AppVersion  string // empty when the last access brought none
+	AppVersion  string
 	LastIP      string
 	CreatedAt   time.Time
 	LastSeenAt  time.Time

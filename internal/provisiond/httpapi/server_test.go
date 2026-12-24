@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -449,9 +450,9 @@ func TestLeaseDeviceRegistration(t *testing.T) {
 	})
 
 	versions := []struct {
-		name string
-		body map[string]string
-		want string
+		name   string
+		fields map[string]string
+		want   string
 	}{
 		{"a release", map[string]string{"app_version": "v2.1.0-beta.1"}, "v2.1.0-beta.1"},
 		{"the longest accepted", map[string]string{"app_version": strings.Repeat("v", 32)}, strings.Repeat("v", 32)},
@@ -468,9 +469,10 @@ func TestLeaseDeviceRegistration(t *testing.T) {
 				registered = d
 				return "device"
 			}}
-			v.body["pubkey"], v.body["label"] = testPublicKey(1), "laptop"
+			body := map[string]string{"pubkey": testPublicKey(1), "label": "laptop"}
+			maps.Copy(body, v.fields)
 
-			assertStatus(t, ts.postAs(t, testToken, "/v2/lease", v.body), http.StatusOK)
+			assertStatus(t, ts.postAs(t, testToken, "/v2/lease", body), http.StatusOK)
 			if registered.AppVersion != v.want {
 				t.Errorf("registered app version %q, want %q", registered.AppVersion, v.want)
 			}
