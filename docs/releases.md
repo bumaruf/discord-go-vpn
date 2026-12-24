@@ -52,6 +52,10 @@ git tag v1.2.3 && git push origin v1.2.3
 
 O workflow recusa a tag que não for a versão do `versioninfo.json`.
 
+Uma **beta** é a mesma tag com `-beta.N`, como `v1.2.4-beta.1`, sobre o `versioninfo.json`
+da estável que ela antecede (`1.2.4`). Ela sai como *prerelease*, nunca vira a *latest* e
+só chega a quem escolheu o canal Beta ([atualização automática](updates.md)).
+
 A tag é uma versão semântica, `vMAJOR.MINOR.PATCH`, e nunca uma data: suba o
 PATCH numa correção, o MINOR numa funcionalidade nova e o MAJOR quando algo
 deixar de ser compatível. O cliente compara versões como semver e só sobe, então uma tag como
