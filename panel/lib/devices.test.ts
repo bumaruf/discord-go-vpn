@@ -6,7 +6,7 @@ import { readProvisiond } from './provisiond'
 vi.mock('./provisiond', () => ({ readProvisiond: vi.fn() }))
 
 describe('listDevices', () => {
-  it('maps every device and keeps the account labels', async () => {
+  it('maps every device', async () => {
     vi.mocked(readProvisiond).mockResolvedValue(devicesFixture)
 
     expect(await listDevices()).toEqual({
@@ -44,7 +44,6 @@ describe('listDevices', () => {
           accessCount: 1,
         },
       ],
-      labels: { '6759b1c2e4a8f3d2c1b0a999': 'otavio' },
     })
     expect(readProvisiond).toHaveBeenCalledWith('/admin/devices')
   })

@@ -2,35 +2,30 @@
 
 import { revalidatePath } from 'next/cache'
 import { resultMessage, type ActionResult } from '@/lib/action-result'
-import { recordAudit, type AuditAction } from '@/lib/audit'
+import { recordAudit } from '@/lib/audit'
 import { blockDeviceOnServer, unblockDeviceOnServer } from '@/lib/provisiond'
 import { requireAdmin } from '@/lib/require-admin'
 
 /** Lasts until `unblockDevice`: the device's leases drop and its next ones are refused. */
 export async function blockDevice(deviceId: string): Promise<ActionResult> {
-  return changeBlock('blockDevice', deviceId, blockDeviceOnServer)
+  return changeBlock(deviceId, true)
 }
 
 export async function unblockDevice(deviceId: string): Promise<ActionResult> {
-  return changeBlock('unblockDevice', deviceId, unblockDeviceOnServer)
+  return changeBlock(deviceId, false)
 }
 
-async function changeBlock(
-  action: AuditAction,
-  deviceId: string,
-  change: (deviceId: string) => Promise<ActionResult>,
-): Promise<ActionResult> {
+async function changeBlock(deviceId: string, blocked: boolean): Promise<ActionResult> {
   const admin = await requireAdmin()
   if (!admin.ok) return { ok: false, error: 'Sem permissão.' }
 
-  const result = await change(deviceId)
-
+  const result = await (blocked ? blockDeviceOnServer : unblockDeviceOnServer)(deviceId)
   await recordAudit({
     actorId: admin.user.id,
-    action,
+    action: blocked ? 'blockDevice' : 'unblockDevice',
     target: deviceId,
     ok: result.ok,
-    detail: resultMessage(result),
+    detail: result.ok && blocked ? `disconnected ${result.affected}` : resultMessage(result),
   })
 
   revalidatePath('/dashboard', 'layout')
