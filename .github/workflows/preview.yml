@@ -171,7 +171,6 @@ jobs:
         env:
           # Inlined into the browser bundle at build time, so they come from repository variables.
           NEXT_PUBLIC_SERVER_NAME: ${{ vars.NEXT_PUBLIC_SERVER_NAME }}
-          NEXT_PUBLIC_WG_PORT: ${{ vars.NEXT_PUBLIC_WG_PORT }}
       - name: Deploy Workers Preview
         id: preview
         env:
