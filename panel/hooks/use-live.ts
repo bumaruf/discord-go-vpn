@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { EMPTY_SNAPSHOT, type LiveSource, type LiveSnapshot } from '@/lib/live-snapshot'
 import { readLiveStream } from '@/lib/live-stream'
 
@@ -19,6 +19,8 @@ export interface LiveState {
   snapshot: LiveSnapshot
   history: ThroughputPoint[]
   source: LiveSource
+  /** Reconnects now instead of at the end of the backoff wait. */
+  retry: () => void
 }
 
 /**
@@ -29,6 +31,7 @@ export function useLive(initial?: LiveSnapshot): LiveState {
   const [snapshot, setSnapshot] = useState<LiveSnapshot>(initial ?? EMPTY_SNAPSHOT)
   const [source, setSource] = useState<LiveSource>('connecting')
   const history = useRef<ThroughputPoint[]>([])
+  const endWait = useRef<(() => void) | null>(null)
 
   useEffect(() => {
     // One controller ends the stream and the backoff wait on unmount.
@@ -84,7 +87,14 @@ export function useLive(initial?: LiveSnapshot): LiveState {
         if (controller.signal.aborted) return
 
         const delay = Math.min(1000 * 2 ** Math.min(failures, 4), 10_000)
-        await new Promise((r) => setTimeout(r, failures === 0 ? 250 : delay))
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, failures === 0 ? 250 : delay)
+          endWait.current = () => {
+            clearTimeout(timer)
+            resolve()
+          }
+        })
+        endWait.current = null
       }
     }
 
@@ -92,5 +102,7 @@ export function useLive(initial?: LiveSnapshot): LiveState {
     return () => controller.abort()
   }, [])
 
-  return { snapshot, history: history.current, source }
+  const retry = useCallback(() => endWait.current?.(), [])
+
+  return { snapshot, history: history.current, source, retry }
 }

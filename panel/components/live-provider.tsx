@@ -8,6 +8,7 @@ const LiveContext = createContext<LiveState>({
   snapshot: EMPTY_SNAPSHOT,
   history: [],
   source: 'connecting',
+  retry: () => {},
 })
 
 /** Mounted in the panel layout, so navigation keeps one stream and its one-minute history. */
