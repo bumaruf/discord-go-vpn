@@ -1,42 +1,40 @@
 'use server'
 
+import { revalidatePath } from 'next/cache'
+import { createAccessKey as createOnServer } from '@/lib/access-keys'
 import type { ActionResult } from '@/lib/action-result'
 import { recordAudit } from '@/lib/audit'
-import { isInviteKind } from '@/lib/invites'
+import { INVITE_KIND } from '@/lib/mongo-names'
 import { requireAdmin } from '@/lib/require-admin'
-import { createAccessKey as createOnServer } from '@/lib/access-keys'
-
-const MAX_SIGNUPS_LIMIT = 1000
-const VALIDITY_DAYS = [1, 7, 30] as const
+import {
+  expiryAfter,
+  isValidPeople,
+  MAX_LABEL_LENGTH,
+  MAX_PEOPLE,
+  UNLIMITED_PEOPLE,
+  VALIDITY_DAYS,
+} from './new-key'
 
 export async function createAccessKey(formData: FormData): Promise<ActionResult<{ key: string }>> {
   const admin = await requireAdmin()
   if (!admin.ok) return { ok: false, error: 'Sem permissão.' }
 
   const label = String(formData.get('label') ?? '').trim()
-  if (!label || label.length > 60) {
-    return { ok: false, error: 'Dê um nome à chave, de até 60 caracteres.' }
+  if (!label || label.length > MAX_LABEL_LENGTH) {
+    return { ok: false, error: `Dê um nome à chave, de até ${MAX_LABEL_LENGTH} caracteres.` }
   }
-  const kind = formData.get('kind')
-  if (!isInviteKind(kind))
-    return { ok: false, error: 'Escolha se a chave é individual ou de grupo.' }
 
-  const rawMax = String(formData.get('maxSignups') ?? '').trim()
-  const maxSignups = rawMax === '' ? null : Number(rawMax)
-  if (
-    maxSignups !== null &&
-    !(Number.isInteger(maxSignups) && maxSignups >= 1 && maxSignups <= MAX_SIGNUPS_LIMIT)
-  ) {
-    return {
-      ok: false,
-      error: `O número de pessoas vai de 1 a ${MAX_SIGNUPS_LIMIT}, ou fica vazio.`,
-    }
+  const people = String(formData.get('people') ?? '')
+  const maxSignups = people === UNLIMITED_PEOPLE ? null : Number(people)
+  if (!isValidPeople(maxSignups)) {
+    return { ok: false, error: `O número de pessoas vai de 1 a ${MAX_PEOPLE}.` }
   }
-  const days = Number(formData.get('validity'))
-  const expiresAt = (VALIDITY_DAYS as readonly number[]).includes(days)
-    ? new Date(Date.now() + days * 24 * 60 * 60 * 1000)
-    : null
 
+  const days = VALIDITY_DAYS.find((option) => String(option) === formData.get('validity'))
+  if (days === undefined) return { ok: false, error: 'Escolha a validade da chave.' }
+  const expiresAt = expiryAfter(days, Date.now())
+
+  const kind = maxSignups === 1 ? INVITE_KIND.individual : INVITE_KIND.global
   const result = await createOnServer({
     label,
     kind,
@@ -55,10 +53,6 @@ export async function createAccessKey(formData: FormData): Promise<ActionResult<
   })
   if (!result.ok) return result
 
-  // Refreshed when the dialog closes: refreshing here can unmount it, with the key on screen.
-  return {
-    ok: true,
-    message: 'Chave de acesso criada',
-    key: result.response.key,
-  }
+  revalidatePath('/dashboard', 'layout')
+  return { ok: true, message: 'Chave de acesso criada', key: result.response.key }
 }

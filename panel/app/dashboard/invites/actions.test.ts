@@ -84,6 +84,18 @@ describe('deleteInvite', () => {
     expect(recordAudit).toHaveBeenCalledWith(expect.objectContaining({ ok: false }))
   })
 
+  it('records and shows that the key was revoked but not deleted', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    deleteInviteRecord.mockRejectedValue(new Error('provisiond answered 500'))
+    const error = 'Revoguei, mas não consegui excluir. Tente de novo.'
+
+    expect(await deleteInvite('invite-1')).toEqual({ ok: false, error })
+    expect(recordAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'deleteInvite', ok: false, detail: error }),
+    )
+    expect(revalidatePath).toHaveBeenCalledWith('/dashboard', 'layout')
+  })
+
   it('reports an invite that was already gone', async () => {
     deleteInviteRecord.mockResolvedValue(false)
 
@@ -91,6 +103,9 @@ describe('deleteInvite', () => {
       ok: false,
       error: 'A chave já tinha sido excluída.',
     })
+    expect(recordAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ ok: false, detail: 'A chave já tinha sido excluída.' }),
+    )
   })
 
   it('answers "Sem permissão." to a caller who is not the admin', async () => {

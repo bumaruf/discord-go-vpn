@@ -18,6 +18,7 @@ export interface ListedDevice {
   lastSeenAt?: string
   firstSeenAt?: string
   accessCount?: number
+  appVersion?: string
   /** ISO, while the admin has the device blocked. */
   blockedAt?: string
   /** Present only while the machine holds a lease; everything live comes from it. */
@@ -61,6 +62,7 @@ export function listedDevices(devices: Device[], peers: LivePeer[]): ListedDevic
       lastSeenAt: peer?.last_handshake ?? device.lastSeenAt,
       firstSeenAt: device.firstSeenAt,
       accessCount: device.accessCount,
+      appVersion: device.appVersion,
       blockedAt: device.blockedAt,
       peer,
     }

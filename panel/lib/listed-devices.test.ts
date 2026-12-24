@@ -13,6 +13,7 @@ function device(id: string, lastSeenAt: string, extra: Partial<Device> = {}): De
     firstSeenAt: '2026-08-01T00:00:00.000Z',
     lastSeenAt,
     accessCount: 3,
+    appVersion: 'v2.0.0',
     ...extra,
   }
 }
@@ -58,6 +59,7 @@ describe('listedDevices', () => {
         lastSeenAt: '2026-09-20T12:00:00.000Z',
         firstSeenAt: '2026-08-01T00:00:00.000Z',
         accessCount: 3,
+        appVersion: 'v2.0.0',
         peer: peers[0],
       },
     ])

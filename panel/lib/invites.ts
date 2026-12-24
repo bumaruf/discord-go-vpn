@@ -29,10 +29,11 @@ export interface Invite {
   code: string
   maxSignups: number | null
   signupCount: number
+  createdAt: Date
   expiresAt: Date | null
 }
 
-export function isInviteKind(value: unknown): value is InviteKind {
+function isInviteKind(value: unknown): value is InviteKind {
   return Object.values(INVITE_KIND).includes(value as InviteKind)
 }
 
@@ -47,6 +48,7 @@ export async function listRecentInvites(): Promise<Invite[]> {
     code: invite.code,
     maxSignups: invite.max_signups,
     signupCount: invite.signup_count,
+    createdAt: new Date(invite.created_at),
     expiresAt: invite.expires_at ? new Date(invite.expires_at) : null,
   }))
 }

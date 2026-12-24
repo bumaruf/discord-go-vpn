@@ -63,27 +63,27 @@ export async function deleteInvite(inviteId: string): Promise<ActionResult> {
     return { ok: false, error: revoked.error }
   }
 
-  let deleted: boolean
-  try {
-    deleted = await deleteInviteRecord(inviteId)
-  } catch (error) {
-    console.error('failed to delete invite', error)
-    return {
-      ok: false,
-      error: 'Revoguei, mas não consegui excluir. Tente de novo.',
-    }
-  }
-
+  const result = await deleteRevoked(inviteId)
   await recordAudit({
     actorId: admin.user.id,
     action: 'deleteInvite',
     target: inviteId,
-    ok: deleted,
-    detail: deleted ? resultMessage(revoked) : 'invite not found',
+    ok: result.ok,
+    detail: resultMessage(result),
   })
 
   revalidatePath('/dashboard', 'layout')
+  return result
+}
 
-  if (!deleted) return { ok: false, error: 'A chave já tinha sido excluída.' }
-  return { ok: true, message: 'Chave excluída' }
+async function deleteRevoked(inviteId: string): Promise<ActionResult> {
+  try {
+    const deleted = await deleteInviteRecord(inviteId)
+    return deleted
+      ? { ok: true, message: 'Chave excluída' }
+      : { ok: false, error: 'A chave já tinha sido excluída.' }
+  } catch (error) {
+    console.error('failed to delete invite', error)
+    return { ok: false, error: 'Revoguei, mas não consegui excluir. Tente de novo.' }
+  }
 }
