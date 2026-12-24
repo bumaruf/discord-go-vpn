@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useEffect, useEffectEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 
 /** Asks where the action is, saying what it takes down. The buttons wrap below in a narrow place. */
@@ -19,17 +19,24 @@ export function InlineConfirm({
   onConfirm: () => void
   onCancel: () => void
 }) {
+  const cancel = useEffectEvent(onCancel)
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      event.stopPropagation()
+      cancel()
+    }
+    // On the window, which hears the key before the document, where the drawer around it listens
+    // to close itself.
+    window.addEventListener('keydown', onKeyDown, { capture: true })
+    return () => window.removeEventListener('keydown', onKeyDown, { capture: true })
+  }, [])
+
   return (
     <div
       role="alertdialog"
       aria-label={title}
       className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border border-danger-line bg-destructive/6 py-3 pr-3 pl-4"
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape') return
-        // Otherwise it would also close the drawer around it.
-        event.stopPropagation()
-        onCancel()
-      }}
     >
       <div className="flex min-w-0 flex-[1_1_260px] flex-col gap-1">
         <p className="text-sm font-medium">{title}</p>
