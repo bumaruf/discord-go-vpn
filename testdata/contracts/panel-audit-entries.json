@@ -1,0 +1,22 @@
+{
+  "entries": [
+    {
+      "id": "65f1a2b3c4d5e6f7a8b9c0f2",
+      "at": "2026-09-12T12:05:00Z",
+      "actor_id": "65f1a2b3c4d5e6f7a8b9c0a1",
+      "action": "suspend_account",
+      "target": "65f1a2b3c4d5e6f7a8b9c0a2",
+      "ok": true,
+      "detail": "Conta suspensa"
+    },
+    {
+      "id": "65f1a2b3c4d5e6f7a8b9c0f1",
+      "at": "2026-09-12T12:00:00Z",
+      "actor_id": "65f1a2b3c4d5e6f7a8b9c0a1",
+      "action": "revoke_invite",
+      "target": "65f1a2b3c4d5e6f7a8b9c0d1",
+      "ok": false,
+      "detail": "O servidor respondeu 503."
+    }
+  ]
+}

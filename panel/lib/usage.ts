@@ -129,7 +129,7 @@ export async function findServerUsage(period: UsagePeriod): Promise<ServerUsage>
   }
 }
 
-/** The largest total first, without the accounts that had no traffic. */
+/** The largest total first; an account without usage in the period is absent. */
 export async function findAccountUsage(period: UsagePeriod): Promise<AccountUsage[] | null> {
   const query = new URLSearchParams({ from: firstDayOf(period) })
   try {
