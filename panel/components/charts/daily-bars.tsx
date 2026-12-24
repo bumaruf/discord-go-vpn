@@ -2,10 +2,9 @@
 
 import { Bar, BarChart, CartesianGrid, Rectangle, XAxis, YAxis, type BarShapeProps } from 'recharts'
 import { ChartContainer, ChartTooltip } from '@/components/ui/chart'
-import { TrafficPair } from '@/components/ui/traffic-pair'
 import type { UsageSummary } from '@/lib/usage'
 import { usagePeriodPhrase, type UsagePeriod } from '@/lib/usage-period'
-import { formatVolume, type Measured } from '@/lib/format'
+import { formatVolume } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { evenlySpaced, volumeAxis } from './axis'
 import { GRID, X_AXIS, yAxis } from './chart-style'
@@ -130,52 +129,6 @@ function UploadBar({ x, y, width, height, fill, payload }: BarShapeProps) {
   const gap = (payload as DayUsage).download > 0 ? SEGMENT_GAP : 0
   const visible = height > 0 ? Math.max(height - gap, 1) : 0
   return <Rectangle {...{ x, y, width, height: visible, fill }} radius={ROUNDED_TOP} />
-}
-
-export function UsageTotals({ summary }: { summary: UsageSummary }) {
-  return (
-    <span className="flex items-center gap-3 text-sm">
-      <span className="text-muted-foreground">Total</span>
-      <TrafficPair down={formatVolume(summary.totalTx)} up={formatVolume(summary.totalRx)} />
-    </span>
-  )
-}
-
-export function UsageMetrics({ summary }: { summary: UsageSummary }) {
-  const total = summary.totalRx + summary.totalTx
-  const daysWithTraffic = summary.days.filter((d) => d.rxBytes + d.txBytes > 0).length
-  const days = summary.days.length
-
-  return (
-    <dl className="grid gap-4 sm:grid-cols-3">
-      <Metric
-        label={`Total em ${days} ${days === 1 ? 'dia' : 'dias'}`}
-        measured={formatVolume(total)}
-      />
-      <Metric
-        label="Média por dia com uso"
-        measured={formatVolume(daysWithTraffic === 0 ? 0 : total / daysWithTraffic)}
-      />
-      <Metric
-        label="Dias com uso"
-        measured={{ value: String(daysWithTraffic), unit: `de ${days}` }}
-      />
-    </dl>
-  )
-}
-
-function Metric({ label, measured }: { label: string; measured: Measured }) {
-  return (
-    <div className="flex flex-col gap-1">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-2xl font-semibold tracking-tight tabular-nums">
-        {measured.value}
-        <span className="ml-1.5 text-sm font-normal tracking-normal text-muted-foreground">
-          {measured.unit}
-        </span>
-      </dd>
-    </div>
-  )
 }
 
 export function ChartNotice({ message }: { message: string }) {
