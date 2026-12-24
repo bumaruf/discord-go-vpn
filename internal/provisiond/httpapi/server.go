@@ -47,7 +47,9 @@ type server struct {
 
 	store store.Store     // nil without a database
 	data  store.PanelData // nil without a database
-	usage usageCache
+	usage usageCache[dayUsageJSON]
+
+	accountUsage usageCache[accountUsageJSON]
 
 	collector *metrics.Collector
 	hub       *live.Hub
@@ -162,7 +164,9 @@ func (s *server) routes() http.Handler {
 		"DELETE /admin/invites/{id}":          panelSecret(http.HandlerFunc(s.handleDeleteInvite)),
 		"GET /admin/devices":                  panelSecret(http.HandlerFunc(s.handleListDevices)),
 		"GET /admin/usage":                    panelSecret(http.HandlerFunc(s.handleUsage)),
+		"GET /admin/usage/accounts":           panelSecret(http.HandlerFunc(s.handleAccountUsage)),
 		"POST /admin/audit":                   panelSecret(http.HandlerFunc(s.handleAudit)),
+		"GET /admin/audit":                    panelSecret(http.HandlerFunc(s.handleListAudit)),
 	}
 	maps.Copy(panelRoutes, s.adminV2Routes(panelSecret))
 	handleGroup(mux, requirePanelSecret, panelRoutes)

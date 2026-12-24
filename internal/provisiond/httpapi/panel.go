@@ -3,10 +3,13 @@ package httpapi
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -18,6 +21,9 @@ const (
 	invitesLimit   = 100
 	devicesLimit   = 500
 	inviteLabelMax = 60
+
+	auditDefaultLimit = 100
+	auditMaxLimit     = 200
 )
 
 // usageCacheTTL matches how often the collector writes daily usage: a fresher answer can't differ.
@@ -25,7 +31,10 @@ const usageCacheTTL = 30 * time.Second
 
 const noDatabaseMessage = "sem banco: o servidor não tem dados para o painel"
 
-var isoDay = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+var (
+	isoDay       = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+	auditEntryID = regexp.MustCompile(`^[0-9a-f]{24}$`)
+)
 
 type inviteJSON struct {
 	ID        string `json:"id"`
@@ -72,6 +81,16 @@ type usageResponse struct {
 	Days []dayUsageJSON `json:"days"`
 }
 
+type accountUsageJSON struct {
+	AccountID string `json:"account_id"`
+	RxBytes   int64  `json:"rx_bytes"`
+	TxBytes   int64  `json:"tx_bytes"`
+}
+
+type accountUsageResponse struct {
+	Accounts []accountUsageJSON `json:"accounts"`
+}
+
 type auditRequest struct {
 	ActorID string `json:"actor_id"`
 	Action  string `json:"action"`
@@ -80,35 +99,49 @@ type auditRequest struct {
 	Detail  string `json:"detail"`
 }
 
-type usageCache struct {
-	mu      sync.Mutex
-	entries map[string]usageEntry
+type auditEntryJSON struct {
+	ID      string `json:"id"`
+	At      string `json:"at"`
+	ActorID string `json:"actor_id"`
+	Action  string `json:"action"`
+	Target  string `json:"target"`
+	OK      bool   `json:"ok"`
+	Detail  string `json:"detail"`
 }
 
-type usageEntry struct {
-	days    []dayUsageJSON
+type auditEntriesResponse struct {
+	Entries []auditEntryJSON `json:"entries"`
+}
+
+type usageCache[T any] struct {
+	mu      sync.Mutex
+	entries map[string]usageEntry[T]
+}
+
+type usageEntry[T any] struct {
+	rows    []T
 	expires time.Time
 }
 
-func (c *usageCache) get(key string, now time.Time) ([]dayUsageJSON, bool) {
+func (c *usageCache[T]) get(key string, now time.Time) ([]T, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e, ok := c.entries[key]
-	return e.days, ok && now.Before(e.expires)
+	return e.rows, ok && now.Before(e.expires)
 }
 
-func (c *usageCache) put(key string, days []dayUsageJSON, now time.Time) {
+func (c *usageCache[T]) put(key string, rows []T, now time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.entries == nil {
-		c.entries = make(map[string]usageEntry)
+		c.entries = make(map[string]usageEntry[T])
 	}
 	for k, e := range c.entries {
 		if !now.Before(e.expires) {
 			delete(c.entries, k)
 		}
 	}
-	c.entries[key] = usageEntry{days: days, expires: now.Add(usageCacheTTL)}
+	c.entries[key] = usageEntry[T]{rows: rows, expires: now.Add(usageCacheTTL)}
 }
 
 func (s *server) panelData(w http.ResponseWriter) (store.PanelData, bool) {
@@ -190,13 +223,22 @@ func (s *server) handleListDevices(w http.ResponseWriter, r *http.Request) {
 	respond(w, resp)
 }
 
-func (s *server) handleUsage(w http.ResponseWriter, r *http.Request) {
+// firstUsageDay answers 400 itself when the request has no valid one.
+func firstUsageDay(w http.ResponseWriter, r *http.Request) (string, bool) {
 	from := r.URL.Query().Get("from")
-	device := r.URL.Query().Get("device")
 	if !isoDay.MatchString(from) {
 		http.Error(w, "from precisa ser uma data AAAA-MM-DD", http.StatusBadRequest)
+		return "", false
+	}
+	return from, true
+}
+
+func (s *server) handleUsage(w http.ResponseWriter, r *http.Request) {
+	from, ok := firstUsageDay(w, r)
+	if !ok {
 		return
 	}
+	device := r.URL.Query().Get("device")
 	data, ok := s.panelData(w)
 	if !ok {
 		return
@@ -219,6 +261,34 @@ func (s *server) handleUsage(w http.ResponseWriter, r *http.Request) {
 	}
 	s.usage.put(key, days, s.now())
 	respond(w, usageResponse{Days: days})
+}
+
+func (s *server) handleAccountUsage(w http.ResponseWriter, r *http.Request) {
+	from, ok := firstUsageDay(w, r)
+	if !ok {
+		return
+	}
+	data, ok := s.panelData(w)
+	if !ok {
+		return
+	}
+
+	if accounts, ok := s.accountUsage.get(from, s.now()); ok {
+		respond(w, accountUsageResponse{Accounts: accounts})
+		return
+	}
+
+	rows, err := data.UsageByAccount(r.Context(), from)
+	if err != nil {
+		databaseFailed(w, "reading usage by account", err)
+		return
+	}
+	accounts := make([]accountUsageJSON, len(rows))
+	for i, a := range rows {
+		accounts[i] = accountUsageJSON(a)
+	}
+	s.accountUsage.put(from, accounts, s.now())
+	respond(w, accountUsageResponse{Accounts: accounts})
 }
 
 func (s *server) handleDeleteInvite(w http.ResponseWriter, r *http.Request) {
@@ -264,6 +334,66 @@ func (s *server) handleAudit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) handleListAudit(w http.ResponseWriter, r *http.Request) {
+	query, problem := parseAuditQuery(r.URL.Query())
+	if problem != "" {
+		http.Error(w, problem, http.StatusBadRequest)
+		return
+	}
+	data, ok := s.panelData(w)
+	if !ok {
+		return
+	}
+	entries, err := data.ListAudit(r.Context(), query)
+	if err != nil {
+		databaseFailed(w, "listing the audit log", err)
+		return
+	}
+
+	resp := auditEntriesResponse{Entries: make([]auditEntryJSON, len(entries))}
+	for i, e := range entries {
+		resp.Entries[i] = auditEntryJSON{
+			ID:      e.ID,
+			At:      formatTime(e.At),
+			ActorID: e.ActorID,
+			Action:  e.Action,
+			Target:  e.Target,
+			OK:      e.OK,
+			Detail:  e.Detail,
+		}
+	}
+	respond(w, resp)
+}
+
+// parseAuditQuery returns what is wrong with the query, or "".
+func parseAuditQuery(values url.Values) (query store.AuditQuery, problem string) {
+	// Without a filter, still only the known actions: the log has some that only v1 had.
+	query = store.AuditQuery{Limit: auditDefaultLimit, Actions: store.AuditActions, Targets: values["target"]}
+
+	if values.Has("limit") {
+		n, err := strconv.Atoi(values.Get("limit"))
+		if err != nil || n < 1 || n > auditMaxLimit {
+			return query, fmt.Sprintf("limit precisa ser de 1 a %d", auditMaxLimit)
+		}
+		query.Limit = n
+	}
+	if values.Has("before") {
+		query.Before = values.Get("before")
+		if !auditEntryID.MatchString(query.Before) {
+			return query, "before precisa ser o id de um registro"
+		}
+	}
+	if actions := values["action"]; len(actions) > 0 {
+		for _, action := range actions {
+			if !slices.Contains(store.AuditActions, action) {
+				return query, "ação de auditoria desconhecida"
+			}
+		}
+		query.Actions = actions
+	}
+	return query, ""
 }
 
 // accountLabels is empty on a server without accounts.
