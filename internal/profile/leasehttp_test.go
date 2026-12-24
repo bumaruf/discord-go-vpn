@@ -15,6 +15,7 @@ import (
 
 	"github.com/bumaruf/discord-go-vpn/internal/platform/osuser"
 	"github.com/bumaruf/discord-go-vpn/internal/profile/profiletest"
+	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
 
 func newClient(f *profiletest.Provisiond) *Client {
@@ -63,6 +64,9 @@ func receive[T any](t *testing.T, ch <-chan T, what string) T {
 
 func TestAcquireRequestsLeaseAndBuildsConfig(t *testing.T) {
 	t.Setenv("SUDO_USER", "ana") // makes the OS user known on Linux
+	version := update.Version
+	update.Version = "v2.1.0"
+	t.Cleanup(func() { update.Version = version })
 	f := profiletest.NewProvisiond(t)
 	c := newClient(f)
 	c.newTicker = newManualTicker().newTicker
@@ -84,6 +88,9 @@ func TestAcquireRequestsLeaseAndBuildsConfig(t *testing.T) {
 	}
 	if user := osuser.Name(); user == "" || req["os_user"] != user {
 		t.Errorf("/lease body = %v, want os_user %q", req, user)
+	}
+	if req["app_version"] != "v2.1.0" {
+		t.Errorf("/lease body = %v, want app_version v2.1.0", req)
 	}
 
 	priv, err := base64.StdEncoding.DecodeString(lease.Config.PrivateKey)
