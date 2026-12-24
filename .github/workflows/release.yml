@@ -28,6 +28,14 @@ jobs:
             exit 1
           fi
       - uses: actions/checkout@v7
+      # Windows shows this version in shade.exe's properties, whatever the tag.
+      - name: Check shade.exe's version is the tag's
+        run: |
+          version=$(jq -r .StringFileInfo.ProductVersion build/versioninfo.json)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::build/versioninfo.json says $version, not ${GITHUB_REF_NAME#v}: change it and run make syso (docs/releases.md)"
+            exit 1
+          fi
       - uses: ./.github/actions/clients-toolchain
       - run: make test
       - run: make dist VERSION="$GITHUB_REF_NAME"

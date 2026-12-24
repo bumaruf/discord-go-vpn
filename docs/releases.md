@@ -42,11 +42,15 @@ Secrets and variables → Actions) e não é guardada em mais lugar nenhum. A li
 `public` vai para `publicKey` em `internal/update/update.go`, num commit. Trocar
 a chave depois exige que todo mundo baixe à mão um binário com a chave nova.
 
-Depois, a cada versão, basta uma tag:
+Depois, a cada versão, ponha o número novo no `FileVersion` e no `ProductVersion` de
+`build/versioninfo.json`, a versão que o Windows mostra no `shade.exe`, rode `make syso`
+e leve os dois num PR. Com ele na `main`, basta a tag:
 
 ```sh
 git tag v1.2.3 && git push origin v1.2.3
 ```
+
+O workflow recusa a tag que não for a versão do `versioninfo.json`.
 
 A tag é uma versão semântica, `vMAJOR.MINOR.PATCH`, e nunca uma data: suba o
 PATCH numa correção, o MINOR numa funcionalidade nova e o MAJOR quando algo
