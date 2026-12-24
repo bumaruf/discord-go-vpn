@@ -27,7 +27,7 @@ APP_WEB := cmd/shade-app/frontend
 WINDOW  := internal/window/embedded/bin/window
 DIST    := dist
 
-# Reproducible build: unsigned binaries are verified by hash (README.md). A build
+# Reproducible build: unsigned binaries are verified by hash (docs/install.md). A build
 # without a release VERSION never updates itself.
 VERSION ?= dev
 GOFLAGS := -trimpath

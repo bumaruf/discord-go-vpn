@@ -2,7 +2,7 @@
 ;
 ;   makensis -DARCH=amd64|arm64 -DEXE=<shade.exe> -DOUTFILE=<setup.exe> build/installer.nsi
 ;
-; The install and the uninstaller are shade.exe's own (README.md, Particularidades do
+; The install and the uninstaller are shade.exe's own (docs/install.md, Particularidades do
 ; Windows). It runs from the plug-ins folder, so a reinstall replaces a running install
 ; the way the program does.
 

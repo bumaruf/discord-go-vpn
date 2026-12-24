@@ -2,7 +2,7 @@ name: Deploy site
 
 # Called by CI for a pull request's preview, a Worker of its own ("shade-site-pr-<n>") with its URL
 # commented, and by deploy.yml for production. Closing the pull request deletes its Worker.
-# Setup and secrets: README.md, Publicando o site.
+# Setup and secrets: site/README.md, Publicando o site.
 on:
   workflow_call:
     inputs:
