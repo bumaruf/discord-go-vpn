@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useOptimistic, useTransition } from 'react'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Segmented } from '@/components/ui/segmented'
 import {
   parseUsagePeriod,
   USAGE_PERIOD_LABELS,
@@ -11,7 +11,6 @@ import {
   withUsagePeriod,
   type UsagePeriod,
 } from '@/lib/usage-period'
-import { cn } from '@/lib/utils'
 
 export function useUsagePeriod(): UsagePeriod {
   return parseUsagePeriod(useSearchParams().get(USAGE_PERIOD_PARAM))
@@ -21,15 +20,20 @@ export function useUsagePeriod(): UsagePeriod {
  * `refetch` is for a page whose server component reads the period. Without it only the query
  * string changes, and the client components reading it follow.
  */
-export function PeriodSelect({ refetch = false }: { refetch?: boolean }) {
+export function PeriodSelect({
+  refetch = false,
+  disabled = false,
+}: {
+  refetch?: boolean
+  disabled?: boolean
+}) {
   const pathname = usePathname()
   const params = useSearchParams()
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [period, showPeriod] = useOptimistic(parseUsagePeriod(params.get(USAGE_PERIOD_PARAM)))
 
-  function select(value: string) {
-    const next = value as UsagePeriod
+  function select(next: UsagePeriod) {
     const query = withUsagePeriod(params, next)
     const url = query.size > 0 ? `${pathname}?${query}` : pathname
 
@@ -44,14 +48,15 @@ export function PeriodSelect({ refetch = false }: { refetch?: boolean }) {
   }
 
   return (
-    <Tabs value={period} onValueChange={select} aria-busy={pending}>
-      <TabsList aria-label="Período do consumo" className={cn(pending && 'opacity-70')}>
-        {USAGE_PERIODS.map((option) => (
-          <TabsTrigger key={option} value={option} className="px-2.5">
-            {USAGE_PERIOD_LABELS[option]}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-    </Tabs>
+    <div aria-busy={pending} className="transition-opacity aria-busy:opacity-70 max-sm:w-full">
+      <Segmented
+        label="Período do consumo"
+        value={period}
+        options={USAGE_PERIODS.map((value) => ({ value, label: USAGE_PERIOD_LABELS[value] }))}
+        onChange={select}
+        stretch
+        disabled={disabled}
+      />
+    </div>
   )
 }
