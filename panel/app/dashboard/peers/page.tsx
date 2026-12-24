@@ -1,18 +1,9 @@
-import { Suspense } from 'react'
-import { readDevices } from '@/lib/devices'
+import { redirect } from 'next/navigation'
 import { requireAdminPage } from '@/lib/require-admin'
-import { DeviceList } from './device-list'
+import { ROUTES } from '../routes'
 
-export const dynamic = 'force-dynamic'
-
+/** The devices moved into their accounts; bookmarks of the old list still land somewhere useful. */
 export default async function PeersPage() {
   await requireAdminPage()
-  const directory = await readDevices()
-
-  // Without a Suspense boundary, useSearchParams makes the whole page render only in the browser.
-  return (
-    <Suspense fallback={null}>
-      <DeviceList devices={directory?.devices ?? null} labels={directory?.labels ?? null} />
-    </Suspense>
-  )
+  redirect(ROUTES.accounts.href)
 }

@@ -1,8 +1,9 @@
 'use client'
 
-import { LogOut, UserRound } from 'lucide-react'
+import { List, LogOut, SlidersHorizontal } from 'lucide-react'
+import Link from 'next/link'
 import { useTransition } from 'react'
-import { Button } from '@/components/ui/button'
+import { Avatar } from '@/components/ui/avatar'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,27 +13,44 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { signOutAdmin } from './actions'
+import { ROUTES } from './routes'
 
-const ACCOUNT_LABEL = 'Administrador'
+export interface SignedInAdmin {
+  name: string
+  email: string
+}
 
-export function AccountMenu() {
+export function AccountMenu({ admin }: { admin: SignedInAdmin }) {
   const [pending, startTransition] = useTransition()
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="h-8 gap-2 rounded-full pr-2.5 pl-1">
-          <span className="flex size-6 items-center justify-center rounded-full border bg-secondary">
-            <UserRound className="size-3.5 text-muted-foreground" />
-          </span>
-          <span className="hidden sm:inline">{ACCOUNT_LABEL}</span>
-          <span className="sr-only sm:hidden">Conta</span>
-        </Button>
+      <DropdownMenuTrigger
+        aria-label={`Menu da conta de ${admin.name}`}
+        className="flex size-9 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:size-11"
+      >
+        <Avatar name={admin.name} self />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
-        <DropdownMenuLabel>{ACCOUNT_LABEL}</DropdownMenuLabel>
+      <DropdownMenuContent align="end" className="w-62">
+        <DropdownMenuLabel className="flex flex-col gap-0.5">
+          <span className="truncate text-sm font-medium text-foreground">{admin.name}</span>
+          <span className="truncate text-xs font-normal">{admin.email} · administrador</span>
+        </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link href={ROUTES.audit.href}>
+            <List />
+            {ROUTES.audit.title}
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href={ROUTES.settings.href}>
+            <SlidersHorizontal />
+            {ROUTES.settings.title}
+          </Link>
+        </DropdownMenuItem>
         <DropdownMenuItem
+          variant="destructive"
           disabled={pending}
           onSelect={(event) => {
             event.preventDefault()

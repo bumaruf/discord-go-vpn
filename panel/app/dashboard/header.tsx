@@ -7,9 +7,10 @@ import { StatusDot, type StatusTone } from '@/components/ui/status-dot'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatSince } from '@/lib/format'
 import type { LiveSource } from '@/lib/live-snapshot'
-import { AccountMenu } from './account-menu'
+import { AccountMenu, type SignedInAdmin } from './account-menu'
 import { Navigation } from './navigation'
 import { ROUTES } from './routes'
+import { PanelSearch } from './search/panel-search'
 
 const SOURCE_STATUS: Record<LiveSource, { text: string; tone: StatusTone }> = {
   live: { text: 'Ao vivo', tone: 'online' },
@@ -17,45 +18,46 @@ const SOURCE_STATUS: Record<LiveSource, { text: string; tone: StatusTone }> = {
   connecting: { text: 'Conectando', tone: 'offline' },
 }
 
-export function Header() {
+export function Header({ admin }: { admin: SignedInAdmin }) {
+  return (
+    <header className="sticky top-0 z-40 flex min-h-14 flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-hairline bg-background px-4 py-2 sm:px-6 max-sm:gap-x-2">
+      <Link
+        href={ROUTES.overview.href}
+        className="flex items-center gap-2.5 rounded-lg text-sm font-semibold tracking-tight max-sm:text-[15px]"
+      >
+        <BrandMark className="size-6 [&_svg]:size-3.5" />
+        Shade
+        <span className="font-normal text-faint">Painel</span>
+      </Link>
+      <Navigation />
+      <PanelSearch />
+      <LiveStatus />
+      <AccountMenu admin={admin} />
+    </header>
+  )
+}
+
+/** Not on a phone, where the overview's headline already says it. */
+function LiveStatus() {
   const { source, snapshot } = useLiveState()
   const status = SOURCE_STATUS[source]
 
   return (
-    <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 sm:px-6">
-        <Link
-          href={ROUTES.overview.href}
-          className="flex min-w-0 items-center gap-2.5 rounded-md text-sm font-medium"
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          tabIndex={0}
+          className="flex items-center gap-2 rounded text-xs text-muted-foreground max-sm:hidden"
         >
-          <BrandMark />
-          <span>Painel Shade</span>
-        </Link>
-
-        <div className="ml-auto flex items-center gap-2">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span
-                tabIndex={0}
-                className="flex h-7 items-center gap-2 rounded-full border px-2.5 text-xs text-muted-foreground"
-              >
-                <StatusDot tone={status.tone} pulse={source === 'live'} />
-                {status.text}
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>
-              {snapshot.generated_at
-                ? `Atualizado ${formatSince(snapshot.generated_at)}`
-                : 'Nenhuma atualização recebida'}
-            </TooltipContent>
-          </Tooltip>
-          <AccountMenu />
-        </div>
-      </div>
-
-      <div className="mx-auto max-w-6xl px-2 sm:px-4">
-        <Navigation />
-      </div>
-    </header>
+          <StatusDot tone={status.tone} pulse={source === 'live'} />
+          {status.text}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>
+        {snapshot.generated_at
+          ? `Atualizado ${formatSince(snapshot.generated_at)}`
+          : 'Nenhuma atualização recebida'}
+      </TooltipContent>
+    </Tooltip>
   )
 }

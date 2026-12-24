@@ -17,8 +17,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { toastResult } from '@/lib/toast-result'
 import { blockDevice, unblockDevice } from './actions'
 import { DEVICE_ACTION_TEXTS as texts } from './device-action-texts'
-import { deviceName } from './device-name'
-import type { ListedDevice } from './listed-devices'
+import { deviceName } from '@/lib/device-name'
+import type { ListedDevice } from '@/lib/listed-devices'
 
 export function DeviceActions({ device }: { device: ListedDevice }) {
   const [pending, startTransition] = useTransition()

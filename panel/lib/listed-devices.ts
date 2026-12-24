@@ -1,6 +1,6 @@
-import type { Device } from '@/lib/devices'
+import type { Device } from './devices'
 import type { StatusTone } from '@/components/ui/status-dot'
-import type { LivePeer } from '@/lib/live-snapshot'
+import type { LivePeer } from './live-snapshot'
 
 /** A device as the page lists it: what the database registered, plus its peer while it leases. */
 export interface ListedDevice {

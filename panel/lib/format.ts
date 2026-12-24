@@ -5,15 +5,18 @@ export interface Measured {
   unit: string
 }
 
+const number = new Intl.NumberFormat('pt-BR', { useGrouping: false, maximumFractionDigits: 2 })
+
 interface Unit {
   label: string
   decimals: (value: number) => number
 }
 
+// As the app writes them (cmd/shade-app/frontend/src/format.ts).
 const RATE_UNITS: Unit[] = [
-  { label: 'kbps', decimals: (n) => (n < 10 ? 1 : 0) },
-  { label: 'Mbps', decimals: (n) => (n < 10 ? 2 : 1) },
-  { label: 'Gbps', decimals: () => 2 },
+  { label: 'kb/s', decimals: () => 0 },
+  { label: 'Mb/s', decimals: () => 1 },
+  { label: 'Gb/s', decimals: () => 1 },
 ]
 
 const byteDecimals = (n: number) => (n < 10 ? 2 : n < 100 ? 1 : 0)
@@ -26,26 +29,26 @@ const VOLUME_UNITS: Unit[] = [
   { label: 'TB', decimals: byteDecimals },
 ]
 
-// Picks the precision from the rounded value, so 9.96 kbps shows as 10 and not 10.0.
-function round(n: number, unit: Unit): string {
-  return n.toFixed(unit.decimals(Number(n.toFixed(unit.decimals(n)))))
+// Picks the precision from the rounded value, so 9.996 kB shows as 10 and not 10.00.
+function round(n: number, unit: Unit): number {
+  return Number(n.toFixed(unit.decimals(Number(n.toFixed(unit.decimals(n))))))
 }
 
 function scale(value: number, base: number, units: Unit[]): Measured {
   let i = 0
   let n = value
 
-  // Compares the rounded value, so 999.6 kbps shows as 1.00 Mbps and not 1000 kbps.
-  while (Number(round(n, units[i])) >= base && i < units.length - 1) {
+  // Compares the rounded value, so 999.6 kb/s shows as 1 Mb/s and not 1000 kb/s.
+  while (round(n, units[i]) >= base && i < units.length - 1) {
     n /= base
     i++
   }
 
-  return { value: round(n, units[i]), unit: units[i].label }
+  return { value: number.format(round(n, units[i])), unit: units[i].label }
 }
 
 export function formatRate(bps: number): Measured {
-  if (!Number.isFinite(bps) || bps <= 0) return { value: '0', unit: 'kbps' }
+  if (!Number.isFinite(bps) || bps <= 0) return { value: '0', unit: 'kb/s' }
   return scale(bps / 1000, 1000, RATE_UNITS)
 }
 
@@ -60,15 +63,16 @@ export function formatSince(iso?: string): string {
   const seconds = Math.floor((Date.now() - new Date(iso).getTime()) / 1000)
   if (!Number.isFinite(seconds) || seconds < 0) return 'agora'
   if (seconds < 5) return 'agora'
-  if (seconds < 60) return `há ${seconds}s`
+  if (seconds < 60) return `há ${seconds} s`
 
   const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `há ${minutes}min`
+  if (minutes < 60) return `há ${minutes} min`
 
   const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `há ${hours}h`
+  if (hours < 24) return `há ${hours} h`
 
-  return `há ${Math.floor(hours / 24)}d`
+  const days = Math.floor(hours / 24)
+  return days === 1 ? 'há 1 dia' : `há ${days} dias`
 }
 
 /** The mask of `maskOrigin` in internal/provisiond/metrics/peers.go, for the full addresses. */

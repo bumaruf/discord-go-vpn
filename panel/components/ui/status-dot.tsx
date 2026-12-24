@@ -1,12 +1,13 @@
 import { cn } from '@/lib/utils'
 
-export type StatusTone = 'online' | 'idle' | 'blocked' | 'offline'
+export type StatusTone = 'online' | 'idle' | 'blocked' | 'switchedOff' | 'offline'
 
 const TONE_CLASS: Record<StatusTone, string> = {
   online: 'bg-success',
   idle: 'bg-warning',
   blocked: 'bg-destructive',
-  offline: 'bg-muted-foreground/40',
+  switchedOff: 'border-[1.5px] border-faint',
+  offline: 'bg-[#3a3a3a]',
 }
 
 export function StatusDot({

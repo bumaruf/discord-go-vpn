@@ -7,10 +7,10 @@ import { formatSince, formatVolume } from '@/lib/format'
 import { usagePeriodPhrase } from '@/lib/usage-period'
 import { cn } from '@/lib/utils'
 import { DeviceActions } from './device-actions'
-import { deviceName } from './device-name'
+import { deviceName } from '@/lib/device-name'
 import { DeviceUsageHistory } from './device-usage-history'
-import { deviceTone, type ListedDevice } from './listed-devices'
-import { OriginIp } from './origin-ip'
+import { deviceTone, type ListedDevice } from '@/lib/listed-devices'
+import { OriginIp } from '@/components/origin-ip'
 
 /** The side panel's content, opened over the list. */
 export function DeviceDetail({ device, ownerLabel }: { device: ListedDevice; ownerLabel: string }) {

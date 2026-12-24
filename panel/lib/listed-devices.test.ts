@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Device } from '@/lib/devices'
-import type { LivePeer } from '@/lib/live-snapshot'
+import type { Device } from './devices'
+import type { LivePeer } from './live-snapshot'
 import { listedDevices } from './listed-devices'
 
 function device(id: string, lastSeenAt: string, extra: Partial<Device> = {}): Device {
