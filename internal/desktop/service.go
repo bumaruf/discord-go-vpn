@@ -132,6 +132,7 @@ func (a *App) followService(ctx context.Context) {
 		a.discord.LeftInTunnel = left && !a.serviceUpdating()
 		a.connectSent, a.discordRestored = false, false
 		a.updateChannel = control.UpdateChannel{}
+		a.errorReports = control.ErrorReports{}
 		a.mu.Unlock()
 		a.publish()
 		select {
@@ -194,6 +195,7 @@ func (a *App) listen(conn *control.Conn) {
 			a.discord.Phase, a.discord.Label = ev.Hello.Phase, phaseLabel(ev.Hello.Phase)
 			a.updateChannel.Channel = ev.Hello.UpdateChannel
 			a.mu.Unlock()
+			a.setErrorReports(control.ErrorReports{Choice: ev.Hello.ErrorReports})
 		case ev.Status != nil:
 			a.mu.Lock()
 			a.discord = discordFrom(a.discord, *ev.Status)
@@ -229,6 +231,8 @@ func (a *App) listen(conn *control.Conn) {
 			a.mu.Lock()
 			a.updateChannel = *ev.UpdateChannel
 			a.mu.Unlock()
+		case ev.ErrorReports != nil:
+			a.setErrorReports(*ev.ErrorReports)
 		default:
 			continue
 		}
@@ -342,7 +346,7 @@ func (a *App) NetworkUp() error {
 		return err
 	}
 	err = a.send(control.Request{Op: control.OpRoomsUp, SwitchedOff: off, Rooms: &control.AccountSession{
-		Server: sess.Server, Session: sess.Token, Label: apiclient.DeviceName(),
+		Server: sess.Server, Session: sess.Token, Label: apiclient.DeviceName(), Account: sess.Account.ID,
 	}})
 	if err == nil {
 		a.mu.Lock()

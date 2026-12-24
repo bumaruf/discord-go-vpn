@@ -29,6 +29,7 @@ func saveSession(s apiclient.Session) error {
 		return err
 	}
 	clearRefusal()
+	reportAsAccount()
 	return nil
 }
 
@@ -36,6 +37,7 @@ func forgetSession() {
 	sessionFile.Lock()
 	defer sessionFile.Unlock()
 	apiclient.ForgetSession()
+	reportAsAccount()
 }
 
 // forgetRefusedSession forgets the session the server refused, unless another replaced it.
@@ -44,6 +46,7 @@ func forgetRefusedSession(token, why string) {
 	defer sessionFile.Unlock()
 	if now, ok := apiclient.LoadSession(); ok && now.Token == token {
 		apiclient.ForgetSession()
+		reportAsAccount()
 		saveRefusal(why)
 	}
 }

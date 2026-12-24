@@ -24,6 +24,9 @@ export default {
   'channel-no-service': settings({
     state: async () => ({ ...signedIn, network: { state: 'no_service' }, discord: discordOff, update_channel: '' }),
   }),
+  'error-reports-off': settings({ state: async () => ({ ...signedIn, error_reports: 'off' }) }),
+  'error-reports-notice': settings({ state: async () => ({ ...signedIn, error_reports: 'not_told' }) }),
+  'error-reports-refused': settings({ setErrorReports: refuses }, (actor) => actor.click('Enviar relatórios de erro')),
   'dev-build': settings({ state: async () => ({ ...signedIn, version: 'dev' }) }),
   'long-names': settings({
     state: async () => ({

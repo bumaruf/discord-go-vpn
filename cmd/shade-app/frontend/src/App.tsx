@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, on, type Link, type Room } from './api'
 import { Centered } from './components/Centered'
+import { ErrorReportsNotice } from './components/ErrorReportsNotice'
 import { useWindowFocus } from './components/focus'
 import { Shell } from './components/Shell'
 import { Spinner } from './components/Spinner'
@@ -29,6 +30,7 @@ export function App() {
   return (
     <FramelessProvider>
       <Screens />
+      <ErrorReportsNotice />
     </FramelessProvider>
   )
 }

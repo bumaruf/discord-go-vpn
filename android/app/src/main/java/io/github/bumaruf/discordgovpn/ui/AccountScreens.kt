@@ -201,6 +201,7 @@ fun LoginScreen(
                     modifier = Modifier.clickable(role = Role.Button, onClick = actions::pickConf),
                 )
             }
+            ErrorReportsRow()
         }
     }
 }

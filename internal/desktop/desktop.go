@@ -13,6 +13,7 @@ import (
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
+	"github.com/bumaruf/discord-go-vpn/internal/errorreport"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/roomname"
 	"github.com/bumaruf/discord-go-vpn/internal/sharelink"
@@ -110,6 +111,11 @@ type App struct {
 	serviceStopped bool
 	// updateChannel is the service's last word on it; empty without a service.
 	updateChannel control.UpdateChannel
+	// errorReports is the service's last word on them; empty without a service that sends any.
+	errorReports control.ErrorReports
+	// toldChoice is errorReports' last choice, which outlives the service's connection.
+	toldChoice errorreport.Choice
+	reports    *errorreport.Reporter
 	// changed is closed, and replaced, at every publish.
 	changed chan struct{}
 	// screen is the one the window shows; reopenTried says this run already tried a reopen.
@@ -138,6 +144,8 @@ func New(emit Emitter, win Window) *App {
 	a.session, a.loggedIn = apiclient.LoadSession()
 	// An earlier run of the app lent it, if the service holds a room network at all.
 	a.lentSession = a.session.Token
+	a.reports = errorreport.ForClient("window", a.version, a.reportChoice)
+	a.reports.CatchCrashes()
 	return a
 }
 
@@ -157,6 +165,7 @@ func (a *App) Start(ctx context.Context) {
 		a.adoptTunnelChoice()
 		a.startFeed()
 	}
+	go a.reports.Run(ctx)
 	go a.followService(ctx)
 }
 
@@ -227,6 +236,8 @@ type State struct {
 	ServiceStopped bool `json:"service_stopped"`
 	// UpdateChannel is stable or beta, or empty while the service, which keeps it, isn't there.
 	UpdateChannel update.Channel `json:"update_channel"`
+	// ErrorReports is not_told, on or off, or empty while there is no service that sends them.
+	ErrorReports errorreport.Choice `json:"error_reports"`
 }
 
 func (s State) TrayTooltip() string {
@@ -251,7 +262,7 @@ func (a *App) State() State {
 		DefaultServer: apiclient.DefaultServer, Network: a.network, Discord: a.discord, RoomsOff: a.roomsOff(),
 		Version: a.version, Pages: apiclient.PagesFor(server),
 		HostName: roomname.Of(a.session.Account.Nickname), ServiceStopped: a.serviceStopped,
-		UpdateChannel: a.updateChannel.Channel,
+		UpdateChannel: a.updateChannel.Channel, ErrorReports: a.errorReports.Choice,
 	}
 }
 
@@ -259,7 +270,12 @@ func (a *App) publish() {
 	a.mu.Lock()
 	close(a.changed)
 	a.changed = make(chan struct{})
+	account := ""
+	if a.loggedIn {
+		account = a.session.Account.ID
+	}
 	a.mu.Unlock()
+	a.reports.SetAccount(account)
 	a.emit.Emit(EventState, a.State())
 }
 

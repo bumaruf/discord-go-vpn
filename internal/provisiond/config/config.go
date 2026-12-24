@@ -33,6 +33,13 @@ type Config struct {
 	AppURL string
 	// AdminEmails may sign up without access key and always hold the admin role.
 	AdminEmails []string
+
+	// SentryDSN is where the error reports go; empty sends none.
+	SentryDSN string
+	// SentryEnvironment tells the preview server from production, the default.
+	SentryEnvironment string
+	// Release is the commit deployed.
+	Release string
 }
 
 // Load is the only reader of the environment.
@@ -49,6 +56,10 @@ func Load() Config {
 		MailFrom:      os.Getenv("MAIL_FROM"),
 		AppURL:        os.Getenv("APP_URL"),
 		AdminEmails:   splitList(os.Getenv("ADMIN_EMAILS")),
+
+		SentryDSN:         os.Getenv("SENTRY_DSN"),
+		SentryEnvironment: os.Getenv("SENTRY_ENVIRONMENT"),
+		Release:           os.Getenv("PROVISIOND_TAG"),
 	}
 }
 

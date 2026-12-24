@@ -71,9 +71,13 @@ type Status struct {
 }
 
 // Init points the saved account at the app's own files: an Android app process has
-// no HOME for os.UserConfigDir to find.
+// no HOME for os.UserConfigDir to find. It also starts the error reports.
 func Init(filesDir string) error {
-	return os.Setenv("XDG_CONFIG_HOME", filesDir)
+	if err := os.Setenv("XDG_CONFIG_HOME", filesDir); err != nil {
+		return err
+	}
+	startReports()
+	return nil
 }
 
 func StateLabel(state int) string { return statustext.StateLabel(supervisor.State(state)) }
@@ -109,6 +113,8 @@ func (s *Session) start(opts supervisor.Options, host Host, origin string) {
 	// Closing the transport already took Discord out of the tunnel: without the
 	// interface Android sends its traffic through the normal network.
 	opts.RestartDiscord = func(string) (string, error) { return "", nil }
+
+	opts.Reports = reports
 
 	ctx, cancel := context.WithCancel(context.Background())
 	s.sup = supervisor.New(opts)

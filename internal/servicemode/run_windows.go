@@ -18,6 +18,7 @@ import (
 	"golang.org/x/sys/windows/svc/mgr"
 
 	"github.com/bumaruf/discord-go-vpn/internal/control"
+	"github.com/bumaruf/discord-go-vpn/internal/errorreport"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/platform/console"
 	"github.com/bumaruf/discord-go-vpn/internal/product"
@@ -46,7 +47,7 @@ func Run(args []string) int {
 		console.AttachParentConsole()
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
-		return serve(ctx, update.New())
+		return serve(ctx, update.New(), reporting(ctx))
 	}
 	if err := svc.Run(serviceName, handler{}); err != nil {
 		return 1
@@ -63,9 +64,9 @@ func underSCM() bool {
 // (restartAfterUpdates).
 const restartCode = 3
 
-func serve(ctx context.Context, updates *update.Updater) int {
+func serve(ctx context.Context, updates *update.Updater, reports *errorreport.Reporter) int {
 	restart, err := service.Run(ctx, service.Options{
-		Mode: routing.ModeWiresock, Version: update.Version, Updates: newerReleases(updates),
+		Mode: routing.ModeWiresock, Version: update.Version, Updates: newerReleases(updates), Reports: reports,
 	})
 	if err != nil {
 		log.Printf("service: %v", err)
@@ -92,7 +93,7 @@ func (handler) Execute(_ []string, requests <-chan svc.ChangeRequest, status cha
 			done <- restartCode
 			return
 		}
-		done <- serve(ctx, updates)
+		done <- serve(ctx, updates, reporting(ctx))
 	}()
 
 	for {

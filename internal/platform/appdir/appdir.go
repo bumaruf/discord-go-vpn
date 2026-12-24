@@ -24,6 +24,11 @@ func WriteFile(file string, data []byte) error {
 	if err != nil {
 		return err
 	}
+	return Replace(path, data)
+}
+
+// Replace is WriteFile for a file anywhere, creating its folder.
+func Replace(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
