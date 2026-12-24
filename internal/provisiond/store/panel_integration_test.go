@@ -119,6 +119,41 @@ func TestPanelDataWithDatabase(t *testing.T) {
 		}
 	})
 
+	t.Run("usage by account, the largest total first", func(t *testing.T) {
+		ana, bia := bson.NewObjectID(), bson.NewObjectID()
+		laptop, phone, desktop, orphan := bson.NewObjectID(), bson.NewObjectID(), bson.NewObjectID(), bson.NewObjectID()
+		mustInsert(devicesCollection,
+			bson.M{"_id": laptop, fieldAccountID: ana, fieldName: "NOTE"},
+			bson.M{"_id": phone, fieldAccountID: ana, fieldName: "FONE"},
+			bson.M{"_id": desktop, fieldAccountID: bia, fieldName: "PC"},
+			bson.M{"_id": orphan, fieldName: "V1"},
+		)
+		for _, u := range []DailyUsage{
+			{Identity: laptop.Hex(), Day: "2026-10-01", RxBytes: 100, TxBytes: 10},
+			{Identity: laptop.Hex(), Day: "2026-10-02", RxBytes: 100, TxBytes: 10},
+			{Identity: phone.Hex(), Day: "2026-10-02", RxBytes: 1, TxBytes: 2},
+			{Identity: desktop.Hex(), Day: "2026-10-01", RxBytes: 5, TxBytes: 5_000_000_000},
+			// Before the period.
+			{Identity: laptop.Hex(), Day: "2026-09-30", RxBytes: 9_000_000_000, TxBytes: 0},
+			// Of no account: a v1 device, one that is gone and a peer never registered.
+			{Identity: orphan.Hex(), Day: "2026-10-01", RxBytes: 999, TxBytes: 999},
+			{Identity: bson.NewObjectID().Hex(), Day: "2026-10-01", RxBytes: 999, TxBytes: 999},
+			{Identity: "peer:abcdefghij…", Day: "2026-10-01", RxBytes: 999, TxBytes: 999},
+		} {
+			if err := m.AddDailyUsage(ctx, u); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		accounts, err := m.UsageByAccount(ctx, "2026-10-01")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := []AccountUsage{{bia.Hex(), 5, 5_000_000_000}, {ana.Hex(), 201, 22}}; !reflect.DeepEqual(accounts, want) {
+			t.Errorf("usage by account = %v, want %v", accounts, want)
+		}
+	})
+
 	t.Run("delete an invite", func(t *testing.T) {
 		for _, want := range []bool{true, false} {
 			if ok, err := m.DeleteInvite(ctx, older.Hex()); err != nil || ok != want {
@@ -138,5 +173,51 @@ func TestPanelDataWithDatabase(t *testing.T) {
 		if doc[fieldResult] != auditError || doc[fieldAction] != "revoke_invite" || doc[fieldActorID] != "admin" {
 			t.Errorf("audit doc = %v", doc)
 		}
+	})
+
+	t.Run("the audit log, newest first, by page and filter", func(t *testing.T) {
+		if err := m.db.Collection(auditLogCollection).Drop(ctx); err != nil {
+			t.Fatal(err)
+		}
+		entries := []AuditEntry{
+			{ActorID: "admin", Action: "block_device", Target: "dev1", OK: true, Detail: "ok", At: day(1)},
+			{ActorID: "admin", Action: "unblock_device", Target: "dev1", OK: false, Detail: "timeout", At: day(2)},
+			{ActorID: "admin", Action: "block_device", Target: "dev2", OK: true, Detail: "", At: day(3)},
+		}
+		for _, e := range entries {
+			if err := m.InsertAudit(ctx, e); err != nil {
+				t.Fatal(err)
+			}
+		}
+		list := func(q AuditQuery) []AuditEntry {
+			t.Helper()
+			got, err := m.ListAudit(ctx, q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return got
+		}
+		// Compares without the ids Mongo gave and the location it reads times in.
+		assertEntries := func(got []AuditEntry, want ...AuditEntry) {
+			t.Helper()
+			plain := make([]AuditEntry, len(got))
+			for i, e := range got {
+				e.ID, e.At = "", e.At.UTC()
+				plain[i] = e
+			}
+			if len(got) != len(want) || (len(want) > 0 && !reflect.DeepEqual(plain, want)) {
+				t.Errorf("entries = %+v\nwant %+v", plain, want)
+			}
+		}
+
+		first := list(AuditQuery{Limit: 2})
+		assertEntries(first, entries[2], entries[1])
+		assertEntries(list(AuditQuery{Limit: 2, Before: first[1].ID}), entries[0])
+		assertEntries(list(AuditQuery{Limit: 10, Actions: []string{"block_device"}}), entries[2], entries[0])
+		assertEntries(list(AuditQuery{Limit: 10, Targets: []string{"dev1", "other"}}), entries[1], entries[0])
+		assertEntries(list(AuditQuery{Limit: 10, Actions: []string{"delete_room"}}))
+		newest := first[0].ID
+		assertEntries(list(AuditQuery{Limit: 10, Before: newest, Actions: []string{"block_device"}}), entries[0])
+		assertEntries(list(AuditQuery{Limit: 10, Before: newest, Targets: []string{"dev2"}}))
 	})
 }
