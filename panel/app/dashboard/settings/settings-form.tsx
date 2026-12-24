@@ -93,21 +93,6 @@ export function SettingsForm({ settings }: { settings: ServerSettings }) {
         save()
       }}
     >
-      {/* Always here, so a screen reader announces the notice when it shows up. */}
-      <div
-        aria-live="polite"
-        className="sticky top-[117px] z-10 max-h-[50svh] overflow-y-auto rounded-xl bg-background not-empty:mb-6 lg:top-[68px]"
-      >
-        {changes.length > 0 || invalid.length > 0 ? (
-          <UnsavedNotice
-            changes={changes}
-            invalid={invalid.map((setting) => `${NUMBER_LABEL[setting]}: ${errors[setting]}`)}
-            pending={pending}
-            onDiscard={discard}
-          />
-        ) : null}
-      </div>
-
       <div className="flex flex-col gap-6">
         <SettingList title="Salas">
           <SettingRow title="Quem cria salas" help="Entrar numa sala continua liberado para todos">
@@ -134,6 +119,21 @@ export function SettingsForm({ settings }: { settings: ServerSettings }) {
             `Quantos usam o túnel do Discord ao mesmo tempo, ${range(SETTINGS_LIMITS.accountMaxLeases)}`,
           )}
         </SettingList>
+      </div>
+      {/* Always here, so a screen reader announces the notice when it shows up. Below the fields,
+          which would otherwise move under the pointer on the first click of a stepper. */}
+      <div
+        aria-live="polite"
+        className="sticky bottom-4 z-10 max-h-[50svh] overflow-y-auto rounded-xl bg-background not-empty:mt-6"
+      >
+        {changes.length > 0 || invalid.length > 0 ? (
+          <UnsavedNotice
+            changes={changes}
+            invalid={invalid.map((setting) => `${NUMBER_LABEL[setting]}: ${errors[setting]}`)}
+            pending={pending}
+            onDiscard={discard}
+          />
+        ) : null}
       </div>
     </form>
   )
