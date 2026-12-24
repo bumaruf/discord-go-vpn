@@ -448,6 +448,35 @@ func TestLeaseDeviceRegistration(t *testing.T) {
 		}
 	})
 
+	versions := []struct {
+		name string
+		body map[string]string
+		want string
+	}{
+		{"a release", map[string]string{"app_version": "v2.1.0-beta.1"}, "v2.1.0-beta.1"},
+		{"the longest accepted", map[string]string{"app_version": strings.Repeat("v", 32)}, strings.Repeat("v", 32)},
+		{"a client that sends none", map[string]string{}, ""},
+		{"one byte too long", map[string]string{"app_version": strings.Repeat("v", 33)}, ""},
+		{"a control character", map[string]string{"app_version": "v2.1.0\n"}, ""},
+		{"beyond ASCII", map[string]string{"app_version": "versão"}, ""},
+	}
+	for _, v := range versions {
+		t.Run("the lease is granted and the device gets the app version: "+v.name, func(t *testing.T) {
+			ts := newTestServer(t)
+			registered := store.Device{AppVersion: "never registered"}
+			ts.store = deviceStore{register: func(d store.Device) string {
+				registered = d
+				return "device"
+			}}
+			v.body["pubkey"], v.body["label"] = testPublicKey(1), "laptop"
+
+			assertStatus(t, ts.postAs(t, testToken, "/v2/lease", v.body), http.StatusOK)
+			if registered.AppVersion != v.want {
+				t.Errorf("registered app version %q, want %q", registered.AppVersion, v.want)
+			}
+		})
+	}
+
 	rejections := []struct {
 		name   string
 		limit  int

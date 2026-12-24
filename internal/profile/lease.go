@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/platform/osuser"
+	"github.com/bumaruf/discord-go-vpn/internal/update"
 	"github.com/bumaruf/discord-go-vpn/internal/wg"
 )
 
@@ -48,9 +49,10 @@ func (c *Client) ticker(d time.Duration) (<-chan time.Time, func()) {
 }
 
 type leaseRequest struct {
-	PubKey string `json:"pubkey"`
-	Label  string `json:"label"`
-	OSUser string `json:"os_user,omitempty"`
+	PubKey     string `json:"pubkey"`
+	Label      string `json:"label"`
+	OSUser     string `json:"os_user,omitempty"`
+	AppVersion string `json:"app_version"`
 }
 
 type leaseID struct {
@@ -98,7 +100,7 @@ func (c *Client) Acquire() (*Lease, error) {
 	}
 
 	if err := c.post(cli, "/v2/lease", leaseRequest{
-		PubKey: pub, Label: label, OSUser: osuser.Name(),
+		PubKey: pub, Label: label, OSUser: osuser.Name(), AppVersion: update.Version,
 	}, &reply); err != nil {
 		return nil, err
 	}

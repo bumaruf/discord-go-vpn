@@ -131,8 +131,9 @@ func (k deviceKey) filter() bson.M {
 	return bson.M{fieldAccountID: k.account, fieldName: k.name, fieldOSUser: k.osUser}
 }
 
-// deviceAccess sets the last access and counts it.
+// deviceAccess sets the last access and counts it. An access without an app version empties the
+// stored one, which that machine no longer runs.
 func deviceAccess(d Device) bson.M {
-	set := bson.M{fieldLastIP: d.Origin, fieldLastSeenAt: d.LastSeenAt}
+	set := bson.M{fieldLastIP: d.Origin, fieldLastSeenAt: d.LastSeenAt, fieldAppVersion: d.AppVersion}
 	return bson.M{"$set": set, "$inc": bson.M{fieldAccessCount: 1}}
 }
