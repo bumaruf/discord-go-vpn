@@ -175,6 +175,14 @@ func (m *Mongo) ListDevices(ctx context.Context, limit int) ([]DeviceSummary, er
 	return devices, nil
 }
 
+func sumUsageBy(field string) bson.M {
+	return bson.M{"$group": bson.M{
+		"_id":        "$" + field,
+		fieldRxBytes: bson.M{"$sum": "$" + fieldRxBytes},
+		fieldTxBytes: bson.M{"$sum": "$" + fieldTxBytes},
+	}}
+}
+
 func (m *Mongo) UsageByDay(ctx context.Context, from, identity string) ([]DayUsage, error) {
 	ctx, cancel := context.WithTimeout(ctx, panelReadTimeout)
 	defer cancel()
@@ -185,11 +193,7 @@ func (m *Mongo) UsageByDay(ctx context.Context, from, identity string) ([]DayUsa
 	}
 	cursor, err := m.db.Collection(dailyUsageCollection).Aggregate(ctx, bson.A{
 		bson.M{"$match": match},
-		bson.M{"$group": bson.M{
-			"_id":        "$" + fieldDay,
-			fieldRxBytes: bson.M{"$sum": "$" + fieldRxBytes},
-			fieldTxBytes: bson.M{"$sum": "$" + fieldTxBytes},
-		}},
+		sumUsageBy(fieldDay),
 		bson.M{"$sort": bson.M{"_id": 1}},
 	})
 	if err != nil {
@@ -215,17 +219,10 @@ func (m *Mongo) UsageByAccount(ctx context.Context, from string) ([]AccountUsage
 	ctx, cancel := context.WithTimeout(ctx, panelReadTimeout)
 	defer cancel()
 
-	sumUsage := func(by any) bson.M {
-		return bson.M{"$group": bson.M{
-			"_id":        by,
-			fieldRxBytes: bson.M{"$sum": "$" + fieldRxBytes},
-			fieldTxBytes: bson.M{"$sum": "$" + fieldTxBytes},
-		}}
-	}
 	cursor, err := m.db.Collection(dailyUsageCollection).Aggregate(ctx, bson.A{
 		bson.M{"$match": bson.M{fieldDay: bson.M{"$gte": from}}},
 		// By device first, so each one is looked up once.
-		sumUsage("$" + fieldIdentity),
+		sumUsageBy(fieldIdentity),
 		// The identity of a peer without a device is no id, and becomes null.
 		bson.M{"$set": bson.M{fieldDeviceID: bson.M{"$convert": bson.M{
 			"input": "$_id", "to": "objectId", "onError": nil, "onNull": nil,
@@ -235,7 +232,7 @@ func (m *Mongo) UsageByAccount(ctx context.Context, from string) ([]AccountUsage
 		}},
 		bson.M{"$unwind": "$device"},
 		bson.M{"$match": bson.M{"device." + fieldAccountID: bson.M{"$ne": nil}}},
-		sumUsage("$device." + fieldAccountID),
+		sumUsageBy("device." + fieldAccountID),
 		bson.M{"$set": bson.M{"total": bson.M{"$add": bson.A{"$" + fieldRxBytes, "$" + fieldTxBytes}}}},
 		bson.M{"$sort": bson.D{{Key: "total", Value: -1}, {Key: "_id", Value: 1}}},
 	})

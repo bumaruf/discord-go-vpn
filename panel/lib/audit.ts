@@ -41,7 +41,6 @@ export interface AuditLogEntry extends AuditEntry {
 }
 
 export interface AuditQuery {
-  /** Up to 200; 100 when absent. */
   limit?: number
   /** The id of the previous page's last entry. */
   before?: string
