@@ -11,24 +11,31 @@ import (
 // SetUpdateChannel has the service, which updates this PC, keep the channel, and returns once it
 // did or why it couldn't.
 func (a *App) SetUpdateChannel(channel update.Channel) error {
+	return a.choose(control.Request{Op: control.OpUpdateChannel, UpdateChannel: channel},
+		&a.updateChannel.Error, func() bool { return a.updateChannel.Channel == channel })
+}
+
+// choose has the service save a choice of this PC, and returns once saved holds or refusal, where
+// the service's reason goes, is set. Both are read with mu held.
+func (a *App) choose(req control.Request, refusal *string, saved func() bool) error {
 	a.mu.Lock()
-	a.updateChannel.Error = ""
+	*refusal = ""
 	a.mu.Unlock()
-	if err := a.send(control.Request{Op: control.OpUpdateChannel, UpdateChannel: channel}); err != nil {
+	if err := a.send(req); err != nil {
 		return errors.New(errtext.Translate(err))
 	}
 	ctx, cancel := a.request()
 	defer cancel()
 	var refused string
-	saved := false
+	done := false
 	a.await(ctx, func() bool {
-		refused, saved = a.updateChannel.Error, a.updateChannel.Channel == channel
-		return saved || refused != "" || a.service == nil
+		refused, done = *refusal, saved()
+		return done || refused != "" || a.service == nil
 	})
 	switch {
 	case refused != "":
 		return errors.New(refused)
-	case !saved:
+	case !done:
 		return errNoService
 	}
 	return nil

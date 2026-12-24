@@ -35,12 +35,17 @@ func startService(t *testing.T) *service {
 
 func startServiceFrom(t *testing.T, bin string) *service {
 	t.Helper()
+	return startServiceIn(t, bin, t.TempDir())
+}
+
+// startServiceIn starts bin with what an earlier service saved in home.
+func startServiceIn(t *testing.T, bin, home string) *service {
+	t.Helper()
 	// systemd creates it as the unit's RuntimeDirectory.
 	if err := os.MkdirAll(filepath.Dir(control.SocketPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
-	home := t.TempDir()
 	s := &service{home: home, out: &syncBuffer{}, discord: newDiscordStub(t, home), exited: make(chan struct{})}
 	s.cmd = exec.Command(bin, "service", "-user", "root", "-discord", s.discord.path)
 	s.cmd.Env = append(withoutSudo(os.Environ()),

@@ -157,7 +157,10 @@ fun OutlineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
     ) { Text(text, style = Type.button) }
 }
 
-/** A question over the screen; without dismiss, a notice with one button. */
+/**
+ * A question over the screen; without dismiss, a notice with one button. onDismiss is a tap outside,
+ * and the dismiss button too unless onRefuse is given.
+ */
 @Composable
 fun Prompt(
     title: String,
@@ -166,12 +169,13 @@ fun Prompt(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     dismiss: String? = null,
+    onRefuse: () -> Unit = onDismiss,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onConfirm) { Text(confirm, style = Type.button, color = Tokens.foreground) } },
         dismissButton = dismiss?.let { label ->
-            { TextButton(onClick = onDismiss) { Text(label, style = Type.button, color = Tokens.mutedForeground) } }
+            { TextButton(onClick = onRefuse) { Text(label, style = Type.button, color = Tokens.mutedForeground) } }
         },
         title = { Text(title, style = Type.cardTitle) },
         text = { Text(text, style = Type.body) },

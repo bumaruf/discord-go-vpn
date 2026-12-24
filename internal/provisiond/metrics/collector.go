@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bumaruf/discord-go-vpn/internal/errorreport"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/lease"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/store"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/wireguard"
@@ -84,6 +85,16 @@ type Collector struct {
 	resumed map[string]bool
 
 	tick int
+
+	outage errorreport.Outage // the tick's
+}
+
+// reportAfter leaves out a wg command that failed once.
+const reportAfter = 30 * time.Second
+
+// ReportTo has an interface that can't be read reported to reports. Call it before Run.
+func (c *Collector) ReportTo(reports *errorreport.Reporter) {
+	c.outage = errorreport.Outage{Reporter: reports, Code: errorreport.WireGuardRead, After: reportAfter}
 }
 
 func NewCollector(wg wireguard.Interface, leases *lease.Registry, writer *store.Writer, now func() time.Time, publish func(Snapshot)) *Collector {
@@ -144,6 +155,7 @@ func (c *Collector) Run(ctx context.Context) {
 
 func (c *Collector) measure(elapsed float64) {
 	peers, err := c.wg.Dump()
+	c.outage.Observe(c.now(), err)
 	if err != nil {
 		log.Printf("collector: reading the interface: %v", err)
 		return

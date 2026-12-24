@@ -43,12 +43,12 @@ async function open() {
 }
 const click = (name: string) => act(() => actor.click(name))
 const switches = () => [...document.querySelectorAll('main [role="switch"]')]
+const reportsSwitch = () => switches()[1]?.getAttribute('aria-checked')
 const isOn = () => switches()[0].getAttribute('aria-checked') === 'true'
 const alert = () => document.querySelector('main [role="alert"]')?.textContent
 
 it('turns the start with the system off and on', async () => {
   await open()
-  expect(switches()).toHaveLength(1)
   expect(isOn()).toBe(true)
   await click('Iniciar com o sistema')
   expect([starts, isOn()]).toEqual([false, false])
@@ -212,4 +212,32 @@ it('offers no channel to a build that never updates', async () => {
   await act(async () => actor.emit('state', { ...signedIn, version: 'dev' }))
   expect(channel('Beta')).toBeUndefined()
   expect(page()).toContain('não se atualiza sozinha')
+})
+
+it('turns the error reports of this computer off and on', async () => {
+  await open()
+  const asked: boolean[] = []
+  api.setErrorReports = async (on) => {
+    asked.push(on)
+    actor.emit('state', { ...signedIn, error_reports: on ? 'on' : 'off' })
+  }
+  expect(reportsSwitch()).toBe('true')
+  await click('Enviar relatórios de erro')
+  expect(reportsSwitch()).toBe('false')
+  await click('Enviar relatórios de erro')
+  expect(reportsSwitch()).toBe('true')
+  expect(asked).toEqual([false, true])
+
+  api.setErrorReports = async () => {
+    throw new Error('disco cheio')
+  }
+  await click('Enviar relatórios de erro')
+  expect(reportsSwitch()).toBe('true')
+  expect(alert()).toBe('Não deu para mudar: disco cheio')
+})
+
+it('offers no switch for a service that sends no error reports', async () => {
+  await open()
+  await act(async () => actor.emit('state', { ...signedIn, error_reports: '' }))
+  expect(switches()).toHaveLength(1)
 })

@@ -33,6 +33,7 @@ func Run(args []string) int {
 	if installed := updates.Rescue(ctx); installed != nil {
 		return relaunch(installed)
 	}
+	reports := reporting(ctx)
 
 	restart, err := service.Run(ctx, service.Options{
 		User:        *owner,
@@ -40,6 +41,7 @@ func Run(args []string) int {
 		Mode:        routing.ModeNetns,
 		Version:     update.Version,
 		Updates:     newerReleases(updates),
+		Reports:     reports,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "service:", errtext.Translate(err))

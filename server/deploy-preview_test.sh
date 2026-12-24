@@ -100,6 +100,10 @@ printf "PROVISIOND_TAG=$other\nPREVIEW_DOMAIN='api-preview.example.com'\n" > "$t
 run "$sha"
 check "production's image is never removed" "$(grep -c '^rmi' "$tmp/docker")" 0
 
+printf "PREVIEW_DOMAIN='api-preview.example.com'\nSENTRY_DSN='https://k@o1.example.com/7'\n" > "$tmp/server/.env"
+run "$sha"
+check "the preview reports where production does" "$(preview_env SENTRY_DSN)" "'https://k@o1.example.com/7'"
+
 for bad in 'MONGODB_DB=vpn' 'PROVISIOND_TAG=x' "PANEL_ORIGIN=it's"; do
     run "$sha" "$bad\n"
     check "rejects the setting '$bad'" "$status" 2

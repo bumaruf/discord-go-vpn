@@ -60,6 +60,10 @@ religa. Um broadcast do PC chega à rede local dele com nenhuma sala ligada, e a
 outro membro com uma ligada. O envio por link tem o próprio teste, com o Chrome
 (`npm run e2e` em `site/`).
 
+Com um Sentry falso, um `Discord` que não abre, um crash do serviço e um
+`provisiond` que não sobe viram relatórios de erro sem nada da pessoa; antes do
+aviso e com o envio desligado, nada sai.
+
 Um serviço no canal Beta recebe a versão beta de uma release servida pelo
 próprio teste, e continua nela ao voltar para o Estável; um no Estável não a
 recebe.
@@ -149,6 +153,7 @@ internal/contracttest/ confere os formatos de rede de testdata/contracts/ contra
 internal/control/      o socket (Linux) ou pipe (Windows) local entre o serviço e o app
 internal/desktop/      o que o app mostra e faz, fora da janela: conta, salas e o serviço
 internal/discord/      encontra, fecha e reabre o cliente do Discord
+internal/errorreport/  os relatórios de erro: a fila em disco, o crash e o envio ao Sentry, iguais no app e no servidor
 internal/errtext/      traduz para pt-BR os erros mostrados a quem usa
 internal/platform/     console e elevação do Windows, pasta de configuração, usuário do sistema
 internal/product/      o que o Shade é, nas mesmas palavras em todo lugar que o apresenta

@@ -250,7 +250,7 @@ só o Discord pelo túnel que o Shade possa usar
 | Guia | O que tem |
 |---|---|
 | [Instalação](docs/install.md) | detalhes do Linux e do Windows, pacotes, remoção e o aviso do antivírus |
-| [O app e a conta](docs/app.md) | entrada, bandeja, o que ele lembra e o que faz quando a conexão cai |
+| [O app e a conta](docs/app.md) | entrada, bandeja, o que ele lembra, o que faz quando a conexão cai e os relatórios de erro |
 | [Salas](docs/rooms.md) | conexão direta, nomes `.shade` e jogos em LAN |
 | [Arquivos por link](docs/share-links.md) | como o envio funciona e os limites |
 | [Atualização automática](docs/updates.md) | quando o Shade se atualiza e o canal Beta |

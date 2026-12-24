@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/tls"
@@ -16,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/bumaruf/discord-go-vpn/internal/errorreport"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/config"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/httpapi"
@@ -35,7 +37,17 @@ import (
 const (
 	shutdownTimeout = 10 * time.Second // for the requests in flight
 	closeTimeout    = 10 * time.Second // for the queued metric writes and the database
+	// fatalReportTimeout is how long a start that failed waits to tell why.
+	fatalReportTimeout = 5 * time.Second
 )
+
+// errUnset is a setting provisiond can't start without.
+var errUnset error = unsetError{}
+
+type unsetError struct{}
+
+func (unsetError) Error() string       { return "a required setting is missing" }
+func (unsetError) ReportCause() string { return "unset" }
 
 func main() {
 	var (
@@ -48,6 +60,8 @@ func main() {
 		maxActive = flag.Int("max", 50, "maximum simultaneous leases")
 		leases    = flag.String("leases", "/etc/wireguard/leases.json", "file that carries the leases across a restart")
 
+		reportsDir = flag.String("error-reports", "/etc/wireguard/error-reports", "folder that keeps the error reports until they are sent")
+
 		roomsIface    = flag.String("rooms-interface", "wg1", "WireGuard interface of the rooms; rooms are off when it is empty or missing")
 		roomsEndpoint = flag.String("rooms-endpoint", "", "public address (ip:port) of the rooms interface")
 		roomsFile     = flag.String("rooms-connections", "/etc/wireguard/rooms.json", "file that carries the room connections across a restart")
@@ -55,28 +69,41 @@ func main() {
 	flag.Parse()
 
 	cfg := config.Load()
+	reports := errorreport.New(errorreport.Options{
+		DSN: cfg.SentryDSN, Environment: cmp.Or(cfg.SentryEnvironment, "production"), Release: cmp.Or(cfg.Release, "unknown"),
+		Process: "provisiond", Dir: *reportsDir,
+	})
+	reports.CatchCrashes()
+	fatal := func(step string, err error, format string, args ...any) {
+		reports.Report(errorreport.ServerStart, step, err)
+		ctx, cancel := context.WithTimeout(context.Background(), fatalReportTimeout)
+		reports.Flush(ctx)
+		cancel()
+		log.Fatalf(format, args...)
+	}
+	unset := func(help string) { fatal("settings", errUnset, "%s", help) }
 	if cfg.MongoURI == "" {
-		log.Fatal("set MONGODB_URI: the accounts that authorize the clients live in the database")
+		unset("set MONGODB_URI: the accounts that authorize the clients live in the database")
 	}
 	if *endpoint == "" {
-		log.Fatal("set -endpoint to the public tunnel address, for example 1.2.3.4:51820")
+		unset("set -endpoint to the public tunnel address, for example 1.2.3.4:51820")
 	}
 
 	subnet, err := cfg.WGSubnetPrefix()
 	if err != nil {
-		log.Fatal(err)
+		fatal("settings", err, "%v", err)
 	}
 
 	wg := wireguard.NewCLI(*iface)
 	pub, err := wg.PublicKey()
 	if err != nil {
-		log.Fatalf("reading the public key of %s: %v", *iface, err)
+		fatal("wireguard", err, "reading the public key of %s: %v", *iface, err)
 	}
 
 	registry := lease.NewRegistry(wg, subnet, time.Now, *maxActive)
 
 	if err := tlscert.Ensure(*certFile, *keyFile); err != nil {
-		log.Fatalf("preparing the certificate: %v", err)
+		fatal("certificate", err, "preparing the certificate: %v", err)
 	}
 
 	// Before the reaper and the routes, so no renewal meets a registry still empty.
@@ -95,15 +122,17 @@ func main() {
 	// clients only see the server down.
 	db, err := store.Open(ctx, cfg)
 	if err != nil {
-		log.Fatalf("opening the database: %v", err)
+		fatal("database", err, "opening the database: %v", err)
 	}
 	writer := store.NewWriter(db)
+	writer.ReportTo(reports)
 	hub := live.NewHub()
 	collector := metrics.NewCollector(wg, registry, writer, time.Now, hub.Publish)
 	collector.Resume(restored)
+	collector.ReportTo(reports)
 	accounts := account.New(account.Options{
 		Store:       db,
-		Mail:        mailSender(cfg),
+		Mail:        mail.Reported{Sender: mailSender(cfg, unset), Reports: reports},
 		Now:         time.Now,
 		Random:      rand.Reader,
 		AppURL:      cfg.AppURL,
@@ -118,8 +147,8 @@ func main() {
 
 	limits := settings.New(adminData(db), time.Now)
 	roomEvents := rooms.NewBroker()
-	roomsService, roomConns, roomsPub := openRooms(db, limits, roomEvents, *roomsIface, *roomsEndpoint, *roomsFile)
-	background := []func(context.Context){collector.Run}
+	roomsService, roomConns, roomsPub := openRooms(db, limits, roomEvents, *roomsIface, *roomsEndpoint, *roomsFile, unset)
+	background := []func(context.Context){collector.Run, reports.Run}
 	saveLeases := func() error { return registry.Save(*leases) }
 	if roomConns != nil {
 		background = append(background, roomConns.Run)
@@ -154,6 +183,7 @@ func main() {
 			Endpoint:        *endpoint,
 			DNS:             *dns,
 			PublicKey:       pub,
+			Reports:         reports,
 		}),
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 15 * time.Second,
@@ -172,14 +202,14 @@ func main() {
 		db:              db,
 	}
 	if err := svc.run(ctx); err != nil {
-		log.Fatal(err)
+		fatal("serve", err, "%v", err)
 	}
 	log.Print("provisiond stopped")
 }
 
 // openRooms wires the rooms on iface, or returns nils when it isn't set or isn't up, so a server
 // without wg1 keeps serving the Discord tunnel.
-func openRooms(db *store.Mongo, limits *settings.Service, events *rooms.Broker, iface, endpoint, file string) (*rooms.Service, *rooms.Connections, string) {
+func openRooms(db *store.Mongo, limits *settings.Service, events *rooms.Broker, iface, endpoint, file string, unset func(help string)) (*rooms.Service, *rooms.Connections, string) {
 	if iface == "" {
 		log.Print("rooms off: no -rooms-interface")
 		return nil, nil, ""
@@ -191,7 +221,7 @@ func openRooms(db *store.Mongo, limits *settings.Service, events *rooms.Broker, 
 		return nil, nil, ""
 	}
 	if endpoint == "" {
-		log.Fatal("set -rooms-endpoint to the public address of the rooms interface, for example 1.2.3.4:51822")
+		unset("set -rooms-endpoint to the public address of the rooms interface, for example 1.2.3.4:51822")
 	}
 	conns := rooms.NewConnections(wg, time.Now)
 	svc := rooms.New(rooms.Options{Store: db, Policy: limits.RoomPolicy, Notifier: conns, Broker: events, Now: time.Now, Random: rand.Reader})
@@ -214,13 +244,13 @@ func adminData(db *store.Mongo) store.AdminData {
 }
 
 // mailSender sends through Resend, or only logs the emails on a server without its key.
-func mailSender(cfg config.Config) mail.Sender {
+func mailSender(cfg config.Config, unset func(help string)) mail.Sender {
 	if cfg.ResendAPIKey == "" {
 		log.Print("no RESEND_API_KEY: login emails go to the log only")
 		return mail.Log{}
 	}
 	if cfg.MailFrom == "" || cfg.AppURL == "" {
-		log.Fatal("set MAIL_FROM and APP_URL: the login emails need a sender and their icon's address")
+		unset("set MAIL_FROM and APP_URL: the login emails need a sender and their icon's address")
 	}
 	return mail.Resend{APIKey: cfg.ResendAPIKey, From: cfg.MailFrom, URL: cfg.ResendURL}
 }

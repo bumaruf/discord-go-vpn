@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
+	"github.com/bumaruf/discord-go-vpn/internal/errorreport"
 	"github.com/bumaruf/discord-go-vpn/internal/profile"
 	"github.com/bumaruf/discord-go-vpn/internal/rooms"
 	"github.com/bumaruf/discord-go-vpn/internal/wg"
@@ -81,6 +82,8 @@ type Options struct {
 	LANEndpoints func(port int) []string
 	// OnLAN nil means rooms.OnLAN.
 	OnLAN func(netip.Addr) bool
+	// Reports is told of an interface that keeps failing; nil reports nothing.
+	Reports *errorreport.Reporter
 }
 
 var (
@@ -91,6 +94,9 @@ var (
 )
 
 const (
+	// ifaceFailures leaves out an interface the last run was still taking down.
+	ifaceFailures = 3
+
 	backoffStart = 3 * time.Second
 	backoffMax   = 30 * time.Second
 	// minRenewInterval keeps a short TTL from renewing in a tight loop.
@@ -129,10 +135,12 @@ type Supervisor struct {
 	// refresh asks for a renewal or a reconnection now.
 	refresh chan struct{}
 	// roomList is the account's rooms as last read; only Run's goroutine uses it.
-	roomList   []apiclient.Room
-	now        func() time.Time
-	after      func(time.Duration) <-chan time.Time
-	pathTicker func() (<-chan time.Time, func())
+	roomList []apiclient.Room
+	// ifaceFailed counts the interface's failures in a row; only Run's goroutine uses it.
+	ifaceFailed int
+	now         func() time.Time
+	after       func(time.Duration) <-chan time.Time
+	pathTicker  func() (<-chan time.Time, func())
 }
 
 func New(opts Options) *Supervisor {
@@ -285,6 +293,13 @@ func (s *Supervisor) Run(ctx context.Context) error {
 	}
 }
 
+// ifaceFails notes that a step of the interface, which no network can help, failed.
+func (s *Supervisor) ifaceFails(step string, err error) {
+	if s.ifaceFailed++; s.ifaceFailed >= ifaceFailures {
+		s.opts.Reports.Report(errorreport.RoomsDown, step, err)
+	}
+}
+
 // session runs one room connection until it drops, saying whether it came up.
 func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 	priv, pub, err := wg.NewKeyPair()
@@ -294,6 +309,7 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 	// Opened first: the connection announces the device's port to other members.
 	iface, err := s.opts.Open()
 	if err != nil {
+		s.ifaceFails("open", err)
 		return false, err
 	}
 	s.countOn(iface)
@@ -348,8 +364,10 @@ func (s *Supervisor) session(ctx context.Context) (up bool, err error) {
 		relay.AllowedIPs = rooms.Routes(addresses)
 		peers := append([]rooms.Peer{relay}, paths.Peers()...)
 		if err := iface.Apply(rooms.Config{PrivateKey: priv, Addresses: addresses, Peers: peers}); err != nil {
+			s.ifaceFails("apply", err)
 			return err
 		}
+		s.ifaceFailed = 0
 		kinds := map[string]rooms.PathKind{}
 		for key, kind := range paths.Kinds() {
 			kinds[accounts[key]] = kind

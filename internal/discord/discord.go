@@ -2,7 +2,7 @@
 package discord
 
 import (
-	"fmt"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +17,12 @@ func Resolve(explicit string) (string, error) {
 	}
 	return Find()
 }
+
+// ErrNotFound is a computer where Find knows no Discord.
+var ErrNotFound = errors.New("não encontrei o Discord instalado.\n" +
+	"  se ele existe num lugar fora do comum, aponte o caminho:\n" +
+	"    -discord /caminho/do/executável\n" +
+	"  no Windows costuma ser  %LOCALAPPDATA%\\Discord\\app-1.0.xxxx\\Discord.exe")
 
 // Find looks for Discord the way the desktop would open it: the person's own
 // desktop entry first, then PATH, then the usual install paths.
@@ -42,10 +48,7 @@ func Find() (string, error) {
 		}
 	}
 
-	return "", fmt.Errorf("não encontrei o Discord instalado.\n" +
-		"  se ele existe num lugar fora do comum, aponte o caminho:\n" +
-		"    -discord /caminho/do/executável\n" +
-		"  no Windows costuma ser  %%LOCALAPPDATA%%\\Discord\\app-1.0.xxxx\\Discord.exe")
+	return "", ErrNotFound
 }
 
 // newest picks the most recently modified candidate. Old version folders stay

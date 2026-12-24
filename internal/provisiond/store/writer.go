@@ -6,6 +6,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/bumaruf/discord-go-vpn/internal/errorreport"
 )
 
 // MetricsStore takes the metric writes a Writer sends.
@@ -37,6 +39,7 @@ type Writer struct {
 	mu      sync.Mutex
 	pending pendingWrites
 	dropped int // since the database last caught up
+	outage  errorreport.Outage
 }
 
 type pendingWrites struct {
@@ -55,6 +58,9 @@ func (p pendingWrites) len() int {
 	return len(p.samples) + len(p.sessions) + len(p.usage)
 }
 
+// reportAfter leaves out what Atlas recovers from by itself, such as an election.
+const reportAfter = 5 * time.Minute
+
 // NewWriter starts a writer that sends to st until Close.
 func NewWriter(st MetricsStore) *Writer {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -69,6 +75,13 @@ func NewWriter(st MetricsStore) *Writer {
 	}
 	go w.run()
 	return w
+}
+
+// ReportTo has a database that stays down reported to reports.
+func (w *Writer) ReportTo(reports *errorreport.Reporter) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.outage = errorreport.Outage{Reporter: reports, Code: errorreport.DatabaseWrites, After: reportAfter}
 }
 
 func (w *Writer) AddServerSample(at time.Time, downBps, upBps float64) {
@@ -149,10 +162,11 @@ func (w *Writer) flush() {
 	w.pending = newPendingWrites()
 	w.mu.Unlock()
 
-	unsent := w.send(queued)
+	unsent, err := w.send(queued)
 
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.outage.Observe(time.Now(), err)
 	w.requeue(unsent)
 	if unsent.len() == 0 && w.dropped > 0 {
 		log.Printf("the database caught up; %d queued metric writes were dropped meanwhile", w.dropped)
@@ -160,30 +174,30 @@ func (w *Writer) flush() {
 	}
 }
 
-// send returns the writes it didn't send, the failed one included.
-func (w *Writer) send(p pendingWrites) pendingWrites {
+// send returns the writes it didn't send, the failed one included, and why it failed.
+func (w *Writer) send(p pendingWrites) (pendingWrites, error) {
 	for i, write := range p.samples {
-		if write(w.ctx, w.store) != nil {
+		if err := write(w.ctx, w.store); err != nil {
 			p.samples = p.samples[i:]
-			return p
+			return p, err
 		}
 	}
 	p.samples = nil
 
 	for id, s := range p.sessions {
-		if w.store.SaveSession(w.ctx, s) != nil {
-			return p
+		if err := w.store.SaveSession(w.ctx, s); err != nil {
+			return p, err
 		}
 		delete(p.sessions, id)
 	}
 
 	for key, u := range p.usage {
-		if w.store.AddDailyUsage(w.ctx, u) != nil {
-			return p
+		if err := w.store.AddDailyUsage(w.ctx, u); err != nil {
+			return p, err
 		}
 		delete(p.usage, key)
 	}
-	return p
+	return p, nil
 }
 
 // requeue puts unsent writes back, ahead of the samples queued meanwhile. The caller holds w.mu.

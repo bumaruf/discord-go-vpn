@@ -60,6 +60,7 @@ export function Settings({ state, rooms }: { state: State; rooms: Room[] | null 
             <Value>{state.version}</Value>
           </Row>
           {!isDev(state) && <ChannelRow state={state} />}
+          {state.error_reports && <ErrorReportsRow on={state.error_reports !== 'off'} />}
         </Group>
       </div>
 
@@ -125,6 +126,37 @@ function channelHint(channel: State['update_channel'], version: string) {
   // A version with a suffix isn't stable: someone who left Beta.
   if (channel === 'stable' && version.includes('-')) return 'Você fica nesta versão de teste até sair uma estável mais nova.'
   return 'Você recebe só as versões prontas. No Beta, as novidades chegam antes e podem ter falhas; ao sair, você fica na versão que tem até a próxima estável.'
+}
+
+function ErrorReportsRow({ on }: { on: boolean }) {
+  const label = useId()
+  const [busy, setBusy] = useState(false)
+  const [refused, setRefused] = useState('')
+
+  async function change(next: boolean) {
+    if (busy) return
+    setBusy(true)
+    setRefused('')
+    try {
+      await api.setErrorReports(next)
+    } catch (err) {
+      setRefused(errorReason(err))
+    }
+    setBusy(false)
+  }
+
+  return (
+    <Row
+      id={label}
+      label="Enviar relatórios de erro"
+      hint={refused ? `Não deu para mudar: ${refused}` : 'Os dados técnicos da falha e o número da sua conta. Vale para este PC inteiro.'}
+      failed={refused !== ''}
+    >
+      <span className="-mr-1.5">
+        <Switch labelledBy={label} state={on ? 'on' : 'off'} onChange={change} />
+      </span>
+    </Row>
+  )
 }
 
 function AutostartRow() {

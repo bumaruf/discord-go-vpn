@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
+	"github.com/bumaruf/discord-go-vpn/internal/errorreport"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/profile"
 	"github.com/bumaruf/discord-go-vpn/internal/rooms"
@@ -39,6 +40,9 @@ const (
 	// OpUpdateChannel saves UpdateChannel for the service's next updates; every client gets
 	// Event.UpdateChannel with the answer.
 	OpUpdateChannel = "update_channel"
+	// OpErrorReports saves ErrorReports, the person's choice, for this computer; every client gets
+	// Event.ErrorReports with the answer.
+	OpErrorReports = "error_reports"
 )
 
 type Request struct {
@@ -56,12 +60,16 @@ type Request struct {
 	SwitchedOff []string `json:"switched_off,omitempty"`
 	// UpdateChannel comes with OpUpdateChannel.
 	UpdateChannel update.Channel `json:"update_channel,omitempty"`
+	// ErrorReports comes with OpErrorReports.
+	ErrorReports errorreport.Choice `json:"error_reports,omitempty"`
 }
 
 type AccountSession struct {
 	Server  string `json:"server"`
 	Session string `json:"session"`
 	Label   string `json:"label"`
+	// Account is its id, for the error reports.
+	Account string `json:"account,omitempty"`
 }
 
 // Provisioning leases Discord's tunnel with the session; nil leases nothing.
@@ -78,7 +86,7 @@ func LocalAccount() *AccountSession {
 	if !ok {
 		return nil
 	}
-	return &AccountSession{Server: sess.Server, Session: sess.Token, Label: apiclient.DeviceName()}
+	return &AccountSession{Server: sess.Server, Session: sess.Token, Label: apiclient.DeviceName(), Account: sess.Account.ID}
 }
 
 // ConnectRequest asks for Discord's tunnel with this process's desktop session
@@ -107,12 +115,20 @@ type Event struct {
 	Rooms   *RoomsStatus        `json:"rooms,omitempty"`
 	// UpdateChannel answers OpUpdateChannel.
 	UpdateChannel *UpdateChannel `json:"update_channel,omitempty"`
+	// ErrorReports answers OpErrorReports.
+	ErrorReports *ErrorReports `json:"error_reports,omitempty"`
 }
 
 // UpdateChannel is the channel saved, with why another one couldn't be, if so.
 type UpdateChannel struct {
 	Channel update.Channel `json:"channel"`
 	Error   string         `json:"error,omitempty"`
+}
+
+// ErrorReports is the choice saved, with why another one couldn't be, if so.
+type ErrorReports struct {
+	Choice errorreport.Choice `json:"choice"`
+	Error  string             `json:"error,omitempty"`
 }
 
 // Phases of the service.
@@ -128,6 +144,8 @@ type Hello struct {
 	Phase   string `json:"phase"`
 	// UpdateChannel is this computer's.
 	UpdateChannel update.Channel `json:"update_channel,omitempty"`
+	// ErrorReports is this computer's choice; empty from a service that sends none.
+	ErrorReports errorreport.Choice `json:"error_reports,omitempty"`
 }
 
 // Session ends a start: a profile to draw, a failure, or a new version the

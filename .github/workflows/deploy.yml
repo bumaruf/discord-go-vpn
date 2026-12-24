@@ -111,6 +111,7 @@ jobs:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           ROOMS: ${{ vars.ROOMS }}
           ROOMS_ENDPOINT: ${{ vars.ROOMS_ENDPOINT }}
+          SENTRY_DSN: ${{ vars.SENTRY_DSN }}
           PREVIEW_DOMAIN: ${{ vars.PREVIEW_DOMAIN }}
           PREVIEW_DEPLOY_KEY: ${{ vars.PREVIEW_DEPLOY_KEY }}
         run: |
@@ -122,6 +123,9 @@ jobs:
             PREVIEW_DOMAIN PREVIEW_DEPLOY_KEY; do
             printf '%s=%s\n' "$key" "$(printenv "$key")"
           done > "$RUNNER_TEMP/settings"
+          # Left out while unset: a deploy.sh from before it refuses the key, and never gets to
+          # update itself.
+          [ -z "$SENTRY_DSN" ] || printf 'SENTRY_DSN=%s\n' "$SENTRY_DSN" >> "$RUNNER_TEMP/settings"
           # The key's forced command hands this SHA to server/deploy.sh as its only argument.
           ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes "deploy@$HOST" "$SHA" < "$RUNNER_TEMP/settings"
 

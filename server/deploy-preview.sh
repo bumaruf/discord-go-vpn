@@ -94,6 +94,9 @@ for key in $SECRETS; do
     set_line "$key" "$key='$secret'"
 done
 
+# The same Sentry project: the compose file marks the preview's reports.
+set_line SENTRY_DSN "SENTRY_DSN='$(value .env SENTRY_DSN)'"
+
 # The preview's tunnel listens on the same public address as production's.
 if [ -z "$(value "$env_file" ENDPOINT)" ]; then
     host=$(value .env ENDPOINT)

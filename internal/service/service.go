@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/control"
+	"github.com/bumaruf/discord-go-vpn/internal/errorreport"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/profile"
 	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
@@ -35,6 +36,8 @@ type Options struct {
 	Socket string
 	// Updates brings newer releases; nil never updates.
 	Updates Updates
+	// Reports sends the errors of this computer's service; nil sends none.
+	Reports *errorreport.Reporter
 
 	// As in supervisor.Options; nil keeps the real ones.
 	NewTransport   func(mode routing.Mode, report transport.Reporter) (transport.Transport, error)
@@ -58,7 +61,7 @@ type Service struct {
 	quit        chan struct{} // closed to stop serving, for a restart
 	stopServing sync.Once
 
-	// announcing orders what tells the clients the update channel, so the last word is the
+	// announcing orders what tells the clients the choices saved here, so the last word is the
 	// saved one. It is taken before mu.
 	announcing sync.Mutex
 
@@ -70,6 +73,8 @@ type Service struct {
 	sup     *supervisor.Supervisor
 	restart *update.Installed
 	updates updating
+	// reportUpdate reports an update that keeps failing at step.
+	reportUpdate func(step string, err error)
 	// wake has keepUpdated look at updates now.
 	wake chan struct{}
 
@@ -104,6 +109,7 @@ func newService(ctx context.Context, opts Options, gate gate) *Service {
 	return &Service{
 		opts: opts, gate: gate, ctx: ctx, quit: make(chan struct{}), wake: make(chan struct{}, 1),
 		clients: map[*client]struct{}{}, phase: control.PhaseIdle,
+		reportUpdate: func(step string, err error) { opts.Reports.ReportOnline(errorreport.UpdateFailing, step, err) },
 	}
 }
 
@@ -182,9 +188,11 @@ func (s *Service) serve(conn *control.Conn) {
 }
 
 func (s *Service) hello(phase string) control.Event {
-	return control.Event{Hello: &control.Hello{
-		Version: s.opts.Version, Phase: phase, UpdateChannel: update.SavedChannel(),
-	}}
+	hello := &control.Hello{Version: s.opts.Version, Phase: phase, UpdateChannel: update.SavedChannel()}
+	if s.opts.Reports != nil {
+		hello.ErrorReports = errorreport.SavedChoice()
+	}
+	return control.Event{Hello: hello}
 }
 
 func (s *Service) broadcastHello(phase string) {
@@ -237,6 +245,8 @@ func (s *Service) handle(req control.Request) {
 		s.roomsSelect(req.SwitchedOff)
 	case control.OpUpdateChannel:
 		s.setUpdateChannel(req.UpdateChannel)
+	case control.OpErrorReports:
+		s.setErrorReports(req.ErrorReports)
 	}
 }
 
@@ -269,6 +279,7 @@ func (s *Service) connect(env map[string]string, account *control.AccountSession
 	s.phase, s.cancel, s.done = control.PhaseStarting, cancel, make(chan struct{})
 	s.session, s.status = nil, nil
 	done := s.done
+	s.reportAs(account)
 	s.mu.Unlock()
 
 	s.broadcastHello(control.PhaseStarting)
@@ -278,6 +289,7 @@ func (s *Service) connect(env map[string]string, account *control.AccountSession
 		s.mu.Lock()
 		s.phase, s.sup, s.cancel = control.PhaseIdle, nil, nil
 		s.session, s.status = nil, nil
+		s.returnAccount()
 		s.mu.Unlock()
 		s.broadcastHello(control.PhaseIdle)
 		s.reconsiderUpdate()
@@ -309,6 +321,7 @@ func (s *Service) tunnel(ctx context.Context, account profile.Provisioning) {
 		NewTransport:   s.opts.NewTransport,
 		RestartDiscord: s.opts.RestartDiscord,
 		DiscordClosed:  tookDiscordClosed(),
+		Reports:        s.opts.Reports,
 		Leave:          func(closed bool) bool { return s.installUpdate(tunnelDropped, closed) },
 	})
 	s.mu.Lock()
@@ -368,4 +381,30 @@ func (s *Service) disconnect() {
 	}
 	cancel()
 	<-done
+}
+
+func (s *Service) setErrorReports(choice errorreport.Choice) {
+	s.announcing.Lock()
+	defer s.announcing.Unlock()
+	err := errorreport.SaveChoice(errorreport.ParseChoice(string(choice)))
+	s.opts.Reports.ChoiceChanged()
+	s.broadcast(control.Event{ErrorReports: &control.ErrorReports{
+		Choice: errorreport.SavedChoice(), Error: errtext.Translate(err),
+	}})
+}
+
+// reportAs has the error reports name the account lent, or none with a window that sends no id.
+// Callers hold mu.
+func (s *Service) reportAs(account *control.AccountSession) {
+	if account != nil {
+		s.opts.Reports.SetAccount(account.Account)
+	}
+}
+
+// returnAccount has the reports name nobody once nothing runs with the account lent. A service
+// leaving keeps it, for a crash on the way out or an update. Callers hold mu.
+func (s *Service) returnAccount() {
+	if s.phase == control.PhaseIdle && !s.rooms.up() && s.restart == nil && s.ctx.Err() == nil {
+		s.opts.Reports.SetAccount("")
+	}
 }

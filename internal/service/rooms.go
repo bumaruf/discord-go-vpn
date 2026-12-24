@@ -50,11 +50,12 @@ func (s *Service) roomsUp(req *control.AccountSession, switchedOff []string) {
 	if s.opts.RoomsAPI != nil {
 		api = s.opts.RoomsAPI(req.Server, req.Session)
 	}
-	sup := roomsupervisor.New(roomsupervisor.Options{API: api, Label: req.Label, SwitchedOff: switchedOff, Open: s.opts.OpenRooms})
+	sup := roomsupervisor.New(roomsupervisor.Options{API: api, Label: req.Label, SwitchedOff: switchedOff, Open: s.opts.OpenRooms, Reports: s.opts.Reports})
 	ctx, cancel := context.WithCancel(s.ctx)
 	run := &roomsRun{cancel: cancel, done: make(chan struct{}), sup: sup}
 	s.mu.Lock()
 	s.rooms = run
+	s.reportAs(req)
 	s.updates.rooms.start(time.Now())
 	s.mu.Unlock()
 
@@ -74,6 +75,9 @@ func (s *Service) roomsUp(req *control.AccountSession, switchedOff []string) {
 		// Its last status must not come after the next run's first.
 		<-forwarded
 		close(run.done)
+		s.mu.Lock()
+		s.returnAccount()
+		s.mu.Unlock()
 		s.reconsiderUpdate()
 	}()
 }

@@ -290,6 +290,7 @@ linhas do `.env`, como `MONGODB_URI` e os segredos do painel, ficam como estão.
 |---|---|---|
 | `ADMIN_EMAILS` | secret | o da [tabela de variáveis](#variáveis-de-ambiente); o log do Actions é público e mostraria uma variable |
 | `APP_URL`, `MAIL_FROM`, `ROOMS`, `ROOMS_ENDPOINT` | variable | os da [tabela de variáveis](#variáveis-de-ambiente) |
+| `SENTRY_DSN` | variable | o DSN do projeto do servidor no Sentry. Cadastre **depois** do primeiro deploy de uma versão com os [relatórios de erro](#relatórios-de-erro): um `deploy.sh` anterior recusa a chave. Esvaziar a variable não apaga a linha do `.env`; apague-a na VPS |
 | `RESEND_API_KEY` | secret | a chave da API do Resend |
 | `PREVIEW_DOMAIN`, `PREVIEW_DEPLOY_KEY` | variable | os do [ambiente de preview](#ambiente-de-preview) |
 
@@ -463,6 +464,9 @@ Só o `MONGODB_URI` é obrigatório; o [`.env.example`](.env.example) é um mode
 | `ADMIN_EMAILS` | — | e-mails, separados por vírgula, que criam conta sem chave de acesso e sempre têm papel de admin |
 | `RESEND_API_KEY` | — | envia os e-mails de login pelo [Resend](https://resend.com); sem ela, o código só aparece no log (serve para testes) |
 | `RESEND_API_URL` | API do Resend | outro endereço para a API do Resend; só os testes de ponta a ponta usam, apontando para um Resend falso |
+| `SENTRY_DSN` | — | para onde vão os [relatórios de erro](#relatórios-de-erro); vazia, nada é enviado |
+| `SENTRY_ENVIRONMENT` | `production` | separa os relatórios de outro servidor; o preview usa `preview` |
+| `PROVISIOND_TAG` | — | o commit no ar, que o `deploy.sh` grava; é a versão nos relatórios de erro |
 | `MAIL_FROM` | — | remetente dos e-mails, ex.: `Shade <login@seudominio.com>`; obrigatório com `RESEND_API_KEY` |
 
 \* `PANEL=0` **não** desliga as rotas por completo: uma rota continua ativa se
@@ -483,6 +487,7 @@ Em `/etc/wireguard` (volume `dgb-wg-data`). Para ler um:
 | `rooms-private.key`, `rooms-public.key` | chaves da `wg1` (salas) | primeira subida |
 | `wg1.conf` | configuração da interface das salas | toda subida |
 | `rooms.json` | conexões de sala ativas, para atravessar um restart | ao parar o `provisiond`; apagado assim que o seguinte o lê |
+| `error-reports/` | relatórios de erro à espera de envio, os códigos enviados no último dia e o último crash | no primeiro erro |
 | `leases.json` | acessos ativos, para atravessar um restart | ao parar o `provisiond`; apagado assim que o seguinte o lê |
 
 Um arquivo de secret vazio é tratado como ausente e gerado de novo; se a geração
@@ -495,6 +500,7 @@ HTTPS na porta 51821. Os apps (`/v2/*`) e o painel (`/admin/*`) chegam pelo Cadd
 | Método | Rota | Autenticação | O que faz |
 |---|---|---|---|
 | `GET` | `/health` | nenhuma | `200` enquanto o `wg` lê a interface, `503` quando não; não consulta o Mongo |
+| `GET` | `/v2/health` | nenhuma | o mesmo, pelo domínio público: é o que o monitor de uptime consulta |
 | `GET` | `/admin/live` | `Bearer` com tíquete assinado por `VPN_LIVE_SECRET` | stream SSE, 1 evento/s, fecha após 10 min |
 | `POST` | `/admin/devices/{id}/block` | `Bearer VPN_PANEL_SECRET` | bloqueia o dispositivo: grava `blockedAt`, derruba seus acessos (também a conexão de sala da conta, se for dele) e recusa os próximos; `400` se o dispositivo não existe |
 | `POST` | `/admin/devices/{id}/unblock` | `Bearer VPN_PANEL_SECRET` | desbloqueia o dispositivo |
@@ -579,11 +585,42 @@ A `wg1` escuta em **51822/udp** (libere essa porta no firewall da nuvem, como a 
 | Fila de gravação com o Atlas lento ou fora | até 2000 escritas de cada tipo; cheia, sai a mais antiga |
 | Desligamento (`SIGTERM`) | streams ao vivo encerrados na hora; até 10 s para as outras requisições em andamento, depois até 10 s para enviar a fila de gravação e o consumo ainda não gravado; o Compose espera 30 s |
 
+### Relatórios de erro
+
+Com `SENTRY_DSN`, o `provisiond` avisa o [Sentry](https://sentry.io) quando algo crítico falha:
+
+| Código | Quando |
+|---|---|
+| `server_start` | não conseguiu subir; a etapa diz onde (`settings`, `wireguard`, `certificate`, `database`, `serve`) |
+| `crash` | o processo morreu; quem envia é a partida seguinte |
+| `panic` | uma rota falhou e respondeu `500` |
+| `wireguard_read` | a `wg0` não pôde ser lida por 30 s |
+| `login_email` | um e-mail de entrada não saiu |
+| `database_writes` | o Mongo recusou as gravações por 5 min |
+
+O mesmo erro (código, etapa e causa) vai no máximo uma vez por dia. O relatório
+leva só o código, a etapa, o tipo da causa, o commit e, num crash ou `panic`, a
+pilha de chamadas. O texto do erro e o log ficam na VPS: podem ter e-mail, IP ou
+código de entrada.
+
+A queda da própria VPS quem vê é o monitor de uptime do Sentry, apontado para
+`https://<PANEL_DOMAIN>/v2/health`, que responde `200`, ou `503` quando a `wg0`
+não pode ser lida.
+
+Preparação no Sentry, uma vez: crie a organização com os dados na **União
+Europeia** (não dá para mudar depois); um projeto para o servidor, um para o PC
+e um para o Android; ligue *Prevent Storing of IP Addresses* em cada um; e deixe
+um alerta por e-mail para cada issue nova. O DSN do servidor vai na variable
+`SENTRY_DSN` do environment `vps`; os dos apps, nas variables do repositório
+`SENTRY_DSN_DESKTOP` e `SENTRY_DSN_ANDROID`, que a release compila nos
+executáveis. Um DSN só permite enviar, por isso não é segredo.
+
 ### Flags do `provisiond`
 
 Úteis fora do Docker: `-listen` (`:51821`), `-interface` (`wg0`), `-endpoint`,
-`-dns` (`1.1.1.1`), `-cert`, `-key`, `-max` (`50`) e `-leases`
-(`/etc/wireguard/leases.json`). Das salas: `-rooms-interface` (`wg1`; vazia ou
+`-dns` (`1.1.1.1`), `-cert`, `-key`, `-max` (`50`), `-leases`
+(`/etc/wireguard/leases.json`) e `-error-reports`
+(`/etc/wireguard/error-reports`). Das salas: `-rooms-interface` (`wg1`; vazia ou
 ausente, as salas ficam desligadas), `-rooms-endpoint` (o `ROOMS_ENDPOINT`,
 obrigatório com a `wg1` no ar) e `-rooms-connections`
 (`/etc/wireguard/rooms.json`, as conexões de sala que atravessam um reinício).
