@@ -34,7 +34,8 @@ export default async function OverviewPage({
       readInvites(),
     ])
 
-  const names = auditNames(directory?.accounts ?? [], directory?.devices ?? [], invites ?? [])
+  // Without the names the entries would read as if everything in them had been removed.
+  const names = directory && invites && auditNames(directory.accounts, directory.devices, invites)
   const now = new Date()
   const quotaGb = monthlyQuotaGb()
 
@@ -46,12 +47,14 @@ export default async function OverviewPage({
       quotaBytes={quotaGb && quotaGb * GB}
       counts={counts}
       actions={
-        entries?.map((entry) => ({
-          id: entry.id,
-          sentence: auditSentence(entry, auditText(entry, names), names.accounts, admin.id),
-          when: formatMoment(entry.at, now),
-          ok: entry.ok,
-        })) ?? null
+        (names &&
+          entries?.map((entry) => ({
+            id: entry.id,
+            sentence: auditSentence(entry, auditText(entry, names), names.accounts, admin.id),
+            when: formatMoment(entry.at, now),
+            ok: entry.ok,
+          }))) ??
+        null
       }
       period={period}
       usage={selected}

@@ -1,7 +1,7 @@
 'use client'
 
 import { XIcon } from 'lucide-react'
-import { useRef, useState, useTransition, type ReactNode, type RefObject } from 'react'
+import { useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -14,7 +14,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Segmented } from '@/components/ui/segmented'
-import { toastResult } from '@/lib/toast-result'
+import { useAction } from '@/hooks/use-action'
 import { createAccessKey } from './access-key-actions'
 import { accessKeyMessage } from './access-key-texts'
 import { CopyTextButton } from './copy-button'
@@ -87,7 +87,7 @@ function NewKeyForm({
   labelRef: RefObject<HTMLInputElement | null>
   onCreated: (code: string) => void
 }) {
-  const [pending, startTransition] = useTransition()
+  const { pending, run } = useAction()
   const [now] = useState(() => Date.now())
   const [choice, setChoice] = useState('1')
   const [typed, setTyped] = useState('')
@@ -99,11 +99,10 @@ function NewKeyForm({
       onSubmit={(event) => {
         event.preventDefault()
         const formData = new FormData(event.currentTarget)
-        startTransition(async () => {
-          const result = await createAccessKey(formData)
-          if (result.ok) onCreated(result.key)
-          else toastResult(result)
-        })
+        run(
+          () => createAccessKey(formData),
+          ({ key }) => onCreated(key),
+        )
       }}
     >
       <input type="hidden" name="people" value={people} />

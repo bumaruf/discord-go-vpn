@@ -1,6 +1,6 @@
 import type { ListedDevice } from '@/lib/listed-devices'
 
-/** The server doesn't say which of the account's devices holds its room connection. */
+/** The panel doesn't know which of the account's devices holds its room connection. */
 export function blockConsequence({
   device,
   roomsOnline,
@@ -10,13 +10,18 @@ export function blockConsequence({
   roomsOnline: boolean
   onlyDevice: boolean
 }): string {
-  const falls = device.peer?.online
-    ? 'O túnel do Discord e a conexão das salas dele caem na hora, e as próximas são recusadas'
-    : roomsOnline
-      ? 'Se for ele que está nas salas, a conexão cai na hora, e as próximas são recusadas'
-      : 'As próximas conexões dele são recusadas'
   const stays = onlyDevice
     ? 'É o único dispositivo da conta.'
     : 'A conta e os outros dispositivos continuam funcionando.'
-  return `${falls} até você desbloquear. ${stays}`
+  return `${falls(device.peer !== undefined, roomsOnline)} até você desbloquear. ${stays}`
+}
+
+function falls(leasing: boolean, roomsOnline: boolean): string {
+  const refused = 'as próximas conexões são recusadas'
+  if (leasing && roomsOnline) {
+    return `O túnel do Discord dele cai na hora, e a conexão das salas também, se for dele; ${refused}`
+  }
+  if (leasing) return `O túnel do Discord dele cai na hora, e ${refused}`
+  if (roomsOnline) return `Se for ele que está nas salas, a conexão cai na hora, e ${refused}`
+  return 'As próximas conexões dele são recusadas'
 }

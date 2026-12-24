@@ -35,6 +35,7 @@ export function AccountDetail({
   directory,
   accessKey,
   history,
+  olderHistory,
   usage,
   period,
   isSelf,
@@ -44,6 +45,8 @@ export function AccountDetail({
   accessKey: AccountKey
   /** `null` when the database didn't answer. */
   history: HistoryEvent[] | null
+  /** There are actions before the ones in `history`. */
+  olderHistory: boolean
   /** By device id, at least 30 days of each. */
   usage: Record<string, UsageFromDatabase>
   period: UsagePeriod
@@ -115,7 +118,13 @@ export function AccountDetail({
         {statusLine(account)}
       </p>
 
-      {problem ? <ProblemNotice problem={problem} accountId={account.id} /> : null}
+      {problem ? (
+        <ProblemNotice
+          problem={problem}
+          accountId={account.id}
+          onFixed={() => heading.current?.focus()}
+        />
+      ) : null}
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-6">
@@ -126,7 +135,12 @@ export function AccountDetail({
             <RoomsTable rooms={account.rooms} known={directory.rooms !== null} />
           </Section>
           <Section title="Histórico">
-            <AccountHistory events={history} accessKey={accessKey} createdAt={account.createdAt} />
+            <AccountHistory
+              events={history}
+              older={olderHistory}
+              accessKey={accessKey}
+              createdAt={account.createdAt}
+            />
           </Section>
         </div>
         <div className="flex min-w-0 flex-col gap-6">
@@ -156,7 +170,16 @@ export function AccountDetail({
   )
 }
 
-function ProblemNotice({ problem, accountId }: { problem: ConnectionProblem; accountId: string }) {
+function ProblemNotice({
+  problem,
+  accountId,
+  onFixed,
+}: {
+  problem: ConnectionProblem
+  accountId: string
+  /** Takes the focus, since the button leaves the page with the problem. */
+  onFixed: () => void
+}) {
   const { pending, run } = useAction()
 
   return (
@@ -165,7 +188,10 @@ function ProblemNotice({ problem, accountId }: { problem: ConnectionProblem; acc
       title={problem.title}
       action={
         problem.fix === 'reactivate' ? (
-          <Button disabled={pending} onClick={() => run(() => suspendAccount(accountId, false))}>
+          <Button
+            disabled={pending}
+            onClick={() => run(() => suspendAccount(accountId, false), onFixed)}
+          >
             {pending ? 'Reativando…' : 'Reativar conta'}
           </Button>
         ) : (
@@ -175,7 +201,7 @@ function ProblemNotice({ problem, accountId }: { problem: ConnectionProblem; acc
                 key={device.id}
                 className="max-w-full"
                 disabled={pending}
-                onClick={() => run(() => unblockDevice(device.id))}
+                onClick={() => run(() => unblockDevice(device.id), onFixed)}
               >
                 <span className="truncate">Desbloquear {device.name || UNNAMED_DEVICE}</span>
               </Button>

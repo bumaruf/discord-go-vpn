@@ -4,7 +4,7 @@ import { formatTime } from '@/lib/dates'
 import { Plus } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useEffect, useMemo, useReducer, useState } from 'react'
 import { useLiveState } from '@/components/live-provider'
 import { Button } from '@/components/ui/button'
 import { Notice } from '@/components/ui/notice'
@@ -49,7 +49,6 @@ export function Overview({
   const link = linkState(live)
   const down = link === 'down'
   useSecondsWhile(down)
-  useRefreshOnReconnect(link)
 
   const connected = useMemo(
     () => directory && accountViews(directory, snapshot.peers).filter((a) => a.connected),
@@ -149,16 +148,6 @@ function useSecondsWhile(active: boolean) {
     const timer = setInterval(tick, 1000)
     return () => clearInterval(timer)
   }, [active])
-}
-
-/** What the page read while the server was silent is missing or old. */
-function useRefreshOnReconnect(link: ServerState['link']) {
-  const router = useRouter()
-  const wasDown = useRef(false)
-  useEffect(() => {
-    if (link === 'live' && wasDown.current) router.refresh()
-    wasDown.current = link === 'down'
-  }, [link, router])
 }
 
 function NewAccessKey({ disabled }: { disabled: boolean }) {

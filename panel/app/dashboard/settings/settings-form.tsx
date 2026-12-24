@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, useTransition } from 'react'
+import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Notice } from '@/components/ui/notice'
 import { Segmented, type SegmentedOption } from '@/components/ui/segmented'
@@ -11,7 +11,7 @@ import {
   type NumberSetting,
   type ServerSettings,
 } from '@/lib/settings-limits'
-import { toastResult } from '@/lib/toast-result'
+import { useAction } from '@/hooks/use-action'
 import { saveSettings } from './actions'
 import { NumberStepper } from './number-stepper'
 import { SettingList, SettingRow } from './setting-row'
@@ -34,7 +34,7 @@ const ROOM_CREATION_OPTIONS: SegmentedOption<RoomCreation>[] = [
 
 export function SettingsForm({ settings }: { settings: ServerSettings }) {
   const form = useRef<HTMLFormElement>(null)
-  const [pending, startTransition] = useTransition()
+  const { pending, run } = useAction()
   const [draft, setDraft] = useState(() => draftOf(settings))
   const changes = settingsChanges(settings, draft)
   const errors = draftErrors(draft)
@@ -46,12 +46,11 @@ export function SettingsForm({ settings }: { settings: ServerSettings }) {
 
   function save() {
     if (pending || invalid.length > 0 || changes.length === 0) return
-    startTransition(async () => {
-      const result = await saveSettings(draft)
-      toastResult(result)
+    run(
+      () => saveSettings(draft),
       // The notice goes away with the button that had the focus.
-      if (result.ok) form.current?.focus()
-    })
+      () => form.current?.focus(),
+    )
   }
 
   function discard() {

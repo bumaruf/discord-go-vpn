@@ -181,16 +181,16 @@ function DayTable({
       <TableBody>
         {day.entries.map((entry) => {
           const text = auditText(entry, names, previous.get(entry.id))
+          const who = names.accounts[entry.actorId] ?? 'conta removida'
           return (
             <TableRow key={entry.id}>
               <TableCell className="tabular-nums">{entry.time}</TableCell>
               <TableCell className="wrap-anywhere">
                 <span className="block">{text.action}</span>
                 {text.target ? <span className="block font-medium">{text.target}</span> : null}
+                <span className="block text-xs text-muted-foreground sm:hidden">{who}</span>
               </TableCell>
-              <TableCell className="wrap-anywhere max-sm:hidden">
-                {names.accounts[entry.actorId] ?? 'conta removida'}
-              </TableCell>
+              <TableCell className="wrap-anywhere max-sm:hidden">{who}</TableCell>
               <TableCell className="wrap-anywhere">
                 <Result ok={entry.ok} text={text.result} />
               </TableCell>

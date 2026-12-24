@@ -47,7 +47,7 @@ export default async function AccountPage({
   const devices = directory.devices.filter((device) => device.accountId === id)
   const deviceIds = devices.map((device) => device.id)
   const [entries, invites, usage] = await Promise.all([
-    readAudit({ targets: [id, ...deviceIds], limit: HISTORY_LIMIT }),
+    readAudit({ targets: [id, ...deviceIds], limit: HISTORY_LIMIT + 1 }),
     account.inviteId ? readInvites() : null,
     readDevicesUsage(deviceIds, period),
   ])
@@ -60,7 +60,11 @@ export default async function AccountPage({
       <AccountDetail
         directory={{ accounts: [account], devices, rooms: rooms ?? null }}
         accessKey={accountKey(account.inviteId, invites)}
-        history={entries && accountHistory(entries, { devices, actors, selfId: admin.id })}
+        olderHistory={entries !== null && entries.length > HISTORY_LIMIT}
+        history={
+          entries &&
+          accountHistory(entries.slice(0, HISTORY_LIMIT), { devices, actors, selfId: admin.id })
+        }
         usage={usage}
         period={period}
         isSelf={id === admin.id}

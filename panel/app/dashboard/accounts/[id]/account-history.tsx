@@ -1,14 +1,18 @@
+import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { Card } from '@/components/ui/card'
 import { formatMoment } from '@/lib/dates'
+import { ROUTES } from '../../routes'
 import { creationText, type AccountKey, type HistoryEvent } from './history'
 
 export function AccountHistory({
   events,
+  older,
   accessKey,
   createdAt,
 }: {
   events: HistoryEvent[] | null
+  older: boolean
   accessKey: AccountKey
   createdAt: Date
 }) {
@@ -33,6 +37,15 @@ export function AccountHistory({
             )}
           </Entry>
         ))}
+        {older ? (
+          <li className="px-4 py-3 text-[13px] text-muted-foreground">
+            As ações mais antigas estão na{' '}
+            <Link href={ROUTES.audit.href} className="text-foreground underline underline-offset-3">
+              {ROUTES.audit.title}
+            </Link>
+            .
+          </li>
+        ) : null}
         <Entry text={creationText(accessKey)} details={[formatMoment(createdAt.toISOString())]} />
       </ul>
     </Card>

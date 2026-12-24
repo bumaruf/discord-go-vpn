@@ -1,14 +1,17 @@
 import { expect, it } from 'vitest'
-import { accountView, joinedRoom, listedDevice } from '../fake-account'
+import { accountView, joinedRoom, listedDevice, onlinePeer } from '../fake-account'
 import { suspensionEffects } from './suspension-effects'
 
 const texts = (change: Parameters<typeof accountView>[0]) =>
   suspensionEffects(accountView(change)).map((effect) => effect.text)
 
+const leasing = (name: string, online = true) =>
+  listedDevice(name, { peer: { ...onlinePeer(), online } })
+
 it('names the tunnel and the room that drop now', () => {
   expect(
     texts({
-      tunnels: [listedDevice('caio-pc')],
+      devices: [leasing('caio-pc'), listedDevice('off')],
       roomsOnline: true,
       rooms: [joinedRoom('Sexta do Valheim', true), joinedRoom('CS de domingo', false)],
     }),
@@ -19,10 +22,10 @@ it('names the tunnel and the room that drop now', () => {
   ])
 })
 
-it('names all of them when there are several', () => {
+it('names all of them when there are several, silent leases too', () => {
   expect(
     texts({
-      tunnels: [listedDevice('caio-pc'), listedDevice(''), listedDevice('note')],
+      devices: [leasing('caio-pc'), leasing(''), leasing('note', false)],
       roomsOnline: true,
       rooms: [joinedRoom('Valheim', true), joinedRoom('CS', true)],
     }),

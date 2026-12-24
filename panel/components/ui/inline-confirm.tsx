@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useEffectEvent, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 
 /** Asks where the action is, saying what it takes down. The buttons wrap below in a narrow place. */
@@ -19,10 +19,11 @@ export function InlineConfirm({
   onConfirm: () => void
   onCancel: () => void
 }) {
+  const box = useRef<HTMLDivElement>(null)
   const cancel = useEffectEvent(onCancel)
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || isBehindDialog(box.current)) return
       event.stopPropagation()
       cancel()
     }
@@ -34,6 +35,7 @@ export function InlineConfirm({
 
   return (
     <div
+      ref={box}
       role="alertdialog"
       aria-label={title}
       className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border border-danger-line bg-destructive/6 py-3 pr-3 pl-4"
@@ -52,4 +54,10 @@ export function InlineConfirm({
       </div>
     </div>
   )
+}
+
+/** Such as the search, opened over the page by its shortcut: the key is that dialog's. */
+function isBehindDialog(box: Element | null): boolean {
+  const dialogs = document.querySelectorAll('[role=dialog][data-state=open]')
+  return [...dialogs].some((dialog) => !dialog.contains(box))
 }

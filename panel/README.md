@@ -258,7 +258,10 @@ components/
   public/                 a moldura das páginas públicas e o "Baixar o app", que segue o sistema de quem abre
   ui/                     componentes do shadcn/ui e os do painel (PageHeader, Notice, StatusDot)
 hooks/
-  use-live.ts             SSE, fallback e backoff atrás de uma interface só
+  use-live.ts             o último retrato do stream e o último minuto, para as telas
+  use-keep-fresh.ts       lê de novo os dados da página a cada minuto, com o servidor no ar
+  use-action.ts           roda uma Server Action e mostra o resultado
+  use-return-focus.ts     devolve o foco quando um diálogo fecha
 lib/
   env.ts                  toda leitura de env var e seus padrões
   api-response.ts         as respostas JSON das rotas do painel
@@ -286,7 +289,9 @@ lib/
   ticket.ts               assina o tíquete do stream (o Go confere)
   usage.ts                repositório do histórico de consumo (diário, do mês e por conta)
   live-snapshot.ts        formato do stream
+  live-client.ts          abre o stream e reconecta; 10 s de silêncio contam como servidor fora
   live-stream.ts          lê os eventos do stream
+  dates.ts                as datas em texto, sempre no horário de São Paulo
   indexes.ts              coleções e índices, usados pelo `npm run setup`
 scripts/
   setup.ts                `npm run setup`

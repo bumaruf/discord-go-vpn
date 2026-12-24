@@ -1,4 +1,5 @@
 import { Ban, DoorOpen, Monitor, UserRound } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -26,6 +27,7 @@ export function SuspendDialog({
   /** Takes the focus, since the button that opened the dialog has left the page. */
   onSuspended: () => void
 }) {
+  const router = useRouter()
   const [open, setOpen] = useState(false)
   const { pending, run } = useAction()
   const trigger = useRef<HTMLButtonElement>(null)
@@ -35,6 +37,12 @@ export function SuspendDialog({
     account.rooms.length === 0
       ? 'O histórico fica guardado.'
       : `O histórico e o lugar ${account.rooms.length === 1 ? 'na sala' : 'nas salas'} ficam guardados.`
+
+  function change(next: boolean) {
+    setOpen(next)
+    // Only the tunnels are live: who is in the rooms was read with the page.
+    if (next) router.refresh()
+  }
 
   function suspend() {
     run(async () => {
@@ -58,7 +66,7 @@ export function SuspendDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={change}>
       <DialogTrigger asChild>
         <Button ref={trigger} variant="destructive">
           <Ban aria-hidden />

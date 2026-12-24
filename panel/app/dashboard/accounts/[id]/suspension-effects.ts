@@ -9,11 +9,12 @@ export interface SuspensionEffect {
 
 /** What suspending the account takes down now. */
 export function suspensionEffects(
-  account: Pick<AccountView, 'tunnels' | 'rooms' | 'roomsOnline'>,
+  account: Pick<AccountView, 'devices' | 'rooms' | 'roomsOnline'>,
 ): SuspensionEffect[] {
   const effects: SuspensionEffect[] = []
 
-  const { tunnels } = account
+  // Every lease, not only the ones on the tunnel now: the server drops the silent ones too.
+  const tunnels = account.devices.filter((device) => device.peer)
   if (tunnels.length > 0) {
     const count = tunnels.length === 1 ? 'Cai 1 túnel' : `Caem ${tunnels.length} túneis`
     const devices = joinNames(tunnels.map((device) => device.name || UNNAMED_DEVICE))
