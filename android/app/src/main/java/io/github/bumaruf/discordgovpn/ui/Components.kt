@@ -89,7 +89,7 @@ fun PanelCard(
             .fillMaxWidth()
             .clip(Tokens.radiusXl)
             .background(Tokens.card)
-            .border(1.dp, Tokens.cardRing, Tokens.radiusXl)
+            .border(1.dp, Tokens.border, Tokens.radiusXl)
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(spacing),
         content = content,
@@ -179,7 +179,7 @@ fun Prompt(
         },
         title = { Text(title, style = Type.cardTitle) },
         text = { Text(text, style = Type.body) },
-        modifier = Modifier.border(1.dp, Tokens.cardRing, Tokens.radiusXl),
+        modifier = Modifier.border(1.dp, Tokens.border, Tokens.radiusXl),
         shape = Tokens.radiusXl,
         containerColor = Tokens.card,
         titleContentColor = Tokens.foreground,
@@ -237,7 +237,7 @@ fun InfoNote(text: String) {
             .fillMaxWidth()
             .clip(Tokens.radiusXl)
             .background(Tokens.card)
-            .border(1.dp, Tokens.cardRing, Tokens.radiusXl)
+            .border(1.dp, Tokens.border, Tokens.radiusXl)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

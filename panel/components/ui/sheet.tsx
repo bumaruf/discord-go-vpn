@@ -5,6 +5,7 @@ import { cn } from 'cn'
 import { Dialog as SheetPrimitive } from 'radix-ui'
 
 import { Button } from '@/components/ui/button'
+import { useReturnFocus } from '@/hooks/use-return-focus'
 import { XIcon } from 'lucide-react'
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
@@ -31,7 +32,7 @@ function SheetOverlay({
     <SheetPrimitive.Overlay
       data-slot="sheet-overlay"
       className={cn(
-        'fixed inset-0 z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0',
+        'fixed inset-0 z-50 bg-black/65 duration-100 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0',
         className,
       )}
       {...props}
@@ -44,11 +45,15 @@ function SheetContent({
   children,
   side = 'right',
   showCloseButton = true,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: 'top' | 'right' | 'bottom' | 'left'
   showCloseButton?: boolean
 }) {
+  const focus = useReturnFocus({ onOpenAutoFocus, onCloseAutoFocus })
+
   return (
     <SheetPortal>
       <SheetOverlay />
@@ -56,9 +61,9 @@ function SheetContent({
         data-slot="sheet-content"
         data-side={side}
         className={cn(
-          'fixed z-50 flex flex-col gap-4 bg-popover text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none transition ease-in-out data-closed:animate-out data-closed:duration-200 data-open:animate-in data-open:duration-300',
+          'fixed z-50 flex flex-col gap-4 bg-card text-sm text-popover-foreground shadow-lg border border-input outline-none transition ease-in-out data-closed:animate-out data-closed:duration-200 data-open:animate-in data-open:duration-300',
           side === 'right' &&
-            'inset-y-0 right-0 h-full w-3/4 data-closed:slide-out-to-right data-open:slide-in-from-right sm:max-w-sm',
+            'inset-y-0 right-0 h-full w-full border-y-0 border-r-0 data-closed:slide-out-to-right data-open:slide-in-from-right sm:max-w-[480px]',
           side === 'left' &&
             'inset-y-0 left-0 h-full w-3/4 data-closed:slide-out-to-left data-open:slide-in-from-left sm:max-w-sm',
           side === 'top' &&
@@ -67,6 +72,7 @@ function SheetContent({
             'inset-x-0 bottom-0 h-auto data-closed:slide-out-to-bottom data-open:slide-in-from-bottom',
           className,
         )}
+        {...focus}
         {...props}
       >
         {children}

@@ -48,12 +48,7 @@ describe('requireAdminPage', () => {
     /(^|\/)page\.tsx$/.test(f),
   )
   it.each(pages)('is checked by %s', (page) => {
-    const source = readFileSync(join(dashboard, page), 'utf8')
-    // The two device pages only render DevicesPage, which checks.
-    const checked = source.includes('<DevicesPage')
-      ? readFileSync(join(dashboard, 'peers/devices-page.tsx'), 'utf8')
-      : source
-    expect(checked).toContain('await requireAdminPage()')
+    expect(readFileSync(join(dashboard, page), 'utf8')).toContain('await requireAdminPage()')
   })
 })
 

@@ -1,12 +1,12 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { resultMessage, type ActionResult } from '@/lib/action-result'
 import {
   setAccountRole as setRoleOnServer,
   setAccountSuspended,
   type AccountRole,
 } from '@/lib/accounts'
+import { resultMessage, type ActionResult } from '@/lib/action-result'
 import { recordAudit } from '@/lib/audit'
 import { requireAdmin } from '@/lib/require-admin'
 
@@ -23,13 +23,12 @@ export async function suspendAccount(accountId: string, suspended: boolean): Pro
     action: suspended ? 'suspendAccount' : 'reactivateAccount',
     target: accountId,
     ok: result.ok,
-    detail: resultMessage(result),
+    detail: result.ok && suspended ? `disconnected ${result.affected}` : resultMessage(result),
   })
-  if (!result.ok) return result
 
-  revalidatePath('/dashboard/accounts')
-  revalidatePath('/dashboard/peers')
-  return { ok: true, message: result.message }
+  // A failure too: the account's history shows it.
+  revalidatePath('/dashboard', 'layout')
+  return result.ok ? { ok: true, message: result.message } : result
 }
 
 export async function setAccountRole(accountId: string, role: AccountRole): Promise<ActionResult> {
@@ -47,8 +46,7 @@ export async function setAccountRole(accountId: string, role: AccountRole): Prom
     ok: result.ok,
     detail: result.ok ? role : result.error,
   })
-  if (!result.ok) return result
 
-  revalidatePath('/dashboard/accounts')
-  return { ok: true, message: result.message }
+  revalidatePath('/dashboard', 'layout')
+  return result.ok ? { ok: true, message: result.message } : result
 }

@@ -345,7 +345,7 @@ No GitHub:
 Só duas coisas criam uma conta; quem já tem a sua entra só com o e-mail:
 
 - **Uma chave de acesso** (`SHADE-XXXX-XXXX-XXXX`), criada em *Convites* no
-  painel: individual (uma pessoa) ou de grupo, com número de pessoas e validade.
+  painel, com número de pessoas e validade.
   Revogar impede contas novas e não mexe nas que já existem.
 - **Estar no `ADMIN_EMAILS`.** No painel se entra só por e-mail, com uma conta de
   administrador: sem o seu e-mail ali, você fica de fora.

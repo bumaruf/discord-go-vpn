@@ -1,9 +1,11 @@
+import { revalidatePath } from 'next/cache'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAccessKey } from './access-key-actions'
 
 const requireAdmin = vi.hoisted(() => vi.fn())
 const createOnServer = vi.hoisted(() => vi.fn())
 const recordAudit = vi.hoisted(() => vi.fn())
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/lib/require-admin', () => ({ requireAdmin }))
 vi.mock('@/lib/audit', () => ({ recordAudit }))
 vi.mock('@/lib/access-keys', () => ({ createAccessKey: createOnServer }))
@@ -33,9 +35,7 @@ afterEach(() => {
 
 describe('createAccessKey', () => {
   it('creates a group key with a limit and a validity, and answers it', async () => {
-    const result = await createAccessKey(
-      form({ label: 'Galera', kind: 'global', maxSignups: '8', validity: '7' }),
-    )
+    const result = await createAccessKey(form({ label: 'Galera', people: '8', validity: '7' }))
 
     expect(result).toEqual({
       ok: true,
@@ -54,17 +54,36 @@ describe('createAccessKey', () => {
     )
   })
 
-  it('leaves the limit and the validity out when empty', async () => {
-    await createAccessKey(form({ label: 'Ana', kind: 'individual', validity: '0' }))
+  it('makes a key for one person individual', async () => {
+    await createAccessKey(form({ label: 'Ana', people: '1', validity: '7' }))
     expect(createOnServer).toHaveBeenCalledWith(
-      expect.objectContaining({ maxSignups: null, expiresAt: null }),
+      expect.objectContaining({ kind: 'individual', maxSignups: 1 }),
     )
   })
 
+  it('makes a group key without a limit or a validity when asked to', async () => {
+    await createAccessKey(form({ label: 'Família', people: 'unlimited', validity: '0' }))
+    expect(createOnServer).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'global', maxSignups: null, expiresAt: null }),
+    )
+  })
+
+  it('refreshes the panel only when it created the key', async () => {
+    const fields = { label: 'Ana', people: '1', validity: '7' }
+    createOnServer.mockResolvedValueOnce({ ok: false, error: 'O servidor não respondeu a tempo.' })
+    await createAccessKey(form(fields))
+    expect(revalidatePath).not.toHaveBeenCalled()
+
+    await createAccessKey(form(fields))
+    expect(revalidatePath).toHaveBeenCalledExactlyOnceWith('/dashboard', 'layout')
+  })
+
   it.each([
-    [{ label: '', kind: 'global' }, 'Dê um nome'],
-    [{ label: 'x', kind: 'family' }, 'individual ou de grupo'],
-    [{ label: 'x', kind: 'global', maxSignups: '0' }, 'número de pessoas'],
+    [{ label: '', people: '1', validity: '7' }, 'Dê um nome'],
+    [{ label: 'x', people: '0', validity: '7' }, 'número de pessoas'],
+    [{ label: 'x', people: '1001', validity: '7' }, 'número de pessoas'],
+    [{ label: 'x', people: '', validity: '7' }, 'número de pessoas'],
+    [{ label: 'x', people: '1', validity: '90' }, 'validade'],
   ])('refuses %o', async (fields, message) => {
     const result = await createAccessKey(form(fields))
     expect(result.ok).toBe(false)
@@ -74,7 +93,7 @@ describe('createAccessKey', () => {
 
   it('refuses without an admin session', async () => {
     requireAdmin.mockResolvedValue({ ok: false, status: 401 })
-    expect(await createAccessKey(form({ label: 'x', kind: 'global' }))).toEqual({
+    expect(await createAccessKey(form({ label: 'x', people: '5', validity: '7' }))).toEqual({
       ok: false,
       error: 'Sem permissão.',
     })

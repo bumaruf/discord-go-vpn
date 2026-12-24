@@ -50,7 +50,12 @@ export function LinuxDownloadDialog({ choice, label, ...button }: Props) {
           <p className="font-medium">Ou baixe o pacote da sua distro</p>
           <div className="grid gap-2 sm:grid-cols-3">
             {choice.packages.map(({ format, url }) => (
-              <Button key={format} asChild variant="outline" className="h-auto flex-col py-2">
+              <Button
+                key={format}
+                asChild
+                variant="outline"
+                className="h-auto flex-col gap-1.5 py-2 max-sm:h-auto"
+              >
                 <a href={url}>
                   <span>{PACKAGE_NAMES[format].distro}</span>
                   <span className="font-mono text-xs text-muted-foreground">

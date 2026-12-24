@@ -2,12 +2,6 @@ import 'server-only'
 
 import { readProvisiond } from './provisiond'
 
-/**
- * By account id: the nickname, or the email of an account without one. From the database: the
- * stream sends only the ids.
- */
-export type AccountLabels = Record<string, string>
-
 /** GET /admin/devices (testdata/contracts/panel-devices.json). */
 export interface DevicesResponse {
   devices: {
@@ -40,16 +34,11 @@ export interface Device {
   blockedAt?: string
 }
 
-export interface DeviceDirectory {
-  devices: Device[]
-  labels: AccountLabels
-}
-
 /**
  * Every registered device, the most recently seen first — including the ones not connected now,
  * which hold the usage history of their leases.
  */
-export async function listDevices(): Promise<DeviceDirectory> {
+export async function listDevices(): Promise<{ devices: Device[] }> {
   const response = await readProvisiond<DevicesResponse>('/admin/devices')
   return {
     devices: response.devices.map((device) => ({
@@ -64,14 +53,13 @@ export async function listDevices(): Promise<DeviceDirectory> {
       accessCount: device.access_count,
       blockedAt: device.blocked_at,
     })),
-    labels: response.account_labels ?? {},
   }
 }
 
 /** `null` when the database doesn't answer. */
-export async function readDevices(): Promise<DeviceDirectory | null> {
+export async function readDevices(): Promise<Device[] | null> {
   try {
-    return await listDevices()
+    return (await listDevices()).devices
   } catch (error) {
     console.error('failed to read devices', error)
     return null
