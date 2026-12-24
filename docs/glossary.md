@@ -12,6 +12,7 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | chave de acesso | access key | O que o admin cria em *Convites* no painel e manda para alguém criar uma conta: `SHADE-XXXX-XXXX-XXXX`, com um caractere que confere os outros. Individual ou de grupo, com número de pessoas e validade, revogável; excluir a chave não afeta as contas já criadas. No banco é um `invite` com `code`. |
 | dispositivo | device | Uma máquina e quem a usa (o painel diz "dispositivo", nunca "PC"): o nome do computador que o cliente envia mais o usuário do sistema, sem diferenciar maiúsculas. Fica dentro da conta pela qual a máquina entrou. |
 | usuário do sistema | os user | A conta do sistema operacional que roda o Discord: `SUDO_USER` no Linux, o usuário da sessão da área de trabalho no Windows. |
+| versão do app | app version | A versão do Shade que um dispositivo rodava no último acesso (`v2.1.0`, ou `dev` num build sem release). Fica vazia quando o cliente não a envia. Campo `appVersion` no dispositivo, `app_version` nas rotas. |
 | aluguel, acesso | lease | Peer WireGuard temporário que o `provisiond` concede a uma execução do cliente. Tem prazo de validade e é renovado enquanto o cliente roda. |
 | sessão | session | Registro, no banco, de um lease em uso: tráfego, origem, último handshake. |
 | limite de conexões | max leases | Quantos leases uma conta pode ter ao mesmo tempo, nas configurações do servidor. |

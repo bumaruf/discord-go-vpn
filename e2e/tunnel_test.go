@@ -3,10 +3,13 @@
 package e2e
 
 import (
+	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/bumaruf/discord-go-vpn/internal/control"
+	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
 
 // TestDiscordReachesTheServerOnlyThroughTheTunnel is the app turning Discord's tunnel on and off
@@ -23,6 +26,7 @@ func TestDiscordReachesTheServerOnlyThroughTheTunnel(t *testing.T) {
 	if peers := serverPeers(t); len(peers) != 1 {
 		t.Fatalf("server peers while connected = %q, want the account's lease", peers)
 	}
+	assertDeviceVersion(t, "conta", update.Version)
 
 	app.send(t, control.Request{Op: control.OpDisconnect})
 
@@ -33,6 +37,28 @@ func TestDiscordReachesTheServerOnlyThroughTheTunnel(t *testing.T) {
 		t.Fatal("the Discord inside the tunnel is still running after disconnect")
 	}
 	assertOutside(t, s.discord.waitRuns(t, 2)[1])
+}
+
+// assertDeviceVersion checks the version the panel gets for the account's only device.
+func assertDeviceVersion(t *testing.T, nickname, want string) {
+	t.Helper()
+	var list struct {
+		Devices []struct {
+			AccountID  string `json:"account_id"`
+			AppVersion string `json:"app_version"`
+		}
+		AccountLabels map[string]string `json:"account_labels"`
+	}
+	admin(t, http.MethodGet, "/admin/devices", nil, &list)
+	var versions []string
+	for _, d := range list.Devices {
+		if list.AccountLabels[d.AccountID] == nickname {
+			versions = append(versions, d.AppVersion)
+		}
+	}
+	if !slices.Equal(versions, []string{want}) {
+		t.Errorf("app versions of %s's devices = %q, want only %q", nickname, versions, want)
+	}
 }
 
 // Nobody signed in: the start ends asking for the account, without leasing or touching Discord.

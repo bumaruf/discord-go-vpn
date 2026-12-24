@@ -59,6 +59,7 @@ type deviceJSON struct {
 	AccountID   string `json:"account_id"`
 	Name        string `json:"name"`
 	OSUser      string `json:"os_user,omitempty"`
+	AppVersion  string `json:"app_version,omitempty"`
 	LastIP      string `json:"last_ip,omitempty"`
 	FirstSeenAt string `json:"first_seen_at"`
 	LastSeenAt  string `json:"last_seen_at"`
@@ -212,6 +213,7 @@ func (s *server) handleListDevices(w http.ResponseWriter, r *http.Request) {
 			AccountID:   d.AccountID,
 			Name:        d.Name,
 			OSUser:      d.OSUser,
+			AppVersion:  d.AppVersion,
 			LastIP:      d.LastIP,
 			FirstSeenAt: formatTime(d.CreatedAt),
 			LastSeenAt:  formatTime(d.LastSeenAt),

@@ -15,6 +15,7 @@ export interface DevicesResponse {
     account_id: string
     name: string
     os_user?: string
+    app_version?: string
     last_ip?: string
     first_seen_at: string
     last_seen_at: string
@@ -31,6 +32,7 @@ export interface Device {
   accountId: string
   name: string
   osUser?: string
+  appVersion?: string
   lastIp?: string
   firstSeenAt: string
   lastSeenAt: string
@@ -55,6 +57,7 @@ export async function listDevices(): Promise<DeviceDirectory> {
       accountId: device.account_id,
       name: device.name,
       osUser: device.os_user,
+      appVersion: device.app_version,
       lastIp: device.last_ip,
       firstSeenAt: device.first_seen_at,
       lastSeenAt: device.last_seen_at,

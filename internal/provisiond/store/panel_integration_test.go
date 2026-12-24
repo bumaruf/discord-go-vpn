@@ -53,7 +53,7 @@ func TestPanelDataWithDatabase(t *testing.T) {
 	)
 	owner := bson.NewObjectID()
 	mustInsert(devicesCollection,
-		bson.M{fieldAccountID: owner, fieldName: "PC-ANA", fieldOSUser: "ana", fieldLastIP: "203.0.113.7", fieldCreatedAt: day(1), fieldLastSeenAt: day(3), fieldAccessCount: 4},
+		bson.M{fieldAccountID: owner, fieldName: "PC-ANA", fieldOSUser: "ana", fieldAppVersion: "v2.1.0", fieldLastIP: "203.0.113.7", fieldCreatedAt: day(1), fieldLastSeenAt: day(3), fieldAccessCount: 4},
 		bson.M{fieldAccountID: owner, fieldName: "CELULAR", fieldCreatedAt: day(1), fieldLastSeenAt: day(2), fieldAccessCount: 1},
 		// Left behind by a v1 token: no account.
 		bson.M{fieldName: "", fieldCreatedAt: day(1), fieldLastSeenAt: day(1), fieldAccessCount: 1},
@@ -83,7 +83,7 @@ func TestPanelDataWithDatabase(t *testing.T) {
 			t.Fatalf("devices = %d, want 2", len(devices))
 		}
 		first := devices[0]
-		if first.Name != "PC-ANA" || first.AccountID != owner.Hex() || first.OSUser != "ana" || first.LastIP != "203.0.113.7" ||
+		if first.Name != "PC-ANA" || first.AccountID != owner.Hex() || first.OSUser != "ana" || first.AppVersion != "v2.1.0" || first.LastIP != "203.0.113.7" ||
 			!first.LastSeenAt.Equal(day(3)) || first.AccessCount != 4 {
 			t.Errorf("first device = %+v", first)
 		}

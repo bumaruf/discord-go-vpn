@@ -155,6 +155,22 @@ func TestListInvites(t *testing.T) {
 	}
 }
 
+func TestDevicesCarryTheirAppVersion(t *testing.T) {
+	ts, data := newPanelTestServer(t)
+	data.devices = []store.DeviceSummary{{ID: "new", AppVersion: "v2.1.0"}, {ID: "old"}}
+
+	rec := ts.serve(panelRequest(t, http.MethodGet, "/admin/devices", nil))
+	assertStatus(t, rec, http.StatusOK)
+
+	devices := decodeBody[struct{ Devices []map[string]any }](t, rec).Devices
+	if len(devices) != 2 || devices[0]["app_version"] != "v2.1.0" {
+		t.Fatalf("devices = %v, want the first with app_version v2.1.0", devices)
+	}
+	if version, present := devices[1]["app_version"]; present {
+		t.Errorf("a device without a version answers app_version %q, want it omitted", version)
+	}
+}
+
 func TestDeleteInvite(t *testing.T) {
 	ts, data := newPanelTestServer(t)
 	remove := func() *httptest.ResponseRecorder {

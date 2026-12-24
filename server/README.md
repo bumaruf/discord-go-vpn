@@ -541,7 +541,7 @@ HTTPS na porta 51821. Os apps (`/v2/*`) e o painel (`/admin/*`) chegam pelo Cadd
 | `GET` | `/v2/links/{id}/offer` | `Bearer gvs_…` | espera até 10 s alguém abrir o link: `{visit, sdp, mac}`, ou `204` se ninguém abriu |
 | `POST` | `/v2/links/{id}/visits/{visit}/answer` | `Bearer gvs_…` | a resposta do app a quem abriu: `{sdp, mac}`, ou `{refused}` com `wrong_secret`, `busy` ou `failed`; `410` se a pessoa já saiu |
 | `POST`, `OPTIONS` | `/v2/links/{id}/offer` | nenhuma, de qualquer origem (CORS) | o navegador deixa a oferta `{sdp, mac}` e espera até 10 s a resposta do app: `403` link com o segredo errado, `404` link que não existe, `409` quem enviou está offline, `423` outra pessoa está baixando, `429` tentativas demais, `502` o app não conseguiu abrir a conexão, `503` visitas demais esperando |
-| `POST` | `/v2/lease` | `Bearer gvs_…` | cria um acesso e registra a máquina: `{pubkey, label, os_user}` → endereço, chave do servidor, endpoint e `ttl_seconds`; até 5 túneis do Discord ao mesmo tempo por conta |
+| `POST` | `/v2/lease` | `Bearer gvs_…` | cria um acesso e registra a máquina: `{pubkey, label, os_user, app_version}` (a versão é opcional e nunca recusa o acesso) → endereço, chave do servidor, endpoint e `ttl_seconds`; até 5 túneis do Discord ao mesmo tempo por conta |
 | `POST` | `/v2/renew`, `/v2/release` | `Bearer gvs_…` | `{id}`: renova o acesso (`410` se já expirou ou é de outra conta) ou o devolve na hora (`ok` sem efeito se ele não existe ou é de outra conta) |
 
 O painel não tem conexão própria com o Atlas: tudo o que ele lê ou grava no

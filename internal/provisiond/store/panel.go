@@ -47,6 +47,7 @@ type DeviceSummary struct {
 	AccountID   string
 	Name        string
 	OSUser      string
+	AppVersion  string
 	LastIP      string
 	CreatedAt   time.Time
 	LastSeenAt  time.Time
@@ -146,6 +147,7 @@ func (m *Mongo) ListDevices(ctx context.Context, limit int) ([]DeviceSummary, er
 		AccountID   bson.ObjectID `bson:"accountId"`
 		Name        string        `bson:"name"`
 		OSUser      *string       `bson:"osUser"`
+		AppVersion  string        `bson:"appVersion"`
 		LastIP      string        `bson:"lastIp"`
 		CreatedAt   time.Time     `bson:"createdAt"`
 		LastSeenAt  time.Time     `bson:"lastSeenAt"`
@@ -162,6 +164,7 @@ func (m *Mongo) ListDevices(ctx context.Context, limit int) ([]DeviceSummary, er
 			ID:          d.ID.Hex(),
 			AccountID:   d.AccountID.Hex(),
 			Name:        d.Name,
+			AppVersion:  d.AppVersion,
 			LastIP:      d.LastIP,
 			CreatedAt:   d.CreatedAt,
 			LastSeenAt:  d.LastSeenAt,
