@@ -15,7 +15,6 @@ export interface DevicesResponse {
     account_id: string
     name: string
     os_user?: string
-    /** Absent when the last access came from a client that doesn't send it. */
     app_version?: string
     last_ip?: string
     first_seen_at: string
