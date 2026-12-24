@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Card } from '@/components/ui/card'
-import { formatMoment } from '../dates'
+import { formatMoment } from '@/lib/dates'
 import { creationText, type AccountKey, type HistoryEvent } from './history'
 
 export function AccountHistory({

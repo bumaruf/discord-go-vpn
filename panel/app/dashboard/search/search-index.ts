@@ -3,7 +3,7 @@ import { accountName } from '@/lib/account-name'
 import { deviceName } from '@/lib/device-name'
 import { formatSince, maskIp } from '@/lib/format'
 import type { LivePeer } from '@/lib/live-snapshot'
-import { momentText } from '../audit/audit-log'
+import { formatMoment } from '@/lib/dates'
 import { ACCESS_KEY_STATE_LABEL, type AccessKeyState } from '../invites/access-key-view'
 import { accountHref, keyHref } from '../routes'
 
@@ -158,7 +158,7 @@ function deviceDetail(
   now: number,
 ): string {
   const state = device.blockedAt
-    ? `bloqueado ${momentText(new Date(device.blockedAt), new Date(now))}`
+    ? `bloqueado ${formatMoment(device.blockedAt, new Date(now))}`
     : live.some((peer) => peer.online)
       ? 'conectado agora'
       : `visto ${formatSince(device.lastSeenAt)}`

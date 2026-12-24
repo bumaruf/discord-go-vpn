@@ -8,7 +8,8 @@ import { requireAdminPage } from '@/lib/require-admin'
 import { findAccountUsage, findServerUsage } from '@/lib/usage'
 import { parseUsagePeriod, USAGE_PERIOD_PARAM } from '@/lib/usage-period'
 import { Overview } from './overview/overview'
-import { auditSentence, formatMoment } from './overview/rules'
+import { formatMoment } from '@/lib/dates'
+import { auditSentence } from './overview/rules'
 
 export const dynamic = 'force-dynamic'
 

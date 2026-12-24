@@ -1,4 +1,4 @@
-import { dayMonth } from './dates'
+import { dayMonth } from '@/lib/dates'
 
 export const MAX_LABEL_LENGTH = 60
 export const MAX_PEOPLE = 1000

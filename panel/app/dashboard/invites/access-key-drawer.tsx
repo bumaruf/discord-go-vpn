@@ -15,7 +15,7 @@ import { accessKeyDeletionText } from './access-key-texts'
 import { ACCESS_KEY_STATE_LABEL, peopleText, type AccessKeyRow } from './access-key-view'
 import { deleteInvite, reactivateInvite, revokeInvite } from './actions'
 import { CopyMessageButton } from './copy-button'
-import { dayMonth } from './dates'
+import { dayMonth } from '@/lib/dates'
 
 export function AccessKeyDrawer({
   accessKey,

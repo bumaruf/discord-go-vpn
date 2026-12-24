@@ -12,21 +12,7 @@ import {
   type UsagePeriod,
 } from '@/lib/usage-period'
 
-export function useUsagePeriod(): UsagePeriod {
-  return parseUsagePeriod(useSearchParams().get(USAGE_PERIOD_PARAM))
-}
-
-/**
- * `refetch` is for a page whose server component reads the period. Without it only the query
- * string changes, and the client components reading it follow.
- */
-export function PeriodSelect({
-  refetch = false,
-  disabled = false,
-}: {
-  refetch?: boolean
-  disabled?: boolean
-}) {
+export function PeriodSelect({ disabled = false }: { disabled?: boolean }) {
   const pathname = usePathname()
   const params = useSearchParams()
   const router = useRouter()
@@ -37,10 +23,6 @@ export function PeriodSelect({
     const query = withUsagePeriod(params, next)
     const url = query.size > 0 ? `${pathname}?${query}` : pathname
 
-    if (!refetch) {
-      window.history.replaceState(null, '', url)
-      return
-    }
     startTransition(() => {
       showPeriod(next)
       router.replace(url, { scroll: false })

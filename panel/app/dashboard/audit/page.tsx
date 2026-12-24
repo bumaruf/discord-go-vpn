@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
-import { Notice } from '@/components/ui/notice'
+import { ReadFailed } from '@/components/read-failed'
 import { PageHeader } from '@/components/ui/page-header'
 import { Section } from '@/components/ui/section'
 import {
@@ -59,9 +59,7 @@ export default async function AuditPage({
       {log && names ? (
         <AuditLog kind={kind} before={before} log={log} names={names} />
       ) : (
-        <Notice tone="error" title="O banco não respondeu">
-          As ações continuam gravadas. Recarregue a página para tentar de novo.
-        </Notice>
+        <ReadFailed>As ações continuam gravadas.</ReadFailed>
       )}
     </>
   )

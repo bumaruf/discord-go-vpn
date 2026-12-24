@@ -30,10 +30,6 @@ export function deviceTone(device: ListedDevice): StatusTone {
   return device.peer?.online ? 'online' : 'offline'
 }
 
-export function countOnline(devices: ListedDevice[]): number {
-  return devices.filter((device) => device.peer?.online).length
-}
-
 /**
  * Joins the registered devices with the peers on the stream, so the list shows who is
  * disconnected next to who is online. A peer whose device the database doesn't have is kept

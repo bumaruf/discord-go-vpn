@@ -1,5 +1,5 @@
 import type { Invite } from '@/lib/invites'
-import { fullDate } from './dates'
+import { formatDay } from '@/lib/dates'
 
 export type AccessKeyState = 'active' | 'revoked' | 'expired' | 'full'
 
@@ -35,8 +35,8 @@ export function accessKeyRow(invite: Invite, now: number): AccessKeyRow {
     code: invite.code,
     signups: invite.signupCount,
     maxSignups: invite.maxSignups,
-    created: fullDate.format(invite.createdAt),
-    expires: invite.expiresAt ? fullDate.format(invite.expiresAt) : 'Sem validade',
+    created: formatDay(invite.createdAt),
+    expires: invite.expiresAt ? formatDay(invite.expiresAt) : 'Sem validade',
     state: accessKeyState(invite, now),
   }
 }

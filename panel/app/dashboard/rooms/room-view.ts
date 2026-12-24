@@ -39,17 +39,3 @@ export function showCode(code: string): string {
   const clean = code.toUpperCase().replace(/[^A-Z0-9]/g, '')
   return clean.length > 3 ? `${clean.slice(0, 3)}-${clean.slice(3)}` : clean
 }
-
-// The Worker's clock is in UTC, where a room made at night would show the next day.
-const createdDay = new Intl.DateTimeFormat('pt-BR', {
-  day: '2-digit',
-  month: '2-digit',
-  year: 'numeric',
-  timeZone: 'America/Sao_Paulo',
-})
-
-export function createdOn(iso: string, now = new Date()): string {
-  const day = createdDay.format(new Date(iso))
-  const thisYear = createdDay.format(now).slice(-5)
-  return day.endsWith(thisYear) ? day.slice(0, -thisYear.length) : day
-}

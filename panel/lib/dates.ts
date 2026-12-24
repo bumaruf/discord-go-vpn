@@ -7,7 +7,7 @@ const format = (options: Intl.DateTimeFormatOptions, locale = 'pt-BR') =>
   new Intl.DateTimeFormat(locale, { timeZone: TIME_ZONE, ...options })
 
 const time = format({ hour: '2-digit', minute: '2-digit' })
-const dayMonth = format({ day: '2-digit', month: '2-digit' })
+export const dayMonth = format({ day: '2-digit', month: '2-digit' })
 const fullDay = format({ day: '2-digit', month: '2-digit', year: 'numeric' })
 const isoDay = format({ day: '2-digit', month: '2-digit', year: 'numeric' }, 'en-CA')
 
@@ -22,22 +22,36 @@ function recentDay(date: Date, now: Date): 'hoje' | 'ontem' | null {
   return days === 0 ? 'hoje' : days === 1 ? 'ontem' : null
 }
 
-function dayNumber(date: Date, now: Date): string {
+/** "14/12", with the year only when it is another. */
+export function formatShortDay(at: string | Date, now = new Date()): string {
+  const date = new Date(at)
   const sameYear = isoDay.format(date).slice(0, 4) === isoDay.format(now).slice(0, 4)
   return (sameYear ? dayMonth : fullDay).format(date)
 }
 
+/** "14:18" */
+export function formatTime(at: string | Date): string {
+  return time.format(new Date(at))
+}
+
 /** "hoje, 11:08" */
-export function formatMoment(iso: string, now = new Date()): string {
-  const date = new Date(iso)
-  return `${recentDay(date, now) ?? dayNumber(date, now)}, ${time.format(date)}`
+export function formatMoment(at: string | Date, now = new Date()): string {
+  const date = new Date(at)
+  return `${recentDay(date, now) ?? formatShortDay(date, now)}, ${time.format(date)}`
+}
+
+/** "Hoje", "Ontem, 23/12" or "22/12", to head what happened on it. */
+export function formatDayTitle(date: Date, now: Date): string {
+  const recent = recentDay(date, now)
+  if (recent === 'hoje') return 'Hoje'
+  return recent === 'ontem' ? `Ontem, ${dayMonth.format(date)}` : formatShortDay(date, now)
 }
 
 /** "hoje às 11:08", to follow a verb. */
 export function formatMomentInSentence(iso: string, now = new Date()): string {
   const date = new Date(iso)
   const at = time.format(date)
-  const day = recentDay(date, now) ?? `em ${dayNumber(date, now)}`
+  const day = recentDay(date, now) ?? `em ${formatShortDay(date, now)}`
   return `${day} ${at.startsWith('01') ? 'à' : 'às'} ${at}`
 }
 

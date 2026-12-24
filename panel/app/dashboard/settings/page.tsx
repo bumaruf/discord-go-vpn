@@ -1,4 +1,4 @@
-import { Notice } from '@/components/ui/notice'
+import { ReadFailed } from '@/components/read-failed'
 import { PageHeader } from '@/components/ui/page-header'
 import { monthlyQuotaGb } from '@/lib/env'
 import { requireAdminPage } from '@/lib/require-admin'
@@ -22,10 +22,9 @@ export default async function SettingsPage() {
       {settings ? (
         <SettingsForm settings={settings} />
       ) : (
-        <Notice tone="error" title="O servidor não respondeu">
-          Enquanto isso ele segue com as últimas configurações que leu. Recarregue para tentar de
-          novo.
-        </Notice>
+        <ReadFailed title="O servidor não respondeu">
+          Enquanto isso ele segue com as últimas configurações que leu.
+        </ReadFailed>
       )}
       <FixedLimits quotaGb={monthlyQuotaGb()} />
     </div>

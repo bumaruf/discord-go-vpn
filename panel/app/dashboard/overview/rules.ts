@@ -197,28 +197,6 @@ export function auditSentence(
   return [who, ...words, target].filter(Boolean).join(' ')
 }
 
-// Fixed, since the Worker that renders runs in UTC.
-const TIME_ZONE = 'America/Sao_Paulo'
-const clock = new Intl.DateTimeFormat('pt-BR', { timeZone: TIME_ZONE, timeStyle: 'short' })
-const isoDay = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, dateStyle: 'short' })
-
-export function formatClock(at: Date): string {
-  return clock.format(at)
-}
-
-/** "hoje, 13:52" */
-export function formatMoment(at: Date, now: Date): string {
-  return `${dayName(isoDay.format(at), now)}, ${formatClock(at)}`
-}
-
-function dayName(day: string, now: Date): string {
-  if (day === isoDay.format(now)) return 'hoje'
-  if (day === isoDay.format(new Date(now.getTime() - 24 * 60 * 60 * 1000))) return 'ontem'
-  const [year, month, date] = day.split('-')
-  const short = `${date}/${month}`
-  return isoDay.format(now).startsWith(year) ? short : `${short}/${year}`
-}
-
 const monthName = new Intl.DateTimeFormat('pt-BR', { month: 'long', timeZone: 'UTC' })
 
 /** From the 1st to `lastDay` (`YYYY-MM-DD`). */

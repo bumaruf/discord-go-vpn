@@ -1,4 +1,4 @@
-import { Notice } from '@/components/ui/notice'
+import { ReadFailed } from '@/components/read-failed'
 import { PageHeader } from '@/components/ui/page-header'
 import { readDirectory } from '@/lib/directory'
 import { readInvites } from '@/lib/invites'
@@ -17,10 +17,9 @@ export default async function InvitesPage() {
     return (
       <>
         <PageHeader title={ROUTES.invites.title} />
-        <Notice tone="error" title="O banco não respondeu">
-          As chaves existentes continuam valendo: o servidor não depende desta tela para autorizar
-          ninguém. Recarregue a página para tentar de novo.
-        </Notice>
+        <ReadFailed>
+          As chaves continuam as mesmas, e voltam a criar contas quando o banco responder.
+        </ReadFailed>
       </>
     )
   }

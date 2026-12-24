@@ -15,7 +15,7 @@ import { deviceTone, type ListedDevice } from '@/lib/listed-devices'
 import type { UsageFromDatabase } from '@/lib/usage'
 import type { UsagePeriod } from '@/lib/usage-period'
 import { cn } from '@/lib/utils'
-import { formatDay, formatMoment, formatSeen } from '../dates'
+import { formatDay, formatMoment, formatSeen } from '@/lib/dates'
 import { Fact } from '../fact'
 import { UsageChart } from '../usage-chart'
 import { useAction } from '../use-action'
@@ -88,7 +88,7 @@ export function DeviceDetail({
 
         {deviceId ? (
           <div className="flex flex-col gap-3">
-            <PeriodSelect refetch />
+            <PeriodSelect />
             <UsageChart usage={usage} period={period} />
           </div>
         ) : (

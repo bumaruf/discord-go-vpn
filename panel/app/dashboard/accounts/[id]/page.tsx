@@ -1,3 +1,4 @@
+import { ReadFailed } from '@/components/read-failed'
 import { ChevronLeft } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -8,7 +9,6 @@ import { readInvites } from '@/lib/invites'
 import { requireAdminPage } from '@/lib/require-admin'
 import { parseUsagePeriod, USAGE_PERIOD_PARAM } from '@/lib/usage-period'
 import { ROUTES } from '../../routes'
-import { DatabaseDown } from '../database-down'
 import { readDevicesUsage } from '../device-usage'
 import { AccountDetail } from './account-detail'
 import { accountHistory, accountKey } from './history'
@@ -34,9 +34,9 @@ export default async function AccountPage({
     return (
       <>
         <BackToAccounts />
-        <DatabaseDown>
-          A conta continua entrando normalmente. Os dados dela voltam quando o banco responder.
-        </DatabaseDown>
+        <ReadFailed>
+          Se está conectada, a conta continua. Os dados dela voltam quando o banco responder.
+        </ReadFailed>
       </>
     )
   }

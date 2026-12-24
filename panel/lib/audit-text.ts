@@ -1,6 +1,7 @@
 import { accountName } from './account-name'
 import type { Account } from './accounts'
 import type { AuditAction, AuditEntry } from './audit'
+import { formatDay } from './dates'
 import type { Device } from './devices'
 import type { Invite } from './invites'
 import type { ServerSettings } from './settings-limits'
@@ -110,11 +111,6 @@ function newRole(detail: string): string | null {
   return detail === 'user' ? 'Agora: usuário' : null
 }
 
-const expiryDate = new Intl.DateTimeFormat('pt-BR', {
-  timeZone: 'America/Sao_Paulo',
-  dateStyle: 'short',
-})
-
 function newKey(detail: string): string | null {
   const [, kind, max, expires] =
     /^(individual|global) max (\d+|none) expires (never|\d{4}-\S+Z)$/.exec(detail) ?? []
@@ -123,8 +119,7 @@ function newKey(detail: string): string | null {
   const people = kind === 'individual' ? 1 : max === 'none' ? null : Number(max)
   const size =
     people === null ? 'Sem limite de pessoas' : people === 1 ? '1 pessoa' : `${people} pessoas`
-  const validity =
-    expires === 'never' ? 'sem validade' : `vence em ${expiryDate.format(new Date(expires))}`
+  const validity = expires === 'never' ? 'sem validade' : `vence em ${formatDay(expires)}`
   return `${size}, ${validity}`
 }
 

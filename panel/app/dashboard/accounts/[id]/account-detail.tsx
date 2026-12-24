@@ -129,7 +129,7 @@ export function AccountDetail({
           </Section>
         </div>
         <div className="flex min-w-0 flex-col gap-6">
-          <Section title="Consumo" aside={<PeriodSelect refetch />}>
+          <Section title="Consumo" aside={<PeriodSelect />}>
             <Card className="px-4">
               <UsageChart usage={inPeriod(sumUsage(Object.values(usage)))} period={period} />
             </Card>

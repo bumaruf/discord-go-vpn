@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Room } from '@/lib/rooms'
-import { createdOn, findRoom, presence, showCode, sortRooms } from './room-view'
+import { findRoom, presence, showCode, sortRooms } from './room-view'
 
 const online = { online: true, switched_off: false }
 const switchedOff = { online: false, switched_off: true }
@@ -61,14 +61,5 @@ describe('showCode', () => {
   it('splits the code in two halves, as the app does', () => {
     expect(showCode('K7Q4MX')).toBe('K7Q-4MX')
     expect(showCode('K7Q-4MX')).toBe('K7Q-4MX')
-  })
-})
-
-describe('createdOn', () => {
-  const now = new Date('2026-12-24T12:00:00Z')
-
-  it('is the day in Brazil, with the year only when it is another', () => {
-    expect(createdOn('2026-12-16T01:30:00Z', now)).toBe('15/12')
-    expect(createdOn('2025-12-16T12:00:00Z', now)).toBe('16/12/2025')
   })
 })

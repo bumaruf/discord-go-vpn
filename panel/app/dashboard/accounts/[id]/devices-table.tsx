@@ -14,7 +14,7 @@ import {
 import { deviceName } from '@/lib/device-name'
 import { deviceTone, type ListedDevice } from '@/lib/listed-devices'
 import type { UsageFromDatabase } from '@/lib/usage'
-import { formatMoment, formatSeen } from '../dates'
+import { formatMoment, formatSeen } from '@/lib/dates'
 import { unblockDevice } from '../device/actions'
 import { formatUsage } from '../format-usage'
 import { lastDays } from '../usage-sums'

@@ -1,3 +1,4 @@
+import { ReadFailed } from '@/components/read-failed'
 import { PageHeader } from '@/components/ui/page-header'
 import { readDirectory } from '@/lib/directory'
 import { requireAdminPage } from '@/lib/require-admin'
@@ -5,7 +6,6 @@ import { findAccountUsage } from '@/lib/usage'
 import { ROUTES } from '../routes'
 import { AccountList } from './account-list'
 import { ConnectedDevices } from './connected-devices'
-import { DatabaseDown } from './database-down'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,10 +17,10 @@ export default async function AccountsPage() {
     return (
       <>
         <PageHeader title={ROUTES.accounts.title} />
-        <DatabaseDown>
-          As contas continuam entrando normalmente. Abaixo está só quem usa o túnel do Discord
-          agora, que vem direto do servidor.
-        </DatabaseDown>
+        <ReadFailed>
+          Quem está conectado continua. Abaixo está só quem usa o túnel do Discord agora, que vem
+          direto do servidor.
+        </ReadFailed>
         <ConnectedDevices />
       </>
     )

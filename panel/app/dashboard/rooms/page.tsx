@@ -1,7 +1,7 @@
 import { DoorOpen } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import { Notice } from '@/components/ui/notice'
+import { ReadFailed } from '@/components/read-failed'
 import { PageHeader } from '@/components/ui/page-header'
 import { requireAdminPage } from '@/lib/require-admin'
 import { listRooms, MAX_ROOMS, type Room } from '@/lib/rooms'
@@ -25,10 +25,10 @@ export default async function RoomsPage({
     return (
       <>
         <PageHeader title={ROUTES.rooms.title} />
-        <Notice tone="error" title="Não consegui ler as salas">
+        <ReadFailed title="Não consegui ler as salas">
           O banco não respondeu, ou o servidor está sem a interface das salas (wg1). As salas que já
           estão conectadas continuam funcionando.
-        </Notice>
+        </ReadFailed>
       </>
     )
   }

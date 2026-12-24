@@ -27,7 +27,7 @@ export function ServerUsage({
   const total = usage ? usage.totalRx + usage.totalTx : 0
 
   return (
-    <Section title="Consumo" aside={<PeriodSelect refetch disabled={down} />}>
+    <Section title="Consumo" aside={<PeriodSelect disabled={down} />}>
       <div className="rounded-xl border bg-card p-4">
         {usage === null ? (
           <ChartNotice message="O banco não respondeu, então o histórico está indisponível." />

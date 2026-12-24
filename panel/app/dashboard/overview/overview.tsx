@@ -1,5 +1,6 @@
 'use client'
 
+import { formatTime } from '@/lib/dates'
 import { Plus } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -19,13 +20,7 @@ import { Capacity } from './capacity'
 import { ConnectedAccounts, ConnectedDevices } from './connected'
 import { LastMinute } from './last-minute'
 import { RecentActions, type RecentAction } from './recent-actions'
-import {
-  formatClock,
-  overviewHeadline,
-  overviewNotices,
-  type OverviewNotice,
-  type ServerState,
-} from './rules'
+import { overviewHeadline, overviewNotices, type OverviewNotice, type ServerState } from './rules'
 import { ServerUsage } from './server-usage'
 
 export function Overview({
@@ -62,7 +57,7 @@ export function Overview({
   )
 
   const { generated_at: generatedAt } = snapshot
-  const lastSnapshotAt = generatedAt ? formatClock(new Date(generatedAt)) : null
+  const lastSnapshotAt = generatedAt ? formatTime(generatedAt) : null
   const state: ServerState = {
     link,
     silentFor: down && generatedAt ? formatSince(generatedAt) : null,

@@ -17,7 +17,8 @@ import type { Room } from '@/lib/rooms'
 import { accountHref, ROUTES } from '../routes'
 import { MEMBER_STATUS_LABEL, MEMBER_STATUS_TONE, memberStatus } from './member-status'
 import { RoomHeading } from './room-heading'
-import { createdOn, showCode } from './room-view'
+import { formatShortDay } from '@/lib/dates'
+import { showCode } from './room-view'
 
 export function RoomDetail({ room, adminId }: { room: Room; adminId: string }) {
   return (
@@ -33,7 +34,7 @@ export function RoomDetail({ room, adminId }: { room: Room; adminId: string }) {
       <RoomHeading
         id={room.id}
         name={room.name}
-        description={`${room.members.length} de ${room.max_members} pessoas · criada em ${createdOn(room.created_at)}`}
+        description={`${room.members.length} de ${room.max_members} pessoas · criada em ${formatShortDay(room.created_at)}`}
       />
 
       <Card className="px-4">

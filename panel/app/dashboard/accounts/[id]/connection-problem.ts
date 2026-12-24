@@ -1,7 +1,7 @@
 import type { AuditAction } from '@/lib/audit'
 import { accountSummary, type AccountView } from '@/lib/account-view'
 import type { ListedDevice } from '@/lib/listed-devices'
-import { formatMomentInSentence, formatSeen } from '../dates'
+import { formatMomentInSentence, formatSeen } from '@/lib/dates'
 import { joinNames } from '../join-names'
 import type { HistoryEvent } from './history'
 

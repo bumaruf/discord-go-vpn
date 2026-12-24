@@ -5,7 +5,6 @@ import {
   auditHref,
   auditKindActions,
   groupByDay,
-  momentText,
   parseAuditKind,
   parseBefore,
   previousSettings,
@@ -53,17 +52,6 @@ describe('groupByDay', () => {
   it('knows yesterday across the year', () => {
     const [day] = groupByDay([entry('1', '2026-12-31T15:00:00Z')], new Date('2027-01-01T15:00:00Z'))
     expect(day.title).toBe('Ontem, 31/12')
-  })
-})
-
-describe('momentText', () => {
-  it.each([
-    ['2026-12-24T14:08:00Z', 'hoje, 11:08'],
-    ['2026-12-24T01:40:00Z', 'ontem, 22:40'],
-    ['2026-12-22T19:02:00Z', '22/12, 16:02'],
-    ['2025-12-22T19:02:00Z', '22/12/2025, 16:02'],
-  ])('writes %s', (at, text) => {
-    expect(momentText(new Date(at), new Date('2026-12-24T18:00:00Z'))).toBe(text)
   })
 })
 

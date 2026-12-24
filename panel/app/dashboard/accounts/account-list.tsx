@@ -42,7 +42,7 @@ import {
   type AccountFilter,
   type AccountOrder,
 } from './account-filters'
-import { formatSeen } from './dates'
+import { formatSeen } from '@/lib/dates'
 import { formatUsage } from './format-usage'
 
 const FILTER_LABELS: Record<AccountFilter, string> = {

@@ -1,4 +1,5 @@
 import type { AuditAction, AuditLogEntry } from '@/lib/audit'
+import { formatDayTitle, formatTime } from '@/lib/dates'
 import { ROUTES } from '../routes'
 
 export const KIND_PARAM = 'kind'
@@ -48,38 +49,17 @@ export function auditHref(kind: AuditKind, before?: string): string {
   return query.size > 0 ? `${ROUTES.audit.href}?${query}` : ROUTES.audit.href
 }
 
-const timeZone = 'America/Sao_Paulo'
-const fullDate = new Intl.DateTimeFormat('pt-BR', { timeZone, dateStyle: 'short' })
-const timeOfDay = new Intl.DateTimeFormat('pt-BR', { timeZone, timeStyle: 'short' })
-
-const DAY_MS = 24 * 60 * 60 * 1000
-
 export interface AuditDay {
   title: string
   entries: (AuditLogEntry & { time: string })[]
 }
 
 export function groupByDay(entries: AuditLogEntry[], now: Date): AuditDay[] {
-  const byDate = Map.groupBy(entries, (entry) => fullDate.format(entry.at))
-  return [...byDate].map(([date, ofDay]) => ({
-    title: dayTitle(date, now),
-    entries: ofDay.map((entry) => ({ ...entry, time: timeOfDay.format(entry.at) })),
+  const byDay = Map.groupBy(entries, (entry) => formatDayTitle(entry.at, now))
+  return [...byDay].map(([title, ofDay]) => ({
+    title,
+    entries: ofDay.map((entry) => ({ ...entry, time: formatTime(entry.at) })),
   }))
-}
-
-function dayTitle(date: string, now: Date): string {
-  const today = fullDate.format(now)
-  if (date === today) return 'Hoje'
-
-  const dayAndMonth = date.slice(0, 5)
-  if (date === fullDate.format(now.getTime() - DAY_MS)) return `Ontem, ${dayAndMonth}`
-  return date.slice(6) === today.slice(6) ? dayAndMonth : date
-}
-
-/** Inside a sentence: "hoje, 11:08", "ontem, 22:40" or "22/12, 16:02". */
-export function momentText(at: Date, now: Date): string {
-  const day = dayTitle(fullDate.format(at), now)
-  return `${day.split(',')[0].toLowerCase()}, ${timeOfDay.format(at)}`
 }
 
 /** By entry id, the save each settings entry changed. `log` is newest first. */

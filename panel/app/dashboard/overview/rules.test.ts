@@ -3,7 +3,6 @@ import type { AuditLogEntry } from '@/lib/audit'
 import {
   auditSentence,
   formatDaysOfMonth,
-  formatMoment,
   overviewHeadline,
   overviewNotices,
   usageRanking,
@@ -243,20 +242,6 @@ describe('auditSentence', () => {
   it('leaves out a target the action does not have', () => {
     const saved = { action: 'Mudou as configurações', target: '', result: null }
     expect(auditSentence(entry, saved, accounts, 'rafa')).toBe('Você mudou as configurações')
-  })
-})
-
-describe('formatMoment', () => {
-  const now = new Date('2026-12-24T14:20:00-03:00')
-  it.each([
-    ['2026-12-24T13:52:00-03:00', 'hoje, 13:52'],
-    ['2026-12-24T00:10:00-03:00', 'hoje, 00:10'],
-    // Already the 24th in UTC, where the Worker runs.
-    ['2026-12-23T22:40:00-03:00', 'ontem, 22:40'],
-    ['2026-12-14T20:14:00-03:00', '14/12, 20:14'],
-    ['2025-12-24T20:14:00-03:00', '24/12/2025, 20:14'],
-  ])('writes %s', (at, text) => {
-    expect(formatMoment(new Date(at), now)).toBe(text)
   })
 })
 
