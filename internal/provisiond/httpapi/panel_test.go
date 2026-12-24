@@ -346,7 +346,6 @@ func TestListAudit(t *testing.T) {
 			query string
 			want  store.AuditQuery
 		}{
-			// The log still has actions only v1 had.
 			{"", store.AuditQuery{Limit: 100, Actions: store.AuditActions}},
 			{"?limit=1", store.AuditQuery{Limit: 1, Actions: store.AuditActions}},
 			{"?limit=200&before=" + entryID, store.AuditQuery{Limit: 200, Before: entryID, Actions: store.AuditActions}},
@@ -361,6 +360,13 @@ func TestListAudit(t *testing.T) {
 				t.Errorf("%q asked for %+v, want %+v", c.query, data.auditQueries, c.want)
 			}
 		}
+	})
+
+	t.Run("503 when the database fails, not an empty log", func(t *testing.T) {
+		ts, data := newPanelTestServer(t)
+		captureLog(t)
+		data.err = errors.New("server selection error")
+		assertStatus(t, ts.serve(panelRequest(t, http.MethodGet, "/admin/audit", nil)), http.StatusServiceUnavailable)
 	})
 
 	t.Run("400 for a malformed query", func(t *testing.T) {

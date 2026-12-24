@@ -216,5 +216,8 @@ func TestPanelDataWithDatabase(t *testing.T) {
 		assertEntries(list(AuditQuery{Limit: 10, Actions: []string{"block_device"}}), entries[2], entries[0])
 		assertEntries(list(AuditQuery{Limit: 10, Targets: []string{"dev1", "other"}}), entries[1], entries[0])
 		assertEntries(list(AuditQuery{Limit: 10, Actions: []string{"delete_room"}}))
+		newest := first[0].ID
+		assertEntries(list(AuditQuery{Limit: 10, Before: newest, Actions: []string{"block_device"}}), entries[0])
+		assertEntries(list(AuditQuery{Limit: 10, Before: newest, Targets: []string{"dev2"}}))
 	})
 }

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -339,9 +340,9 @@ func (s *server) handleAudit(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleListAudit(w http.ResponseWriter, r *http.Request) {
-	query, problem := parseAuditQuery(r.URL.Query())
-	if problem != "" {
-		http.Error(w, problem, http.StatusBadRequest)
+	query, err := parseAuditQuery(r.URL.Query())
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	data, ok := s.panelData(w)
@@ -369,33 +370,33 @@ func (s *server) handleListAudit(w http.ResponseWriter, r *http.Request) {
 	respond(w, resp)
 }
 
-// parseAuditQuery returns what is wrong with the query, or "".
-func parseAuditQuery(values url.Values) (query store.AuditQuery, problem string) {
+// parseAuditQuery's errors are what the request is answered with.
+func parseAuditQuery(values url.Values) (store.AuditQuery, error) {
 	// Without a filter, still only the known actions: the log has some that only v1 had.
-	query = store.AuditQuery{Limit: auditDefaultLimit, Actions: store.AuditActions, Targets: values["target"]}
+	query := store.AuditQuery{Limit: auditDefaultLimit, Actions: store.AuditActions, Targets: values["target"]}
 
 	if values.Has("limit") {
 		n, err := strconv.Atoi(values.Get("limit"))
 		if err != nil || n < 1 || n > auditMaxLimit {
-			return query, fmt.Sprintf("limit precisa ser de 1 a %d", auditMaxLimit)
+			return store.AuditQuery{}, fmt.Errorf("limit precisa ser de 1 a %d", auditMaxLimit)
 		}
 		query.Limit = n
 	}
 	if values.Has("before") {
 		query.Before = values.Get("before")
 		if !auditEntryID.MatchString(query.Before) {
-			return query, "before precisa ser o id de um registro"
+			return store.AuditQuery{}, errors.New("before precisa ser o id de um registro")
 		}
 	}
 	if actions := values["action"]; len(actions) > 0 {
 		for _, action := range actions {
 			if !slices.Contains(store.AuditActions, action) {
-				return query, "ação de auditoria desconhecida"
+				return store.AuditQuery{}, errors.New("ação de auditoria desconhecida")
 			}
 		}
 		query.Actions = actions
 	}
-	return query, ""
+	return query, nil
 }
 
 // accountLabels is empty on a server without accounts.
