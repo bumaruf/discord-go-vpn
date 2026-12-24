@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 
 	"golang.org/x/sys/windows"
 
@@ -25,7 +26,7 @@ func OpenFromInstall(args []string) (bool, int) {
 		return failedOpening(err)
 	}
 	here, err := Opening{
-		Exe: exe, Installed: installed, Registered: serviceinstall.Registered,
+		Exe: exe, Installed: installed, Arch: runtime.GOARCH, Machine: machineArch(), Registered: serviceinstall.Registered,
 		Install: func() error { return installElevated(exe) },
 		Reopen:  func(args []string) error { return reopen(installed, args) },
 	}.Here(args)
@@ -38,6 +39,16 @@ func OpenFromInstall(args []string) (bool, int) {
 		return false, 0
 	}
 	return true, 0
+}
+
+// machineArch is the computer's architecture, which an emulated process doesn't see in GOARCH.
+func machineArch() string {
+	const arm64 = 0xaa64 // IMAGE_FILE_MACHINE_ARM64
+	var process, native uint16
+	if err := windows.IsWow64Process2(windows.CurrentProcess(), &process, &native); err == nil && native == arm64 {
+		return "arm64"
+	}
+	return runtime.GOARCH
 }
 
 // StartInstalled starts the install's window with args, and env replacing those variables in

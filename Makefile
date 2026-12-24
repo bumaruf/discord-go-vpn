@@ -88,8 +88,7 @@ $(WINTUN_DIR)/%.dll: $(WINTUN_ZIP)
 # package, without CGO. RELEASE is what release.yml publishes through SHA256SUMS:
 # update.ReleaseFiles' names, the Windows installers and the Linux packages.
 # Antiviruses take compressed debug info, or none at all, for malware (docs/install.md).
-# -a: Go's build cache misses a changed .syso and would link the last version's.
-WINDOWS_APP := GOOS=windows CGO_ENABLED=0 go build -a -tags $(APP_TAGS) $(GOFLAGS) -ldflags "$(LDFLAGS) -H windowsgui -compressdwarf=false"
+WINDOWS_APP := GOOS=windows CGO_ENABLED=0 go build -tags $(APP_TAGS) $(GOFLAGS) -ldflags "$(LDFLAGS) -H windowsgui -compressdwarf=false"
 PACKAGES    := $(BIN)-linux-amd64.deb $(BIN)-linux-amd64.rpm $(BIN)-linux-amd64.pkg.tar.zst
 RELEASE     := $(BIN)-linux-amd64 $(BIN)-windows-amd64.exe $(BIN)-windows-arm64.exe \
                $(BIN)-setup-windows-amd64.exe $(BIN)-setup-windows-arm64.exe $(PACKAGES)

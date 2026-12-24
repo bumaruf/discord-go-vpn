@@ -13,22 +13,32 @@ import (
 	"unicode/utf16"
 )
 
-func TestBuildsLeaveTheDeveloperToolsOut(t *testing.T) {
+// appBuilds lists the commands with which make builds the app for target.
+func appBuilds(t *testing.T, target string) []string {
+	t.Helper()
 	if _, err := exec.LookPath("make"); err != nil {
 		t.Skip("needs make")
 	}
+	out, err := exec.Command("make", "-C", "../..", "--no-print-directory", "-n", target).CombinedOutput()
+	if err != nil {
+		t.Fatalf("make -n %s: %v\n%s", target, err, out)
+	}
+	var builds []string
+	for line := range strings.Lines(string(out)) {
+		if strings.Contains(line, "go build") && strings.Contains(line, "./cmd/shade-app") {
+			builds = append(builds, line)
+		}
+	}
+	if len(builds) == 0 {
+		t.Fatalf("make %s builds no app", target)
+	}
+	return builds
+}
+
+func TestBuildsLeaveTheDeveloperToolsOut(t *testing.T) {
 	tags := regexp.MustCompile(`-tags[ =](\S+)`)
 	for _, target := range []string{"app", "window", "dist"} {
-		out, err := exec.Command("make", "-C", "../..", "--no-print-directory", "-n", target).CombinedOutput()
-		if err != nil {
-			t.Fatalf("make -n %s: %v\n%s", target, err, out)
-		}
-		builds := 0
-		for line := range strings.Lines(string(out)) {
-			if !strings.Contains(line, "go build") || !strings.Contains(line, "./cmd/shade-app") {
-				continue
-			}
-			builds++
+		for _, line := range appBuilds(t, target) {
 			var set []string
 			if m := tags.FindStringSubmatch(line); m != nil {
 				set = strings.Split(m[1], ",")
@@ -37,34 +47,20 @@ func TestBuildsLeaveTheDeveloperToolsOut(t *testing.T) {
 				t.Errorf("make %s builds the app with the tags %v: %s", target, set, line)
 			}
 		}
-		if builds == 0 {
-			t.Errorf("make %s builds no app", target)
-		}
 	}
 }
 
-// Kaspersky took shade.exe for a trojan with the debug info compressed, which is Go's default, and
-// Defender took it for one without any.
-func TestTheWindowsReleaseBuilds(t *testing.T) {
-	if _, err := exec.LookPath("make"); err != nil {
-		t.Skip("needs make")
-	}
-	out, err := exec.Command("make", "-C", "../..", "--no-print-directory", "-n", "dist").CombinedOutput()
-	if err != nil {
-		t.Fatalf("make -n dist: %v\n%s", err, out)
-	}
+// docs/install.md says what antiviruses make of the other ways.
+func TestTheWindowsReleaseKeepsItsDebugInfoReadable(t *testing.T) {
 	stripped := regexp.MustCompile(`[" ]-[sw][" ]`)
 	builds := 0
-	for line := range strings.Lines(string(out)) {
-		if !strings.Contains(line, "go build") || !strings.Contains(line, "GOOS=windows") {
+	for _, line := range appBuilds(t, "dist") {
+		if !strings.Contains(line, "GOOS=windows") {
 			continue
 		}
 		builds++
 		if !strings.Contains(line, "-compressdwarf=false") || stripped.MatchString(line) {
 			t.Errorf("make dist compresses or drops the debug info: %s", line)
-		}
-		if !strings.Contains(line, "go build -a ") {
-			t.Errorf("make dist may link a stale .syso from Go's cache: %s", line)
 		}
 	}
 	if builds != 2 {

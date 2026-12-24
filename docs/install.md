@@ -71,8 +71,9 @@ Quem ainda tem a v1 (`govpn`): veja [nomes antigos](legacy.md).
 
 Baixe o `shade-windows-amd64.exe` (ou `-arm64.exe`), abra com duplo clique e aceite o
 aviso de administrador: ele se instala e abre já instalado. Para remover, use a lista
-de apps do Windows; a sua conta e as configurações ficam para uma reinstalação. A
-release ainda traz um instalador, que faz o mesmo, mas alguns antivírus o acusam
+de apps do Windows; a sua conta e as configurações ficam para uma reinstalação. Para
+consertar uma instalação quebrada, desinstale e abra o arquivo baixado de novo. A
+release ainda traz um instalador, mas alguns antivírus o acusam
 ([por quê](#quando-o-windows-acusa-o-executável)).
 
 <details>
@@ -95,7 +96,8 @@ pessoa logada; recusa a arquitetura errada. Ele não tem desinstalador
 próprio: o do `service install` é o mesmo. Aberto de qualquer pasta que não
 seja a da instalação, o `shade.exe` também pede o UAC uma vez, roda `service install` e reabre de
 `C:\Program Files\Shade\shade.exe`; já instalado, abre direto, e uma cópia
-baixada de novo só reabre a instalação. O `service install` copia o
+baixada de novo só reabre a instalação. Numa instalação nova, o arquivo x64 num
+computador ARM para e diz qual baixar. O `service install` copia o
 programa para lá, registra o serviço, o atalho no menu Iniciar, os links
 `shade://` e a entrada na lista de apps do Windows, cujo
 "Desinstalar" roda `shade.exe service uninstall`: ele fecha o app aberto e
