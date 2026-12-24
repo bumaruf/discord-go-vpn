@@ -510,7 +510,9 @@ HTTPS na porta 51821. Os apps (`/v2/*`) e o painel (`/admin/*`) chegam pelo Cadd
 | `DELETE` | `/admin/invites/{id}` | `Bearer VPN_PANEL_SECRET` | apaga a chave de acesso (o painel revoga antes); `404` se não existe |
 | `GET` | `/admin/devices` | `Bearer VPN_PANEL_SECRET` | os 500 dispositivos das contas vistos por último e os nomes das contas |
 | `GET` | `/admin/usage?from=AAAA-MM-DD[&device=id]` | `Bearer VPN_PANEL_SECRET` | consumo somado por dia, do servidor ou de uma máquina; cache de 30 s |
+| `GET` | `/admin/usage/accounts?from=AAAA-MM-DD` | `Bearer VPN_PANEL_SECRET` | consumo somado por conta, da que mais usou para a que menos usou; o que não é de nenhuma conta fica fora; cache de 30 s |
 | `POST` | `/admin/audit` | `Bearer VPN_PANEL_SECRET` | grava uma linha da auditoria das ações do painel |
+| `GET` | `/admin/audit?limit=&before=&action=&target=` | `Bearer VPN_PANEL_SECRET` | a auditoria, da linha mais nova para a mais antiga (100 por padrão, até 200); `before` é o id da última linha da página anterior, e `action` e `target` podem se repetir; `400` para um valor inválido |
 | `POST` | `/admin/access-keys` | `Bearer VPN_PANEL_SECRET` | cria uma chave de acesso `{label, kind, max_signups, expires_at, created_by}` → `key`; `individual` vale para uma pessoa |
 | `GET` | `/admin/accounts` | `Bearer VPN_PANEL_SECRET` | as contas, com papel, status e se o app está nas salas agora |
 | `POST` | `/admin/accounts/{id}/suspend`, `/activate` | `Bearer VPN_PANEL_SECRET` | suspender derruba na hora as sessões, os túneis e a conexão de sala; reativar devolve o acesso |

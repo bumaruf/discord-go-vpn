@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,7 +25,12 @@ type fakePanelData struct {
 	usageCalls []string // "from|identity" of each UsageByDay call
 	missing    bool     // DeleteInvite finds no invite
 	audits     []store.AuditEntry
-	err        error
+
+	accountUsage      []store.AccountUsage
+	accountUsageCalls []string // the first day of each UsageByAccount call
+	auditQueries      []store.AuditQuery
+
+	err error
 }
 
 func (f *fakePanelData) ListInvites(context.Context, int) ([]store.InviteSummary, error) {
@@ -38,6 +44,16 @@ func (f *fakePanelData) ListDevices(context.Context, int) ([]store.DeviceSummary
 func (f *fakePanelData) UsageByDay(_ context.Context, from, identity string) ([]store.DayUsage, error) {
 	f.usageCalls = append(f.usageCalls, from+"|"+identity)
 	return f.usage, f.err
+}
+
+func (f *fakePanelData) UsageByAccount(_ context.Context, from string) ([]store.AccountUsage, error) {
+	f.accountUsageCalls = append(f.accountUsageCalls, from)
+	return f.accountUsage, f.err
+}
+
+func (f *fakePanelData) ListAudit(_ context.Context, q store.AuditQuery) ([]store.AuditEntry, error) {
+	f.auditQueries = append(f.auditQueries, q)
+	return f.audits, f.err
 }
 
 func (f *fakePanelData) DeleteInvite(context.Context, string) (bool, error) {
@@ -85,7 +101,9 @@ var panelDataRoutes = []struct{ method, path string }{
 	{http.MethodDelete, "/admin/invites/" + testInviteID},
 	{http.MethodGet, "/admin/devices"},
 	{http.MethodGet, "/admin/usage?from=2026-09-01"},
+	{http.MethodGet, "/admin/usage/accounts?from=2026-09-01"},
 	{http.MethodPost, "/admin/audit"},
+	{http.MethodGet, "/admin/audit"},
 }
 
 func TestPanelDataRoutesRequireThePanelSecret(t *testing.T) {
@@ -217,6 +235,135 @@ func TestAudit(t *testing.T) {
 		assertStatus(t, ts.serve(panelRequest(t, http.MethodPost, "/admin/audit", entry)), http.StatusBadRequest)
 		if len(data.audits) != 0 {
 			t.Error("an unknown action was stored")
+		}
+	})
+}
+
+func TestAccountUsage(t *testing.T) {
+	t.Run("rejects a missing or malformed day", func(t *testing.T) {
+		for _, query := range []string{"", "?from=ontem"} {
+			ts, _ := newPanelTestServer(t)
+			assertStatus(t, ts.serve(panelRequest(t, http.MethodGet, "/admin/usage/accounts"+query, nil)), http.StatusBadRequest)
+		}
+	})
+
+	t.Run("answers each account's usage in the store's order", func(t *testing.T) {
+		ts, data := newPanelTestServer(t)
+		data.accountUsage = []store.AccountUsage{
+			{AccountID: "big", RxBytes: 10, TxBytes: 200},
+			{AccountID: "small", RxBytes: 7, TxBytes: 1},
+		}
+
+		rec := ts.serve(panelRequest(t, http.MethodGet, "/admin/usage/accounts?from=2026-09-01", nil))
+		assertStatus(t, rec, http.StatusOK)
+
+		want := accountUsageResponse{Accounts: []accountUsageJSON{
+			{AccountID: "big", RxBytes: 10, TxBytes: 200},
+			{AccountID: "small", RxBytes: 7, TxBytes: 1},
+		}}
+		if got := decodeBody[accountUsageResponse](t, rec); !reflect.DeepEqual(got, want) {
+			t.Errorf("accounts = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("caches each first day for as long as the server's usage", func(t *testing.T) {
+		ts, data := newPanelTestServer(t)
+		get := func(from string) {
+			assertStatus(t, ts.serve(panelRequest(t, http.MethodGet, "/admin/usage/accounts?from="+from, nil)), http.StatusOK)
+		}
+
+		get("2026-09-01")
+		ts.clock.advance(usageCacheTTL - time.Second)
+		get("2026-09-01")
+		get("2026-09-02")
+		ts.clock.advance(time.Second)
+		get("2026-09-01")
+		if want := []string{"2026-09-01", "2026-09-02", "2026-09-01"}; !reflect.DeepEqual(data.accountUsageCalls, want) {
+			t.Errorf("queries = %v, want %v", data.accountUsageCalls, want)
+		}
+	})
+
+	t.Run("503 when the database fails, which isn't cached", func(t *testing.T) {
+		ts, data := newPanelTestServer(t)
+		captureLog(t)
+		get := func() *httptest.ResponseRecorder {
+			return ts.serve(panelRequest(t, http.MethodGet, "/admin/usage/accounts?from=2026-09-01", nil))
+		}
+		data.err = errors.New("server selection error")
+		assertStatus(t, get(), http.StatusServiceUnavailable)
+		data.err = nil
+		assertStatus(t, get(), http.StatusOK)
+	})
+}
+
+func TestListAudit(t *testing.T) {
+	const entryID = "65f1a2b3c4d5e6f7a8b9c0f1"
+
+	t.Run("answers the entries", func(t *testing.T) {
+		ts, data := newPanelTestServer(t)
+		data.audits = []store.AuditEntry{{
+			ID: entryID, ActorID: "admin", Action: "revoke_invite", Target: testInviteID, OK: true, Detail: "Convite revogado",
+			At: time.Date(2026, 9, 12, 9, 0, 0, 0, time.FixedZone("BRT", -3*3600)),
+		}}
+
+		rec := ts.serve(panelRequest(t, http.MethodGet, "/admin/audit", nil))
+		assertStatus(t, rec, http.StatusOK)
+
+		want := auditEntriesResponse{Entries: []auditEntryJSON{{
+			ID: entryID, At: "2026-09-12T12:00:00Z", ActorID: "admin", Action: "revoke_invite", Target: testInviteID, OK: true, Detail: "Convite revogado",
+		}}}
+		if got := decodeBody[auditEntriesResponse](t, rec); !reflect.DeepEqual(got, want) {
+			t.Errorf("entries = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("an empty log is an empty list", func(t *testing.T) {
+		ts, _ := newPanelTestServer(t)
+		rec := ts.serve(panelRequest(t, http.MethodGet, "/admin/audit", nil))
+		if got := strings.TrimSpace(rec.Body.String()); got != `{"entries":[]}` {
+			t.Errorf("body = %s", got)
+		}
+	})
+
+	t.Run("asks for what the query says", func(t *testing.T) {
+		cases := []struct {
+			query string
+			want  store.AuditQuery
+		}{
+			{"", store.AuditQuery{Limit: 100, Actions: store.AuditActions}},
+			{"?limit=1", store.AuditQuery{Limit: 1, Actions: store.AuditActions}},
+			{"?limit=200&before=" + entryID, store.AuditQuery{Limit: 200, Before: entryID, Actions: store.AuditActions}},
+			{"?action=block_device&action=unblock_device&target=dev1&target=dev2", store.AuditQuery{
+				Limit: 100, Actions: []string{"block_device", "unblock_device"}, Targets: []string{"dev1", "dev2"},
+			}},
+		}
+		for _, c := range cases {
+			ts, data := newPanelTestServer(t)
+			assertStatus(t, ts.serve(panelRequest(t, http.MethodGet, "/admin/audit"+c.query, nil)), http.StatusOK)
+			if len(data.auditQueries) != 1 || !reflect.DeepEqual(data.auditQueries[0], c.want) {
+				t.Errorf("%q asked for %+v, want %+v", c.query, data.auditQueries, c.want)
+			}
+		}
+	})
+
+	t.Run("503 when the database fails, not an empty log", func(t *testing.T) {
+		ts, data := newPanelTestServer(t)
+		captureLog(t)
+		data.err = errors.New("server selection error")
+		assertStatus(t, ts.serve(panelRequest(t, http.MethodGet, "/admin/audit", nil)), http.StatusServiceUnavailable)
+	})
+
+	t.Run("400 for a malformed query", func(t *testing.T) {
+		for _, query := range []string{
+			"limit=0", "limit=201", "limit=-1", "limit=dez", "limit=",
+			"before=ontem", "before=", "before=" + entryID + "0",
+			"action=drop_database", "action=block_device&action=drop_database",
+		} {
+			ts, data := newPanelTestServer(t)
+			assertStatus(t, ts.serve(panelRequest(t, http.MethodGet, "/admin/audit?"+query, nil)), http.StatusBadRequest)
+			if len(data.auditQueries) != 0 {
+				t.Errorf("%q reached the database", query)
+			}
 		}
 	})
 }
