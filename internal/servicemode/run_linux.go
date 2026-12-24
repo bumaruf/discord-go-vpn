@@ -7,15 +7,12 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"os/exec"
 	"os/signal"
 	"syscall"
-	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/routing"
 	"github.com/bumaruf/discord-go-vpn/internal/service"
-	"github.com/bumaruf/discord-go-vpn/internal/sysinstall"
 	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
 
@@ -37,7 +34,6 @@ func Run(args []string) int {
 		return relaunch(installed)
 	}
 	reports := reporting(ctx)
-	migrateInstall()
 
 	restart, err := service.Run(ctx, service.Options{
 		User:        *owner,
@@ -63,34 +59,4 @@ func relaunch(installed *update.Installed) int {
 	fmt.Fprintln(os.Stderr, "service: relaunching into", installed.Version)
 	fmt.Fprintln(os.Stderr, "service:", errtext.Translate(installed.Relaunch()))
 	return 1
-}
-
-// handoffTimeout keeps a systemd that doesn't answer from holding the service, and its updates.
-const handoffTimeout = time.Minute
-
-// migrateInstall moves an install made under an old name to the current one
-// (sysinstall.Installer.Migrate), at a start that no update relaunched: then
-// the service is idle, not serving the connection the update came with.
-func migrateInstall() {
-	if !update.Enabled() || update.Relaunched() {
-		return
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		return
-	}
-	// Not the service's own: the handoff stops this service, maybe before systemd-run returns.
-	ctx, cancel := context.WithTimeout(context.Background(), handoffTimeout)
-	defer cancel()
-	err = Installer().Migrate(exe, func(from sysinstall.Layout) error {
-		out, err := exec.CommandContext(ctx, "systemd-run", "--unit=shade-handoff", "--collect", "--quiet",
-			sysinstall.Current().Bin, "system", "handoff", "-from", from.Name).CombinedOutput()
-		if err != nil {
-			return fmt.Errorf("systemd-run: %v: %s", err, out)
-		}
-		return nil
-	})
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "service: moving the install to", sysinstall.Current().Prefix, "failed:", err)
-	}
 }

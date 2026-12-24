@@ -5,7 +5,6 @@ import (
 	"net/netip"
 	"os"
 	"strings"
-	"time"
 )
 
 const defaultMongoDatabase = "vpn"
@@ -30,13 +29,10 @@ type Config struct {
 	// ResendURL replaces the Resend API's address; the end-to-end tests point it at a fake.
 	ResendURL string
 	MailFrom  string
-	// AppURL is where the public pages live (room links and the button of a v1 client's login email).
+	// AppURL is where the panel's public files live, such as the emails' icon.
 	AppURL string
 	// AdminEmails may sign up without access key and always hold the admin role.
 	AdminEmails []string
-	// LegacyCutoff is when dgv1_ connection tokens stop connecting, as a date or an RFC 3339 time;
-	// empty keeps them connecting.
-	LegacyCutoff string
 
 	// SentryDSN is where the error reports go; empty sends none.
 	SentryDSN string
@@ -60,7 +56,6 @@ func Load() Config {
 		MailFrom:      os.Getenv("MAIL_FROM"),
 		AppURL:        os.Getenv("APP_URL"),
 		AdminEmails:   splitList(os.Getenv("ADMIN_EMAILS")),
-		LegacyCutoff:  os.Getenv("LEGACY_CUTOFF"),
 
 		SentryDSN:         os.Getenv("SENTRY_DSN"),
 		SentryEnvironment: os.Getenv("SENTRY_ENVIRONMENT"),
@@ -76,22 +71,6 @@ func splitList(raw string) []string {
 		}
 	}
 	return items
-}
-
-// LegacyCutoffTime parses LegacyCutoff; a bare date means its midnight in UTC. The zero time
-// means no cutoff.
-func (c Config) LegacyCutoffTime() (time.Time, error) {
-	if c.LegacyCutoff == "" {
-		return time.Time{}, nil
-	}
-	if t, err := time.Parse(time.DateOnly, c.LegacyCutoff); err == nil {
-		return t, nil
-	}
-	t, err := time.Parse(time.RFC3339, c.LegacyCutoff)
-	if err != nil {
-		return time.Time{}, fmt.Errorf("LEGACY_CUTOFF = %q, want a date such as 2027-03-01", c.LegacyCutoff)
-	}
-	return t, nil
 }
 
 func (c Config) MongoDatabaseName() string {

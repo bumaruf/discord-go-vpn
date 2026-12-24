@@ -23,9 +23,9 @@ const (
 )
 
 var (
-	ErrLimitReached       = errors.New("active lease limit reached")
-	ErrInviteLimitReached = errors.New("the invite's lease limit reached")
-	ErrNoFreeAddress      = errors.New("no free address in the range")
+	ErrLimitReached        = errors.New("active lease limit reached")
+	ErrAccountLimitReached = errors.New("the account's lease limit reached")
+	ErrNoFreeAddress       = errors.New("no free address in the range")
 )
 
 // Lease is saved across restarts (snapshot.go), so its JSON names are a file format.
@@ -36,26 +36,10 @@ type Lease struct {
 	Label     string    `json:"label"`
 	OSUser    string    `json:"os_user"`
 	// Since is when the lease was granted; ExpiresAt moves forward on every renewal.
-	Since    time.Time `json:"since"`
-	InviteID string    `json:"invite_id"`
-	// AccountID is set instead of InviteID on a lease a v2 account holds.
-	AccountID string `json:"account_id,omitempty"`
+	Since     time.Time `json:"since"`
+	AccountID string    `json:"account_id"`
 	// DeviceID outlives the lease, so usage history follows the machine rather than the peer.
 	DeviceID string `json:"device_id"`
-}
-
-// AccountOwner is the owner key of an account's leases, which Reserve, Renew and Release take
-// where a legacy lease passes its invite id.
-func AccountOwner(accountID string) string {
-	return "account:" + accountID
-}
-
-// Owner is the key the registry's ownership checks and limits compare.
-func (l *Lease) Owner() string {
-	if l.AccountID != "" {
-		return AccountOwner(l.AccountID)
-	}
-	return l.InviteID
 }
 
 // Registry holds the leases in memory and the peers they keep on the interface.
@@ -65,16 +49,13 @@ type Registry struct {
 
 	// reservedIPs holds the addresses whose peer is being added or removed outside r.mu, or
 	// whose granted lease is registering its device; they count as leases for the limits and freeIP.
-	// The value is the owner a new lease is reserved for, empty for a peer being removed.
+	// The value is the account a new lease is reserved for, empty for a peer being removed.
 	reservedIPs map[string]string
 
 	subnet    netip.Prefix
 	maxActive int
 	wg        wireguard.Interface
 	now       func() time.Time
-
-	// invitesEndAt is when invite leases stop; zero keeps them.
-	invitesEndAt time.Time
 }
 
 // NewRegistry hands out addresses from subnet, which must be an IPv4 /24.
@@ -89,19 +70,11 @@ func NewRegistry(wg wireguard.Interface, subnet netip.Prefix, now func() time.Ti
 	}
 }
 
-// EndInvitesAt drops every invite lease from t on, whatever its TTL; account leases stay. Call it
-// before Restore and Reaper.
-func (r *Registry) EndInvitesAt(t time.Time) { r.invitesEndAt = t }
-
-func (r *Registry) inviteEnded(l *Lease, now time.Time) bool {
-	return l.AccountID == "" && !r.invitesEndAt.IsZero() && !now.Before(r.invitesEndAt)
-}
-
-// Reserve reserves an address for a lease of owner (an invite id, or AccountOwner) and adds its
-// peer, without r.mu held during wg. maxLeases caps the owner's leases, reservations included; 0
+// Reserve reserves an address for a lease of the account and adds its peer, without r.mu held
+// during wg. maxLeases caps the account's leases, reservations included; 0
 // means no cap. On success the address stays in reservedIPs until Grant stores the lease.
-func (r *Registry) Reserve(pubKey, owner string, maxLeases int) (ip string, err error) {
-	ip, err = r.reserveAddress(owner, maxLeases)
+func (r *Registry) Reserve(pubKey, accountID string, maxLeases int) (ip string, err error) {
+	ip, err = r.reserveAddress(accountID, maxLeases)
 	if err != nil {
 		return "", err
 	}
@@ -126,13 +99,13 @@ func (r *Registry) Grant(id string, l Lease) {
 	r.leases[id] = &l
 }
 
-// Renew pushes the expiry of the lease one TTL from now, and reports false when owner has no
+// Renew pushes the expiry of the lease one TTL from now, and reports false when the account has no
 // such lease.
-func (r *Registry) Renew(id, owner string) bool {
+func (r *Registry) Renew(id, accountID string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	l := r.ownedLease(id, owner)
+	l := r.ownedLease(id, accountID)
 	if l == nil {
 		return false
 	}
@@ -140,22 +113,11 @@ func (r *Registry) Renew(id, owner string) bool {
 	return true
 }
 
-// Release removes the lease and its peer, and reports false when owner has no such lease.
-func (r *Registry) Release(id, owner string) (Lease, bool) {
+// Release removes the lease and its peer, and reports false when the account has no such lease.
+func (r *Registry) Release(id, accountID string) (Lease, bool) {
 	return first(r.removeWhere(func(leaseID string, l *Lease) bool {
-		return leaseID == id && l.Owner() == owner
+		return leaseID == id && l.AccountID == accountID
 	}))
-}
-
-// Disconnect removes the lease and its peer whoever owns it, and reports false when there
-// is no such lease.
-func (r *Registry) Disconnect(id string) (Lease, bool) {
-	return first(r.removeWhere(func(leaseID string, _ *Lease) bool { return leaseID == id }))
-}
-
-// DisconnectInvite removes every lease of the invite and returns how many there were.
-func (r *Registry) DisconnectInvite(inviteID string) int {
-	return len(r.removeWhere(func(_ string, l *Lease) bool { return l.InviteID == inviteID && l.AccountID == "" }))
 }
 
 // DisconnectAccount removes every lease of the account and returns how many there were.
@@ -184,11 +146,11 @@ func (r *Registry) MaxActive() int {
 	return r.maxActive
 }
 
-// ownedLease returns the lease only when owner acquired it. Another owner's lease is nil, like
+// ownedLease returns the lease only when the account acquired it. Another account's lease is nil, like
 // a missing one, so a caller can't learn that the id exists. The caller holds r.mu.
-func (r *Registry) ownedLease(id, owner string) *Lease {
+func (r *Registry) ownedLease(id, accountID string) *Lease {
 	l, ok := r.leases[id]
-	if !ok || l.Owner() != owner {
+	if !ok || l.AccountID != accountID {
 		return nil
 	}
 	return l
@@ -226,7 +188,7 @@ func first(leases []Lease) (Lease, bool) {
 }
 
 // reserveAddress runs every check that can refuse a lease and reserves a free address.
-func (r *Registry) reserveAddress(owner string, maxLeases int) (string, error) {
+func (r *Registry) reserveAddress(accountID string, maxLeases int) (string, error) {
 	r.ExpireStale()
 
 	onInterface, err := r.addressesOnInterface()
@@ -241,8 +203,8 @@ func (r *Registry) reserveAddress(owner string, maxLeases int) (string, error) {
 	if len(r.leases)+len(r.reservedIPs) >= r.maxActive {
 		return "", ErrLimitReached
 	}
-	if maxLeases > 0 && r.ownerLeases(owner) >= maxLeases {
-		return "", ErrInviteLimitReached
+	if maxLeases > 0 && r.accountLeases(accountID) >= maxLeases {
+		return "", ErrAccountLimitReached
 	}
 
 	ip, err := r.freeIP(onInterface)
@@ -251,21 +213,21 @@ func (r *Registry) reserveAddress(owner string, maxLeases int) (string, error) {
 		return "", err
 	}
 
-	r.reservedIPs[ip] = owner
+	r.reservedIPs[ip] = accountID
 	return ip, nil
 }
 
-// ownerLeases counts the owner's leases and the addresses reserved for new ones. The caller
+// accountLeases counts the account's leases and the addresses reserved for new ones. The caller
 // holds r.mu.
-func (r *Registry) ownerLeases(owner string) int {
+func (r *Registry) accountLeases(accountID string) int {
 	count := 0
 	for _, l := range r.leases {
-		if l.Owner() == owner {
+		if l.AccountID == accountID {
 			count++
 		}
 	}
 	for _, reservedFor := range r.reservedIPs {
-		if reservedFor == owner {
+		if reservedFor == accountID {
 			count++
 		}
 	}
@@ -319,10 +281,10 @@ func (r *Registry) freeIP(onInterface map[string]bool) (string, error) {
 }
 
 // ExpireStale removes the leases past their expiry, so a client that vanished leaves no peer
-// behind, and the invite leases once they ended.
+// behind.
 func (r *Registry) ExpireStale() {
 	now := r.now()
-	for _, l := range r.removeWhere(func(_ string, l *Lease) bool { return now.After(l.ExpiresAt) || r.inviteEnded(l, now) }) {
+	for _, l := range r.removeWhere(func(_ string, l *Lease) bool { return now.After(l.ExpiresAt) }) {
 		log.Printf("lease expired: %s at %s", wireguard.ShortKey(l.PubKey), l.IP)
 	}
 }

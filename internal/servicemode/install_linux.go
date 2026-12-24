@@ -12,15 +12,13 @@ import (
 
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/sysinstall"
-	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
 
-// Installer is the Linux install on this machine, which the service migrates
-// at its start and "shade system" runs.
+// Installer is the Linux install on this machine, which "shade system" runs.
 func Installer() *sysinstall.Installer {
 	return &sysinstall.Installer{
 		Root: "/", Systemd: systemctl{}, Answers: serviceAnswers,
-		Wait: 20 * time.Second, Version: update.Version, Icon: MenuIcon(), Refresh: refreshDesktop,
+		Wait: 20 * time.Second, Icon: MenuIcon(), Refresh: refreshDesktop,
 	}
 }
 
@@ -60,6 +58,5 @@ func (systemctl) run(args ...string) error {
 func (s systemctl) Reload() error             { return s.run("daemon-reload") }
 func (s systemctl) Enable(unit string) error  { return s.run("enable", unit) }
 func (s systemctl) Disable(unit string) error { return s.run("disable", unit) }
-func (s systemctl) Start(unit string) error   { return s.run("start", unit) }
 func (s systemctl) Restart(unit string) error { return s.run("restart", unit) }
 func (s systemctl) Stop(unit string) error    { return s.run("stop", unit) }

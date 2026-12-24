@@ -84,10 +84,9 @@ func TestANicknameBelongsToOneAccount(t *testing.T) {
 	}
 
 	as.store.AddInvite(accounttest.Invite{Key: testKey})
-	started := decode[loginResponse](t, as.post(t, "/v2/auth/login", loginRequest{Email: "novo@exemplo.com", AccessKey: testKey, Nickname: "rafa"}).Body.Bytes())
-	as.post(t, "/v2/auth/confirm", linkRequest{Token: as.lastLink(t)})
-	got := decode[pollResponse](t, as.post(t, "/v2/auth/poll", pollRequest{RequestID: started.RequestID, PollSecret: started.PollSecret}).Body.Bytes())
-	if got.Account == nil || got.Account.Nickname != "" {
+	entered := as.startLogin(t, loginRequest{Email: "novo@exemplo.com", AccessKey: testKey, Nickname: "rafa"})
+	got := decode[sessionResponse](t, as.post(t, "/v2/auth/code", entered).Body.Bytes())
+	if got.Account.Nickname != "" {
 		t.Errorf("signed up with a taken nickname as %+v, want an account still to choose one", got.Account)
 	}
 }
@@ -207,11 +206,10 @@ func TestAnAccountWithoutANickname(t *testing.T) {
 func TestSigningUpWithoutANickname(t *testing.T) {
 	as := newAccountServer(t)
 	as.store.AddInvite(accounttest.Invite{Key: testKey})
-	started := decode[loginResponse](t, as.post(t, "/v2/auth/login", loginRequest{Email: "bia@exemplo.com", AccessKey: testKey}).Body.Bytes())
-	as.post(t, "/v2/auth/confirm", linkRequest{Token: as.lastLink(t)})
-	got := decode[pollResponse](t, as.post(t, "/v2/auth/poll", pollRequest{RequestID: started.RequestID, PollSecret: started.PollSecret}).Body.Bytes())
-	if got.Status != pollApproved || got.Account == nil || got.Account.Nickname != "" {
-		t.Errorf("poll = %+v, want an account without a nickname", got)
+	entered := as.startLogin(t, loginRequest{Email: "bia@exemplo.com", AccessKey: testKey})
+	got := decode[sessionResponse](t, as.post(t, "/v2/auth/code", entered).Body.Bytes())
+	if got.Status != sessionApproved || got.Account.Nickname != "" {
+		t.Errorf("login = %+v, want an account without a nickname", got)
 	}
 }
 

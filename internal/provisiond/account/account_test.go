@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -43,115 +42,30 @@ func newFixture(t *testing.T, admins ...string) *fixture {
 	return f
 }
 
-var linkPattern = regexp.MustCompile(`https://vpn\.example\.com/auth/([A-Za-z0-9_-]+)`)
-
-// link returns the token of the last email's button.
-func (f *fixture) link(t *testing.T) string {
+// logIn asks for a login and enters its code.
+func (f *fixture) logIn(t *testing.T, in account.LoginInput) (account.NewSession, error) {
 	t.Helper()
-	m, ok := f.outbox.Last()
-	if !ok {
-		t.Fatal("no email sent")
-	}
-	match := linkPattern.FindStringSubmatch(m.Text)
-	if match == nil {
-		t.Fatalf("no link in the email:\n%s", m.Text)
-	}
-	return match[1]
+	started, code := f.start(t, in)
+	return f.svc.EnterCode(context.Background(), started.RequestID, started.PollSecret, code)
 }
 
 // sessionFor logs an existing account in by email and returns its session token.
 func (f *fixture) sessionFor(t *testing.T, email string) string {
 	t.Helper()
-	ctx := context.Background()
-	started, err := f.svc.StartLogin(ctx, account.LoginInput{Email: email})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := f.svc.Confirm(ctx, f.link(t)); err != nil {
-		t.Fatal(err)
-	}
-	res, err := f.svc.Poll(ctx, started.RequestID, started.PollSecret)
+	res, err := f.logIn(t, account.LoginInput{Email: email})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return res.Token
 }
 
-// The button, which only v1 clients wait for, signs in like the typed code.
-func TestSignupByTheButton(t *testing.T) {
-	ctx := context.Background()
-	f := newFixture(t)
-	f.store.AddInvite(accounttest.Invite{Key: keyA, MaxSignups: 1})
-
-	started, err := f.svc.StartLogin(ctx, account.LoginInput{Email: " Bia@Exemplo.com ", DeviceName: "bia-desktop", AccessKey: keyA, Nickname: "bia"})
-	if err != nil {
-		t.Fatalf("StartLogin: %v", err)
-	}
-	if !regexp.MustCompile(`^\d{4}$`).MatchString(started.Code) {
-		t.Errorf("code = %q, want 4 digits", started.Code)
-	}
-	m, _ := f.outbox.Last()
-	if m.To != "bia@exemplo.com" || !strings.Contains(m.Subject, started.Code) {
-		t.Errorf("email to %q with subject %q, want the normalized address and the code", m.To, m.Subject)
-	}
-	if !strings.Contains(m.Text, "Criar sua conta no Shade") || !strings.Contains(m.HTML, ">Shade</td>") {
-		t.Errorf("the signup email does not carry the Shade name:\n%s", m.Text)
-	}
-
-	if res, err := f.svc.Poll(ctx, started.RequestID, started.PollSecret); err != nil || res.Token != "" {
-		t.Fatalf("Poll before confirming = %+v, %v; want pending", res, err)
-	}
-
-	token := f.link(t)
-	info, err := f.svc.Link(ctx, token)
-	if err != nil || info.Code != started.Code || !info.Signup || info.DeviceName != "bia-desktop" {
-		t.Fatalf("Link = %+v, %v", info, err)
-	}
-	if err := f.svc.Confirm(ctx, token); err != nil {
-		t.Fatalf("Confirm: %v", err)
-	}
-	if err := f.svc.Confirm(ctx, token); !errors.Is(err, account.ErrRequestGone) {
-		t.Errorf("second Confirm = %v, want ErrRequestGone", err)
-	}
-
-	res, err := f.svc.Poll(ctx, started.RequestID, started.PollSecret)
-	if err != nil || !strings.HasPrefix(res.Token, account.SessionPrefix) {
-		t.Fatalf("Poll after confirming = %+v, %v", res, err)
-	}
-	if res.Account.Nickname != "bia" || res.Account.Role != account.RoleUser || res.Account.InviteID != "invite-"+keyA {
-		t.Errorf("account = %+v", res.Account)
-	}
-	if _, err := f.svc.Poll(ctx, started.RequestID, started.PollSecret); !errors.Is(err, account.ErrRequestGone) {
-		t.Errorf("second Poll = %v, want ErrRequestGone: the session is handed out once", err)
-	}
-
-	id, ok, err := f.svc.Authenticate(ctx, res.Token)
-	if err != nil || !ok || id.Account.Email != "bia@exemplo.com" || id.DeviceName != "bia-desktop" {
-		t.Fatalf("Authenticate = %+v, %v, %v", id, ok, err)
-	}
-
-	// The invite allowed one signup.
-	_, err = f.svc.StartLogin(ctx, account.LoginInput{Email: "lucas@exemplo.com", AccessKey: keyA, Nickname: "lucas"})
-	if !errors.Is(err, account.ErrInvalidInvite) {
-		t.Errorf("signup on a used invite = %v, want ErrInvalidInvite", err)
-	}
-}
-
 func TestLoginExistingAccount(t *testing.T) {
-	ctx := context.Background()
 	f := newFixture(t)
 	f.store.AddAccount(account.Account{Email: "otavio@exemplo.com", Nickname: "otavio"})
 
-	started, err := f.svc.StartLogin(ctx, account.LoginInput{Email: "otavio@exemplo.com", DeviceName: "pc"})
-	if err != nil {
-		t.Fatalf("StartLogin: %v", err)
-	}
-	if err := f.svc.Confirm(ctx, f.link(t)); err != nil {
-		t.Fatalf("Confirm: %v", err)
-	}
-	res, err := f.svc.Poll(ctx, started.RequestID, started.PollSecret)
+	res, err := f.logIn(t, account.LoginInput{Email: "otavio@exemplo.com", DeviceName: "pc"})
 	if err != nil || res.Account.Nickname != "otavio" {
-		t.Fatalf("Poll = %+v, %v", res, err)
+		t.Fatalf("login = %+v, %v", res, err)
 	}
 }
 
@@ -190,52 +104,11 @@ func TestStartLoginRefusals(t *testing.T) {
 }
 
 func TestAdminSignsUpWithoutInviteOrNickname(t *testing.T) {
-	ctx := context.Background()
 	f := newFixture(t, "Admin@Exemplo.com")
 
-	started, err := f.svc.StartLogin(ctx, account.LoginInput{Email: "admin@exemplo.com"})
-	if err != nil {
-		t.Fatalf("StartLogin: %v", err)
-	}
-	if err := f.svc.Confirm(ctx, f.link(t)); err != nil {
-		t.Fatalf("Confirm: %v", err)
-	}
-	res, err := f.svc.Poll(ctx, started.RequestID, started.PollSecret)
+	res, err := f.logIn(t, account.LoginInput{Email: "admin@exemplo.com"})
 	if err != nil || res.Account.Role != account.RoleAdmin || res.Account.Nickname != "" {
-		t.Fatalf("Poll = %+v, %v", res, err)
-	}
-}
-
-func TestRequestExpires(t *testing.T) {
-	ctx := context.Background()
-	f := newFixture(t)
-	f.store.AddAccount(account.Account{Email: "bia@exemplo.com"})
-
-	started, err := f.svc.StartLogin(ctx, account.LoginInput{Email: "bia@exemplo.com"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	token := f.link(t)
-	f.now = f.now.Add(account.RequestTTL)
-
-	if err := f.svc.Confirm(ctx, token); !errors.Is(err, account.ErrRequestGone) {
-		t.Errorf("Confirm after expiry = %v, want ErrRequestGone", err)
-	}
-	if _, err := f.svc.Poll(ctx, started.RequestID, started.PollSecret); !errors.Is(err, account.ErrRequestGone) {
-		t.Errorf("Poll after expiry = %v, want ErrRequestGone", err)
-	}
-}
-
-func TestPollRejectsWrongSecret(t *testing.T) {
-	ctx := context.Background()
-	f := newFixture(t)
-	f.store.AddAccount(account.Account{Email: "bia@exemplo.com"})
-	started, err := f.svc.StartLogin(ctx, account.LoginInput{Email: "bia@exemplo.com"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.svc.Poll(ctx, started.RequestID, "guess"); !errors.Is(err, account.ErrRequestGone) {
-		t.Errorf("Poll with a wrong secret = %v, want ErrRequestGone", err)
+		t.Fatalf("login = %+v, %v", res, err)
 	}
 }
 
@@ -263,34 +136,13 @@ func TestLogoutAndSuspension(t *testing.T) {
 	}
 }
 
-func TestPollRefusesAnAccountSuspendedAfterTheLink(t *testing.T) {
-	ctx := context.Background()
-	f := newFixture(t)
-	a := f.store.AddAccount(account.Account{Email: "bia@exemplo.com"})
-	started, err := f.svc.StartLogin(ctx, account.LoginInput{Email: "bia@exemplo.com"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := f.svc.Confirm(ctx, f.link(t)); err != nil {
-		t.Fatal(err)
-	}
-	f.store.Accounts[a.ID].Status = account.StatusSuspended
-
-	// The client polls again after any answer but a 410, so the second poll must say it too.
-	for i := range 2 {
-		if res, err := f.svc.Poll(ctx, started.RequestID, started.PollSecret); !errors.Is(err, account.ErrSuspended) || res.Token != "" {
-			t.Errorf("Poll %d = %+v, %v; want ErrSuspended and no session", i+1, res, err)
-		}
-	}
-}
-
 func TestAuthenticateDatabaseDown(t *testing.T) {
 	f := newFixture(t)
 	f.store.Err = errors.New("atlas down")
 	if _, ok, err := f.svc.Authenticate(context.Background(), account.SessionPrefix+"x"); ok || err == nil {
 		t.Errorf("Authenticate with the database down = %v, %v; want an error", ok, err)
 	}
-	if _, ok, err := f.svc.Authenticate(context.Background(), "dgv1_x"); ok || err != nil {
+	if _, ok, err := f.svc.Authenticate(context.Background(), "x"); ok || err != nil {
 		t.Errorf("Authenticate of a non-session token = %v, %v; want a plain refusal", ok, err)
 	}
 }
@@ -369,14 +221,7 @@ func TestSignupKeepsOnlyAChosenNickname(t *testing.T) {
 		for typed, want := range map[string]string{"": "", "  ": "", " Bia ": "Bia"} {
 			f := newFixture(t, "admin@exemplo.com")
 			f.store.AddInvite(accounttest.Invite{Key: keyA})
-			started, err := f.svc.StartLogin(ctx, account.LoginInput{Email: email, AccessKey: keyA, Nickname: typed})
-			if err != nil {
-				t.Fatalf("%s typing %q: StartLogin = %v", email, typed, err)
-			}
-			if err := f.svc.Confirm(ctx, f.link(t)); err != nil {
-				t.Fatal(err)
-			}
-			res, err := f.svc.Poll(ctx, started.RequestID, started.PollSecret)
+			res, err := f.logIn(t, account.LoginInput{Email: email, AccessKey: keyA, Nickname: typed})
 			if err != nil || res.Account.Nickname != want {
 				t.Errorf("%s typing %q got the nickname %q, %v; want %q", email, typed, res.Account.Nickname, err, want)
 			}

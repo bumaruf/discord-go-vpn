@@ -59,7 +59,7 @@ func TestATunnelThatRetriesIsNotReported(t *testing.T) {
 }
 
 func TestWhatIsNoDefectIsNotReported(t *testing.T) {
-	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusGone, http.StatusLocked, http.StatusTooManyRequests} {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusLocked, http.StatusTooManyRequests} {
 		refused := step{profileErr: &profile.StatusError{StatusCode: status}}
 		if got := reported(t, errorreport.TunnelGaveUp, 0, http.StatusOK, refused, refused, refused); len(got) != 0 {
 			t.Errorf("a %d was reported: %+v", status, got)

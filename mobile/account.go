@@ -17,8 +17,6 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
 )
 
-// The account, which leases Discord's tunnel in place of a connection token.
-
 const requestTimeout = 20 * time.Second
 
 // sessionFile keeps RefreshAccount from writing back a session that ended or was replaced.
@@ -106,8 +104,6 @@ func RefreshAccount() {
 type Login struct {
 	Email       string
 	KeyRequired bool
-	// KeyProblem is why the connection token saved here didn't stand for the key, if there is one.
-	KeyProblem string
 
 	login *signin.Login
 }
@@ -118,16 +114,15 @@ type CodeRefusal struct {
 	Over   bool
 }
 
-// StartLogin sends the code to the email. One without account needs a key: an access key or a
-// connection token, which the one saved here stands for.
+// StartLogin sends the code to the email. One without account needs an access key.
 func StartLogin(server, email, key, device string) (*Login, error) {
 	ctx, cancel := request()
 	defer cancel()
-	l, err := signin.Start(ctx, signin.Form{Server: server, Email: email, Key: key, Device: device}, signin.SavedPass())
+	l, err := signin.Start(ctx, signin.Form{Server: server, Email: email, Key: key, Device: device})
 	if err != nil {
 		return nil, translated(err)
 	}
-	return &Login{Email: l.Email, KeyRequired: l.KeyRequired, KeyProblem: errtext.Translate(l.KeyProblem), login: l}, nil
+	return &Login{Email: l.Email, KeyRequired: l.KeyRequired, login: l}, nil
 }
 
 // EnterCode saves the session of a right code and returns nil.
@@ -197,8 +192,7 @@ func Logout() {
 	forgetSession()
 }
 
-// connectAccount runs Discord's tunnel with the signed-in account instead of a
-// connection token. A session the server refused is forgotten.
+// connectAccount runs Discord's tunnel with the signed-in account. A session the server refused is forgotten.
 func connectAccount(label string, host Host) (*Session, error) {
 	sess, ok := apiclient.LoadSession()
 	if !ok {
@@ -210,8 +204,8 @@ func connectAccount(label string, host Host) (*Session, error) {
 		forgetRefusedSession(sess.Token, why.Error())
 		return nil, why
 	}
-	// Any other failure leaves the supervisor retrying, as with a token.
-	s := &Session{label: label, server: hostOf(sess.Server), account: sess.Token}
+	// Any other failure leaves the supervisor retrying.
+	s := &Session{server: hostOf(sess.Server), account: sess.Token}
 	s.start(supervisor.Options{Provision: prov, Source: source}, host, profile.LeaseOrigin)
 	return s, nil
 }

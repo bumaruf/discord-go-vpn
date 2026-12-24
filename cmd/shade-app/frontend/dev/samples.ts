@@ -47,7 +47,6 @@ export const signedIn: State = {
   pages: 'https://shade.exemplo.com',
   host_name: 'rafa.shade',
   service_stopped: false,
-  saved_connection_token: false,
   update_channel: 'stable',
   error_reports: 'on',
 }

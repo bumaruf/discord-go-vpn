@@ -9,70 +9,37 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/platform/appdir"
 )
 
-const errNoAccess = message("Entre na sua conta ou cole o token de conexão no app.")
+const errNoAccess = message("Entre na sua conta pelo app.")
 
-type access int
-
-const (
-	accessNone access = iota
-	accessFile
-	accessToken
-	accessAccount
-)
-
-// chooseAccess is what a start leases with: the .conf, a token just typed, the account, the
-// saved token, in this order.
-func chooseAccess(conf, typed string) access {
-	if conf != "" {
-		return accessFile
-	}
-	if typed != "" {
-		return accessToken
-	}
-	if _, ok := apiclient.LoadSession(); ok {
-		return accessAccount
-	}
-	if SavedToken() != "" {
-		return accessToken
-	}
-	return accessNone
+// HasAccess reports whether Connect has something to connect with. It reads only local files.
+// conf is the imported .conf's path, empty without one.
+func HasAccess(conf string) bool {
+	_, signedIn := apiclient.LoadSession()
+	return conf != "" || signedIn
 }
 
-// HasAccess reports whether Connect has something to connect with, nothing being typed. It
-// reads only local files. conf is the imported .conf's path, empty without one.
-func HasAccess(conf string) bool { return chooseAccess(conf, "") != accessNone }
-
-// Connect starts Discord's tunnel with the access chooseAccess picks; typed is empty unless
-// the person just pasted a token. It blocks on the network, so the app calls it off the main
-// thread.
-func Connect(conf, typed, label string, host Host) (*Session, error) {
-	chosen := chooseAccess(conf, typed)
-	if chosen == accessNone {
+// Connect starts Discord's tunnel with the .conf or, without one, the account. It blocks on the
+// network, so the app calls it off the main thread.
+func Connect(conf, label string, host Host) (*Session, error) {
+	if !HasAccess(conf) {
 		if why := LastRefusal(); why != "" {
 			return nil, message(why)
 		}
 		return nil, errNoAccess
 	}
 	clearRefusal()
-	switch chosen {
-	case accessFile:
+	if conf != "" {
 		return connectFile(conf, host)
-	case accessAccount:
-		return connectAccount(label, host)
-	default:
-		if typed == "" {
-			typed = SavedToken()
-		}
-		return connectToken(typed, label, host)
 	}
+	return connectAccount(label, host)
 }
 
 // refusalFile keeps why the last access was forgotten: Android may kill the app before the
 // person opens it.
 const refusalFile = "refusal"
 
-// LastRefusal is why the server refused the access this phone had. A sign-in, a start with
-// another access or ForgetToken clears it.
+// LastRefusal is why the server refused the access this phone had. A sign-in or a
+// start with another access clears it.
 func LastRefusal() string {
 	path, err := appdir.Path(refusalFile)
 	if err != nil {

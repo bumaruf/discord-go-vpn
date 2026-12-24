@@ -3,7 +3,8 @@ name: Deploy
 # Production goes out in blocks: merges to main deploy nothing, and the owner runs this once a
 # block of merged pull requests has passed its end-to-end round (docs/process.md). The server
 # goes first and the panel only after it is healthy, since the panel calls provisiond's routes; the
-# site goes last.
+# site goes last. Running only the server block again applies changed settings, and an older commit of
+# main rolls back. Setup and secrets: server/README.md, Deploy contínuo.
 on:
   workflow_dispatch:
     inputs:
@@ -73,18 +74,60 @@ jobs:
           done
           exit "$failed"
 
+  # Each block checks out this workflow's own actions too, in .workflow: an older commit, for a
+  # rollback, may not have them.
   server:
     name: Server
     needs: checks
     if: inputs.server
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
-    uses: ./.github/workflows/deploy-server.yml
-    with:
-      sha: ${{ needs.checks.outputs.sha }}
-    # Without it the called job's vps environment secrets arrive empty (actions/runner#4453).
-    secrets: inherit
+    # Not "production": environment names ignore case, and Vercel's Production is the panel's.
+    environment: vps
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.checks.outputs.sha }}
+      - uses: actions/checkout@v7
+        with:
+          path: .workflow
+          sparse-checkout: .github/actions
+      - uses: ./.workflow/.github/actions/server-image
+        with:
+          sha: ${{ needs.checks.outputs.sha }}
+      - name: Run server/deploy.sh on the VPS
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          SHA: ${{ needs.checks.outputs.sha }}
+          # The .env settings deploy.sh accepts; an unset one empties its line.
+          ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
+          APP_URL: ${{ vars.APP_URL }}
+          MAIL_FROM: ${{ vars.MAIL_FROM }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ROOMS: ${{ vars.ROOMS }}
+          ROOMS_ENDPOINT: ${{ vars.ROOMS_ENDPOINT }}
+          SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+          PREVIEW_DOMAIN: ${{ vars.PREVIEW_DOMAIN }}
+          PREVIEW_DEPLOY_KEY: ${{ vars.PREVIEW_DEPLOY_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          for key in ADMIN_EMAILS APP_URL MAIL_FROM RESEND_API_KEY ROOMS ROOMS_ENDPOINT \
+            PREVIEW_DOMAIN PREVIEW_DEPLOY_KEY; do
+            printf '%s=%s\n' "$key" "$(printenv "$key")"
+          done > "$RUNNER_TEMP/settings"
+          # Left out while unset: a deploy.sh from before it refuses the key, and never gets to
+          # update itself.
+          [ -z "$SENTRY_DSN" ] || printf 'SENTRY_DSN=%s\n' "$SENTRY_DSN" >> "$RUNNER_TEMP/settings"
+          # The key's forced command hands this SHA to server/deploy.sh as its only argument.
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes "deploy@$HOST" "$SHA" < "$RUNNER_TEMP/settings"
 
   panel:
     name: Panel
@@ -94,16 +137,34 @@ jobs:
       always() && inputs.panel &&
       needs.checks.result == 'success' &&
       (needs.server.result == 'success' || needs.server.result == 'skipped')
-    # GitHub checks every job of the called workflow against these, even the preview job this
-    # call skips, which comments on pull requests.
-    permissions:
-      contents: read
-      pull-requests: write
-    uses: ./.github/workflows/deploy-panel.yml
-    with:
-      target: production
-      sha: ${{ needs.checks.outputs.sha }}
-    secrets: inherit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: panel
+    environment:
+      name: panel-production
+      url: https://vpn.bumaruf.dev
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.checks.outputs.sha }}
+      - uses: actions/checkout@v7
+        with:
+          path: .workflow
+          sparse-checkout: .github/actions
+      - uses: ./.workflow/.github/actions/npm-project
+        with:
+          directory: panel
+      - run: npx opennextjs-cloudflare build
+        env:
+          NEXT_PUBLIC_SERVER_NAME: ${{ vars.NEXT_PUBLIC_SERVER_NAME }}
+          NEXT_PUBLIC_WG_PORT: ${{ vars.NEXT_PUBLIC_WG_PORT }}
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx opennextjs-cloudflare deploy
 
   site:
     name: Site
@@ -114,12 +175,27 @@ jobs:
       needs.checks.result == 'success' &&
       (needs.server.result == 'success' || needs.server.result == 'skipped') &&
       (needs.panel.result == 'success' || needs.panel.result == 'skipped')
-    # For the preview job this call skips, as in panel.
-    permissions:
-      contents: read
-      pull-requests: write
-    uses: ./.github/workflows/deploy-site.yml
-    with:
-      target: production
-      sha: ${{ needs.checks.outputs.sha }}
-    secrets: inherit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: site
+    environment:
+      name: site-production
+      url: https://shade.bumaruf.dev
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.checks.outputs.sha }}
+      - uses: actions/checkout@v7
+        with:
+          path: .workflow
+          sparse-checkout: .github/actions
+      - uses: ./.workflow/.github/actions/npm-project
+        with:
+          directory: site
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy --env production

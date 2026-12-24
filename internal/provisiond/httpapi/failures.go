@@ -29,7 +29,7 @@ type failureLimiter = windowLimiter
 // guessLimits keeps one failureLimiter per kind of secret, so typos in one never lock the same
 // address out of another: wrong room codes leave the Discord tunnel's renewals alone.
 type guessLimits struct {
-	connectionTokens, accountSessions, loginLinks, loginQRs, roomCodes failureLimiter
+	accountSessions, loginQRs, roomCodes failureLimiter
 }
 
 func (l *windowLimiter) blocked(key string, now time.Time) bool {

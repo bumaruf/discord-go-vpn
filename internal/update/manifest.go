@@ -31,8 +31,7 @@ type Manifest struct {
 }
 
 // ReleaseFiles is the release manifest: one executable per platform, under names
-// that never change (README.md, Arquivos da release). v1.1.3 updates to v2 through
-// these keys; linux/arm64, which stays on v1, and v1's GOOS/GOARCH/app are left out.
+// that never change (docs/releases.md, Arquivos da release).
 var ReleaseFiles = map[string]string{
 	"linux/amd64":   "shade-linux-amd64",
 	"windows/amd64": "shade-windows-amd64.exe",

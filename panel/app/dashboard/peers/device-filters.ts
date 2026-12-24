@@ -24,14 +24,8 @@ export interface DeviceFilters {
   dir: SortDir
 }
 
-/** `''` can't travel in a list separated by commas. */
-const NO_ACCOUNT_PARAM = 'none'
-
-/** Links from before `status=inactive` asked for the inactive devices with this key (docs/legacy.md). */
-const LEGACY_INACTIVE_PARAM = 'inactive'
-
 /** The query string keys this page owns, besides `device`. */
-const FILTER_PARAMS = ['q', 'status', 'invite', 'group', LEGACY_INACTIVE_PARAM, 'sort', 'dir']
+const FILTER_PARAMS = ['q', 'status', 'invite', 'group', 'sort', 'dir']
 
 const STATUSES: StatusFilter[] = ['all', 'online', 'offline', 'inactive']
 const SORT_KEYS: SortKey[] = ['name', 'traffic', 'session']
@@ -39,19 +33,12 @@ const SORT_KEYS: SortKey[] = ['name', 'traffic', 'session']
 export function parseFilters(params: URLSearchParams): DeviceFilters {
   const status = params.get('status') as StatusFilter
   const sort = params.get('sort') as SortKey
-  // A v1 token's id, in a link from when the filter took those, names no owner and is skipped.
-  const owners = (params.get('invite') ?? '')
-    .split(',')
-    .filter((key) => key === NO_ACCOUNT_PARAM || isAccountKey(key))
+  const owners = (params.get('invite') ?? '').split(',').filter(isAccountKey)
 
   return {
     query: params.get('q') ?? '',
-    status: STATUSES.includes(status)
-      ? status
-      : params.get(LEGACY_INACTIVE_PARAM) === '1'
-        ? 'inactive'
-        : 'all',
-    owners: owners.map((key) => (key === NO_ACCOUNT_PARAM ? '' : key)),
+    status: STATUSES.includes(status) ? status : 'all',
+    owners,
     group: params.get('group') === '1',
     sort: SORT_KEYS.includes(sort) ? sort : undefined,
     dir: params.get('dir') === 'desc' ? 'desc' : 'asc',
@@ -66,7 +53,7 @@ export function filtersToParams(filters: DeviceFilters, params: URLSearchParams)
   if (filters.query) next.set('q', filters.query)
   if (filters.status !== 'all') next.set('status', filters.status)
   if (filters.owners.length > 0) {
-    next.set('invite', filters.owners.map((key) => key || NO_ACCOUNT_PARAM).join(','))
+    next.set('invite', filters.owners.join(','))
   }
   if (filters.group) next.set('group', '1')
   if (filters.sort) {

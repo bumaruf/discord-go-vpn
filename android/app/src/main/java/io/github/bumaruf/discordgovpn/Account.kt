@@ -15,7 +15,7 @@ import org.json.JSONObject
 data class AccountInfo(val email: String, val nickname: String)
 
 /**
- * The signed-in account, which leases Discord's tunnel in place of a connection token.
+ * The signed-in account, which leases Discord's tunnel.
  * The Go side keeps the session in the app's files.
  */
 object Account {

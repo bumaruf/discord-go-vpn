@@ -22,7 +22,6 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/update"
 )
 
@@ -106,7 +105,7 @@ func TestTheInstalledServiceUpdatesItself(t *testing.T) {
 
 func serves(t *testing.T, mc *machine, version string) bool {
 	t.Helper()
-	return greeting(t, control.PipeName, pid(mc.m, "shade")) == version
+	return greeting(t, mc.m) == version
 }
 
 // releases is a release server laid out as GitHub's, signing with a key of its own.

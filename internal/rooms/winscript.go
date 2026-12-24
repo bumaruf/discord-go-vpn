@@ -11,12 +11,6 @@ import (
 // .shade NRPT rule, so only this program's rules are removed.
 const windowsRuleName = "Shade salas"
 
-// legacyWindowsRuleNames are removed along with it, so none outlives the old
-// interface.
-var legacyWindowsRuleNames = []string{"Go VPN salas"} // old name, docs/legacy.md
-
-func windowsRuleNames() []string { return append([]string{windowsRuleName}, legacyWindowsRuleNames...) }
-
 // blockedPorts are the services of Windows that no game needs, and that a stranger in a room would
 // reach: file sharing (NetBIOS and SMB), remote desktop, and remote management (RPC and WinRM).
 var blockedPorts = []struct{ protocol, ports string }{
@@ -30,9 +24,7 @@ var blockedPorts = []struct{ protocol, ports string }{
 // traffic and discovery is off.
 func allowMembersScript(iface string) string {
 	var b strings.Builder
-	for _, rule := range windowsRuleNames() {
-		fmt.Fprintf(&b, "Get-NetFirewallRule -DisplayName '%s' -ErrorAction SilentlyContinue | Remove-NetFirewallRule; ", rule)
-	}
+	fmt.Fprintf(&b, "Get-NetFirewallRule -DisplayName '%s' -ErrorAction SilentlyContinue | Remove-NetFirewallRule; ", windowsRuleName)
 	// Failing to block must not go on to let the rooms in.
 	b.WriteString("$ErrorActionPreference = 'Stop'; ")
 	// A rule that blocks wins over any that allows, Windows' own for these services included.
@@ -51,9 +43,5 @@ func setDNSScript() string {
 }
 
 func clearDNSScript() string {
-	var scripts []string
-	for _, rule := range windowsRuleNames() {
-		scripts = append(scripts, fmt.Sprintf("Get-DnsClientNrptRule | Where-Object Comment -eq '%s' | Remove-DnsClientNrptRule -Force", rule))
-	}
-	return strings.Join(scripts, "; ")
+	return fmt.Sprintf("Get-DnsClientNrptRule | Where-Object Comment -eq '%s' | Remove-DnsClientNrptRule -Force", windowsRuleName)
 }

@@ -72,7 +72,6 @@ export function Login({ state, roomLink }: { state: State; roomLink?: Link }) {
       if (started.key_required) {
         setKeyFor(started.email)
         setSent(null)
-        setError(started.key_problem ? sentence(started.key_problem) : '')
         return false
       }
       setSent({ form, email: started.email, expiry: loginRequestExpiry(started.expires_at, askedAt), at: askedAt })
@@ -89,8 +88,7 @@ export function Login({ state, roomLink }: { state: State; roomLink?: Link }) {
     e.preventDefault()
     if (busy) return
     const wrong = emailError(email)
-    // With a v1 token on this PC, asking again without a key tries it again.
-    const noKey = keyAsked && !key.trim() && !state.saved_connection_token
+    const noKey = keyAsked && !key.trim()
     setWrongEmail(wrong)
     setError(!wrong && noKey ? 'Cole a chave de acesso que te mandaram.' : '')
     if (!wrong && !noKey) {
@@ -157,7 +155,7 @@ export function Login({ state, roomLink }: { state: State; roomLink?: Link }) {
       <div className="flex flex-col items-center gap-1.5 text-center">
         <h1 className="text-[26px] leading-8 font-semibold tracking-[-0.03em]">{keyAsked ? 'Criar sua conta' : 'Entrar no Shade'}</h1>
         <p className="min-h-10 text-balance text-muted-foreground" aria-live="polite">
-          {loginIntro({ keyAsked, v1: state.saved_connection_token, room: roomLink && sameServer(roomLink.server, server) ? showCode(roomLink.code) : undefined })}
+          {loginIntro({ keyAsked, room: roomLink && sameServer(roomLink.server, server) ? showCode(roomLink.code) : undefined })}
         </p>
       </div>
       <form onSubmit={submit} noValidate className="flex w-full flex-col gap-1.5">

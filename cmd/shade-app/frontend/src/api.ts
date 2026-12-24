@@ -57,7 +57,6 @@ export type State = {
   host_name?: string
   /** The service is installed but stopped: restartService starts it. */
   service_stopped: boolean
-  saved_connection_token: boolean
   /** Empty while the service, which keeps it, isn't there. */
   update_channel: UpdateChannel | ''
   /** not_told until the person answers the notice; empty while no service sends any. */
@@ -102,8 +101,6 @@ export type LoginStarted = {
   expires_at: string
   /** The email has no account and no code was sent. */
   key_required: boolean
-  /** Why the v1 token left on this PC didn't stand for the key. */
-  key_problem?: string
 }
 /** An empty error is a right code: the "state" event follows. */
 export type CodeRefusal = { error: string; over: boolean }

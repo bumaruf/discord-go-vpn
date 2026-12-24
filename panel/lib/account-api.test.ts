@@ -5,13 +5,13 @@ vi.mock('./visitor', () => ({
 }))
 vi.mock('./provisiond-url', () => ({ provisiondUrl: (path: string) => `https://vpn.test${path}` }))
 
-import { enterLoginCode, readLoginLink } from './account-api'
+import { enterLoginCode, startLogin } from './account-api'
 
 afterEach(() => vi.unstubAllGlobals())
 
 describe('account API calls', () => {
   it.each([
-    ['a login link', () => readLoginLink('token')],
+    ['a login', () => startLogin({ email: 'bia@exemplo.com', device_name: 'pc' })],
     ['a typed code', () => enterLoginCode({ request_id: 'r', poll_secret: 's', code: '482913' })],
   ])('name the visitor when sending %s', async (_, read) => {
     const fetchMock = vi.fn<typeof fetch>(async () => Response.json({}))

@@ -4,7 +4,7 @@ Interface web de administração do Shade: criar chaves de acesso, ver quem est�
 conectado, bloquear dispositivos e suspender contas. **Next.js num Cloudflare Worker
 (OpenNext), MongoDB no Atlas.**
 
-- Arquitetura do projeto inteiro, com diagrama: [`../README.md`](../README.md#arquitetura)
+- Arquitetura do projeto inteiro, com diagrama: [`../docs/architecture.md`](../docs/architecture.md)
 - O lado do servidor (Caddy, secrets, rotas): [`../server/README.md`](../server/README.md)
 
 ## Sumário
@@ -23,8 +23,7 @@ conectado, bloquear dispositivos e suspender contas. **Next.js num Cloudflare Wo
 acesso** (`SHADE-XXXX-XXXX-XXXX`, individual ou de grupo, com número de pessoas e
 validade) e manda com a mensagem pronta; quem recebe instala o app, digita o
 e-mail e a chave. Depois, entra só com o e-mail em qualquer PC: o servidor manda um
-código de 6 dígitos, que se digita no app. Os apps da v1 ainda recebem um botão,
-que abre `/auth/<token>` aqui no painel. O admin é uma conta como as
+código de 6 dígitos, que se digita no app. O admin é uma conta como as
 outras, com papel `admin`, e entra no painel do mesmo jeito. Salas, contas e
 configurações têm telas próprias; os links de sala (`/s/<código>`) também abrem
 aqui.
@@ -34,12 +33,7 @@ Discord, e a lista mostra os dois (`notebook · ana`). O IP aparece na tela, mas
 fica fora da identidade: o endereço do túnel muda a cada acesso e o IP público
 muda quando a pessoa troca de rede.
 
-"Quem está usando" lista os dispositivos das contas. Um que entrou antes com um
-token da v1 mantém o histórico de consumo depois que a conta o adota. Um que só
-entrou com um token fica fora da lista, sem que nada saia do banco, com duas
-exceções, que aparecem como "Sem conta": o que está no túnel agora, para nenhuma
-máquina conectada ficar escondida, e o bloqueado, porque o servidor recusa a conta
-naquela máquina até você desbloquear.
+"Quem está usando" lista os dispositivos das contas.
 
 **Bloquear ≠ suspender ≠ revogar:**
 
@@ -89,8 +83,8 @@ dele também vêm do `provisiond`, que é quem estaria fora.
 ## Rodando localmente
 
 Os dados vêm de um `provisiond` (`PROVISIOND_URL` + `VPN_PANEL_SECRET`): o de
-produção, ou um local apontado para um Mongo de desenvolvimento. Os scripts
-(`setup`, `merge-devices`) falam com o banco direto, por `MONGODB_URI`; para
+produção, ou um local apontado para um Mongo de desenvolvimento. O script
+`setup` fala com o banco direto, por `MONGODB_URI`; para
 desenvolver, um container serve:
 
 ```sh
@@ -103,22 +97,6 @@ npm install
 npm run setup                  # cria coleções e índices (idempotente)
 npm run dev
 ```
-
-Para juntar os dispositivos repetidos da mesma máquina (idempotente):
-
-```sh
-npm run merge-devices -- --dry-run   # só mostra o que juntaria
-npm run merge-devices
-npm run setup                        # troca o índice único pelo que ignora maiúsculas
-```
-
-Uma máquina é o nome do computador mais o usuário do sistema, sem diferenciar maiúsculas, em
-qualquer convite. O dispositivo visto por último fica: recebe o consumo diário dos outros, o
-`deviceId` das sessões e o primeiro acesso, e os outros são apagados. Um dispositivo sem usuário do
-sistema entra na máquina do único usuário com aquele nome; se houver mais de um, o script só o
-lista, para o dono decidir. Máquinas sem nome nunca são juntadas. As `samples` ficam de fora, porque
-expiram em 48 h. O `setup` falha, sem mexer no índice antigo, enquanto houver dispositivos que só
-diferem em maiúsculas.
 
 Antes de abrir um PR:
 
@@ -140,9 +118,8 @@ npm run preview                # build do OpenNext + wrangler dev em http://loca
 Três armadilhas que custam uma tarde:
 
 - **O login por e-mail passa pelo `provisiond`.** O painel pede o login como o
-  app, com o nome "Painel de administração", e consulta o pedido a cada 2 s; só
-  entra conta com papel `admin` (as do `ADMIN_EMAILS` do servidor sempre são).
-  Sem o Resend configurado no servidor, o link sai só no log do `provisiond`.
+  app, com o nome "Painel de administração", e manda o código digitado; só entra conta com papel `admin` (as do `ADMIN_EMAILS` do servidor sempre são).
+  Sem o Resend configurado no servidor, o código sai só no log do `provisiond`.
   O painel guarda a própria sessão (JWT) e fecha a sessão de conta na hora. A
   cada 5 minutos ele pergunta de novo ao `provisiond` se a conta segue admin e
   ativa, então suspender ou rebaixar um admin o tira do painel em até 5
@@ -165,8 +142,8 @@ O [`.env.example`](.env.example) tem os comentários completos.
 | `AUTH_SECRET` | sim | assina a sessão (`openssl rand -base64 32`) |
 | `AUTH_TRUST_HOST` | sim | `true` |
 | `NEXTAUTH_URL` | sim | URL pública do painel |
-| `MONGODB_URI`, `MONGODB_DB` | só nos scripts | o banco de `npm run setup` e `merge-devices` (padrão do nome: `vpn`); o Worker não usa |
-| `PROVISIOND_URL` | sim | `https://` + o `PANEL_DOMAIN` do servidor; o host vai no link `govpn://` da página de sala |
+| `MONGODB_URI`, `MONGODB_DB` | só no `setup` | o banco de `npm run setup` (padrão do nome: `vpn`); o Worker não usa |
+| `PROVISIOND_URL` | sim | `https://` + o `PANEL_DOMAIN` do servidor; o host vai no link `shade://` da página de sala |
 | `VPN_PANEL_SECRET` | sim | autoriza as ações — **mesmo valor** do servidor |
 | `VPN_LIVE_SECRET` | sim | assina os tíquetes do stream — **mesmo valor** do servidor |
 | `MONTHLY_QUOTA_GB` | não | desenha a barra de progresso do consumo do mês |
@@ -185,19 +162,19 @@ Em produção, o painel é o Worker **`discord-go-vpn-panel`** da conta pessoal
 e configurado em [`wrangler.jsonc`](wrangler.jsonc), servindo **`vpn.bumaruf.dev`**
 (Custom Domain do Worker). A conta usa o **Workers Paid**.
 
-O workflow [`deploy-panel.yml`](../.github/workflows/deploy-panel.yml) publica:
+O painel sai por dois workflows:
 
-- **Pull request** que muda `panel/`, depois do job `Panel` passar: um Workers
-  Preview `pr-<n>`, com a URL comentada no PR. Fechar o PR apaga o Preview.
+- **Pull request** que muda `panel/`
+  ([`preview.yml`](../.github/workflows/preview.yml)): um Workers Preview `pr-<n>`, com a URL comentada no PR. Fechar o PR apaga o Preview.
   Previews são **públicos** (o login do painel continua valendo); para fechá-los,
   ponha o Cloudflare Access na frente.
 - **Produção:** um merge na `main` não publica nada. A produção sai em blocos de
-  PRs, quando o dono roda *Actions → Deploy → Run workflow*
+  PRs, por *Actions → Deploy → Run workflow*
   ([`deploy.yml`](../.github/workflows/deploy.yml)), sempre depois do servidor
   ([`docs/process.md`](../docs/process.md)).
 
 A landing page usa a mesma conta e os mesmos secrets:
-[Publicando o site](../README.md#publicando-o-site).
+[Publicando o site](../site/README.md#publicando-o-site).
 
 ### Montando do zero
 
@@ -226,7 +203,7 @@ A landing page usa a mesma conta e os mesmos secrets:
    aponta para um `provisiond` só deles.
 5. **Domínio próprio:** com a zona ativa na conta, o hostname em `routes` no
    `wrangler.jsonc` (`custom_domain: true`) e em `NEXTAUTH_URL`. Se o hostname
-   já tem um registro (como o CNAME da Vercel tinha), o deploy falha com
+   já tem um registro (um CNAME, por exemplo), o deploy falha com
    `code: 100117`, porque o token não tem `DNS Write`. Nesse caso, apague o
    registro e, no mesmo instante, ligue o domínio ao Worker com
    `PUT /accounts/{id}/workers/domains` (`hostname`, `service`, `zone_id`,
@@ -235,10 +212,6 @@ A landing page usa a mesma conta e os mesmos secrets:
 6. **No servidor:** `PANEL_ORIGIN` com a URL deste painel (CORS do stream) e as
    duas secrets com os mesmos valores. Veja [`../server/README.md`](../server/README.md#painel-perfil-panel).
 
-O [`vercel.json`](vercel.json) é do projeto `vpn-painel` da Vercel, que
-serviu o domínio antes da Cloudflare: ele pula o build da Vercel quando nada em
-`panel/` mudou. Some junto com o projeto, quando ele for desligado.
-
 ## Estrutura
 
 Nomes de arquivo em inglês e em kebab-case (`device-list.tsx`, `use-live.ts`).
@@ -246,7 +219,6 @@ Nomes de arquivo em inglês e em kebab-case (`device-list.tsx`, `use-live.ts`).
 ```
 app/
   login/                  login do administrador: e-mail com código
-  auth/[token]/           o botão Autorizar do e-mail de um app da v1
   s/[code]/               a página pública do link de sala
   dashboard/              visão geral (KPIs, throughput, consumo do período)
     header.tsx            cabeçalho único: servidor, status ao vivo, conta e as abas
@@ -274,13 +246,12 @@ lib/
   action-result.ts        o tipo de retorno das Server Actions
   toast-result.ts         mostra o resultado de uma Server Action num toast
   utils.ts                `cn`, que junta classes do Tailwind (usado pelos componentes do shadcn)
-  mongo-names.ts          nomes de coleção, campo e valor gravado no Mongo, usados pelos scripts
-  documents.ts            os documentos gravados, como os scripts os leem
-  accounts.ts, rooms.ts,  repositórios das telas novas, pelas rotas /admin do provisiond
+  mongo-names.ts          nomes de coleção, campo e valor gravado no Mongo, usados pelo `setup` e pelas ações
+  accounts.ts, rooms.ts,  repositórios de contas, salas e configurações, pelas rotas /admin do provisiond
   settings.ts, overview.ts,
   access-keys.ts
-  account-api.ts          as rotas públicas /v2/auth/*, que o login e as páginas públicas usam
-  room-app-link.ts        o link govpn:// que abre a sala no app
+  account-api.ts          as rotas públicas /v2/auth/*, que o login usa
+  room-app-link.ts        o link shade:// que abre a sala no app
   downloads.ts            o que "Baixar o app" oferece a cada sistema, pelos nomes fixos dos arquivos da release
   invites.ts, devices.ts  repositórios: páginas, rotas e ações leem e gravam os dados só
                           por eles, que chamam as rotas de dados do provisiond
@@ -289,13 +260,11 @@ lib/
   provisiond-url.ts       monta as URLs do provisiond a partir de `PROVISIOND_URL`
   ticket.ts               assina o tíquete do stream (o Go confere)
   usage.ts                repositório do histórico de consumo (diário e do mês)
-  merge-devices.ts        junta os dispositivos repetidos de uma máquina, com o consumo
   live-snapshot.ts        formato do stream
   live-stream.ts          lê os eventos do stream
   indexes.ts              coleções e índices, usados pelo `npm run setup`
 scripts/
   setup.ts                `npm run setup`
-  merge-devices.ts        `npm run merge-devices`
 auth.ts, auth.config.ts   Auth.js (Credentials + sessão JWT; a duração vem de `lib/session-max-age.ts`)
 proxy.ts                  protege a navegação de /dashboard
 wrangler.jsonc            o Worker e seus bindings

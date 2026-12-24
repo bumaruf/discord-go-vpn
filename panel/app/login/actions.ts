@@ -24,7 +24,7 @@ export async function startEmailLogin(
   const email = String(formData.get('email') ?? '').trim()
   if (!email) return { ok: false, error: 'Digite o seu e-mail.' }
 
-  const result = await startLogin({ email, device_name: PANEL_DEVICE, typed_code: true })
+  const result = await startLogin({ email, device_name: PANEL_DEVICE })
   if (!result.ok) return { ok: false, error: result.error }
   if (!('request_id' in result.data)) {
     return { ok: false, error: 'Não há conta com este e-mail.' }

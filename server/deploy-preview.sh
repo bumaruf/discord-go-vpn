@@ -145,12 +145,7 @@ if [ -n "$previous" ] && [ "$previous" != "$sha" ] && [ "$previous" != "$(value 
     docker rmi "$IMAGE:$previous" > /dev/null 2>&1 || true
 fi
 
-fingerprint=$(openssl s_client -connect localhost:51831 < /dev/null 2> /dev/null |
-    openssl x509 -outform DER | openssl dgst -sha256 -binary | base64)
-endpoint=$(value "$env_file" ENDPOINT)
 echo "panel: PROVISIOND_URL=https://$domain"
-echo "panel: PROVISIOND_LEASE_URL=https://${endpoint%:*}:51831"
-echo "panel: PROVISIOND_FINGERPRINT=$fingerprint"
 for key in $SECRETS; do
     echo "panel: $key=$(value "$env_file" "$key")"
 done

@@ -93,15 +93,13 @@ describe('writeProvisiond', () => {
   it('sends the body as JSON', async () => {
     fetchMock.mockResolvedValue(Response.json(actionResponse))
 
-    expect(await writeProvisiond('PUT', '/admin/invites/i/max-leases', { max_leases: 2 })).toBe(
-      true,
-    )
+    expect(await writeProvisiond('PUT', '/admin/settings', { rooms_per_account: 2 })).toBe(true)
 
     const [, init] = fetchMock.mock.calls[0]
     expect(init).toMatchObject({
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: '{"max_leases":2}',
+      body: '{"rooms_per_account":2}',
     })
   })
 

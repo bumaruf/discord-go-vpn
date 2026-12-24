@@ -26,7 +26,6 @@ describe('recordAudit', () => {
     ['createAccessKey', 'create_access_key'],
     ['reactivateInvite', 'reactivate_invite'],
     ['deleteInvite', 'delete_invite'],
-    ['disconnect', 'disconnect'],
   ])('stores %s as %s', async (action, stored) => {
     await recordAudit({ actorId: 'admin', action, target: 'x', ok: true, detail: '' })
     expect(vi.mocked(writeProvisiond).mock.calls[0][2]).toMatchObject({ action: stored })
@@ -35,7 +34,7 @@ describe('recordAudit', () => {
   it('never throws', async () => {
     vi.mocked(writeProvisiond).mockRejectedValue(new Error('down'))
     await expect(
-      recordAudit({ actorId: 'admin', action: 'disconnect', target: 'x', ok: true, detail: '' }),
+      recordAudit({ actorId: 'admin', action: 'blockDevice', target: 'x', ok: true, detail: '' }),
     ).resolves.toBeUndefined()
   })
 })

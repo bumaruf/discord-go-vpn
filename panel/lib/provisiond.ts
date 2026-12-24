@@ -116,7 +116,6 @@ export function unblockDeviceOnServer(deviceId: string): Promise<ProvisiondResul
   return callProvisiond(`/admin/devices/${encodeURIComponent(deviceId)}/unblock`)
 }
 
-/** Also drops every device of the invite that is online. */
 export function revokeInviteOnServer(inviteId: string): Promise<ProvisiondResult> {
   return callProvisiond(`/admin/invites/${encodeURIComponent(inviteId)}/revoke`)
 }

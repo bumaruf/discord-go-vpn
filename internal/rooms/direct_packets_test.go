@@ -163,12 +163,12 @@ func TestAMemberReachesOnlyThisDeviceInTheirRoom(t *testing.T) {
 		src, dst netip.Addr
 		keep     bool
 	}{
-		"to this device":                      {directSource(biaAddr), directDestination(rafaAddr), true},
-		"to this device in another room":      {directSource(biaAddr), directDestination(other), false},
-		"to someone else":                     {directSource(biaAddr), directDestination(netip.MustParseAddr("10.20.7.9")), false},
-		"v1, to this device":                  {biaAddr, rafaAddr, true},
-		"v1, to this device in another room":  {biaAddr, other, false},
-		"v1, to a network only this PC is on": {biaAddr, docker, false},
+		"to this device":                                {directSource(biaAddr), directDestination(rafaAddr), true},
+		"to this device in another room":                {directSource(biaAddr), directDestination(other), false},
+		"to someone else":                               {directSource(biaAddr), directDestination(netip.MustParseAddr("10.20.7.9")), false},
+		"by the relay, to this device":                  {biaAddr, rafaAddr, true},
+		"by the relay, to this device in another room":  {biaAddr, other, false},
+		"by the relay, to a network only this PC is on": {biaAddr, docker, false},
 	} {
 		if keep, _ := l.incoming(tcpSegment(c.src, c.dst)); keep != c.keep {
 			t.Errorf("%s: kept %v, want %v", name, keep, c.keep)

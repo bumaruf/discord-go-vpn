@@ -21,7 +21,7 @@ import (
 // Version is set from the release tag by the Makefile; "dev" never updates.
 var Version = "dev"
 
-// publicKey verifies update.json.sig. Empty disables updates: docs in README.md → Atualização automática.
+// publicKey verifies update.json.sig. Empty disables updates: docs in docs/updates.md.
 // It and releasesURL are vars only so the upgrade e2e can build against its own release (-X).
 var publicKey = "UmfK2XPQGeVCI6k2aF9feMhN32NCnFQ4ogeQqtZ+xL4="
 
@@ -153,7 +153,7 @@ func (up *Updater) discard() {
 }
 
 // Install puts the downloaded release over the executable, under the executable's own name
-// whatever the asset is called: an install under an old name updates in place (docs/legacy.md).
+// whatever the asset is called.
 // The caller then runs it with Relaunch or, on Windows, exits for the SCM to start it. Without
 // one downloaded it returns nil; one it couldn't put in place keeps waiting.
 func (up *Updater) Install() (*Installed, error) {

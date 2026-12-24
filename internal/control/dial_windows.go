@@ -11,12 +11,12 @@ import (
 	"github.com/Microsoft/go-winio"
 	"golang.org/x/sys/windows"
 
-	"github.com/bumaruf/discord-go-vpn/internal/servicemove"
+	"github.com/bumaruf/discord-go-vpn/internal/serviceinstall"
 )
 
 // Dial reaches the service. It fails when the service isn't installed or
 // running.
-func Dial() (*Conn, error) { return dialFirst(PipeNames(), dialService) }
+func Dial() (*Conn, error) { return dialService(PipeName) }
 
 func DialPipe(name string) (*Conn, error) {
 	timeout := 2 * time.Second
@@ -58,12 +58,8 @@ func servedByService(c net.Conn) bool {
 		return false
 	}
 	defer func() { _ = windows.CloseServiceHandle(manager) }()
-	for _, name := range servicemove.Names {
-		if pid, err := servicePID(manager, name); err == nil && pid != 0 && pid == server {
-			return true
-		}
-	}
-	return false
+	pid, err := servicePID(manager, serviceinstall.Name)
+	return err == nil && pid != 0 && pid == server
 }
 
 func servicePID(manager windows.Handle, name string) (uint32, error) {

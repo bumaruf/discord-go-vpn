@@ -24,7 +24,7 @@ KEEP_IMAGES=3
 IMAGE_FILES=/usr/local/share/govpn/server
 INSTALLED="docker-compose.host.yml Caddyfile db-setup.cjs docker-compose.preview.yml deploy-preview.sh"
 # The .env keys CI owns: each one it sends replaces its line, and every other line stays.
-SETTINGS="ADMIN_EMAILS APP_URL MAIL_FROM RESEND_API_KEY ROOMS ROOMS_ENDPOINT LEGACY_CUTOFF SENTRY_DSN PREVIEW_DOMAIN PREVIEW_DEPLOY_KEY"
+SETTINGS="ADMIN_EMAILS APP_URL MAIL_FROM RESEND_API_KEY ROOMS ROOMS_ENDPOINT SENTRY_DSN PREVIEW_DOMAIN PREVIEW_DEPLOY_KEY"
 
 sha=${1:-}
 case $sha in

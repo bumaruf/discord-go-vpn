@@ -1,0 +1,274 @@
+name: Preview
+
+# A pull request's own copy of what it changes: provisiond on the preview server beside production
+# (server/README.md, Ambiente de preview), a Workers Preview of the panel (panel/README.md,
+# Publicando na Cloudflare) and a Worker of the site (site/README.md, Publicando o site), with their
+# URLs commented. Closing the pull request deletes the last two.
+on:
+  pull_request:
+    # One that drops every change here after its preview deployed leaves that preview to delete by hand.
+    types: [opened, synchronize, reopened, closed]
+    paths:
+      - panel/**
+      - site/**
+      - server/**
+      - cmd/provisiond/**
+      - internal/provisiond/**
+      - go.mod
+      - go.sum
+      - .github/workflows/preview.yml
+      - .github/actions/**
+
+permissions:
+  contents: read
+
+# One group per pull request, so a preview still deploying can't outlive the cleanup.
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  changed:
+    name: What changed
+    # Forks get no secrets.
+    if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      server: ${{ steps.diff.outputs.server }}
+      panel: ${{ steps.diff.outputs.panel }}
+      site: ${{ steps.diff.outputs.site }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed() {
+            name="$1"; shift
+            # A diff that fails counts as a change.
+            if git diff --quiet "$BASE"...HEAD -- "$@"; then
+              echo "$name=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "$name=true" >> "$GITHUB_OUTPUT"
+            fi
+          }
+          shared=".github/workflows/preview.yml .github/actions"
+          # shellcheck disable=SC2086 # two paths
+          changed panel panel $shared
+          # shellcheck disable=SC2086
+          changed site site $shared
+          # What server/Dockerfile builds from.
+          changed server go.mod go.sum cmd/provisiond internal/provisiond server ':!server/README.md' \
+            panel/scripts/setup.ts panel/lib/indexes.ts panel/lib/mongo-names.ts
+
+  # The panel Previews talk to it; the last pull request deployed wins.
+  server:
+    name: Server
+    needs: changed
+    if: needs.changed.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    # Open to every branch, unlike "vps": its key only runs "deploy.sh preview <sha>".
+    environment: vps-preview
+    concurrency:
+      group: deploy-server-preview
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash
+        working-directory: panel
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: ./.github/actions/server-image
+        with:
+          sha: ${{ github.event.pull_request.head.sha }}
+      - name: Run server/deploy.sh preview on the VPS
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          # The preview/.env settings deploy-preview.sh accepts.
+          PANEL_ORIGIN: ${{ vars.PREVIEW_PANEL_ORIGIN }}
+          ADMIN_EMAILS: ${{ secrets.PREVIEW_ADMIN_EMAILS }}
+          MONGODB_URI: ${{ secrets.PREVIEW_MONGODB_URI }}
+          OUT: ${{ runner.temp }}/deploy.log
+        run: |
+          if [ -z "$ADMIN_EMAILS" ]; then
+            echo "::error::PREVIEW_ADMIN_EMAILS is not set in the vps-preview environment: nobody could sign in to a Preview"
+            exit 1
+          fi
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          for key in PANEL_ORIGIN ADMIN_EMAILS MONGODB_URI; do
+            printf '%s=%s\n' "$key" "$(printenv "$key")"
+          done > "$RUNNER_TEMP/settings"
+          # The output carries the preview's secrets, so it is shown only once they are masked.
+          status=0
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes "deploy@$HOST" "$SHA" \
+            < "$RUNNER_TEMP/settings" > "$OUT" 2>&1 || status=$?
+          sed -n 's/^panel: [A-Z_]*SECRET=//p' "$OUT" | while IFS= read -r secret; do
+            echo "::add-mask::$secret"
+          done
+          grep -v '^panel: ' "$OUT" || true
+          exit "$status"
+      - uses: ./.github/actions/npm-project
+        with:
+          directory: panel
+      # Previews deployed from now on get these; one already up needs a new push to its pull request.
+      - name: Point the panel Previews at the preview server
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          OUT: ${{ runner.temp }}/deploy.log
+          SECRETS: ${{ runner.temp }}/preview-secrets.json
+        run: |
+          {
+            sed -n 's/^panel: //p' "$OUT"
+            echo "AUTH_TRUST_HOST=true"
+          } | jq -Rn '[inputs | capture("^(?<key>[A-Z_]+)=(?<value>.*)$")] | from_entries' > "$SECRETS"
+          npx wrangler preview base-config secret bulk "$SECRETS"
+          rm "$SECRETS"
+
+  panel:
+    name: Panel
+    # After the server, so a Preview starts with the settings that deploy gives Cloudflare.
+    needs: [changed, server]
+    if: >-
+      always() &&
+      needs.changed.outputs.panel == 'true' &&
+      (needs.server.result == 'success' || needs.server.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: panel
+    permissions:
+      contents: read
+      pull-requests: write
+    # Not "preview"/"production": the Vercel integration owns GitHub environments by those names,
+    # and environment names ignore case.
+    environment:
+      name: panel-preview
+      url: ${{ steps.preview.outputs.url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/npm-project
+        with:
+          directory: panel
+      - run: npx opennextjs-cloudflare build
+        env:
+          # Inlined into the browser bundle at build time, so they come from repository variables.
+          NEXT_PUBLIC_SERVER_NAME: ${{ vars.NEXT_PUBLIC_SERVER_NAME }}
+          NEXT_PUBLIC_WG_PORT: ${{ vars.NEXT_PUBLIC_WG_PORT }}
+      - name: Deploy Workers Preview
+        id: preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # Read from the output file, not `--json` on stdout: OpenNext's esbuild warnings land there too.
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler-output.ndjson
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          npx wrangler preview --name "pr-$PR" --message "$SHA"
+          url="$(jq -r 'select(.type == "preview") | .preview_urls[0] // empty' "$WRANGLER_OUTPUT_FILE_PATH" | tail -n1)"
+          if [ -z "$url" ]; then
+            echo "::error::the Preview has no URL (preview_urls in wrangler.jsonc?)"
+            exit 1
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/comment-preview
+        with:
+          marker: cloudflare-preview
+          title: Preview do painel na Cloudflare
+          url: ${{ steps.preview.outputs.url }}
+
+  # Not `wrangler preview`, as the panel does: those live inside the production Worker, which
+  # has to exist first.
+  site:
+    name: Site
+    needs: changed
+    if: needs.changed.outputs.site == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+        working-directory: site
+    permissions:
+      contents: read
+      pull-requests: write
+    environment:
+      name: site-preview
+      url: ${{ steps.preview.outputs.url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/npm-project
+        with:
+          directory: site
+      - name: Deploy the preview Worker
+        id: preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler-output.ndjson
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          npx wrangler deploy --env="" --name "shade-site-pr-$PR" --message "$SHA"
+          url="$(jq -r 'select(.type == "deploy") | .targets[0] // empty' "$WRANGLER_OUTPUT_FILE_PATH" | tail -n1)"
+          if [ -z "$url" ]; then
+            echo "::error::the preview has no URL (workers_dev in wrangler.jsonc?)"
+            exit 1
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/comment-preview
+        with:
+          marker: cloudflare-site-preview
+          title: Preview do site na Cloudflare
+          url: ${{ steps.preview.outputs.url }}
+
+  cleanup:
+    name: Delete the previews
+    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        # Named, so a pipe fails with its first command (pipefail).
+        shell: bash
+        working-directory: site
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/npm-project
+        with:
+          directory: panel
+      - uses: ./.github/actions/npm-project
+        with:
+          directory: site
+      # A pull request whose Preview never deployed has nothing to delete.
+      - name: Delete the panel's Workers Preview
+        working-directory: panel
+        run: npx wrangler preview delete --name "pr-$PR" --skip-confirmation || true
+      # Without a preview, Cloudflare answers 10007 or 10090, no such Worker.
+      - name: Delete the site's Worker
+        run: |
+          if ! npx wrangler delete --env="" --name "shade-site-pr-$PR" --force 2>&1 | tee "$RUNNER_TEMP/delete.log"; then
+            grep -qE 'code: (10007|10090)\]' "$RUNNER_TEMP/delete.log"
+          fi

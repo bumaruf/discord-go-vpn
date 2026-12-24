@@ -33,10 +33,10 @@ func TestRoomDeviceBlockWithDatabase(t *testing.T) {
 	}
 
 	account, other := bson.NewObjectID(), bson.NewObjectID()
-	pc, adopted := bson.NewObjectID(), bson.NewObjectID()
+	pc, notebook := bson.NewObjectID(), bson.NewObjectID()
 	if _, err := m.db.Collection(devicesCollection).InsertMany(ctx, []any{
 		bson.M{"_id": pc, fieldAccountID: account, fieldName: "PC-Ana", fieldOSUser: "ana", fieldLastSeenAt: time.Now()},
-		bson.M{"_id": adopted, fieldInviteID: bson.NewObjectID(), fieldAccountID: account, fieldName: "Notebook-Ana", fieldOSUser: "ana", fieldLastSeenAt: time.Now()},
+		bson.M{"_id": notebook, fieldAccountID: account, fieldName: "Notebook-Ana", fieldOSUser: "ana", fieldLastSeenAt: time.Now()},
 		bson.M{fieldAccountID: other, fieldName: "pc-ana", fieldOSUser: "ana", fieldLastSeenAt: time.Now()},
 	}); err != nil {
 		t.Fatal(err)
@@ -47,8 +47,8 @@ func TestRoomDeviceBlockWithDatabase(t *testing.T) {
 		t.Fatalf("BlockDevice = %+v, %v, %v; want the account's PC-Ana", blocked, found, err)
 	}
 
-	if _, found, err := m.BlockDevice(ctx, adopted.Hex(), time.Now()); !found || err != nil {
-		t.Fatalf("BlockDevice of the adopted device = %v, %v; want found", found, err)
+	if _, found, err := m.BlockDevice(ctx, notebook.Hex(), time.Now()); !found || err != nil {
+		t.Fatalf("BlockDevice of the notebook device = %v, %v; want found", found, err)
 	}
 
 	for _, tc := range []struct {
@@ -56,9 +56,9 @@ func TestRoomDeviceBlockWithDatabase(t *testing.T) {
 		name    string
 		want    bool
 	}{
-		{account, "pc-ana", true},       // any os user, ignoring case
-		{other, "pc-ana", false},        // another account's device of the same name
-		{account, "notebook-ana", true}, // a v1 device the account adopted keeps its invite
+		{account, "pc-ana", true}, // any os user, ignoring case
+		{other, "pc-ana", false},  // another account's device of the same name
+		{account, "notebook-ana", true},
 		{account, "notebook", false},
 	} {
 		got, err := m.AccountDeviceBlocked(ctx, tc.account.Hex(), tc.name)

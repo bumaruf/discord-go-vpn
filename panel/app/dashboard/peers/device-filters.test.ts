@@ -23,12 +23,13 @@ const NOW = Date.parse('2026-10-12T12:00:00Z')
 const daysAgo = (days: number) => new Date(NOW - days * 24 * 60 * 60 * 1000).toISOString()
 
 function device(id: string, extra: Partial<ListedDevice> = {}): ListedDevice {
-  return { id, name: id, lastSeenAt: daysAgo(1), ...extra }
+  return { id, name: id, accountId: 'acc3', lastSeenAt: daysAgo(1), ...extra }
 }
 
 function peer(extra: Partial<LivePeer> = {}): LivePeer {
   return {
     id: 'lease',
+    account_id: 'acc3',
     label: 'lease',
     key: 'key',
     ip: '10.9.0.2',
@@ -49,40 +50,24 @@ describe('parseFilters and filtersToParams', () => {
     expect(parseFilters(new URLSearchParams())).toEqual(DEFAULTS)
   })
 
-  it('round-trips every filter, with the devices without an account as "none"', () => {
+  it('round-trips every filter', () => {
     const filters: DeviceFilters = {
       query: 'joão',
       status: 'offline',
-      owners: ['account:ana', ''],
+      owners: ['account:ana', 'account:bia'],
       group: true,
       sort: 'traffic',
       dir: 'desc',
     }
     const params = filtersToParams(filters, new URLSearchParams())
 
-    expect(params.get('invite')).toBe('account:ana,none')
+    expect(params.get('invite')).toBe('account:ana,account:bia')
     expect(parseFilters(params)).toEqual(filters)
   })
 
   it('leaves defaults out and keeps the keys it does not own', () => {
     const params = filtersToParams(DEFAULTS, new URLSearchParams('q=old&status=online&x=1'))
     expect(params.toString()).toBe('x=1')
-  })
-
-  it('reads the legacy ?inactive=1 as the inactive status, and writes it back as the status', () => {
-    const legacy = new URLSearchParams('inactive=1')
-    const filters = parseFilters(legacy)
-
-    expect(filters.status).toBe('inactive')
-    expect(filtersToParams(filters, legacy).toString()).toBe('status=inactive')
-    expect(parseFilters(new URLSearchParams('inactive=1&status=online')).status).toBe('online')
-  })
-
-  it('skips a v1 token in an old link, which would filter everything out', () => {
-    expect(parseFilters(new URLSearchParams('invite=inv-1')).owners).toEqual([])
-    expect(parseFilters(new URLSearchParams('invite=inv-1,account:ana')).owners).toEqual([
-      'account:ana',
-    ])
   })
 
   it('ignores values it does not know', () => {
@@ -94,7 +79,9 @@ describe('parseFilters and filtersToParams', () => {
 describe('hiddenFilterCount', () => {
   it('counts each account and the grouping, behind the Filters button', () => {
     expect(hiddenFilterCount({ ...DEFAULTS, query: 'x', status: 'online' })).toBe(0)
-    expect(hiddenFilterCount({ ...DEFAULTS, owners: ['account:a', ''], group: true })).toBe(3)
+    expect(
+      hiddenFilterCount({ ...DEFAULTS, owners: ['account:a', 'account:b'], group: true }),
+    ).toBe(3)
   })
 })
 
@@ -104,7 +91,7 @@ describe('filterDevices', () => {
     device('notebook', { osUser: 'ana', accountId: 'acc2', originIp: '198.51.100.7' }),
     device('orphan'),
   ]
-  const labels = { acc1: 'Jota', acc2: 'Márcia' }
+  const labels = { acc1: 'Jota', acc2: 'Márcia', acc3: 'Bia' }
 
   it('searches name, OS user, IPs and account, ignoring case and accents', () => {
     const search = (query: string) =>
@@ -114,7 +101,7 @@ describe('filterDevices', () => {
     expect(search('10.9.0.4')).toEqual(['desktop'])
     expect(search('198.51')).toEqual(['notebook'])
     expect(search('marcia')).toEqual(['notebook'])
-    expect(search('sem conta')).toEqual(['orphan'])
+    expect(search('bia')).toEqual(['orphan'])
     expect(search('ana notebook')).toEqual(['notebook'])
     expect(search('ana desktop')).toEqual([])
   })
@@ -128,8 +115,8 @@ describe('filterDevices', () => {
     expect(status('offline')).toEqual(['notebook', 'orphan', 'stale'])
   })
 
-  it('keeps only the chosen accounts, with "" for the devices without one', () => {
-    const filters = { ...DEFAULTS, owners: ['account:acc2', ''] }
+  it('keeps only the chosen accounts', () => {
+    const filters = { ...DEFAULTS, owners: ['account:acc2', 'account:acc3'] }
     expect(ids(filterDevices(devices, filters, labels, NOW))).toEqual(['notebook', 'orphan'])
   })
 

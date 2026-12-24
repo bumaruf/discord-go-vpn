@@ -8,12 +8,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
-	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/profile/profiletest"
 	"github.com/bumaruf/discord-go-vpn/internal/transport/vpnservice"
 )
@@ -74,88 +74,42 @@ func (h *fakeHost) waitFor(t *testing.T, match func(*Status) bool) *Status {
 	}
 }
 
-func setup(t *testing.T) *profiletest.Provisiond {
+func setup(t *testing.T) {
 	t.Helper()
 	if err := Init(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Unsetenv("XDG_CONFIG_HOME") })
-	return profiletest.NewProvisiond(t)
 }
 
-func tokenFor(p *profiletest.Provisiond) string {
-	return connectiontoken.Token{Server: p.URL, Fingerprint: p.Fingerprint(), Invite: "vpn_64wu72y2-4vjhv8yv-hmanr9te"}.String()
-}
-
-func TestCheckToken(t *testing.T) {
-	if err := CheckToken("dgv1_nope"); err == nil || err.Error() != connectiontoken.MalformedHelp {
-		t.Errorf("CheckToken(malformed) = %v, want MalformedHelp", err)
-	}
-	if err := CheckToken(tokenFor(setup(t))); err != nil {
-		t.Errorf("CheckToken(valid) = %v", err)
-	}
-}
-
-func TestConnectRefusedForgetsToken(t *testing.T) {
-	p := setup(t)
-	token := tokenFor(p)
-	if err := save(token); err != nil {
+func TestConnectAccountRunsSupervisorOnItsFirstLease(t *testing.T) {
+	setup(t)
+	p := profiletest.NewProvisiond(t)
+	if err := apiclient.SaveSession(apiclient.Session{Server: p.URL, Token: profiletest.Session}); err != nil {
 		t.Fatal(err)
 	}
-	p.LeaseStatus = http.StatusUnauthorized
-
-	s, err := connectToken(token, "Pixel 8", newFakeHost())
-	if s != nil || err == nil || err.Error() != connectiontoken.RefusedHelp {
-		t.Fatalf("connectToken = (%v, %v), want RefusedHelp", s, err)
-	}
-	if SavedToken() != "" {
-		t.Error("a refused token stayed saved")
-	}
-}
-
-func TestConnectAfterTokensEndedKeepsTheTokenForTheSignUp(t *testing.T) {
-	p := setup(t)
-	token := tokenFor(p)
-	p.LeaseStatus = http.StatusGone
-
-	s, err := connectToken(token, "Pixel 8", newFakeHost())
-	if s != nil || err == nil || err.Error() != connectiontoken.EndedHelp {
-		t.Fatalf("connectToken = (%v, %v), want EndedHelp", s, err)
-	}
-	if SavedToken() != token {
-		t.Error("the token that stands for the access key was not kept")
-	}
-}
-
-func TestConnectRunsSupervisorOnValidationLease(t *testing.T) {
-	p := setup(t)
-	token := tokenFor(p)
 	host := newFakeHost()
 
-	s, err := connectToken(token, "Pixel 8", host)
+	s, err := connectAccount("Pixel 8", host)
 	if err != nil {
-		t.Fatalf("connectToken: %v", err)
+		t.Fatalf("connectAccount: %v", err)
 	}
-	if SavedToken() != token {
-		t.Error("an accepted token was not saved")
-	}
-
 	failed := host.waitFor(t, func(s *Status) bool { return s.State == StateDegraded })
-	if failed.LastError == "" || failed.Profile != "acesso do servidor" || failed.Server != "127.0.0.1" {
+	if failed.LastError == "" || failed.Profile != "acesso do servidor" || !strings.HasPrefix(failed.Server, "127.0.0.1") {
 		t.Errorf("degraded status = %+v", failed)
 	}
 	s.Stop()
 
-	calls := p.Calls("/lease")
+	calls := p.Calls("/v2/lease")
 	if len(calls) == 0 || calls[0]["label"] != "Pixel 8" {
-		t.Errorf("first /lease = %v, want label Pixel 8", calls)
+		t.Errorf("first /v2/lease = %v, want label Pixel 8", calls)
 	}
 	host.mu.Lock()
 	defer host.mu.Unlock()
 	if last := host.updates[len(host.updates)-1]; last.State != StateStopped {
 		t.Errorf("last update = %+v, want stopped", last)
 	}
-	if leases, releases := len(p.Calls("/lease")), len(p.Calls("/release")); leases != releases {
+	if leases, releases := len(calls), len(p.Calls("/v2/release")); leases != releases {
 		t.Errorf("%d leases and %d releases: every lease must be released", leases, releases)
 	}
 }
@@ -194,21 +148,6 @@ func TestConnectFileReportsBrokenConf(t *testing.T) {
 	if _, err := connectFile(filepath.Join(t.TempDir(), "missing.conf"), newFakeHost()); err == nil {
 		t.Error("connectFile succeeded without a file")
 	}
-}
-
-func TestUseTokenRejectsMalformed(t *testing.T) {
-	if err := (&Session{}).UseToken("lixo"); err == nil || err.Error() != connectiontoken.MalformedHelp {
-		t.Errorf("UseToken(malformed) = %v, want MalformedHelp", err)
-	}
-}
-
-func save(typed string) error {
-	token, err := connectiontoken.Parse(typed)
-	if err != nil {
-		return err
-	}
-	connectiontoken.Save(token)
-	return nil
 }
 
 func TestConnectAccountSaysWhyTheSessionWasRefused(t *testing.T) {

@@ -26,7 +26,7 @@ type fakeAdmin struct {
 
 func (f *fakeAdmin) InsertAccessKey(_ context.Context, k store.NewAccessKey) error {
 	f.keys = append(f.keys, k)
-	inv := accounttest.Invite{Key: k.Key, Label: k.Label}
+	inv := accounttest.Invite{Key: k.Key}
 	if k.MaxSignups != nil {
 		inv.MaxSignups = *k.MaxSignups
 	}
@@ -101,7 +101,7 @@ func TestAccessKeys(t *testing.T) {
 		t.Errorf("an expired key = %d, want 400", rec.Code)
 	}
 
-	rec = as.post(t, "/v2/auth/login", loginRequest{Email: "bia@exemplo.com", AccessKey: strings.ToLower(key.Key), TypedCode: true})
+	rec = as.post(t, "/v2/auth/login", loginRequest{Email: "bia@exemplo.com", AccessKey: strings.ToLower(key.Key)})
 	if rec.Code != http.StatusOK || decodeBody[loginResponse](t, rec).RequestID == "" {
 		t.Errorf("signing up with the key = %d %q", rec.Code, rec.Body.String())
 	}
@@ -111,7 +111,7 @@ func TestAdminAccounts(t *testing.T) {
 	as, _ := newAdminServer(t)
 	bia := as.store.AddAccount(account.Account{Email: "bia@exemplo.com", Nickname: "bia"})
 	token := as.sessionFor(t, "bia@exemplo.com")
-	if rec := as.serve(as.authed(t, http.MethodPost, "/v2/lease", token, accountLeaseRequest{PubKey: testPublicKey(3), Label: "pc"})); rec.Code != http.StatusOK {
+	if rec := as.serve(as.authed(t, http.MethodPost, "/v2/lease", token, acquireRequest{PubKey: testPublicKey(3), Label: "pc"})); rec.Code != http.StatusOK {
 		t.Fatalf("lease = %d %q", rec.Code, rec.Body.String())
 	}
 
@@ -177,18 +177,9 @@ func TestAdminRoomsSettingsOverview(t *testing.T) {
 	if len(list.Rooms) != 1 || list.Rooms[0].Members[0].Nickname != "bia" {
 		t.Errorf("admin rooms = %+v", list)
 	}
-	rec := as.serve(panelRequest(t, http.MethodGet, "/admin/overview", nil))
-	if !strings.Contains(rec.Body.String(), `"legacy_cutoff":null`) {
-		t.Errorf("overview = %s, want legacy_cutoff null without a cutoff", rec.Body.String())
-	}
-	overview := decodeBody[overviewResponse](t, rec)
-	if overview.Accounts != 1 || overview.Rooms != 1 || overview.LegacyCutoff != nil {
-		t.Errorf("overview = %+v, want no v1 cutoff", overview)
-	}
-	as.legacyCutoff = time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)
-	overview = decodeBody[overviewResponse](t, as.serve(panelRequest(t, http.MethodGet, "/admin/overview", nil)))
-	if overview.LegacyCutoff == nil || !overview.LegacyCutoff.Equal(as.legacyCutoff) {
-		t.Errorf("overview cutoff = %v, want %v", overview.LegacyCutoff, as.legacyCutoff)
+	overview := decodeBody[overviewResponse](t, as.serve(panelRequest(t, http.MethodGet, "/admin/overview", nil)))
+	if overview.Accounts != 1 || overview.Rooms != 1 {
+		t.Errorf("overview = %+v, want one account and one room", overview)
 	}
 	if rec := as.serve(panelRequest(t, http.MethodDelete, "/admin/rooms/"+room.ID, nil)); rec.Code != http.StatusOK {
 		t.Errorf("delete room = %d", rec.Code)

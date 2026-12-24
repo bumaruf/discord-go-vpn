@@ -35,12 +35,12 @@ class TunnelService : VpnService(), Host {
             ACTION_RECONNECT -> Tunnel.session?.reconnect()
             ACTION_STOP -> stop()
             // ACTION_CONNECT, or the system starting an always-on VPN.
-            else -> start(intent?.getStringExtra(EXTRA_TOKEN))
+            else -> start()
         }
         return START_NOT_STICKY
     }
 
-    private fun start(token: String?) {
+    private fun start() {
         if (Tunnel.session != null || connecting) return
         connecting = true
         stopping = false
@@ -64,7 +64,7 @@ class TunnelService : VpnService(), Host {
             val conf = Profiles.conf(this)
             val label = Profiles.deviceLabel(this)
             try {
-                Tunnel.session = Mobile.connect(conf?.path.orEmpty(), token.orEmpty(), label, this)
+                Tunnel.session = Mobile.connect(conf?.path.orEmpty(), label, this)
             } catch (e: Exception) {
                 // A .conf that fails to open fails the same way every time.
                 if (conf != null) Profiles.forgetConf(this)
@@ -196,14 +196,9 @@ class TunnelService : VpnService(), Host {
         const val ACTION_CONNECT = "io.github.bumaruf.discordgovpn.CONNECT"
         const val ACTION_RECONNECT = "io.github.bumaruf.discordgovpn.RECONNECT"
         const val ACTION_STOP = "io.github.bumaruf.discordgovpn.STOP"
-        private const val EXTRA_TOKEN = "token"
         private const val NOTIFICATION_ID = 1
 
         fun intent(context: Context, action: String): Intent =
             Intent(context, TunnelService::class.java).setAction(action)
-
-        /** token is a freshly typed one; null leaves the choice to Mobile.connect. */
-        fun connectIntent(context: Context, token: String?): Intent =
-            intent(context, ACTION_CONNECT).apply { token?.let { putExtra(EXTRA_TOKEN, it) } }
     }
 }

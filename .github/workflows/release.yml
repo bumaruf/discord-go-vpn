@@ -28,16 +28,7 @@ jobs:
             exit 1
           fi
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      # The Linux desktop app links GTK 4 and WebKitGTK 6; make dist builds the Windows
-      # installers with NSIS; check-packages reads the .rpm and the Arch package with
-      # rpm and bsdtar.
-      - run: sudo apt-get update -q && sudo apt-get install -yq libgtk-4-dev libwebkitgtk-6.0-dev nsis p7zip-full rpm libarchive-tools
+      - uses: ./.github/actions/clients-toolchain
       - run: make test
       - run: make dist VERSION="$GITHUB_REF_NAME"
         env:
@@ -58,12 +49,6 @@ jobs:
           else
             echo "::warning::ANDROID_KEYSTORE_BASE64 is not set; the APK is signed with a debug key"
           fi
-      # The runner image ships the Android SDK and an NDK, but its default JDK is newer than the
-      # Gradle wrapper can run on.
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 17
       - run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" make android VERSION="$GITHUB_REF_NAME"
         env:
           SENTRY_DSN: ${{ vars.SENTRY_DSN_ANDROID }}
@@ -71,9 +56,7 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
       - run: cd dist && sha256sum shade.apk >> SHA256SUMS
-      # update.json names the files, so clients from before the rename update
-      # to these and keep their own file name (docs/legacy.md). SHA256SUMS lists
-      # the executables, installers and packages (the Makefile's RELEASE) and the APK.
+      # SHA256SUMS lists the executables, installers and packages (the Makefile's RELEASE) and the APK.
       - run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
             $(awk '{print "dist/" $2}' dist/SHA256SUMS) \

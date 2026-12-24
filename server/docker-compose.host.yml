@@ -1,5 +1,5 @@
 # Migration variant: provisiond in Docker on the host's existing wg0, reusing /etc/wireguard, so
-# tunnels stay up and clients keep their pinned fingerprint. See server/README.md (Opção B).
+# tunnels stay up and clients keep their pinned fingerprint. See server/README.md (Migrando um servidor).
 #
 #   docker compose -f docker-compose.host.yml up -d
 
@@ -23,7 +23,7 @@ services:
 
     environment:
       ENDPOINT: ${ENDPOINT:-}
-      # The rooms need a wg1 on the host (server/README.md, Liberando a v2 aos poucos).
+      # The rooms need a wg1 on the host (server/README.md, Ligando as salas).
       ROOMS: ${ROOMS:-0}
       ROOMS_ENDPOINT: ${ROOMS_ENDPOINT:-}
       PANEL: ${PANEL:-1}
@@ -36,7 +36,6 @@ services:
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       MAIL_FROM: ${MAIL_FROM:-}
-      LEGACY_CUTOFF: ${LEGACY_CUTOFF:-}
       SENTRY_DSN: ${SENTRY_DSN:-}
       PROVISIOND_TAG: ${PROVISIOND_TAG:-}
       # Must match the address of the host's wg0.

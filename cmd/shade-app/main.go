@@ -87,8 +87,8 @@ func main() {
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		// "govpn" stays in two internal names: the window class the menu entries name
-		// (sysinstall's appWMClass), and singleInstanceID, which an app still open from
-		// before the rename holds.
+		// (sysinstall's appWMClass), and singleInstanceID, which a window still open from an
+		// earlier release holds.
 		Linux: application.LinuxOptions{
 			ProgramName:                   "govpn",
 			DisableQuitOnLastWindowClosed: true,

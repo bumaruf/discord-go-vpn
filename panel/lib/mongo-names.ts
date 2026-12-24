@@ -5,7 +5,6 @@ const STORED_NAMES = {
   collection: {
     invites: 'invites',
     devices: 'devices',
-    sessions: 'sessions',
     samples: 'samples',
     dailyUsage: 'daily_usage',
     auditLog: 'audit_log',
@@ -18,38 +17,21 @@ const STORED_NAMES = {
     roomEvents: 'room_events',
   },
   field: {
-    id: '_id',
-    tokenHash: 'tokenHash',
     status: 'status',
-    label: 'label',
     createdAt: 'createdAt',
     inviteId: 'inviteId',
-    deviceId: 'deviceId',
     name: 'name',
     osUser: 'osUser',
-    firstIp: 'firstIp',
-    lastIp: 'lastIp',
     lastSeenAt: 'lastSeenAt',
-    accessCount: 'accessCount',
-    publicKey: 'pubKey',
-    ip: 'ip',
-    originIp: 'originIp',
-    startedAt: 'startedAt',
-    lastHandshake: 'lastHandshake',
-    updatedAt: 'updatedAt',
-    rxBytes: 'rxBytes',
-    txBytes: 'txBytes',
     timestamp: 'ts',
     meta: 'meta',
     identity: 'identity',
     day: 'day',
-    onlineSeconds: 'onlineSeconds',
     at: 'at',
     email: 'email',
     roomName: 'roomName',
     code: 'code',
     expiresAt: 'expiresAt',
-    linkHash: 'linkHash',
     accountId: 'accountId',
     index: 'index',
     roomId: 'roomId',
@@ -57,12 +39,10 @@ const STORED_NAMES = {
   },
   inviteStatus: { active: 'active', revoked: 'revoked' },
   inviteKind: { individual: 'individual', global: 'global' },
-  sessionStatus: { online: 'online', offline: 'offline' },
   auditAction: {
     revokeInvite: 'revoke_invite',
     reactivateInvite: 'reactivate_invite',
     deleteInvite: 'delete_invite',
-    disconnect: 'disconnect',
     createAccessKey: 'create_access_key',
     suspendAccount: 'suspend_account',
     reactivateAccount: 'reactivate_account',
@@ -82,10 +62,8 @@ export const FIELD = STORED_NAMES.field
 
 export const INVITE_STATUS = STORED_NAMES.inviteStatus
 
-/** Organizational only: provisiond treats both kinds alike. */
+/** An individual key signs up one person. */
 export const INVITE_KIND = STORED_NAMES.inviteKind
-
-export const SESSION_STATUS = STORED_NAMES.sessionStatus
 
 export const AUDIT_ACTION = STORED_NAMES.auditAction
 

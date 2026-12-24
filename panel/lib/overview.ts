@@ -8,8 +8,6 @@ export interface OverviewResponse {
   rooms: number
   room_connections: number
   direct_paths: number
-  /** RFC 3339; null while v1 connection tokens have no end date. */
-  legacy_cutoff: string | null
 }
 
 /** `null` when provisiond or its database doesn't answer: the overview still shows live data. */

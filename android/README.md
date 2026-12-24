@@ -37,12 +37,9 @@ flowchart LR
 Por baixo roda o mesmo código Go do cliente desktop, empacotado com o
 `gomobile`:
 
-- **Token de conexão:** o `dgv1_…` da v1, que o painel não gera mais. O app valida o
-  token pedindo um acesso de verdade, guarda o token se o servidor aceitar ou
-  não responder, e apaga o token salvo se o servidor recusar. Depois do
-  [corte da v1](../server/README.md#o-corte-da-v1) o token não conecta mais: o
-  app para, pede para entrar com a conta e guarda o token, que vale como chave
-  de acesso.
+- **Conta:** dá para entrar com o e-mail e o código que chega nele, ou com o QR
+  de entrada do PC. Um e-mail sem conta cria uma com a chave de acesso. O túnel
+  pede o acesso com a conta.
 - **Acesso temporário:** cada conexão gera um par de chaves novo e pede um
   endereço ao `provisiond`, renovado a cada 60 s e devolvido ao desconectar. No
   painel o celular aparece com o nome definido nas configurações do Android, ou
@@ -50,13 +47,8 @@ Por baixo roda o mesmo código Go do cliente desktop, empacotado com o
 - **Supervisor:** o mesmo do desktop. Ele reconecta com intervalo crescente,
   de 3 s até 30 s, e depois de 3 falhas seguidas devolve o Discord à rede normal
   enquanto continua tentando.
-- **`.conf`:** como no desktop, um arquivo `.conf` de qualquer servidor
-  WireGuard substitui o token.
-- **Conta:** em vez do token, dá para entrar com o e-mail da conta e o código
-  que chega nele, ou com o QR de entrada do PC. Um e-mail sem conta cria uma com a
-  chave de acesso; o token salvo no celular vale no lugar dela. O túnel então
-  pede o acesso com a conta. Um `.conf` ainda tem a vez, e um token colado na
-  hora também.
+- **`.conf`:** um arquivo `.conf` de qualquer servidor WireGuard substitui a conta. Só
+  o app Android aceita um.
 
 O código do app em si (`android/`) só desenha a tela e cuida da VPN do
 Android; a lógica fica no Go.
@@ -76,7 +68,8 @@ O app precisa do Android 8 ou mais novo e do Discord instalado.
 
 ## Usando
 
-1. **Cole o token de conexão** e toque em **Conectar**. Quem tem um servidor
+1. **Entre na sua conta** com o e-mail e o código de 6 dígitos que chega nele, ou com o
+   [QR do PC](#entrar-pelo-qr-do-pc), e toque em **Conectar**. Quem tem um servidor
    WireGuard próprio pode tocar em **Usar um arquivo .conf**.
 2. Na primeira vez, o Android pede para **permitir a conexão VPN**, e no
    Android 13 ou mais novo também pede para mostrar notificações.
@@ -88,15 +81,13 @@ O app precisa do Android 8 ou mais novo e do Discord instalado.
 | **conectado** | o Discord está dentro do túnel |
 | **reconectando** | a conexão caiu e o app está tentando de novo; **Tentar agora** pula a espera |
 | **sem túnel** | 3 falhas seguidas: o Discord voltou para a rede normal enquanto o app continua tentando |
-| **parado** | desconectado; **Conectar** usa o `.conf`, a conta ou o token salvo, nessa ordem |
+| **parado** | desconectado; **Conectar** usa o `.conf` ou, sem ele, a conta |
 
-Se o servidor recusar o token ou parar de responder, a tela pede um token novo,
-como a tela do desktop.
+### Entrar pelo QR do PC
 
-**Entrar pelo QR do PC:** com o app do PC já logado, clique lá no avatar da
-conta e em *Entrar no celular*. No celular, toque em **Entrar com a minha conta** (na tela
-do token ou, com um token já salvo, na tela parada) e depois em **Ler QR do
-PC**; a câmera é pedida só nessa hora, e a leitura usa o modelo do ML Kit que
+Com o app do PC já logado, clique lá no avatar da conta e em *Entrar no celular*. No
+celular, toque em **Ler QR do PC** na tela de entrada (com um `.conf` importado, antes em
+**Entrar com a minha conta**); a câmera é pedida só nessa hora, e a leitura usa o modelo do ML Kit que
 vem dentro do app, sem internet. A câmera do próprio Android também serve: o QR
 é um link `shade://login`, que abre o app e pergunta *Entrar na conta de
 <servidor>?* antes de entrar, porque qualquer página pode abrir um link desses;
@@ -108,19 +99,21 @@ conta. O QR vale 2 minutos e uma vez só; usado ou vencido, o app mostra o
 motivo e o e-mail continua lá. A sessão do celular é
 dele: sair no PC não tira o celular da conta.
 
+### Notificação, bloco rápido e VPN sempre ativa
+
 **Notificação:** enquanto o túnel roda, uma notificação fixa mostra o estado e
 traz os botões **Tentar agora** e **Desconectar**.
 
 **Bloco rápido:** o bloco **Shade**, que você adiciona nas configurações
 rápidas, liga e desliga o túnel sem abrir o app. Quando o Android exige a tela
-(permissão de VPN, nenhuma conta, token ou `.conf`), o bloco abre o app. Se o
+(permissão de VPN, nenhuma conta nem `.conf`), o bloco abre o app. Se o
 servidor recusar a conta (sessão vencida, conta suspensa), o app para de tentar,
 e o bloco o abre com o motivo: na hora, se a recusa vier logo depois do toque e
 com as configurações rápidas abertas, ou no toque seguinte.
 
 **VPN sempre ativa:** dá para ativar o app em *Configurações › Rede › VPN* como
 VPN sempre ativa; o Android então sobe o túnel sozinho, também depois de
-reiniciar e desbloquear o celular, com a mesma conta, token ou `.conf` do botão
+reiniciar e desbloquear o celular, com a mesma conta ou `.conf` do botão
 **Conectar**. Sem isso ativado, nada sobe sozinho ao reiniciar.
 
 ## Compilando
@@ -157,6 +150,7 @@ abra a pasta `android/`.
 ```
 android/app/src/main/java/io/github/bumaruf/discordgovpn/
   App.kt            inicializa o Go e o canal de notificação
+  Account.kt        a conta: entrada por e-mail ou QR, sessão e saída
   MainActivity.kt   pede as permissões e liga a tela ao serviço
   TunnelService.kt  a VpnService: cria a interface, roda a sessão Go, mostra a notificação
   TunnelTile.kt     o bloco rápido

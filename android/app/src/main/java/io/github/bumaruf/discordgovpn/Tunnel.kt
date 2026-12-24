@@ -19,8 +19,6 @@ data class TunnelStatus(
     val lastErrorAt: Long,
     val progress: String,
     val warning: String,
-    val tokenAsk: Long,
-    val tokenAskReason: String,
     val profile: String,
     val server: String,
 ) {
@@ -35,13 +33,11 @@ data class TunnelStatus(
             lastErrorAt = s.lastErrorAt,
             progress = s.progress,
             warning = s.warning,
-            tokenAsk = s.tokenAsk,
-            tokenAskReason = s.tokenAskReason,
             profile = s.profile,
             server = s.server,
         )
 
-        /** Shown while Connect validates the token, before the supervisor reports. */
+        /** Shown while Connect leases, before the supervisor reports. */
         fun starting() = TunnelStatus(
             state = Mobile.StateStarting,
             label = Mobile.stateLabel(Mobile.StateStarting),
@@ -52,8 +48,6 @@ data class TunnelStatus(
             lastErrorAt = 0,
             progress = "",
             warning = "",
-            tokenAsk = Mobile.TokenFine,
-            tokenAskReason = "",
             profile = "",
             server = "",
         )
@@ -73,7 +67,7 @@ object Tunnel {
 
     private val _connectError = MutableStateFlow(Mobile.lastRefusal().ifEmpty { null })
 
-    /** Why the last Connect failed, such as a refused token. */
+    /** Why the last Connect failed, such as a refused account. */
     val connectError: StateFlow<String?> = _connectError
 
     private val _discordRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -95,13 +89,5 @@ object Tunnel {
 
     internal fun requestDiscord() {
         _discordRequests.tryEmit(Unit)
-    }
-
-    /** Hands a pasted token to the running session; returns why it was rejected. */
-    fun useToken(typed: String): String? = try {
-        session?.useToken(typed)
-        null
-    } catch (e: Exception) {
-        e.message
     }
 }

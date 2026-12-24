@@ -1,18 +1,8 @@
 {{.Heading}}
-{{- with .TextLead}}
 
-{{.}}
-{{- end}}
+{{.Lead}}
 
-{{if .Link}}Código mostrado no app: {{.Code}}
-Se for o mesmo, autorize aqui:
-{{.Link}}
-
-O link vale por 10 minutos e uma vez só.
-
-Não foi você? Ignore este e-mail. Sem a sua
-autorização, {{.NotYou}}
-{{- else}}Código: {{.Code}}
+Código: {{.Code}}
 
 Não passe este código para ninguém: com ele, outra
 pessoa entra no seu lugar.
@@ -22,7 +12,6 @@ pediu mais de um, use o mais novo.
 
 Não foi você? Ignore este e-mail. Sem o código,
 {{.NotYou}}
-{{- end}}
 
 --
 Shade: rede privada para a turma jogar, conversar e trocar arquivos.

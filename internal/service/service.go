@@ -12,14 +12,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/errorreport"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/profile"
 	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/routing"
-	"github.com/bumaruf/discord-go-vpn/internal/signin"
 	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/transport"
 	"github.com/bumaruf/discord-go-vpn/internal/update"
@@ -74,7 +72,6 @@ type Service struct {
 	done    chan struct{}      // closed when it has ended
 	sup     *supervisor.Supervisor
 	restart *update.Installed
-	passes  int // invite passes being asked for
 	updates updating
 	// reportUpdate reports an update that keeps failing at step.
 	reportUpdate func(step string, err error)
@@ -181,7 +178,7 @@ func (s *Service) serve(conn *control.Conn) {
 		if err := conn.Receive(&req); err != nil {
 			break
 		}
-		s.handle(cl, req)
+		s.handle(req)
 	}
 
 	s.mu.Lock()
@@ -191,10 +188,7 @@ func (s *Service) serve(conn *control.Conn) {
 }
 
 func (s *Service) hello(phase string) control.Event {
-	hello := &control.Hello{
-		Version: s.opts.Version, Phase: phase, SavedConnectionToken: connectiontoken.Saved() != "",
-		UpdateChannel: update.SavedChannel(),
-	}
+	hello := &control.Hello{Version: s.opts.Version, Phase: phase, UpdateChannel: update.SavedChannel()}
 	if s.opts.Reports != nil {
 		hello.ErrorReports = errorreport.SavedChoice()
 	}
@@ -235,7 +229,7 @@ func (s *Service) broadcast(ev control.Event) {
 	}
 }
 
-func (s *Service) handle(cl *client, req control.Request) {
+func (s *Service) handle(req control.Request) {
 	switch req.Op {
 	case control.OpConnect:
 		s.connect(req.Env, req.Account)
@@ -253,44 +247,6 @@ func (s *Service) handle(cl *client, req control.Request) {
 		s.setUpdateChannel(req.UpdateChannel)
 	case control.OpErrorReports:
 		s.setErrorReports(req.ErrorReports)
-	case control.OpInvitePass:
-		// Off the loop, which the server could hold: the client may ask for something else.
-		go s.invitePass(cl, req.Email)
-	}
-}
-
-// passTimeout leaves the window time to say why, and to finish its login: both fit in
-// desktop.requestTimeout.
-const passTimeout = 10 * time.Second
-
-func (s *Service) invitePass(cl *client, email string) {
-	s.mu.Lock()
-	s.passes++
-	s.mu.Unlock()
-	defer func() {
-		s.mu.Lock()
-		s.passes--
-		s.mu.Unlock()
-	}()
-	ctx, cancel := context.WithTimeout(s.ctx, passTimeout)
-	defer cancel()
-	answer := &control.InvitePass{Email: email}
-	pass := signin.SavedPass()
-	if pass == nil {
-		answer.Error = "este PC não tem mais o acesso da versão antiga"
-	} else if key, err := pass(ctx, email); err != nil {
-		answer.Error = errtext.Translate(err)
-	} else {
-		answer.Key = key
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, here := s.clients[cl]; !here {
-		return
-	}
-	select {
-	case cl.out <- control.Event{InvitePass: answer}:
-	default:
 	}
 }
 
@@ -377,11 +333,6 @@ func (s *Service) tunnel(ctx context.Context, account profile.Provisioning) {
 	go func() {
 		defer close(forwarded)
 		for st := range sup.Updates() {
-			if st.State == supervisor.StateHealthy {
-				// The account carries Discord now: the connection token only kept the window's
-				// sign-in notice alive, which must not come back after a logout.
-				connectiontoken.Forget()
-			}
 			status := control.StatusFrom(st)
 			s.mu.Lock()
 			s.status = &status

@@ -77,20 +77,6 @@ func startServiceIn(t *testing.T, bin, home string) *service {
 	return s
 }
 
-// saveToken leaves a connection token where a v1 install saved it for the service.
-func (s *service) saveToken(t *testing.T, token string) string {
-	t.Helper()
-	return saveTokenIn(t, s.home, token)
-}
-
-// saveTokenIn leaves a connection token in home's config folder and returns its path.
-func saveTokenIn(t *testing.T, home, token string) string {
-	t.Helper()
-	path := filepath.Join(configHome(home), "shade", "token")
-	writeFile(t, path, token+"\n", 0o600)
-	return path
-}
-
 // lent is the account session the app lends the service with OpConnect.
 func lent(session string) *control.AccountSession {
 	return &control.AccountSession{Server: "https://" + publicAPI, Session: session, Label: "e2e-pc"}
@@ -189,40 +175,6 @@ func (c *controlClient) waitConnected(t *testing.T, rooms int) control.RoomsStat
 
 func connected(e control.Event) bool {
 	return e.Status != nil && e.Status.State == supervisor.StateHealthy && e.Status.DiscordTunneled
-}
-
-// A machine coming from v1: the person types only the email and the code, because the app uses the
-// token the service holds for the key, and the new account carries Discord.
-func TestAV1MachineSignsUpWithTheTokenItHas(t *testing.T) {
-	inv := createInvite(t)
-	s := startService(t)
-	saved := s.saveToken(t, inv.Token)
-
-	notice := startApp(t, t.TempDir(), "saved-token")
-	notice.waitOutput(t, "saved connection token: true")
-
-	login := logIn(t, publicAPI, "veio-da-v1@e2e.test", "", "-service")
-	if strings.Contains(login.out.String(), "access key asked for") {
-		t.Errorf("the app asked for a key with a v1 token at hand:\n%s", login.out.String())
-	}
-	// A v1 run without the service left its token in the person's own folder too.
-	savedHere := saveTokenIn(t, login.home, inv.Token)
-	on := login.next(t, "discord")
-	if code := on.exitCode(t); code != 0 || !strings.Contains(on.out.String(), "discord tunneled") {
-		t.Fatalf("turning Discord on exited %d:\n%s", code, on.out.String())
-	}
-	assertTunneled(t, s.discord.waitRuns(t, 1)[0])
-	if peers := serverPeers(t); len(peers) != 1 {
-		t.Fatalf("server peers while connected = %q, want the account's lease", peers)
-	}
-	for _, path := range []string{saved, savedHere} {
-		if _, err := os.Stat(path); !os.IsNotExist(err) {
-			t.Errorf("%s outlived the account's tunnel: %v", path, err)
-		}
-	}
-
-	// Signed out, as after a logout, the app has no notice to show.
-	startApp(t, t.TempDir(), "saved-token").waitOutput(t, "saved connection token: false")
 }
 
 func TestServiceSaysASuspendedAccountIsSuspended(t *testing.T) {

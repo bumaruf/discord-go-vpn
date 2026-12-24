@@ -8,7 +8,7 @@ import android.provider.Settings
 import io.github.bumaruf.discordgovpn.mobile.Mobile
 import java.io.File
 
-/** The imported .conf and the phone's name. Go keeps the account and the token, and chooses among the three. */
+/** The imported .conf and the phone's name. Go keeps the account; the .conf goes first. */
 object Profiles {
     private fun dir(context: Context) = File(context.filesDir, "profiles")
 
@@ -37,11 +37,6 @@ object Profiles {
 
     fun forgetConf(context: Context) {
         dir(context).deleteRecursively()
-    }
-
-    fun forgetAll(context: Context) {
-        forgetConf(context)
-        Mobile.forgetToken()
     }
 
     /** The phone's name in the panel: the one set in Settings, else the model. */

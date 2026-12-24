@@ -19,7 +19,6 @@ import (
 
 	"github.com/bumaruf/discord-go-vpn/internal/errorreport"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/account"
-	"github.com/bumaruf/discord-go-vpn/internal/provisiond/auth"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/config"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/httpapi"
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/lease"
@@ -84,17 +83,13 @@ func main() {
 	}
 	unset := func(help string) { fatal("settings", errUnset, "%s", help) }
 	if cfg.MongoURI == "" {
-		unset("set MONGODB_URI: the invites that authorize the clients live in the database")
+		unset("set MONGODB_URI: the accounts that authorize the clients live in the database")
 	}
 	if *endpoint == "" {
 		unset("set -endpoint to the public tunnel address, for example 1.2.3.4:51820")
 	}
 
 	subnet, err := cfg.WGSubnetPrefix()
-	if err != nil {
-		fatal("settings", err, "%v", err)
-	}
-	legacyCutoff, err := cfg.LegacyCutoffTime()
 	if err != nil {
 		fatal("settings", err, "%v", err)
 	}
@@ -106,14 +101,9 @@ func main() {
 	}
 
 	registry := lease.NewRegistry(wg, subnet, time.Now, *maxActive)
-	registry.EndInvitesAt(legacyCutoff)
 
 	if err := tlscert.Ensure(*certFile, *keyFile); err != nil {
 		fatal("certificate", err, "preparing the certificate: %v", err)
-	}
-	fingerprint, err := tlscert.Fingerprint(*certFile)
-	if err != nil {
-		fatal("certificate", err, "reading the certificate: %v", err)
 	}
 
 	// Before the reaper and the routes, so no renewal meets a registry still empty.
@@ -128,8 +118,8 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// Without the database every invite would get a 401, which makes clients discard their
-	// saved token; exiting lets Compose retry while clients only see the server down.
+	// Without the database there are no accounts to serve; exiting lets Compose retry while
+	// clients only see the server down.
 	db, err := store.Open(ctx, cfg)
 	if err != nil {
 		fatal("database", err, "opening the database: %v", err)
@@ -140,7 +130,6 @@ func main() {
 	collector := metrics.NewCollector(wg, registry, writer, time.Now, hub.Publish)
 	collector.Resume(restored)
 	collector.ReportTo(reports)
-	authenticator := auth.NewAuthenticator(db, time.Now)
 	accounts := account.New(account.Options{
 		Store:       db,
 		Mail:        mail.Reported{Sender: mailSender(cfg, unset), Reports: reports},
@@ -171,7 +160,6 @@ func main() {
 	shareLinks := links.New(time.Now)
 
 	log.Printf("provisiond up on %s, interface %s", *listen, *iface)
-	log.Printf("certificate fingerprint (the panel's PROVISIOND_FINGERPRINT):\n  %s", fingerprint)
 
 	srv := &http.Server{
 		Addr: *listen,
@@ -183,9 +171,7 @@ func main() {
 			PanelData:       db,
 			Collector:       collector,
 			Hub:             hub,
-			Auth:            authenticator,
 			Accounts:        accounts,
-			LegacyCutoff:    legacyCutoff,
 			Rooms:           roomsService,
 			RoomConnections: roomConns,
 			RoomEvents:      roomEvents,
@@ -264,7 +250,7 @@ func mailSender(cfg config.Config, unset func(help string)) mail.Sender {
 		return mail.Log{}
 	}
 	if cfg.MailFrom == "" || cfg.AppURL == "" {
-		unset("set MAIL_FROM and APP_URL: the login emails need a sender and the link's address")
+		unset("set MAIL_FROM and APP_URL: the login emails need a sender and their icon's address")
 	}
 	return mail.Resend{APIKey: cfg.ResendAPIKey, From: cfg.MailFrom, URL: cfg.ResendURL}
 }
