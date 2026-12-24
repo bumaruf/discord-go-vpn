@@ -63,10 +63,7 @@ func (s *Supervisor) Run(ctx context.Context) {
 				return
 			}
 
-			// An account that is refused signs in again: no token helps it.
-			byAccount := s.currentProvision().Session != ""
-			byToken := s.leasing() && !byAccount
-			if why := profile.SessionRefusal(err); why != nil && byAccount {
+			if why := profile.SessionRefusal(err); why != nil {
 				err = why
 			}
 			s.set(func(st *Status) {
@@ -78,7 +75,6 @@ func (s *Supervisor) Run(ctx context.Context) {
 				} else {
 					st.State = StateDegraded
 				}
-				st.TokenAsk = tokenAsk(byToken, err, st.Failures >= s.opts.MaxFailures)
 			})
 
 			if s.Status().State == StateFallback && s.Status().DiscordTunneled {
@@ -121,7 +117,6 @@ func (s *Supervisor) Run(ctx context.Context) {
 			st.State = StateHealthy
 			st.Failures = 0
 			st.LastError = nil
-			st.TokenAsk = TokenFine
 			st.Endpoint, st.Address = describe(sess.source.Config)
 		})
 		s.useMeter(sess.tr)
@@ -157,23 +152,6 @@ func describe(cfg *wg.Config) (endpoint, address string) {
 	return cfg.Peer.Endpoint, address
 }
 
-// tokenAsk decides whether another token could get this attempt in. A refusal
-// says so outright; repeated failures with no answer are asked about only once
-// the retries have been given up on, since a server that is down looks the same
-// as a token carrying the wrong address.
-func tokenAsk(byToken bool, err error, gaveUp bool) TokenAsk {
-	switch {
-	case !byToken:
-		return TokenFine
-	case profile.IsRefusal(err):
-		return TokenRefused
-	case gaveUp:
-		return TokenUnanswered
-	default:
-		return TokenFine
-	}
-}
-
 // statusReporter keeps what a transport reports in the status, which is how
 // the app and the Android app read it.
 type statusReporter struct{ s *Supervisor }
@@ -190,7 +168,7 @@ func (s *Supervisor) connect(ctx context.Context) (*session, error) {
 	s.initial = nil
 	if source == nil {
 		var err error
-		if source, err = s.openProfile(s.opts.ConfigPath, s.currentProvision()); err != nil {
+		if source, err = s.openProfile(s.opts.ConfigPath, s.opts.Provision); err != nil {
 			return nil, err
 		}
 	}

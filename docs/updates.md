@@ -105,7 +105,7 @@ versão que tem até sair uma estável maior.
 <details>
 <summary><b>Como os canais funcionam por dentro</b></summary>
 
-- **Onde cada canal olha.** O Estável, como a v1, lê o `update.json` de
+- **Onde cada canal olha.** O Estável lê o `update.json` de
   `releases/latest`, e o GitHub nunca aponta `latest` para uma *prerelease*, o que
   toda beta tem de ser. O Beta lê também uma prerelease fixa, de tag `beta`, só com
   o `update.json` e a assinatura da beta mais nova; o executável vem da release da

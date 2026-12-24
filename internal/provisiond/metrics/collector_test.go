@@ -59,18 +59,18 @@ func newTestCollector(wg *wireguardtest.Fake, registry *lease.Registry) *Collect
 }
 
 // grantLease reserves an address for publicKey and stores its lease under id.
-func grantLease(t *testing.T, registry *lease.Registry, id, publicKey, inviteID string) {
+func grantLease(t *testing.T, registry *lease.Registry, id, publicKey, accountID string) {
 	t.Helper()
-	ip, err := registry.Reserve(publicKey, inviteID, 0)
+	ip, err := registry.Reserve(publicKey, accountID, 0)
 	if err != nil {
 		t.Errorf("reserving %s: %v", id, err)
 		return
 	}
-	registry.Grant(id, lease.Lease{PubKey: publicKey, IP: ip, InviteID: inviteID})
+	registry.Grant(id, lease.Lease{PubKey: publicKey, IP: ip, AccountID: accountID})
 }
 
 func TestCollectorTickDoesntWaitOnWireguard(t *testing.T) {
-	const heldKey, inviteID = "held-key", "65f1a2b3c4d5e6f7a8b9c0d1"
+	const heldKey, accountID = "held-key", "65f1a2b3c4d5e6f7a8b9c0d1"
 
 	// Each blocker prepares a registry operation whose wg call is on heldKey.
 	blockers := []struct {
@@ -84,13 +84,9 @@ func TestCollectorTickDoesntWaitOnWireguard(t *testing.T) {
 			grantLease(t, registry, "held", heldKey, "")
 			return func() { registry.Release("held", "") }
 		}},
-		{"disconnecting a lease", func(t *testing.T, registry *lease.Registry, _ *time.Time) func() {
-			grantLease(t, registry, "held", heldKey, "")
-			return func() { registry.Disconnect("held") }
-		}},
-		{"disconnecting an invite", func(t *testing.T, registry *lease.Registry, _ *time.Time) func() {
-			grantLease(t, registry, "held", heldKey, inviteID)
-			return func() { registry.DisconnectInvite(inviteID) }
+		{"disconnecting an account", func(t *testing.T, registry *lease.Registry, _ *time.Time) func() {
+			grantLease(t, registry, "held", heldKey, accountID)
+			return func() { registry.DisconnectAccount(accountID) }
 		}},
 		{"expiring a lease", func(t *testing.T, registry *lease.Registry, clock *time.Time) func() {
 			// Granted one TTL and a second ago, so it expired a second ago.
@@ -189,7 +185,7 @@ func TestCollectorTicksWhileLeasesChange(t *testing.T) {
 func TestSnapshotCarriesTheLeaseIdentity(t *testing.T) {
 	wg := wireguardtest.NewFake()
 	registry := lease.NewRegistry(wg, config.DefaultWGSubnet, time.Now, 50)
-	registry.Grant("lease", lease.Lease{PubKey: "key", IP: "10.9.0.10", Label: "notebook da ana", OSUser: "ana", InviteID: "invite", DeviceID: "device"})
+	registry.Grant("lease", lease.Lease{PubKey: "key", IP: "10.9.0.10", Label: "notebook da ana", OSUser: "ana", DeviceID: "device"})
 	c := newTestCollector(wg, registry)
 
 	c.measure(1)
@@ -198,10 +194,10 @@ func TestSnapshotCarriesTheLeaseIdentity(t *testing.T) {
 		t.Fatalf("peers = %+v, want one", peers)
 	}
 	p := peers[0]
-	got := []string{p.Label, p.OSUser, p.InviteID, p.DeviceID}
-	want := []string{"notebook da ana", "ana", "invite", "device"}
+	got := []string{p.Label, p.OSUser, p.DeviceID}
+	want := []string{"notebook da ana", "ana", "device"}
 	if !slices.Equal(got, want) {
-		t.Errorf("label, os user, invite, device = %q, want %q", got, want)
+		t.Errorf("label, os user, device = %q, want %q", got, want)
 	}
 }
 

@@ -7,13 +7,11 @@ import (
 )
 
 func TestWireShapesMatchFixtures(t *testing.T) {
-	contracttest.AssertRoundTrip[LoginRequest](t, "auth-login-request-typed.json")
-	contracttest.AssertRoundTrip[LoginResponse](t, "auth-login-response-typed.json")
+	contracttest.AssertRoundTrip[LoginRequest](t, "auth-login-request.json")
+	contracttest.AssertRoundTrip[LoginResponse](t, "auth-login-response.json")
 	contracttest.AssertRoundTrip[LoginResponse](t, "auth-login-response-key-required.json")
 	contracttest.AssertRoundTrip[codeRequest](t, "auth-code-request.json")
-	contracttest.AssertRoundTrip[invitePassRequest](t, "auth-pass-request.json")
-	contracttest.AssertRoundTrip[invitePass](t, "auth-pass-response.json")
-	contracttest.AssertRoundTrip[SessionResponse](t, "auth-poll-response.json")
+	contracttest.AssertRoundTrip[SessionResponse](t, "auth-session-response.json")
 	contracttest.AssertRoundTrip[LoginQR](t, "auth-login-qr-response.json")
 	contracttest.AssertRoundTrip[loginQRRedeem](t, "auth-login-qr-redeem-request.json")
 	contracttest.AssertRoundTrip[Account](t, "account.json")

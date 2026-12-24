@@ -5,21 +5,17 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/user"
 	"path/filepath"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/profile"
-	"github.com/bumaruf/discord-go-vpn/internal/profile/profiletest"
 	"github.com/bumaruf/discord-go-vpn/internal/routing"
 	"github.com/bumaruf/discord-go-vpn/internal/supervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/transport"
@@ -162,124 +158,19 @@ func TestServiceStopsWithItsContextAndTakesItsSocket(t *testing.T) {
 	}
 }
 
-// The v2 leases only with an account: a connection token a v1 install left here carries nothing.
 func TestServiceWithoutAnAccountSaysToSignIn(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		saved bool
-	}{
-		{"without a saved token", false},
-		{"with a saved token", true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			socket := serve(t, Options{})
-			var prov *profiletest.Provisiond
-			if tc.saved {
-				prov = saveToken(t)
-			}
-
-			sess := connect(t, dialWhenUp(t, socket), control.Request{Op: control.OpConnect})
-			if sess.Error != "entre na sua conta para ligar o túnel do Discord" {
-				t.Errorf("session = %+v, want it to say to sign in", sess)
-			}
-			if prov != nil && len(prov.Calls("/lease")) != 0 {
-				t.Error("the service leased with the saved token")
-			}
-		})
+	socket := serve(t, Options{})
+	sess := connect(t, dialWhenUp(t, socket), control.Request{Op: control.OpConnect})
+	if sess.Error != "entre na sua conta para ligar o túnel do Discord" {
+		t.Errorf("session = %+v, want it to say to sign in", sess)
 	}
 }
 
 func TestARefusedSessionSaysWhy(t *testing.T) {
 	socket := serve(t, Options{})
-	prov := saveToken(t)
-
 	sess := connect(t, dialWhenUp(t, socket), control.Request{Op: control.OpConnect, Account: refusingAccount(t, "esta conta está suspensa")})
 	if sess.Error != "esta conta está suspensa" {
 		t.Errorf("session = %+v, want the server's reason", sess)
-	}
-	if len(prov.Calls("/lease")) != 0 {
-		t.Error("the service fell back to the saved token")
-	}
-	if connectiontoken.Saved() == "" {
-		t.Error("a refused session dropped the saved token")
-	}
-}
-
-func TestAnAccountTunnelForgetsTheSavedToken(t *testing.T) {
-	socket := serve(t, Options{})
-	saveToken(t)
-
-	first := dialWhenUp(t, socket)
-	connect(t, first, control.Request{Op: control.OpConnect, Account: leasingAccount(t)})
-	nextEvent(t, first, "a healthy tunnel", func(e control.Event) bool {
-		return e.Status != nil && e.Status.State == supervisor.StateHealthy
-	})
-	if connectiontoken.Saved() != "" {
-		t.Error("the saved token outlived the account's tunnel")
-	}
-	hello := nextEvent(t, dialWhenUp(t, socket), "its hello", func(e control.Event) bool { return e.Hello != nil })
-	if hello.Hello.SavedConnectionToken {
-		t.Errorf("hello = %+v, want no saved token", hello.Hello)
-	}
-}
-
-func TestAnAccountWhoseServerDoesNotAnswerKeepsTheSavedToken(t *testing.T) {
-	socket := serve(t, Options{})
-	saveToken(t)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusServiceUnavailable)
-	}))
-	t.Cleanup(srv.Close)
-
-	conn := dialWhenUp(t, socket)
-	connect(t, conn, control.Request{Op: control.OpConnect, Account: &control.AccountSession{Server: srv.URL, Session: "gvs_test", Label: "pc"}})
-	nextEvent(t, conn, "a failed attempt", func(e control.Event) bool { return e.Status != nil && e.Status.LastError != "" })
-	if connectiontoken.Saved() == "" {
-		t.Error("a server that didn't answer dropped the saved token")
-	}
-}
-
-// The window signs up someone coming from v1 with the token a v1 install saved for the service,
-// which only the service can read.
-func TestServiceGreetsWithWhetherAConnectionTokenIsSaved(t *testing.T) {
-	for _, saved := range []bool{false, true} {
-		t.Run(fmt.Sprint(saved), func(t *testing.T) {
-			socket := serve(t, Options{})
-			if saved {
-				saveToken(t)
-			}
-
-			hello := nextEvent(t, dialWhenUp(t, socket), "its hello", func(e control.Event) bool { return e.Hello != nil })
-			if hello.Hello.SavedConnectionToken != saved {
-				t.Errorf("hello = %+v, want saved_connection_token %v", hello.Hello, saved)
-			}
-			if saved && connectiontoken.Saved() == "" {
-				t.Error("the service dropped the saved token")
-			}
-		})
-	}
-}
-
-func TestServiceTradesItsV1TokenForAPass(t *testing.T) {
-	socket := serve(t, Options{})
-	conn := dialWhenUp(t, socket)
-	ask := func() control.InvitePass {
-		t.Helper()
-		if err := conn.Send(control.Request{Op: control.OpInvitePass, Email: "bia@x.dev"}); err != nil {
-			t.Fatal(err)
-		}
-		return *nextEvent(t, conn, "the pass", func(e control.Event) bool { return e.InvitePass != nil }).InvitePass
-	}
-	if got := ask(); got.Error == "" || got.Key != "" {
-		t.Errorf("without a token = %+v, want why not", got)
-	}
-	prov := saveToken(t)
-	if got := ask(); got != (control.InvitePass{Email: "bia@x.dev", Key: profiletest.PassKey("bia@x.dev")}) {
-		t.Errorf("with a token = %+v", got)
-	}
-	prov.PassStatus = http.StatusUnauthorized
-	if got := ask(); !strings.Contains(got.Error, "revogado") || connectiontoken.Saved() == "" {
-		t.Errorf("a revoked token = %+v", got)
 	}
 }
 
@@ -306,14 +197,6 @@ func refusingAccount(t *testing.T, reason string) *control.AccountSession {
 	}))
 	t.Cleanup(srv.Close)
 	return &control.AccountSession{Server: srv.URL, Session: "gvs_test", Label: "pc"}
-}
-
-// saveToken saves a connection token for a fake provisiond, as a v1 install left it.
-func saveToken(t *testing.T) *profiletest.Provisiond {
-	t.Helper()
-	p := profiletest.NewProvisiond(t)
-	connectiontoken.Save(connectiontoken.Token{Server: p.URL, Fingerprint: p.Fingerprint(), Invite: "vpn_test"})
-	return p
 }
 
 // connect sends req and returns the session its start ends with.

@@ -11,7 +11,7 @@ import (
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/wireguard"
 )
 
-const snapshotInvite = "65f1a2b3c4d5e6f7a8b9c0d0"
+const snapshotAccount = "65f1a2b3c4d5e6f7a8b9c0d0"
 
 // peerAt returns the dump entry of a peer holding just ip.
 func peerAt(publicKey, ip string) wireguard.PeerStat {
@@ -22,11 +22,11 @@ func peerAt(publicKey, ip string) wireguard.PeerStat {
 // the dump, as the kernel would.
 func (ts *testRegistry) grant(t *testing.T, id, publicKey string) Lease {
 	t.Helper()
-	ip, err := ts.Reserve(publicKey, snapshotInvite, 0)
+	ip, err := ts.Reserve(publicKey, snapshotAccount, 0)
 	if err != nil {
 		t.Fatalf("reserving %s: %v", id, err)
 	}
-	ts.Grant(id, Lease{PubKey: publicKey, IP: ip, InviteID: snapshotInvite, Label: "laptop", OSUser: "ana", DeviceID: "device-" + id})
+	ts.Grant(id, Lease{PubKey: publicKey, IP: ip, AccountID: snapshotAccount, Label: "laptop", OSUser: "ana", DeviceID: "device-" + id})
 	if ts.wg.Stats == nil {
 		ts.wg.Stats = make(map[string]wireguard.PeerStat)
 	}
@@ -80,7 +80,7 @@ func TestSaveAndRestoreKeepLeases(t *testing.T) {
 	if got != want {
 		t.Errorf("restored lease = %+v, want %+v", got, want)
 	}
-	if !next.Renew("a", snapshotInvite) {
+	if !next.Renew("a", snapshotAccount) {
 		t.Error("Renew() of a restored lease = false, want true")
 	}
 	if len(next.wg.Peers) != 0 || len(next.wg.Removed) != 0 {
@@ -102,7 +102,7 @@ func TestRestoredLeaseKeepsItsAddressFromNewLeases(t *testing.T) {
 	restore(t, next, path)
 	delete(next.wg.Stats, "key-a") // the address must stay taken by the lease, not only by the peer
 
-	ip, err := next.Reserve("key-new", snapshotInvite, 0)
+	ip, err := next.Reserve("key-new", snapshotAccount, 0)
 	if err != nil || ip == a.IP {
 		t.Errorf("Reserve() = %q, %v; want an address other than %s", ip, err, a.IP)
 	}
@@ -245,52 +245,5 @@ func TestSaveWritesAPrivateFileAndNoLeftovers(t *testing.T) {
 	}
 	if len(entries) != 1 {
 		t.Errorf("files in the directory = %d, want only leases.json", len(entries))
-	}
-}
-
-// grantAccount is grant for an account's lease.
-func (ts *testRegistry) grantAccount(t *testing.T, id, publicKey string) {
-	t.Helper()
-	l := ts.grant(t, id, publicKey)
-	l.InviteID, l.AccountID = "", "account-1"
-	ts.Grant(id, l)
-}
-
-func TestRestoreAfterTheInvitesEndedKeepsOnlyAccounts(t *testing.T) {
-	ts := newTestRegistry(t)
-	ts.grant(t, "v1", "key-v1")
-	ts.grantAccount(t, "account", "key-account")
-	path := snapshotPath(t)
-	if err := ts.Save(path); err != nil {
-		t.Fatal(err)
-	}
-
-	next := ts.restart(t)
-	next.EndInvitesAt(next.now())
-	if ids := restore(t, next, path); !slices.Equal(ids, []string{"account"}) {
-		t.Errorf("restored ids = %v, want only the account's", ids)
-	}
-	if _, ok := next.Leases()["v1"]; ok {
-		t.Error("the invite lease came back")
-	}
-	if !slices.Equal(next.wg.Removed, []string{"key-v1"}) {
-		t.Errorf("peers removed = %v, want only the invite lease's", next.wg.Removed)
-	}
-}
-
-func TestInvitesEndWithoutARestart(t *testing.T) {
-	ts := newTestRegistry(t)
-	ts.grant(t, "v1", "key-v1")
-	ts.grantAccount(t, "account", "key-account")
-
-	ts.EndInvitesAt(ts.now().Add(time.Second))
-	ts.ExpireStale()
-	if len(ts.Leases()) != 2 {
-		t.Fatalf("leases before the end = %v, want both", ts.Leases())
-	}
-	ts.EndInvitesAt(ts.now())
-	ts.ExpireStale()
-	if _, ok := ts.Leases()["account"]; !ok || len(ts.Leases()) != 1 || !slices.Equal(ts.wg.Removed, []string{"key-v1"}) {
-		t.Errorf("leases = %v, peers removed = %v; want only the account's left", ts.Leases(), ts.wg.Removed)
 	}
 }

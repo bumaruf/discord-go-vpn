@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/provisiond/store"
-	"github.com/bumaruf/discord-go-vpn/internal/provisiond/wireguard"
 )
 
 type actionResponse struct {
@@ -17,19 +16,6 @@ type actionResponse struct {
 	Message    string `json:"message"`
 	Affected   int    `json:"affected"`
 	ExecutedAt string `json:"executed_at"`
-}
-
-// handleDisconnect removes one lease; the client may lease again with the same invite.
-func (s *server) handleDisconnect(w http.ResponseWriter, r *http.Request) {
-	l, ok := s.registry.Disconnect(r.PathValue("id"))
-	if !ok {
-		// The lease may have expired between the panel loading and the click.
-		s.respondAction(w, actionResponse{OK: true, Message: "esse acesso já não existia"})
-		return
-	}
-
-	log.Printf("panel: lease %s disconnected", wireguard.ShortKey(l.PubKey))
-	s.respondAction(w, actionResponse{OK: true, Message: "Acesso derrubado", Affected: 1})
 }
 
 func (s *server) handleRevoke(w http.ResponseWriter, r *http.Request) {
@@ -44,9 +30,6 @@ func (s *server) handleReactivate(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// setInviteStatus stores the new status, then drops the invite from the auth cache, then, on
-// revoke, disconnects its leases. That order makes a revoke take effect at once: clients
-// can't lease again between the steps.
 func (s *server) setInviteStatus(w http.ResponseWriter, r *http.Request, status, message string, update func(ctx context.Context, inviteID string) error) {
 	inviteID := r.PathValue("id")
 	if s.store == nil {
@@ -64,15 +47,8 @@ func (s *server) setInviteStatus(w http.ResponseWriter, r *http.Request, status,
 		return
 	}
 
-	s.auth.Invalidate(inviteID)
-
-	disconnected := 0
-	if status == store.InviteRevoked {
-		disconnected = s.registry.DisconnectInvite(inviteID)
-	}
-
-	log.Printf("panel: invite %s is now %s (%d leases disconnected)", inviteID, status, disconnected)
-	s.respondAction(w, actionResponse{OK: true, Message: message, Affected: disconnected})
+	log.Printf("panel: invite %s is now %s", inviteID, status)
+	s.respondAction(w, actionResponse{OK: true, Message: message})
 }
 
 // handleBlockDevice stores the block before disconnecting, so the device can't lease again

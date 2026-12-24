@@ -19,14 +19,12 @@ type OwnerHints struct {
 }
 
 // Owner is whose Discord an install without -user carries, or "" when it
-// can't tell: an installed one's, newest name first, so an upgrade keeps it,
+// can't tell: the installed one's, so an upgrade keeps it,
 // else who ran the package manager, else the only person logged in.
 func (in *Installer) Owner(h OwnerHints) string {
-	for _, l := range All() {
-		if unit, err := os.ReadFile(in.at(l.Unit)); err == nil {
-			if owner := ownerFromUnit(string(unit)); owner != "" {
-				return owner
-			}
+	if unit, err := os.ReadFile(in.at(Current().Unit)); err == nil {
+		if owner := ownerFromUnit(string(unit)); owner != "" {
+			return owner
 		}
 	}
 	for _, owner := range []string{h.SudoUser, h.PkexecUser} {

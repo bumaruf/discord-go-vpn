@@ -8,7 +8,7 @@ import (
 )
 
 func provisioning(p *profiletest.Provisiond) profile.Provisioning {
-	return profile.Provisioning{Server: p.URL, Token: "vpn_test", Fingerprint: p.Fingerprint()}
+	return profile.Provisioning{Server: p.URL, Session: profiletest.Session}
 }
 
 // newLeaseHarness leases from a fake provisiond on every connect and hands Run
@@ -30,10 +30,10 @@ func newLeaseHarness(t *testing.T, opts Options, steps ...step) (*harness, *prof
 
 func wantLeaseCalls(t *testing.T, p *profiletest.Provisiond, leases, releases int) {
 	t.Helper()
-	if got := len(p.Calls("/lease")); got != leases {
+	if got := len(p.Calls("/v2/lease")); got != leases {
 		t.Errorf("got %d /lease calls, want %d", got, leases)
 	}
-	if got := len(p.Calls("/release")); got != releases {
+	if got := len(p.Calls("/v2/release")); got != releases {
 		t.Errorf("got %d /release calls, want %d", got, releases)
 	}
 }

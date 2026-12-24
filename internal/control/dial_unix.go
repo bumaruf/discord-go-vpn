@@ -9,7 +9,7 @@ import (
 
 // Dial reaches the service. It fails when the service isn't installed or
 // running.
-func Dial() (*Conn, error) { return dialFirst(SocketPaths(), DialPath) }
+func Dial() (*Conn, error) { return DialPath(SocketPath) }
 
 func DialPath(path string) (*Conn, error) {
 	c, err := net.DialTimeout("unix", path, 2*time.Second)

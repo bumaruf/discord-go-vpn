@@ -12,8 +12,7 @@ export type AccountLabels = Record<string, string>
 export interface DevicesResponse {
   devices: {
     id: string
-    invite_id?: string
-    account_id?: string
+    account_id: string
     name: string
     os_user?: string
     last_ip?: string
@@ -23,15 +22,13 @@ export interface DevicesResponse {
     /** Present while the admin has the device blocked. */
     blocked_at?: string
   }[]
-  invite_labels: Record<string, string>
   account_labels: Record<string, string>
 }
 
 /** Dates as ISO strings: the list is rendered by a client component. */
 export interface Device {
   id: string
-  inviteId?: string
-  accountId?: string
+  accountId: string
   name: string
   osUser?: string
   lastIp?: string
@@ -55,7 +52,6 @@ export async function listDevices(): Promise<DeviceDirectory> {
   return {
     devices: response.devices.map((device) => ({
       id: device.id,
-      inviteId: device.invite_id,
       accountId: device.account_id,
       name: device.name,
       osUser: device.os_user,

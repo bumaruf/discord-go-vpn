@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
-	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/errtext"
 	"github.com/bumaruf/discord-go-vpn/internal/roomname"
 	"github.com/bumaruf/discord-go-vpn/internal/signin"
@@ -24,8 +23,6 @@ type LoginStarted struct {
 	Email       string `json:"email"`
 	ExpiresAt   string `json:"expires_at"`
 	KeyRequired bool   `json:"key_required"`
-	// KeyProblem is why the v1 token left on this PC didn't stand for the key, if there is one.
-	KeyProblem string `json:"key_problem,omitempty"`
 }
 
 // CodeRefusal is why a code didn't sign in, or empty. Over says the login takes no other code.
@@ -36,8 +33,8 @@ type CodeRefusal struct {
 
 var errNoLogin = errors.New("este pedido de entrada acabou; peça outro código")
 
-// StartLogin sends the code to the email, or asks for the access key of one without account,
-// which a v1 token left on this PC stands for. A new start replaces the previous one.
+// StartLogin sends the code to the email, or asks for the access key of one without account.
+// A new start replaces the previous one.
 func (a *App) StartLogin(form LoginForm) (LoginStarted, error) {
 	a.mu.Lock()
 	a.loginAsks++
@@ -47,7 +44,7 @@ func (a *App) StartLogin(form LoginForm) (LoginStarted, error) {
 	defer cancel()
 	login, err := signin.Start(ctx, signin.Form{
 		Server: form.Server, Email: form.Email, Key: form.AccessKey, Device: apiclient.DeviceName(),
-	}, a.savedPass())
+	})
 	if err != nil {
 		return LoginStarted{}, errors.New(errtext.Translate(err))
 	}
@@ -59,57 +56,7 @@ func (a *App) StartLogin(form LoginForm) (LoginStarted, error) {
 		}
 	}
 	a.mu.Unlock()
-	return LoginStarted{
-		Email: login.Email, ExpiresAt: login.ExpiresAt, KeyRequired: login.KeyRequired,
-		KeyProblem: errtext.Translate(login.KeyProblem),
-	}, nil
-}
-
-// savedPass is the Pass of the v1 token in the person's folder and, without one or when that is
-// refused, of the service's; nil without either.
-func (a *App) savedPass() signin.Pass {
-	a.mu.Lock()
-	here, service := a.tokenInUserConfig, a.tokenInService
-	a.mu.Unlock()
-	var pass signin.Pass
-	if here {
-		pass = signin.SavedPass()
-	}
-	switch {
-	case !service:
-		return pass
-	case pass == nil:
-		return a.servicePass
-	}
-	return func(ctx context.Context, email string) (string, error) {
-		if key, err := pass(ctx, email); err == nil {
-			return key, nil
-		}
-		return a.servicePass(ctx, email)
-	}
-}
-
-func (a *App) servicePass(ctx context.Context, email string) (string, error) {
-	a.mu.Lock()
-	a.invitePass = nil
-	a.mu.Unlock()
-	if err := a.send(control.Request{Op: control.OpInvitePass, Email: email}); err != nil {
-		return "", err
-	}
-	var answer *control.InvitePass
-	a.await(ctx, func() bool {
-		if a.invitePass != nil && a.invitePass.Email == email {
-			answer = a.invitePass
-		}
-		return answer != nil || a.service == nil
-	})
-	if answer == nil {
-		return "", errNoService
-	}
-	if answer.Error != "" {
-		return "", errors.New(answer.Error)
-	}
-	return answer.Key, nil
+	return LoginStarted{Email: login.Email, ExpiresAt: login.ExpiresAt, KeyRequired: login.KeyRequired}, nil
 }
 
 // EnterCode signs in with the code from the email.

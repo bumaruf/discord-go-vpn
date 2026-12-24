@@ -69,9 +69,8 @@ class TunnelTile : TileService() {
             startService(TunnelService.intent(this, TunnelService.ACTION_STOP))
             return
         }
-        // The VPN consent, a missing access and a refusal not acted on yet all need the screen.
-        // After a refused account, a token saved before it would connect without a word.
-        val canConnect = Profiles.hasAny(this) && Mobile.lastRefusal().isEmpty()
+        // The VPN consent and a missing access need the screen.
+        val canConnect = Profiles.hasAny(this)
         if (VpnService.prepare(this) != null || !canConnect) {
             openApp(connect = canConnect)
             return
@@ -80,7 +79,7 @@ class TunnelTile : TileService() {
         Tunnel.reportConnectError(null)
         tappedAt = SystemClock.elapsedRealtime()
         try {
-            ContextCompat.startForegroundService(this, TunnelService.connectIntent(this, null))
+            ContextCompat.startForegroundService(this, TunnelService.intent(this, TunnelService.ACTION_CONNECT))
         } catch (e: IllegalStateException) {
             tappedAt = null
             // Android 12+ may refuse a foreground service started from here.

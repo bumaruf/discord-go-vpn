@@ -19,7 +19,6 @@ import {
   type DeviceFilters,
   type StatusFilter,
 } from './device-filters'
-import { ownerChip } from './owner-groups'
 
 const STATUS_LABELS: Record<StatusFilter, string> = {
   all: 'Todos',
@@ -134,7 +133,7 @@ export function DeviceToolbar({
           {selectedOwners.map((owner) => (
             <FilterChip
               key={owner.id}
-              label={ownerChip(owner.id, owner.label)}
+              label={`Conta: ${owner.label}`}
               onRemove={() => toggleOwner(owner.id, false)}
             />
           ))}

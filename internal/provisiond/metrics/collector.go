@@ -26,8 +26,7 @@ const (
 // interface's rx is the client's upload.
 type peerMeasurement struct {
 	LeaseID   string    `json:"id"`
-	InviteID  string    `json:"invite_id,omitempty"`
-	AccountID string    `json:"account_id,omitempty"`
+	AccountID string    `json:"account_id"`
 	DeviceID  string    `json:"device_id,omitempty"`
 	Label     string    `json:"label"`
 	OSUser    string    `json:"os_user,omitempty"`
@@ -200,7 +199,6 @@ func (c *Collector) measure(elapsed float64) {
 
 		m := peerMeasurement{
 			LeaseID:   id,
-			InviteID:  l.InviteID,
 			AccountID: l.AccountID,
 			DeviceID:  l.DeviceID,
 			Label:     l.Label,
@@ -312,7 +310,6 @@ func (c *Collector) saveSessions(now time.Time, measurements []peerMeasurement) 
 	for _, m := range measurements {
 		c.writer.SaveSession(store.Session{
 			LeaseID:       m.LeaseID,
-			InviteID:      m.InviteID,
 			AccountID:     m.AccountID,
 			DeviceID:      m.DeviceID,
 			Label:         m.Label,

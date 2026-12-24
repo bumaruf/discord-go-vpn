@@ -12,9 +12,7 @@ import (
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
-	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
-	"github.com/bumaruf/discord-go-vpn/internal/profile/profiletest"
 	"github.com/bumaruf/discord-go-vpn/internal/rooms"
 	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
 	"github.com/bumaruf/discord-go-vpn/internal/signin/signintest"
@@ -268,80 +266,6 @@ func TestALoginAnsweredAfterGoingBackIsDropped(t *testing.T) {
 	}
 }
 
-func TestAServiceThatGoesAwayDoesNotHoldTheLogin(t *testing.T) {
-	srv := signintest.New(t)
-	app, _, svc := newApp(t, Settings{})
-	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle, SavedConnectionToken: true}})
-	eventually(t, func() bool { return app.State().SavedConnectionToken })
-	done := make(chan LoginStarted, 1)
-	go func() {
-		started, _ := app.StartLogin(LoginForm{Server: srv.URL, Email: "bia@x.dev"})
-		done <- started
-	}()
-	svc.next(t)
-	_ = svc.conn.Close()
-	select {
-	case started := <-done:
-		if !started.KeyRequired || started.KeyProblem == "" {
-			t.Errorf("StartLogin = %+v, want the key asked for and why", started)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the login waited for a service that was gone")
-	}
-}
-
-// The service holds the token of a v1 install, and gives the window only a pass.
-func TestTheServicesV1TokenSignsUpByItself(t *testing.T) {
-	srv := signintest.New(t)
-	srv.Keys = []string{"pass.bia"}
-	app, _, svc := newApp(t, Settings{})
-	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle, SavedConnectionToken: true}})
-	eventually(t, func() bool { return app.State().SavedConnectionToken })
-
-	for _, c := range []struct {
-		answer      control.InvitePass
-		keyRequired bool
-	}{
-		{control.InvitePass{Email: "bia@x.dev", Error: "o convite foi revogado"}, true},
-		{control.InvitePass{Email: "bia@x.dev", Key: "pass.bia"}, false},
-	} {
-		type result struct {
-			started LoginStarted
-			err     error
-		}
-		done := make(chan result, 1)
-		go func() {
-			started, err := app.StartLogin(LoginForm{Server: srv.URL, Email: "bia@x.dev"})
-			done <- result{started, err}
-		}()
-		if req := svc.next(t); req.Op != control.OpInvitePass || req.Email != "bia@x.dev" {
-			t.Fatalf("request = %+v", req)
-		}
-		svc.send(t, control.Event{InvitePass: &c.answer})
-		got := <-done
-		if got.err != nil || got.started.KeyRequired != c.keyRequired || got.started.KeyProblem != c.answer.Error {
-			t.Errorf("with %+v: StartLogin = %+v, %v", c.answer, got.started, got.err)
-		}
-	}
-}
-
-func TestAV1TokenSavedHereSignsUpByItself(t *testing.T) {
-	own := profiletest.NewProvisiond(t)
-	srv := signintest.New(t)
-	srv.Keys = []string{profiletest.PassKey("bia@x.dev")}
-	app, _, _ := newApp(t, Settings{})
-	connectiontoken.Save(connectiontoken.Token{Server: own.URL, Fingerprint: own.Fingerprint(), Invite: "vpn_test"})
-	app.mu.Lock()
-	app.tokenInUserConfig = true
-	app.mu.Unlock()
-	if started, err := app.StartLogin(LoginForm{Server: srv.URL, Email: "bia@x.dev"}); err != nil || started.KeyRequired {
-		t.Fatalf("StartLogin = %+v, %v", started, err)
-	}
-	if connectiontoken.Saved() == "" {
-		t.Error("the token went before the account carried Discord")
-	}
-}
-
 func TestSignedOutByTheServiceForgetsTheSession(t *testing.T) {
 	app, _, svc := newApp(t, Settings{})
 	if err := apiclient.SaveSession(apiclient.Session{Server: "x", Token: "gvs_old"}); err != nil {
@@ -364,7 +288,6 @@ func TestParseLink(t *testing.T) {
 	defHost := apiclient.Host(def)
 	cases := map[string]Link{
 		"shade://room/K7Q2ZP":                        {Code: "K7Q2ZP", Server: def, ServerHost: defHost},
-		"govpn://room/K7Q2ZP":                        {Code: "K7Q2ZP", Server: def, ServerHost: defHost},
 		"https://vpn.bumaruf.dev/s/K7Q2ZP":           {Code: "K7Q2ZP", Server: def, ServerHost: defHost},
 		"shade://room/K7Q2ZP?server=VPN.Example.com": {Code: "K7Q2ZP", Server: "https://vpn.example.com", ServerHost: "vpn.example.com"},
 	}
@@ -373,7 +296,7 @@ func TestParseLink(t *testing.T) {
 			t.Errorf("ParseLink(%q) = %+v, %v, want %+v", raw, got, ok, want)
 		}
 	}
-	for _, raw := range []string{"shade://room/abc?server=ftp://x", "shade://room/abc?server=http://x", "shade://x/abc", "shade://room/", "govpn://x/abc", "govpn://room/", "ftp://s/abc", "https://a.b/s/abc/extra", "shade://invite/abc", "https://vpn.bumaruf.dev/i/abc"} {
+	for _, raw := range []string{"shade://room/abc?server=ftp://x", "shade://room/abc?server=http://x", "shade://x/abc", "shade://room/", "govpn://room/K7Q2ZP", "ftp://s/abc", "https://a.b/s/abc/extra", "shade://invite/abc", "https://vpn.bumaruf.dev/i/abc"} {
 		if _, ok := ParseLink(raw); ok {
 			t.Errorf("ParseLink(%q) accepted", raw)
 		}
@@ -446,7 +369,7 @@ func TestOpeningTheAppConnectsDiscordOnce(t *testing.T) {
 func TestIsAppLink(t *testing.T) {
 	for raw, want := range map[string]bool{
 		"shade://room/K7Q2ZP":              true,
-		"govpn://room/K7Q2ZP":              true,
+		"govpn://room/K7Q2ZP":              false,
 		"https://vpn.bumaruf.dev/s/K7Q2ZP": false,
 		"--hidden":                         false,
 	} {
@@ -756,56 +679,6 @@ func TestLogoutLeavesAnIdleServiceAlone(t *testing.T) {
 		case <-time.After(2 * replayWait):
 			return
 		}
-	}
-}
-
-// The sign-in screen tells someone coming from v1 that the email is enough: the service says
-// whether it holds their connection token.
-func TestStateSaysTheServiceHoldsAConnectionToken(t *testing.T) {
-	app, _, svc := newApp(t, Settings{})
-	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle}})
-	eventually(t, func() bool { return app.State().Discord.Phase == control.PhaseIdle })
-	if app.State().SavedConnectionToken {
-		t.Fatal("a token was reported before the service said so")
-	}
-
-	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseIdle, SavedConnectionToken: true}})
-	eventually(t, func() bool { return app.State().SavedConnectionToken })
-}
-
-// A v1 run that held the tunnel itself, without the service, saved its token in the person's
-// own config folder.
-func TestStateSaysAConnectionTokenIsSavedHere(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("APPDATA", os.Getenv("XDG_CONFIG_HOME"))
-	connectiontoken.Save(connectiontoken.Token{Server: "https://203.0.113.10:51821", Fingerprint: "x", Invite: "vpn_test"})
-
-	if !New(&recorder{}, nil).State().SavedConnectionToken {
-		t.Fatal("the token saved here went unnoticed")
-	}
-}
-
-func TestAnAccountTunnelForgetsTheSavedTokens(t *testing.T) {
-	app, _, svc := newApp(t, Settings{})
-	connectiontoken.Save(connectiontoken.Token{Server: "https://203.0.113.10:51821", Fingerprint: "x", Invite: "vpn_test"})
-	app.mu.Lock()
-	app.tokenInUserConfig = true
-	app.mu.Unlock()
-	svc.send(t, control.Event{Hello: &control.Hello{Phase: control.PhaseRunning, SavedConnectionToken: true}})
-
-	svc.send(t, control.Event{Status: &control.Status{State: supervisor.StateDegraded, LastError: "sem resposta"}})
-	eventually(t, func() bool { return app.State().Discord.Error == "sem resposta" })
-	if !app.State().SavedConnectionToken || connectiontoken.Saved() == "" {
-		t.Fatal("a tunnel that never came up dropped the token")
-	}
-
-	svc.send(t, control.Event{Status: &control.Status{State: supervisor.StateHealthy, DiscordTunneled: true}})
-	eventually(t, func() bool { return app.State().Discord.Healthy })
-	if app.State().SavedConnectionToken {
-		t.Error("the state still reports a saved token")
-	}
-	if connectiontoken.Saved() != "" {
-		t.Error("the token saved here outlived the account's tunnel")
 	}
 }
 

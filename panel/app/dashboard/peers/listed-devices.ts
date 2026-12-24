@@ -8,8 +8,7 @@ export interface ListedDevice {
   id: string
   /** Missing when the database never registered the machine, which then has no history. */
   deviceId?: string
-  inviteId?: string
-  accountId?: string
+  accountId: string
   name: string
   osUser?: string
   /** The masked address, for when the full one isn't known (the stream's database fallback). */
@@ -28,15 +27,6 @@ export interface ListedDevice {
 export function deviceTone(device: ListedDevice): StatusTone {
   if (device.blockedAt) return 'blocked'
   return device.peer?.online ? 'online' : 'offline'
-}
-
-/**
- * Whether the page shows the device: one that only ever entered with a v1 token is left out. On the
- * tunnel it shows, so no connected machine is hidden, and blocked too, since the server refuses it
- * before an account can adopt it and only the page can unblock it.
- */
-function isShown(device: ListedDevice): boolean {
-  return Boolean(device.accountId || !device.inviteId || device.peer || device.blockedAt)
 }
 
 export function countOnline(devices: ListedDevice[]): number {
@@ -63,9 +53,7 @@ export function listedDevices(devices: Device[], peers: LivePeer[]): ListedDevic
     return {
       id: device.id,
       deviceId: device.id,
-      inviteId: device.inviteId ?? peer?.invite_id,
-      // The page can be older than the lease with which an account adopted the device.
-      accountId: device.accountId ?? peer?.account_id,
+      accountId: device.accountId,
       name: device.name,
       osUser: device.osUser,
       origin: peer?.origin,
@@ -83,7 +71,6 @@ export function listedDevices(devices: Device[], peers: LivePeer[]): ListedDevic
     .map((peer) => ({
       id: peer.id,
       deviceId: peer.device_id,
-      inviteId: peer.invite_id,
       accountId: peer.account_id,
       name: peer.label,
       osUser: peer.os_user,
@@ -93,7 +80,7 @@ export function listedDevices(devices: Device[], peers: LivePeer[]): ListedDevic
       peer,
     }))
 
-  return [...listed, ...unregistered].filter(isShown)
+  return [...listed, ...unregistered]
 }
 
 /** Of a machine's leases, the one on the tunnel, and then the one that handshook last. */

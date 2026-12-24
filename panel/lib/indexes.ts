@@ -2,20 +2,11 @@ import type { CollationOptions, Collection, Db } from 'mongodb'
 import { COLLECTION, FIELD } from './mongo-names'
 
 const SAMPLES_TTL_SECONDS = 48 * 60 * 60
-const DUPLICATE_KEY = 11000
 const NAMESPACE_NOT_FOUND = 26
 
 /** Case-insensitive, like the queries provisiond's `deviceCollation` sends. */
 const DEVICE_COLLATION: CollationOptions = { locale: 'en', strength: 2 }
 const DEVICE_KEY_INDEX = 'device_key_v2'
-/** The indexes this one replaced: the case-sensitive one, then the one without accounts. */
-const OLD_DEVICE_KEY_INDEXES = [
-  `${FIELD.inviteId}_1_${FIELD.name}_1_${FIELD.osUser}_1`,
-  'device_key_case_insensitive',
-]
-const TOKEN_HASH_INDEX = 'tokenHash_unique_when_present'
-const OLD_TOKEN_HASH_INDEX = `${FIELD.tokenHash}_1`
-
 /** Case-insensitive, like the queries provisiond's `accountCollation` sends. */
 const ACCOUNT_COLLATION: CollationOptions = { locale: 'en', strength: 2 }
 
@@ -23,21 +14,18 @@ const ROOM_EVENTS_TTL_SECONDS = 90 * 24 * 60 * 60
 
 /** Idempotent, so `npm run setup` can run again; returns the lines the script prints. */
 export async function ensureIndexes(db: Db): Promise<string[]> {
-  const { invites, devices, sessions, dailyUsage, auditLog } = COLLECTION
+  const { invites, devices, dailyUsage, auditLog } = COLLECTION
   const { accounts, loginRequests, accountSessions, loginQrs, rooms, roomMembers, roomEvents } =
     COLLECTION
   const done: string[] = []
 
-  // provisiond looks legacy invites up by hash on every lease request; access keys have none.
-  await ensureTokenHashIndex(db)
+  await dropV1(db)
   await db.collection(invites).createIndex({ [FIELD.status]: 1, [FIELD.createdAt]: -1 })
-  done.push(
-    `${invites}.${FIELD.tokenHash} (unique where present), ${invites}.${FIELD.status}+${FIELD.createdAt}`,
-  )
+  done.push(`${invites}.${FIELD.status}+${FIELD.createdAt}`)
 
   await ensureDeviceKeyIndex(db)
   await db.collection(devices).createIndex({ [FIELD.lastSeenAt]: -1 })
-  // provisiond looks an account's devices up without an invite, which the unique index starts with.
+  // The unique index starts with the invite v1 devices have, so it can't serve the lookups.
   await db
     .collection(devices)
     .createIndex(
@@ -47,10 +35,6 @@ export async function ensureIndexes(db: Db): Promise<string[]> {
   done.push(
     `${devices}.${FIELD.inviteId}+${FIELD.accountId}+${FIELD.name}+${FIELD.osUser} (unique, case-insensitive), ${devices}.${FIELD.accountId}+${FIELD.name}+${FIELD.osUser} (case-insensitive), ${devices}.${FIELD.lastSeenAt}`,
   )
-
-  // npm run merge-devices moves sessions by device.
-  await db.collection(sessions).createIndex({ [FIELD.deviceId]: 1, [FIELD.startedAt]: -1 })
-  done.push(`${sessions}.${FIELD.deviceId}+${FIELD.startedAt}`)
 
   await db.collection(dailyUsage).createIndex({ [FIELD.identity]: 1, [FIELD.day]: -1 })
   await db.collection(dailyUsage).createIndex({ [FIELD.day]: 1 })
@@ -73,14 +57,11 @@ export async function ensureIndexes(db: Db): Promise<string[]> {
     `${accounts}.${FIELD.email} (unique, case-insensitive), ${accounts}.${FIELD.roomName} (unique where present)`,
   )
 
-  // Expired login requests go away on their own; a link is looked up by its hash.
+  // Expired login requests go away on their own.
   await db
     .collection(loginRequests)
     .createIndex({ [FIELD.expiresAt]: 1 }, { expireAfterSeconds: 0 })
-  await db.collection(loginRequests).createIndex({ [FIELD.linkHash]: 1 }, { unique: true })
-  done.push(
-    `${loginRequests}.${FIELD.expiresAt} (TTL), ${loginRequests}.${FIELD.linkHash} (unique)`,
-  )
+  done.push(`${loginRequests}.${FIELD.expiresAt} (TTL)`)
 
   await db.collection(accountSessions).createIndex({ [FIELD.accountId]: 1 })
   done.push(`${accountSessions}.${FIELD.accountId}`)
@@ -126,44 +107,27 @@ export async function ensureIndexes(db: Db): Promise<string[]> {
   return done
 }
 
-/**
- * Unique because simultaneous leases from one computer would otherwise create two devices; the
- * account is part of the key, since account devices have no invite. The indexes it replaces are
- * dropped only once this one exists, so the devices are never left without one.
- */
+/** Unique because simultaneous leases from one computer would otherwise create two devices. */
 async function ensureDeviceKeyIndex(db: Db): Promise<void> {
-  const devices = db.collection(COLLECTION.devices)
-
-  try {
-    await devices.createIndex(
+  await db
+    .collection(COLLECTION.devices)
+    .createIndex(
       { [FIELD.inviteId]: 1, [FIELD.accountId]: 1, [FIELD.name]: 1, [FIELD.osUser]: 1 },
       { unique: true, collation: DEVICE_COLLATION, name: DEVICE_KEY_INDEX },
     )
-  } catch (error) {
-    if (!hasCode(error, DUPLICATE_KEY)) throw error
-    throw new Error(
-      'devices differing only in case share a key: run npm run merge-devices, then setup again',
-    )
-  }
-
-  for (const old of OLD_DEVICE_KEY_INDEXES) await dropIndexIfPresent(devices, old)
 }
 
 /**
- * Access keys have no tokenHash, and a plain unique index would let only one of them exist. Two
- * indexes on the same key can't differ only in their filter, so the old one goes first.
+ * What v1 left that would get in the way: its invites, which open nothing anymore, and the
+ * indexes nothing uses, of which the unique one on a login link's hash would refuse a second
+ * login. Its devices and their usage stay. After the first run there is nothing left to do.
  */
-async function ensureTokenHashIndex(db: Db): Promise<void> {
+async function dropV1(db: Db): Promise<void> {
   const invites = db.collection(COLLECTION.invites)
-  await dropIndexIfPresent(invites, OLD_TOKEN_HASH_INDEX)
-  await invites.createIndex(
-    { [FIELD.tokenHash]: 1 },
-    {
-      unique: true,
-      partialFilterExpression: { [FIELD.tokenHash]: { $exists: true } },
-      name: TOKEN_HASH_INDEX,
-    },
-  )
+  await invites.deleteMany({ tokenHash: { $exists: true } })
+  await dropIndexIfPresent(invites, 'tokenHash_unique_when_present')
+  await dropIndexIfPresent(db.collection(COLLECTION.loginRequests), 'linkHash_1')
+  await dropIndexIfPresent(db.collection('sessions'), 'deviceId_1_startedAt_-1')
 }
 
 /** Listing the indexes of a collection that doesn't exist yet, as on a new database, fails. */

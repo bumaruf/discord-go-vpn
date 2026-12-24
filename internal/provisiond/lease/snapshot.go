@@ -58,8 +58,7 @@ func (r *Registry) Save(path string) error {
 //
 // A lease is adopted only while unexpired and while its peer is still on the interface,
 // holding just the lease's address. Restore never adds a peer: a lease released or
-// disconnected after the save lost its peer, so it can't come back. An invite lease that ended
-// (EndInvitesAt) isn't adopted and loses its peer, which would otherwise work while in use.
+// disconnected after the save lost its peer, so it can't come back.
 func (r *Registry) Restore(path string) ([]string, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -85,18 +84,11 @@ func (r *Registry) Restore(path string) ([]string, error) {
 		return nil, fmt.Errorf("reading peers on the interface: %w", err)
 	}
 
-	adopted, ended := r.adopt(saved.Leases, peers)
-	for _, l := range ended {
-		if err := r.wg.RemovePeer(l.PubKey); err != nil {
-			log.Printf("removing peer %s: %v", wireguard.ShortKey(l.PubKey), err)
-		}
-	}
-	return adopted, nil
+	return r.adopt(saved.Leases, peers), nil
 }
 
-// adopt stores the saved leases that can be restored and returns their ids, and apart the ones
-// that ended.
-func (r *Registry) adopt(saved map[string]Lease, peers map[string]wireguard.PeerStat) (adopted []string, ended []Lease) {
+// adopt stores the saved leases that can be restored and returns their ids.
+func (r *Registry) adopt(saved map[string]Lease, peers map[string]wireguard.PeerStat) (adopted []string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -106,14 +98,10 @@ func (r *Registry) adopt(saved map[string]Lease, peers map[string]wireguard.Peer
 			log.Printf("saved lease not restored: %s at %s", wireguard.ShortKey(l.PubKey), l.IP)
 			continue
 		}
-		if r.inviteEnded(&l, now) {
-			ended = append(ended, l)
-			continue
-		}
 		r.leases[id] = &l
 		adopted = append(adopted, id)
 	}
-	return adopted, ended
+	return adopted
 }
 
 // adoptable reports whether l can be restored. The caller holds r.mu.

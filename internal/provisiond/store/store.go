@@ -18,12 +18,10 @@ import (
 // Store is what the server reads from and writes to the database, so tests can run without
 // Mongo. A server without a database holds a nil store.
 type Store interface {
-	// FindInvite returns nil, nil when no invite has the hash.
-	FindInvite(ctx context.Context, tokenHash string) (*InviteRecord, error)
 	// RevokeInvite and ReactivateInvite return ErrInvalidInviteID for an id no invite can have.
 	RevokeInvite(ctx context.Context, inviteID string, at time.Time) error
 	ReactivateInvite(ctx context.Context, inviteID string) error
-	// RegisterDevice returns an empty id, and no error, for an invite id no invite can have.
+	// RegisterDevice returns an empty id, and no error, for an account id no account can have.
 	RegisterDevice(ctx context.Context, d Device) (deviceID string, err error)
 	// DeviceBlocked reports whether the device RegisterDevice would record d on is blocked.
 	DeviceBlocked(ctx context.Context, d Device) (bool, error)
@@ -38,9 +36,8 @@ type Store interface {
 
 var ErrInvalidInviteID = errors.New("invalid invite id")
 
-// Device is one access of a machine: through a legacy invite, or by an account (AccountID set).
+// Device is one access of a machine by an account.
 type Device struct {
-	InviteID   string
 	AccountID  string
 	Label      string
 	OSUser     string
@@ -56,7 +53,6 @@ type UserSample struct {
 
 type Session struct {
 	LeaseID       string
-	InviteID      string
 	AccountID     string
 	DeviceID      string
 	Label         string
@@ -82,7 +78,7 @@ type DailyUsage struct {
 const (
 	connectTimeout         = 10 * time.Second
 	serverSelectionTimeout = 5 * time.Second
-	// clientRequestTimeout bounds the queries a client's /lease, /renew or /release waits on.
+	// clientRequestTimeout bounds the queries a client's /v2/lease, /v2/renew or /v2/release waits on.
 	clientRequestTimeout = 5 * time.Second
 	writeTimeout         = 8 * time.Second
 )
@@ -127,21 +123,6 @@ func (m *Mongo) Close(ctx context.Context) {
 		return
 	}
 	_ = m.client.Disconnect(ctx)
-}
-
-func (m *Mongo) FindInvite(ctx context.Context, hash string) (*InviteRecord, error) {
-	ctx, cancel := context.WithTimeout(ctx, clientRequestTimeout)
-	defer cancel()
-
-	var doc InviteRecord
-	err := m.db.Collection(invitesCollection).FindOne(ctx, bson.M{fieldTokenHash: hash}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &doc, nil
 }
 
 func (m *Mongo) RevokeInvite(ctx context.Context, inviteID string, at time.Time) error {
@@ -201,7 +182,6 @@ func (m *Mongo) AccountDeviceBlocked(ctx context.Context, accountID, label strin
 	ctx, cancel := context.WithTimeout(ctx, clientRequestTimeout)
 	defer cancel()
 	n, err := m.db.Collection(devicesCollection).CountDocuments(ctx,
-		// No inviteId term: a v1 device an account adopted keeps its invite.
 		bson.M{fieldAccountID: account, fieldName: label, fieldBlockedAt: bson.M{"$ne": nil}},
 		options.Count().SetCollation(deviceCollation).SetLimit(1))
 	return n > 0, err
@@ -316,21 +296,14 @@ func (m *Mongo) SaveSession(ctx context.Context, s Session) error {
 	return m.upsert(ctx, sessionsCollection, filter, update)
 }
 
-// sessionUpsert stores inviteId as an ObjectId, the type of the invite's _id, or null without
-// an invite.
+// sessionUpsert stores accountId as an ObjectId, the type of the account's _id.
 func sessionUpsert(s Session) (filter, update bson.M) {
 	status := sessionOffline
 	if s.Online {
 		status = sessionOnline
 	}
 
-	var inviteID any
-	if oid, err := bson.ObjectIDFromHex(s.InviteID); err == nil {
-		inviteID = oid
-	}
-
 	doc := bson.M{
-		fieldInviteID:  inviteID,
 		fieldDeviceID:  s.DeviceID,
 		fieldLabel:     s.Label,
 		fieldPublicKey: s.PublicKey,
@@ -344,7 +317,6 @@ func sessionUpsert(s Session) (filter, update bson.M) {
 	if !s.LastHandshake.IsZero() {
 		doc[fieldLastHandshake] = s.LastHandshake
 	}
-	// Only account leases have the field, so legacy sessions keep their shape.
 	if oid, err := bson.ObjectIDFromHex(s.AccountID); err == nil {
 		doc[fieldAccountID] = oid
 	}

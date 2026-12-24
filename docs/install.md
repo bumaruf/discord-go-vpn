@@ -2,7 +2,7 @@
 
 O passo a passo curto está no [README](../README.md#instalar). Aqui ficam os detalhes de cada sistema. No Android, veja [`android/README.md`](../android/README.md).
 
-- [Linux](#instalando-no-linux): [por pacote](#por-pacote), [de um nome antigo](#de-um-nome-antigo)
+- [Linux](#instalando-no-linux): [por pacote](#por-pacote)
 - [Windows](#particularidades-do-windows)
 - [Quando o Windows acusa o executável](#quando-o-windows-acusa-o-executável)
 
@@ -14,27 +14,26 @@ curl -fsSL https://raw.githubusercontent.com/bumaruf/shade/main/install.sh | sud
 
 O `install.sh` baixa a versão mais nova e a entrega ao próprio
 programa (`shade system install`), que se põe em `/opt/shade/shade`, um
-arquivo só (uma release de antes do Shade ainda é instalada pelo script, em
-`/opt/govpn` e `govpn.service`), e cria:
+arquivo só, e cria:
 
 - **um serviço systemd** (`shade.service`), que roda o próprio `shade` como
   root e é o único que mexe na rede. Ele se atualiza sozinho e, quando alguém
   pede para conectar, cuida do acesso, do túnel e do Discord,
   aberto como o seu usuário, na sua sessão;
 - **uma entrada no menu de aplicativos**, que abre o [app](app.md#o-app) e também os
-  links `shade://` e `govpn://`.
+  links `shade://`.
 
 Ao terminar, o `install.sh` abre o app na bandeja da sua sessão (instalando por
 SSH, sem sessão aberta, abra pelo menu); aberto uma vez, o app liga o próprio
 início no login (dá para desligar nas configurações).
 Sem o WebKitGTK 6, o serviço é instalado assim mesmo e o `install.sh` diz qual
-pacote instalar para a janela abrir. Em Linux arm64, onde a v2 ainda não existe,
+pacote instalar para a janela abrir. Em Linux arm64, onde ainda não há Shade,
 ele diz isso e para, sem mudar nada.
 
 Para remover: `sudo sh install.sh --uninstall`. Saem o programa, o serviço, a
 entrada de menu e os links; a sua conta e as configurações do app ficam, para
 uma reinstalação já entrar logada, e o início no login fica desligado até lá.
-`--purge` apaga também o token salvo pelo serviço.
+`--purge` apaga também os dados do serviço, como o canal de atualização.
 
 ### Por pacote
 
@@ -66,13 +65,7 @@ e a entrada de menu, e ficam a sua conta e as configurações do app. No Arch,
 sobre uma instalação feita pelo `install.sh`, o `pacman` recusa o
 `/opt/shade/shade` que já existe: rode `sudo sh install.sh --uninstall` antes.
 
-### De um nome antigo
-
-Quem instalou com um nome antigo (`govpn` ou `discord-go-vpn`) não precisa
-fazer nada: quando o update automático traz a versão do Shade, o serviço
-passa a instalação para `shade.service` sozinho, com o token, e só remove o
-antigo quando o novo responde; se algo falhar, o antigo segue rodando. Rodar o
-`install.sh` de novo faz a mesma troca ([nomes antigos](legacy.md)).
+Quem ainda tem a v1 (`govpn`): veja [nomes antigos](legacy.md).
 
 ## Particularidades do Windows
 
@@ -103,7 +96,7 @@ seja a da instalação, o `shade.exe` também pede o UAC uma vez, roda `service 
 `C:\Program Files\Shade\shade.exe`; já instalado, abre direto, e uma cópia
 baixada de novo só reabre a instalação. O `service install` copia o
 programa para lá, registra o serviço, o atalho no menu Iniciar, os links
-`shade://` e `govpn://` e a entrada na lista de apps do Windows, cujo
+`shade://` e a entrada na lista de apps do Windows, cujo
 "Desinstalar" roda `shade.exe service uninstall`: ele fecha o app aberto e
 remove o programa, o serviço, o atalho, os links e a entrada. A pasta de
 configuração de cada pessoa (`%AppData%\shade`, com a sessão da conta e as
@@ -120,15 +113,9 @@ O serviço do Windows tira o UAC do dia a dia: ele roda como SYSTEM de
 qualquer programa seu poderia trocar o `.exe` e rodar como SYSTEM. O serviço segura o túnel do Discord e a rede
 das salas e abre o Discord na sua sessão. O app não pede elevação e fala com
 ele pelo pipe `\\.\pipe\shade`, que só aceita quem está logado no computador.
-Quem tem o serviço `govpn` não precisa fazer nada: a versão do Shade, ao
-subir, registra e sobe o serviço `shade` e só remove o `govpn` quando o
-novo responde; se algo falhar, o `govpn` segue rodando
-([nomes antigos](legacy.md)). Depois só sobra a instalação: o
-`govpn.exe` que a pessoa baixou sai, e o `govpn-app.exe` ao lado sai no
-login seguinte, já abrindo o Shade. O serviço da `v1.1.3` fica parado
-depois dessa atualização até o próximo boot; o app mostra "Reiniciar
-serviço" (pede o UAC) para a troca acontecer na hora, e `shade service
-start` faz o mesmo pelo terminal.
+Se o serviço estiver parado, o app mostra "Reiniciar serviço" (pede o UAC), e
+`shade service start` faz o mesmo pelo terminal. Quem ainda tem a v1
+(`govpn.exe`): veja [nomes antigos](legacy.md).
 
 </details>
 

@@ -1,6 +1,5 @@
 package io.github.bumaruf.discordgovpn.ui
 
-import android.content.ClipboardManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -41,7 +40,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -159,22 +157,6 @@ fun OutlineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
     ) { Text(text, style = Type.button) }
 }
 
-@Composable
-fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.height(44.dp),
-        shape = Tokens.radius,
-        border = BorderStroke(1.dp, Tokens.input),
-        contentPadding = buttonPadding,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = Tokens.secondary,
-            contentColor = Tokens.foreground,
-        ),
-    ) { Text(text, style = Type.label) }
-}
-
 /** A question over the screen; without dismiss, a notice with one button. */
 @Composable
 fun Prompt(
@@ -242,32 +224,6 @@ fun TextInput(
             }
         },
     )
-}
-
-/**
- * The token field with its paste button. Whitespace is dropped as it is typed, as on the
- * desktop: a pasted token often brings a line break, and none belongs inside one.
- */
-@Composable
-fun TokenField(value: String, onValueChange: (String) -> Unit, onDone: () -> Unit, label: String) {
-    val context = LocalContext.current
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        TextInput(
-            value = value,
-            onValueChange = { onValueChange(it.filterNot(Char::isWhitespace)) },
-            label = label,
-            placeholder = stringResource(R.string.token_placeholder),
-            mono = true,
-            keyboardType = KeyboardType.Ascii,
-            onDone = onDone,
-            modifier = Modifier.weight(1f),
-        )
-        SecondaryButton(stringResource(R.string.paste), onClick = {
-            val clip = context.getSystemService(ClipboardManager::class.java).primaryClip
-            val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
-            if (text != null) onValueChange(text.filterNot(Char::isWhitespace))
-        })
-    }
 }
 
 @Composable

@@ -1,0 +1,19 @@
+name: Node and an npm project's dependencies
+description: Set up Node with npm's cache and run npm ci in the project's folder
+
+inputs:
+  directory:
+    description: The project's folder, with its package-lock.json
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        cache: npm
+        cache-dependency-path: ${{ inputs.directory }}/package-lock.json
+    - run: npm ci
+      shell: bash
+      working-directory: ${{ inputs.directory }}

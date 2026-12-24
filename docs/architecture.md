@@ -31,8 +31,8 @@ flowchart LR
 
     subgraph VPS["☁️ VPS · Docker"]
         WG["WireGuard wg0<br/>51820/udp"]
-        PROV["provisiond<br/>51821/tcp"]
-        CADDY["Caddy<br/>443/tcp · perfil panel"]
+        PROV["provisiond"]
+        CADDY["Caddy<br/>443/tcp"]
     end
 
     subgraph NUVEM["Serviços gerenciados"]
@@ -53,7 +53,7 @@ flowchart LR
     PROV -- "registra dispositivos, grava métricas,<br/>lê e grava para o painel" --> DB
     ADMIN -- "HTTPS" --> PANEL
     ADMIN -- "ao vivo, SSE 1/s" --> CADDY
-    PANEL -- "dados e ações:<br/>convites, dispositivos, histórico" --> CADDY
+    PANEL -- "dados e ações:<br/>chaves, contas, dispositivos, histórico" --> CADDY
     CADDY -- "/v2/*, /admin/*" --> PROV
 ```
 
@@ -61,9 +61,7 @@ flowchart LR
 
 1. O cliente gera um par de chaves **na memória** e pede um acesso ao
    `provisiond`, pelo Caddy, com a sessão da conta, o nome da máquina e o
-   usuário do sistema. (Num servidor sem o
-   [corte da v1](../server/README.md#o-corte-da-v1), a v1 e um app Android sem
-   conta ainda pedem direto ao `provisiond`, com o convite do token de conexão.)
+   usuário do sistema.
 2. O `provisiond` confere o acesso, registra a máquina no MongoDB e registra a
    chave pública como um peer da `wg0`, com um endereço só dele.
 3. O cliente sobe o túnel e **fecha e reabre o Discord dentro dele**. No Linux
@@ -75,7 +73,7 @@ flowchart LR
 O painel fica ao lado, sem entrar no caminho do túnel: o `provisiond` grava
 métricas no Atlas e transmite o estado ao vivo direto para o navegador do
 administrador, passando pelo Caddy, que dá o certificado válido. O painel não
-conecta no Atlas: convites, dispositivos e histórico também passam pelo
+conecta no Atlas: chaves, contas, dispositivos e histórico também passam pelo
 `provisiond`. Detalhes em
 [`server/`](../server/README.md) e [`panel/`](../panel/README.md).
 

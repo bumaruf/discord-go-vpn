@@ -2,10 +2,6 @@ package profile
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"crypto/tls"
-	"crypto/x509"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,12 +31,8 @@ const (
 )
 
 type Client struct {
-	Server      string // https://host:port
-	Token       string
-	Fingerprint string // base64 SHA-256 of the server certificate
-	// Session is an account's gvs_ token, which leases through /v2 instead of
-	// Token and Fingerprint.
-	Session string
+	Server  string // https://host
+	Session string // the account's gvs_ token
 	Label   string // the device's name in the panel; empty means the hostname
 
 	// newTicker drives renewals; nil means time.NewTicker. Tests replace it.
@@ -56,10 +48,13 @@ func (c *Client) ticker(d time.Duration) (<-chan time.Time, func()) {
 }
 
 type leaseRequest struct {
-	Token  string `json:"token,omitempty"`
 	PubKey string `json:"pubkey"`
 	Label  string `json:"label"`
 	OSUser string `json:"os_user,omitempty"`
+}
+
+type leaseID struct {
+	ID string `json:"id"`
 }
 
 type Lease struct {
@@ -86,10 +81,7 @@ func (c *Client) Acquire() (*Lease, error) {
 		return nil, err
 	}
 
-	cli, err := c.httpClient()
-	if err != nil {
-		return nil, err
-	}
+	cli := &http.Client{Timeout: httpTimeout}
 
 	var reply struct {
 		ID        string `json:"id"`
@@ -105,8 +97,8 @@ func (c *Client) Acquire() (*Lease, error) {
 		label, _ = os.Hostname()
 	}
 
-	if err := c.post(cli, "/lease", leaseRequest{
-		Token: c.Token, PubKey: pub, Label: label, OSUser: osuser.Name(),
+	if err := c.post(cli, "/v2/lease", leaseRequest{
+		PubKey: pub, Label: label, OSUser: osuser.Name(),
 	}, &reply); err != nil {
 		return nil, err
 	}
@@ -147,7 +139,7 @@ func (a *Lease) keepAlive() {
 		case <-a.done:
 			return
 		case <-ticks:
-			err := a.client.post(a.http, "/renew", a.client.leaseID(a.id), nil)
+			err := a.client.post(a.http, "/v2/renew", leaseID{a.id}, nil)
 			if err == nil {
 				failures = 0
 				continue
@@ -188,7 +180,7 @@ func renewalError(err error, ttlSpent bool) error {
 func (a *Lease) Release() {
 	a.once.Do(func() {
 		close(a.done)
-		_ = a.client.post(a.http, "/release", a.client.leaseID(a.id), nil)
+		_ = a.client.post(a.http, "/v2/release", leaseID{a.id}, nil)
 	})
 }
 
@@ -220,71 +212,17 @@ func buildConfig(priv, serverPub, address, dns, endpoint string) (*wg.Config, er
 	return cfg, nil
 }
 
-func (c *Client) leaseID(id string) map[string]string {
-	body := map[string]string{"id": id}
-	if c.Session == "" {
-		body["token"] = c.Token
-	}
-	return body
-}
-
-// httpClient pins the certificate, except for an account session, which goes to
-// the server's domain.
-func (c *Client) httpClient() (*http.Client, error) {
-	if c.Session != "" {
-		return &http.Client{Timeout: httpTimeout}, nil
-	}
-	return PinnedClient(c.Fingerprint)
-}
-
-// PinnedClient trusts only the certificate with this fingerprint: the address in a
-// connection token has no domain, so it has no publicly trusted certificate.
-func PinnedClient(fingerprint string) (*http.Client, error) {
-	expected, err := base64.StdEncoding.DecodeString(fingerprint)
-	if err != nil || len(expected) != sha256.Size {
-		return nil, fmt.Errorf("a impressão digital do token de conexão é inválida")
-	}
-
-	tlsConf := &tls.Config{
-		// Replaced by VerifyPeerCertificate below, not skipped.
-		InsecureSkipVerify: true,
-		MinVersion:         tls.VersionTLS12,
-		VerifyPeerCertificate: func(rawCerts [][]byte, _ [][]*x509.Certificate) error {
-			if len(rawCerts) == 0 {
-				return fmt.Errorf("o servidor não apresentou certificado")
-			}
-			sum := sha256.Sum256(rawCerts[0])
-			if !bytes.Equal(sum[:], expected) {
-				return fmt.Errorf("o certificado do servidor não é o esperado")
-			}
-			return nil
-		},
-	}
-
-	return &http.Client{
-		Timeout:   httpTimeout,
-		Transport: &http.Transport{TLSClientConfig: tlsConf},
-	}, nil
-}
-
-// post sends to path under /v2 with a session, or at the root with a token.
 func (c *Client) post(cli *http.Client, path string, payload, out any) error {
 	encoded, err := json.Marshal(payload)
 	if err != nil {
 		return err
 	}
-	url := c.Server + path
-	if c.Session != "" {
-		url = c.Server + "/v2" + path
-	}
-	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(encoded))
+	req, err := http.NewRequest(http.MethodPost, c.Server+path, bytes.NewReader(encoded))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if c.Session != "" {
-		req.Header.Set("Authorization", "Bearer "+c.Session)
-	}
+	req.Header.Set("Authorization", "Bearer "+c.Session)
 
 	resp, err := cli.Do(req)
 	if err != nil {
@@ -311,30 +249,22 @@ type StatusError struct {
 }
 
 // IsRefusal reports whether err carries a 401 or 403: provisiond refused the
-// token itself, as opposed to failing to answer.
+// session itself, as opposed to failing to answer.
 func IsRefusal(err error) bool {
 	var status *StatusError
 	return errors.As(err, &status) &&
 		(status.StatusCode == http.StatusUnauthorized || status.StatusCode == http.StatusForbidden)
 }
 
-// TokensEnded reports whether err is a lease refused because the server stopped connecting by
-// token. A 410 on a renewal only says that lease is gone.
-func TokensEnded(err error) bool {
-	var status *StatusError
-	return errors.As(err, &status) && status.StatusCode == http.StatusGone && !errors.Is(err, ErrLeaseLost)
-}
-
 // ErrSignedOut is an account's session the server no longer takes: the person signs in
-// again, no connection token helps.
+// again.
 var ErrSignedOut = errors.New("sua sessão expirou; entre de novo")
 
 // SessionRefusal is nil unless err is a refusal of an account's session. Then it Is
 // ErrSignedOut and reads as the server's reason, such as a suspended account, when given.
 func SessionRefusal(err error) error {
 	var status *StatusError
-	switch {
-	case !IsRefusal(err) || !errors.As(err, &status):
+	if !IsRefusal(err) || !errors.As(err, &status) {
 		return nil
 	}
 	return SignedOut(status.reason)

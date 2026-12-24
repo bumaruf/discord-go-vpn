@@ -22,8 +22,6 @@ type LoginRequest struct {
 	Email      string `json:"email"`
 	DeviceName string `json:"device_name"`
 	AccessKey  string `json:"access_key,omitempty"`
-	// TypedCode asks for an email with a code to type, not v1's button.
-	TypedCode bool `json:"typed_code,omitempty"`
 }
 
 // LoginResponse has only AccessKeyRequired for an email without account.
@@ -38,15 +36,6 @@ type codeRequest struct {
 	RequestID  string `json:"request_id"`
 	PollSecret string `json:"poll_secret"`
 	Code       string `json:"code"`
-}
-
-type invitePassRequest struct {
-	Token string `json:"token"`
-	Email string `json:"email"`
-}
-
-type invitePass struct {
-	AccessKey string `json:"access_key"`
 }
 
 // SessionResponse answers a right code and a redeemed login QR.
@@ -79,14 +68,6 @@ func (c *Client) EnterCode(ctx context.Context, login LoginResponse, code string
 		return "", Account{}, err
 	}
 	return out.session()
-}
-
-// InvitePass trades a v1 invite for an access key only email signs up with. c must be the server
-// of the token the invite came in.
-func (c *Client) InvitePass(ctx context.Context, invite, email string) (string, error) {
-	var out invitePass
-	err := c.do(ctx, "POST", "/v2/auth/pass", invitePassRequest{Token: invite, Email: email}, &out)
-	return out.AccessKey, err
 }
 
 func (c *Client) Me(ctx context.Context) (Account, error) {

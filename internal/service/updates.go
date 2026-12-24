@@ -324,9 +324,6 @@ func (s *Service) inUse(when moment, closed bool) bool {
 	if tunnel && !closed && when != tunnelDropped && (s.sup == nil || !s.sup.Status().HandedBack()) {
 		return true
 	}
-	if s.passes > 0 {
-		return true
-	}
 	rooms := s.rooms.up()
 	if !rooms && !tunnel {
 		return false

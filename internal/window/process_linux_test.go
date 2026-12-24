@@ -41,7 +41,7 @@ func TestStopAllStopsTheWindowsAndSparesTheRest(t *testing.T) {
 		103: {"shade", "shade\x00"},
 		201: {"shade", "/opt/shade/shade\x00service\x00-user\x00ana\x00"},
 		202: {"shade", "/tmp/tmp.x/shade\x00system\x00uninstall\x00"},
-		203: {"govpn", "/opt/govpn/govpn\x00"},
+		203: {"notes", "/opt/notes/notes\x00"},
 		204: {"bash", "bash\x00"},
 	})
 	var stopped []int

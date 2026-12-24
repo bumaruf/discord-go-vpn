@@ -7,10 +7,9 @@ import (
 	"path/filepath"
 
 	"golang.org/x/sys/windows"
-	"golang.org/x/sys/windows/registry"
 
 	"github.com/bumaruf/discord-go-vpn/internal/platform/console"
-	"github.com/bumaruf/discord-go-vpn/internal/servicemove"
+	"github.com/bumaruf/discord-go-vpn/internal/serviceinstall"
 )
 
 // OpenFromInstall runs before the window opens. Opened from anywhere but the install, it
@@ -26,10 +25,9 @@ func OpenFromInstall(args []string) (bool, int) {
 		return failedOpening(err)
 	}
 	here, err := Opening{
-		Exe: exe, Installed: installed, Services: servicemove.Registered{},
-		Install:  func() error { return installElevated(exe) },
-		RemoveV1: func(paths []string) { startRemoval(installed, paths) },
-		Reopen:   func(args []string) error { return reopen(installed, args) },
+		Exe: exe, Installed: installed, Registered: serviceinstall.Registered,
+		Install: func() error { return installElevated(exe) },
+		Reopen:  func(args []string) error { return reopen(installed, args) },
 	}.Here(args)
 	switch {
 	case errors.Is(err, errInstallReported):
@@ -39,10 +37,6 @@ func OpenFromInstall(args []string) (bool, int) {
 	case !here:
 		return false, 0
 	}
-	// Versions before the install pointed the person's own links, which win over the
-	// machine's, at wherever they ran from.
-	_ = registerSchemes(registry.CURRENT_USER, exe)
-	adoptAutostart(installed)
 	return true, 0
 }
 
@@ -62,9 +56,9 @@ func StartInstalled(args, env []string) error {
 	return cmd.Start()
 }
 
-// reopen starts the installed window. Elevated, as when the v1 console relaunched this
-// release, it has the shell start it as the person instead, without args: an elevated
-// window is out of reach of their links and file drops.
+// reopen starts the installed window. Elevated, as when opened as administrator, it has the shell
+// start it as the person instead, without args: an elevated window is out of reach of their links
+// and file drops.
 func reopen(installed string, args []string) error {
 	if console.IsElevated() && shellRunning() {
 		return exec.Command("explorer.exe", installed).Start()
@@ -77,22 +71,6 @@ var getShellWindow = windows.NewLazySystemDLL("user32.dll").NewProc("GetShellWin
 func shellRunning() bool {
 	h, _, _ := getShellWindow.Call()
 	return h != 0
-}
-
-// adoptAutostart points the person's start of the v1 app with the session at the install.
-func adoptAutostart(installed string) {
-	k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Run`, registry.QUERY_VALUE|registry.SET_VALUE)
-	if err != nil {
-		return
-	}
-	defer k.Close()
-	names, _ := k.ReadValueNames(-1)
-	for _, name := range names {
-		command, _, err := k.GetStringValue(name)
-		if adopted, ok := adoptedAutostart(command, installed); err == nil && ok {
-			_ = k.SetStringValue(name, adopted)
-		}
-	}
 }
 
 // errInstallReported is a failed install, which told the person why.

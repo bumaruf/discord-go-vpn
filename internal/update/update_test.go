@@ -267,9 +267,7 @@ func TestEnabled(t *testing.T) {
 	}
 }
 
-// The executable updates in place under its own name; an app installed beside it
-// (govpn-app, shade-app) is no longer updated, since the window is the executable.
-func TestAnOldNameUpdatesInPlaceFromTheNewAsset(t *testing.T) {
+func TestTheExecutableUpdatesUnderItsOwnName(t *testing.T) {
 	pub, key := newKey(t)
 	name := ReleaseFiles[testPlatform]
 	dir := t.TempDir()
@@ -286,22 +284,16 @@ func TestAnOldNameUpdatesInPlaceFromTheNewAsset(t *testing.T) {
 	}
 	url := serve(t, release{manifest, signature, map[string][]byte{"v2.1.0/" + name: []byte("new")}})
 
-	up := installer(t, testUpdater(url, "v1.1.3", pub), "old")
-	exe := filepath.Join(filepath.Dir(up.exe), "govpn")
+	up := installer(t, testUpdater(url, "v2.0.0", pub), "old")
+	exe := filepath.Join(filepath.Dir(up.exe), "installed-shade")
 	if err := os.Rename(up.exe, exe); err != nil {
 		t.Fatal(err)
 	}
 	up.exe = exe
 	installDir := filepath.Dir(exe)
-	if err := os.WriteFile(filepath.Join(installDir, "govpn-app"), []byte("old app"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	up.downloads(t, Stable, "v2.1.0")
 	up.installs(t, "v2.1.0")
 	up.holds(t, "new")
-	if got, _ := os.ReadFile(filepath.Join(installDir, "govpn-app")); string(got) != "old app" {
-		t.Errorf("govpn-app = %q, want it left alone", got)
-	}
 	entries, _ := os.ReadDir(installDir)
 	var left []string
 	for _, e := range entries {
@@ -311,8 +303,8 @@ func TestAnOldNameUpdatesInPlaceFromTheNewAsset(t *testing.T) {
 		}
 		left = append(left, e.Name())
 	}
-	if len(left) != 2 {
-		t.Errorf("the update left %v, want only govpn and govpn-app", left)
+	if len(left) != 1 {
+		t.Errorf("the update left %v, want only the executable", left)
 	}
 }
 

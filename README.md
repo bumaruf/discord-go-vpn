@@ -175,9 +175,7 @@ salas. O navegador, os downloads e o resto continuam na rede normal.
 <br>
 
 Peça a quem te chamou para o Shade: quem administra o servidor cria as chaves no
-painel. Se você já tem conta, bastam o e-mail e o código, em qualquer PC. Quem
-usava a versão 1 neste PC também não precisa de chave: digite o e-mail, e o app
-aproveita o token que ficou salvo.
+painel. Se você já tem conta, bastam o e-mail e o código, em qualquer PC.
 
 </details>
 
@@ -274,7 +272,7 @@ só o Discord pelo túnel que o Shade possa usar
 | [Processo](docs/process.md) | da ideia à produção |
 | [Releases](docs/releases.md) | os arquivos de cada versão e como publicar uma |
 | [Site](site/README.md) | publicar a landing page |
-| [Glossário](docs/glossary.md) · [Nomes antigos](docs/legacy.md) | os termos do domínio e o que ainda aceita o nome antigo |
+| [Glossário](docs/glossary.md) · [Nomes antigos](docs/legacy.md) | os termos do domínio, o que manteve o nome antigo e o que fazer num PC com a v1 |
 
 ## Licença
 

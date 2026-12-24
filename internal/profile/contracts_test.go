@@ -13,7 +13,7 @@ func TestLeaseRequestMatchesFixture(t *testing.T) {
 	contracttest.AssertRoundTrip[leaseRequest](t, "lease-request.json")
 }
 
-// The client decodes /lease into an unexported anonymous struct, so the fixture is
+// The client decodes /v2/lease into an unexported anonymous struct, so the fixture is
 // checked through what Acquire builds from it: every key has an observable effect.
 func TestAcquireReadsLeaseResponseFixture(t *testing.T) {
 	f := profiletest.NewProvisiond(t)
@@ -48,7 +48,7 @@ func TestAcquireReadsLeaseResponseFixture(t *testing.T) {
 	}
 
 	lease.Release()
-	if calls := f.Calls("/release"); len(calls) != 1 || calls[0]["id"] != "9f86d081884c7d65" {
+	if calls := f.Calls("/v2/release"); len(calls) != 1 || calls[0]["id"] != "9f86d081884c7d65" {
 		t.Errorf("/release calls = %v, want one with id 9f86d081884c7d65", calls)
 	}
 }

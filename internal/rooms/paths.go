@@ -42,8 +42,6 @@ func (k PathKind) Direct() bool { return k == PathLAN || k == PathInternet }
 type Handshake struct {
 	At       time.Time
 	Endpoint string
-	// Received counts the bytes that came from it, WireGuard's own included.
-	Received uint64
 }
 
 const (
@@ -54,8 +52,8 @@ const (
 	// candidateSpread is what a turn may last more, at random: two devices that change turns
 	// together would have every handshake of theirs cross.
 	candidateSpread = 2 * time.Second
-	// unprovenAfter is how long a session on a path that never worked has to bring an answer or
-	// show a v1 client, before it is taken for one the member doesn't have.
+	// unprovenAfter is how long a session on a path that never worked has to bring an answer
+	// before it is taken for one the member doesn't have.
 	unprovenAfter = 30 * time.Second
 	// directFor is how long a handshake keeps a session. Keepalives make
 	// wireguard-go handshake again every 2 minutes; past 3 minutes it is gone.
@@ -82,9 +80,6 @@ const (
 	// judgeEvery is how often the network of an unchanged address is looked at again: asking the
 	// system for this PC's networks costs more than all the rest of an Update.
 	judgeEvery = 30 * time.Second
-	// speakAfter is how long a member that does send has to send a probe, before it is taken for
-	// a v1 client, which has none.
-	speakAfter = 3 * time.Second
 	// stalledAfter without an Update means this PC slept: what went unanswered says nothing.
 	stalledAfter = 3 * time.Second
 )
@@ -119,15 +114,7 @@ type path struct {
 	session bool
 	// worked says the path was direct once: it is worth asking even without a session.
 	worked bool
-	// v1 says the member's client moves its room addresses to the direct peer at the handshake,
-	// and takes them from there alone (docs/legacy.md); probing, that it asked or answered once,
-	// so it isn't one. spoke is when it first sent more than a handshake in this session, zero
-	// before; rx, what it had sent.
-	v1, probing bool
-	spoke       time.Time
-	rx          uint64
-
-	heard Heard
+	heard  Heard
 	// received is when anything last came directly; asked, the member's last probe; active, the
 	// last traffic either way.
 	received, asked, active time.Time
@@ -210,9 +197,6 @@ func (p *Paths) Update(handshakes map[string]Handshake, heard map[netip.Addr]Hea
 		if !session {
 			m.unanswered, m.answering = nil, time.Time{}
 		}
-		if wasV1 := m.v1; m.tellV1(last, now) != wasV1 {
-			changed = true
-		}
 		if slept {
 			m.unanswered, m.probedAt = nil, time.Time{}
 		}
@@ -220,10 +204,10 @@ func (p *Paths) Update(handshakes map[string]Handshake, heard map[netip.Addr]Hea
 		case m.direct && !m.session:
 			// It expired, as while a PC sleeps, which says nothing against the path.
 			m.direct, m.since, changed = false, now, true
-		case m.direct && !m.v1 && m.lost(now):
+		case m.direct && m.lost(now):
 			m.fail(now)
 			changed = true
-		case !m.direct && (m.v1 || m.proven(now)):
+		case !m.direct && m.proven(now):
 			m.direct, m.worked, m.since, changed = true, true, now, true
 		}
 		if kind := p.judge(m, last.Endpoint, now); kind != m.kind {
@@ -279,38 +263,6 @@ func (m *path) listen(heard map[netip.Addr]Heard, now time.Time) {
 	m.heard = h
 	if m.silent(now) {
 		m.answering = time.Time{}
-	}
-}
-
-// tellV1 decides whether the member runs a v1 client: its packets come, and no probe with them.
-func (m *path) tellV1(last Handshake, now time.Time) bool {
-	m.probing = m.probing || m.heard.Asked > 0 || m.heard.Answered > 0
-	if m.probing || !m.session {
-		m.v1, m.spoke = false, time.Time{}
-	} else if m.spoke.IsZero() && last.Received > m.rx && !onlyHandshakes(last.Received-m.rx) {
-		m.spoke = now
-	}
-	m.rx = last.Received
-	m.v1 = m.v1 || !m.spoke.IsZero() && now.Sub(m.spoke) >= speakAfter
-	return m.v1
-}
-
-// maxHandshakes is more bytes of them than fit between two Updates. Without it any large multiple
-// of 4 would pass, and WireGuard's counts all are.
-const maxHandshakes = 8 * 148
-
-// onlyHandshakes says whether some handshakes, of 148 bytes and answers of 92, add up to n.
-func onlyHandshakes(n uint64) bool {
-	if n > maxHandshakes {
-		return false
-	}
-	for ; ; n -= 148 {
-		if n%92 == 0 {
-			return true
-		}
-		if n < 148 {
-			return false
-		}
 	}
 }
 
@@ -412,16 +364,10 @@ func (p *Paths) Peers() []Peer {
 	out := make([]Peer, 0, len(p.members))
 	for _, key := range p.keys() {
 		m := p.members[key]
-		peer := Peer{
+		out = append(out, Peer{
 			PublicKey: key, Endpoint: m.Endpoints[m.candidate], AllowedIPs: directIPs(m.Addresses),
-			Members: m.Addresses, Direct: m.direct, Plain: m.direct && m.v1, Restarts: m.restarts,
-		}
-		if peer.Plain {
-			for _, a := range m.Addresses {
-				peer.AllowedIPs = append(peer.AllowedIPs, netip.PrefixFrom(a, a.BitLen()))
-			}
-		}
-		out = append(out, peer)
+			Members: m.Addresses, Direct: m.direct, Restarts: m.restarts,
+		})
 	}
 	return out
 }

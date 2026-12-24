@@ -1,7 +1,6 @@
 package profile
 
 import (
-	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -19,7 +18,7 @@ import (
 )
 
 func newClient(f *profiletest.Provisiond) *Client {
-	return &Client{Server: f.URL, Token: "vpn_test", Fingerprint: f.Fingerprint()}
+	return &Client{Server: f.URL, Session: profiletest.Session}
 }
 
 type manualTicker struct {
@@ -74,14 +73,14 @@ func TestAcquireRequestsLeaseAndBuildsConfig(t *testing.T) {
 	}
 	defer lease.Release()
 
-	calls := f.Calls("/lease")
+	calls := f.Calls("/v2/lease")
 	if len(calls) != 1 {
 		t.Fatalf("got %d /lease calls, want 1", len(calls))
 	}
 	req := calls[0]
 	hostname, _ := os.Hostname()
-	if req["token"] != "vpn_test" || req["label"] != hostname {
-		t.Errorf("/lease body = %v, want token vpn_test and label %q", req, hostname)
+	if req["label"] != hostname {
+		t.Errorf("/lease body = %v, want label %q", req, hostname)
 	}
 	if user := osuser.Name(); user == "" || req["os_user"] != user {
 		t.Errorf("/lease body = %v, want os_user %q", req, user)
@@ -119,46 +118,8 @@ func TestAcquireSendsLabelOverHostname(t *testing.T) {
 	}
 	defer lease.Release()
 
-	if got := f.Calls("/lease")[0]["label"]; got != "Pixel 8" {
+	if got := f.Calls("/v2/lease")[0]["label"]; got != "Pixel 8" {
 		t.Errorf("label = %v, want Pixel 8", got)
-	}
-}
-
-func TestAcquirePinsCertificateFingerprint(t *testing.T) {
-	f := profiletest.NewProvisiond(t)
-
-	// Every httptest server shares one certificate, so a second server would pin
-	// the same fingerprint; a well-formed digest of something else does not.
-	other := sha256.Sum256([]byte("another certificate"))
-	c := newClient(f)
-	c.Fingerprint = base64.StdEncoding.EncodeToString(other[:])
-
-	_, err := c.Acquire()
-	if err == nil || !strings.Contains(err.Error(), "não é o esperado") {
-		t.Fatalf("Acquire with a different fingerprint: err = %v, want certificate mismatch", err)
-	}
-	if n := len(f.Calls("/lease")); n != 0 {
-		t.Errorf("server received %d /lease calls through an unpinned connection", n)
-	}
-}
-
-func TestAcquireRejectsMalformedFingerprint(t *testing.T) {
-	f := profiletest.NewProvisiond(t)
-	for name, fp := range map[string]string{
-		"empty":      "",
-		"not base64": "not*base64",
-		"wrong size": base64.StdEncoding.EncodeToString([]byte("short")),
-	} {
-		t.Run(name, func(t *testing.T) {
-			c := newClient(f)
-			c.Fingerprint = fp
-			if _, err := c.Acquire(); err == nil {
-				t.Fatal("Acquire succeeded with a malformed fingerprint")
-			}
-		})
-	}
-	if n := len(f.Calls("/lease")); n != 0 {
-		t.Errorf("server received %d /lease calls", n)
 	}
 }
 
@@ -170,7 +131,7 @@ func TestAcquireRefusalCarriesStatusInMessage(t *testing.T) {
 	if err == nil {
 		t.Fatal("Acquire succeeded on 401")
 	}
-	if !strings.Contains(err.Error(), "401") || !strings.Contains(err.Error(), "convite inválido") {
+	if !strings.Contains(err.Error(), "401") || !strings.Contains(err.Error(), "sessão expirada") {
 		t.Errorf("err = %q, want status and server reason", err)
 	}
 }
@@ -224,9 +185,9 @@ func TestLeaseRenewsOnEveryTick(t *testing.T) {
 		t.Fatalf("renewal failure reported after a successful renewal: %v", err)
 	default:
 	}
-	for _, body := range f.Calls("/renew") {
-		if body["token"] != "vpn_test" || body["id"] != "lease-1" {
-			t.Errorf("/renew body = %v, want token vpn_test and id lease-1", body)
+	for _, body := range f.Calls("/v2/renew") {
+		if body["id"] != "lease-1" {
+			t.Errorf("/renew body = %v, want id lease-1", body)
 		}
 	}
 }
@@ -259,7 +220,7 @@ func TestLeaseRenewFailureMarksLostLease(t *testing.T) {
 		lostOn      int
 	}{
 		"expired lease":      {status: http.StatusGone, lostOn: 1},
-		"refused token":      {status: http.StatusUnauthorized, lostOn: 3},
+		"refused session":    {status: http.StatusUnauthorized, lostOn: 3},
 		"server error":       {status: http.StatusServiceUnavailable, lostOn: 3},
 		"unreachable server": {status: http.StatusOK, unreachable: true, lostOn: 3},
 	} {
@@ -354,14 +315,14 @@ func TestLeaseReleaseStopsRenewalsAndReleasesOnce(t *testing.T) {
 	lease.Release()
 
 	receive(t, ticker.stopped, "renew ticker stop")
-	calls := f.Calls("/release")
+	calls := f.Calls("/v2/release")
 	if len(calls) != 1 {
 		t.Fatalf("got %d /release calls, want 1", len(calls))
 	}
-	if calls[0]["token"] != "vpn_test" || calls[0]["id"] != "lease-1" {
-		t.Errorf("/release body = %v, want token vpn_test and id lease-1", calls[0])
+	if calls[0]["id"] != "lease-1" {
+		t.Errorf("/release body = %v, want id lease-1", calls[0])
 	}
-	if n := len(f.Calls("/renew")); n != 0 {
+	if n := len(f.Calls("/v2/renew")); n != 0 {
 		t.Errorf("got %d /renew calls, want 0", n)
 	}
 }
@@ -383,7 +344,7 @@ func TestLeaseReleaseIgnoresUnreachableServer(t *testing.T) {
 func TestOpenWithProvisioningReturnsTemporarySource(t *testing.T) {
 	f := profiletest.NewProvisiond(t)
 
-	src, err := Open("", Provisioning{Server: f.URL, Token: "vpn_test", Fingerprint: f.Fingerprint()})
+	src, err := Open("", Provisioning{Server: f.URL, Session: profiletest.Session})
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -394,7 +355,7 @@ func TestOpenWithProvisioningReturnsTemporarySource(t *testing.T) {
 	src.Close()
 	src.Close()
 	receive(t, f.Released, "/release")
-	if n := len(f.Calls("/release")); n != 1 {
+	if n := len(f.Calls("/v2/release")); n != 1 {
 		t.Errorf("got %d /release calls, want 1", n)
 	}
 }
@@ -403,7 +364,7 @@ func TestOpenWrapsLeaseError(t *testing.T) {
 	f := profiletest.NewProvisiond(t)
 	f.LeaseStatus = http.StatusTooManyRequests
 
-	_, err := Open("", Provisioning{Server: f.URL, Token: "vpn_test", Fingerprint: f.Fingerprint()})
+	_, err := Open("", Provisioning{Server: f.URL, Session: profiletest.Session})
 	if err == nil || !strings.Contains(err.Error(), "429") {
 		t.Fatalf("Open: err = %v, want the 429 refusal", err)
 	}
@@ -437,9 +398,9 @@ func TestIsRefusal(t *testing.T) {
 
 func TestOpenWithoutSourceReturnsErrNoProfile(t *testing.T) {
 	for name, prov := range map[string]Provisioning{
-		"nothing":        {},
-		"no token":       {Server: "https://127.0.0.1:1", Fingerprint: "x"},
-		"no fingerprint": {Server: "https://127.0.0.1:1", Token: "vpn_test"},
+		"nothing":    {},
+		"no session": {Server: "https://127.0.0.1:1"},
+		"no server":  {Session: profiletest.Session},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := Open("", prov); !errors.Is(err, ErrNoProfile) {

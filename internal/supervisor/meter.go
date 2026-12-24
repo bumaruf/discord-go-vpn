@@ -65,11 +65,11 @@ func (s *Supervisor) useMeter(tr transport.Transport) {
 // measureRTT times a TCP connect to provisiond until ctx ends. It runs from the
 // host network, the same path the tunnel's packets take.
 func (s *Supervisor) measureRTT(ctx context.Context) {
-	server := s.currentProvision().Server
-	if !s.leasing() {
+	// A .conf has no server to time.
+	if s.opts.ConfigPath != "" || !s.opts.Provision.Configured() {
 		return
 	}
-	u, err := url.Parse(server)
+	u, err := url.Parse(s.opts.Provision.Server)
 	if err != nil || u.Host == "" {
 		return
 	}

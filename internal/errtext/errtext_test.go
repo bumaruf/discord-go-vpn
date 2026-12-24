@@ -28,12 +28,12 @@ func TestTranslateKeepsPortugueseAndUnknownErrors(t *testing.T) {
 	}
 }
 
-func TestTranslateRefusedInvite(t *testing.T) {
+func TestTranslateRefusedSession(t *testing.T) {
 	f := profiletest.NewProvisiond(t)
 	f.LeaseStatus = http.StatusUnauthorized
 
-	_, err := profile.Open("", profile.Provisioning{Server: f.URL, Token: "vpn_x", Fingerprint: f.Fingerprint()})
-	want := "não consegui obter um acesso: o servidor recusou (HTTP 401): convite inválido"
+	_, err := profile.Open("", profile.Provisioning{Server: f.URL, Session: profiletest.Session})
+	want := "não consegui obter um acesso: o servidor recusou (HTTP 401): sessão expirada"
 	if got := Translate(err); got != want {
 		t.Errorf("Translate(%q) =\n%q\nwant\n%q", err, got, want)
 	}
@@ -41,10 +41,10 @@ func TestTranslateRefusedInvite(t *testing.T) {
 
 func TestTranslateUnreachableServer(t *testing.T) {
 	f := profiletest.NewProvisiond(t)
-	addr := strings.TrimPrefix(f.URL, "https://")
+	addr := strings.TrimPrefix(f.URL, "http://")
 	f.Close()
 
-	_, err := profile.Open("", profile.Provisioning{Server: f.URL, Token: "vpn_x", Fingerprint: f.Fingerprint()})
+	_, err := profile.Open("", profile.Provisioning{Server: f.URL, Session: profiletest.Session})
 	want := "não consegui obter um acesso: não consegui falar com o servidor de acesso: " + systemText(err, "a conexão foi recusada") + " (tcp " + addr + ")"
 	if got := Translate(err); got != want {
 		t.Errorf("Translate(%q) =\n%q\nwant\n%q", err, got, want)

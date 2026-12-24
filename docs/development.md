@@ -22,9 +22,12 @@ O CI (`.github/workflows/ci.yml`) roda `make test`, os testes Go no Windows, `ma
 typecheck, Prettier, Vitest e build do painel, os testes da interface do app e os do site em todo pull request e em todo
 push no `main`. O Shade de PC com a janela, os pacotes e o APK só são compilados na
 release (tag `v*`) e nos builds de teste
-([`test-build.yml`](../.github/workflows/test-build.yml), por push na branch
-`test-build` ou em *Actions → Run workflow*): um erro que só aparece ao compilar
-a janela ou o Kotlin surge ali.
+([`test-build.yml`](../.github/workflows/test-build.yml), em *Actions → Test build →
+Run workflow*, no branch que se quer testar): um erro que só aparece ao compilar
+a janela ou o Kotlin surge ali. O artefato `shade-test` traz o Shade de Linux e de
+Windows e o APK na versão `dev`, que nunca se atualiza. O APK se instala ao lado do
+app de verdade, como **Shade (teste)**; o de PC substitui o instalado, então teste-o
+numa VM ou em outro PC.
 
 ### Testes de ponta a ponta
 
@@ -42,9 +45,7 @@ por um proxy TLS no lugar do Caddy: o app pede a chave de acesso e o código
 do e-mail, o teste digita os dois, e a conta aparece no painel. Com a conta emprestada pelo app, um `Discord` falso,
 aberto pelo serviço, confere que só alcança o servidor pelo túnel; ao desligar,
 o lease é liberado, o namespace some e o Discord reabre fora do túnel. Também
-confere a conta suspensa e a máquina que vem da v1: o token salvo para o
-serviço vale no lugar da chave, e a conta criada com ele liga o túnel e apaga o
-token. As salas também sobem
+confere a conta suspensa. As salas também sobem
 (uma segunda interface no lugar da `wg1`, com o `rooms-firewall.sh`): dois
 "computadores", cada um num namespace de rede com o próprio serviço, entram na
 mesma sala, se alcançam direto, sem o relay, e trocam uma conexão TCP; com o
@@ -63,35 +64,12 @@ Um serviço no canal Beta recebe a versão beta de uma release servida pelo
 próprio teste, e continua nela ao voltar para o Estável; um no Estável não a
 recebe.
 
-Com `E2E_UPGRADE=1`, numa máquina com systemd (o CI liga; fora dele o teste é
-pulado, porque ele instala e depois apaga com `--purge` qualquer instalação da
-máquina), o upgrade também roda: a última release com o nome antigo
-(`v1.1.3`, compilada da tag, que o CI baixa) é instalada pelo
-`install.sh` dela e se atualiza por uma release servida pelo próprio teste,
-assinada com uma chave só do teste (`publicKey` e `releasesURL` trocados por
-`-X`). Ele confere que, quando o `shade.service` não sobe, o `govpn.service`
-continua com o túnel, e que, no boot seguinte, a instalação vira `shade`
-com o token, os atalhos e o túnel, e o `shade.service` volta sozinho no boot
-depois desse. O boot é simulado: o teste para a unidade e sobe o
-`multi-user.target`, como o systemd faz ao ligar, sem reiniciar a máquina do
-CI.
-
 No Windows, o job de testes do CI roda `go test -tags e2e ./e2e/winservice/`,
-com o `shade.exe` de janela que a release publica, no lugar do `govpn.exe` da
-`v1.1.3` (com o `govpn-app.exe` e o `govpn.exe.old` ao lado), na pasta onde a
-pessoa baixou o programa. Ele registra o serviço `govpn` como a `v1.1.3` fazia
-e confere a troca pelo `shade` no gerenciador de serviços de verdade, também
-com o pipe novo ocupado por outro processo; a troca parte da mesma função do
-botão "Reiniciar serviço" do app (`servicemove.StartElevated`). Também abre o
-`govpn.exe` à mão, com o serviço `govpn` parado e sem ele. Nos dois caminhos,
-confere que só sobra a instalação, igual à do `service install` (serviço,
-atalho, links e a entrada na lista de apps), que a pasta do `govpn.exe` fica
-vazia (depois da troca do serviço, só quando o app antigo, que virou cópia da
-instalação, roda como no login) e que o início com a sessão do app antigo
-passa a abrir a instalação.
+com o `shade.exe` de janela que a release publica, no gerenciador de serviços de
+verdade: a instalação (serviço, atalho, links e a entrada na lista de apps) e a
+desinstalação.
 
-O `shade.exe` instalado também se atualiza ali, no gerenciador de serviços de
-verdade, por releases que o teste publica com uma chave dele: duas seguidas, com
+O `shade.exe` instalado também se atualiza ali, por releases que o teste publica com uma chave dele: duas seguidas, com
 a janela se reabrindo em cada uma, e uma terceira que diz ser a versão antiga e
 só entra uma vez. No Linux, o `make e2e` faz o mesmo com o `shade`, sem ninguém
 conectado, e confere que a troca espera o Discord no túnel e um jogo nas salas.
@@ -108,14 +86,11 @@ o cliente):
   e o `shade.exe`), então nem o WebView2 no Windows, nem o WebKitGTK no Linux,
   nem a bandeja do app são exercitados. Use os binários do `test-build.yml`.
 - **O clique em qualquer ícone de bandeja.**
-- **A `v1.1.3` de verdade se atualizando:** o teste põe a v2 no lugar do
-  `govpn.exe` sem o atualizador da v1, e abre o `govpn.exe` sem o console da v1
-  que o relança segurando o `govpn.exe.old`.
+- **A instalação no Linux com systemd de verdade:** os testes de
+  `internal/sysinstall` usam um systemd falso.
 - **O prompt do UAC:** o runner já é administrador, então o teste não vê o
   prompt nem a recusa, que deve manter o botão na tela.
-- **Um boot de verdade:** no Linux ele é simulado (sem a ordem do boot nem uma
-  sessão sem usuário); no Windows, o serviço da `v1.1.3` parado até o boot é
-  simulado parando o serviço à mão.
+- **Um boot de verdade**, no Linux e no Windows.
 
 </details>
 
@@ -146,7 +121,7 @@ A tag `production` é do Wails: sem ela, a janela abre as ferramentas de
 desenvolvedor e o menu do navegador. Para tê-las ao desenvolver, `make app
 DEVTOOLS=1` (ou `make window DEVTOOLS=1`), e botão direito → *Inspecionar*.
 
-O binário não embute token nem impressão digital: o acesso vem da conta, no
+O binário não embute credencial: o acesso vem da conta, no
 servidor padrão (`SERVER=host` no `make` compila para outro).
 
 O build é **reproduzível** (`-trimpath` e `-buildid=`): o mesmo código gera
@@ -175,11 +150,10 @@ internal/control/      o socket (Linux) ou pipe (Windows) local entre o serviço
 internal/desktop/      o que o app mostra e faz, fora da janela: conta, salas e o serviço
 internal/discord/      encontra, fecha e reabre o cliente do Discord
 internal/errtext/      traduz para pt-BR os erros mostrados a quem usa
-internal/connectiontoken/ lê, valida e guarda o token de conexão da v1
 internal/platform/     console e elevação do Windows, pasta de configuração, usuário do sistema
 internal/product/      o que o Shade é, nas mesmas palavras em todo lugar que o apresenta
 internal/profile/      de onde vem a configuração: acesso do servidor ou, no Android, um .conf
-internal/provisiond/   o servidor de acessos por dentro: leases, convites, métricas, stream e ações do painel
+internal/provisiond/   o servidor de acessos por dentro: contas, leases, métricas, stream e ações do painel
 internal/rooms/        a interface das salas (shade0) com wireguard-go
 internal/roomsupervisor/ mantém a conexão de sala de pé, segue as mudanças de sala e reconecta
 internal/roomname/     o nome de cada pessoa nas salas (apelido.shade), igual no cliente e no servidor
@@ -187,8 +161,8 @@ internal/routing/      os modos de rota (netns, wiresock)
 internal/sharelink/    o envio por link: manda um arquivo, ou um .zip feito na hora, a um navegador por WebRTC (experimental)
 internal/service/      o serviço: segura o túnel com privilégio, atualiza e atende o app
 internal/servicemode/  a entrada do serviço (`shade service`), a mesma no shade do Linux e no shade.exe
-internal/servicemove/  a troca do serviço de nome antigo do Windows pelo shade, uma instalação por vez
-internal/sysinstall/   a instalação do Linux (unidade, /opt, menu) e a troca de uma instalação de nome antigo
+internal/serviceinstall/ a instalação do serviço do Windows, uma por vez
+internal/sysinstall/   a instalação do Linux (unidade, /opt, menu)
 internal/supervisor/   mantém o túnel de pé, reconecta e faz o fallback
 internal/statustext/   os nomes dos estados e os textos que o app de PC e o app Android mostram
 internal/transport/    põe o Discord no túnel: netns no Linux, WireSock no Windows, VpnService no Android

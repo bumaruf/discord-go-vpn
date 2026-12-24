@@ -25,11 +25,9 @@ atualiza pelo `shade-linux-amd64`, como qualquer outro.
 
 O `update.json` traz as plataformas `linux/amd64`, `windows/amd64` e
 `windows/arm64`, cada uma apontando para o seu executável; a lista está em
-`ReleaseFiles` (`internal/update/manifest.go`), que o `make sign` assina. A
-`v1.1.3` lê as mesmas chaves e é assim que ela chega na v2. O Linux arm64 ainda
-não tem v2: nenhuma release traz arquivo nem chave `linux/arm64`, o `install.sh`
-diz isso e para, e uma v1 que já está lá deixa de conectar no
-[`LEGACY_CUTOFF`](../server/README.md#o-corte-da-v1).
+`ReleaseFiles` (`internal/update/manifest.go`), que o `make sign` assina. Não
+há Shade para Linux arm64: nenhuma release traz arquivo nem chave `linux/arm64`, e o
+`install.sh` diz isso e para.
 
 ## Publicando uma versão
 
@@ -52,9 +50,8 @@ git tag v1.2.3 && git push origin v1.2.3
 
 A tag é uma versão semântica, `vMAJOR.MINOR.PATCH`, e nunca uma data: suba o
 PATCH numa correção, o MINOR numa funcionalidade nova e o MAJOR quando algo
-deixar de ser compatível (um token de conexão antigo parar de funcionar, por
-exemplo). O cliente compara versões como semver e só sobe, então uma tag como
-`v2026.10.21` ficaria acima de todas as `v1.x` seguintes e travaria o
+deixar de ser compatível. O cliente compara versões como semver e só sobe, então uma tag como
+`v2026.10.21` ficaria acima de todas as versões seguintes e travaria o
 auto-update. O workflow recusa, antes de compilar, uma tag fora do formato, com
 zero à esquerda ou com cara de data. As tags `v2026.09.*` antigas são anteriores
 ao auto-update e não contam.

@@ -9,7 +9,7 @@ import (
 )
 
 func TestSessionUpsert(t *testing.T) {
-	inviteOID, err := bson.ObjectIDFromHex(deviceTestInvite)
+	accountOID, err := bson.ObjectIDFromHex(deviceTestAccount)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -18,6 +18,7 @@ func TestSessionUpsert(t *testing.T) {
 
 	session := Session{
 		LeaseID:   "lease",
+		AccountID: deviceTestAccount,
 		DeviceID:  "65f1a2b3c4d5e6f7a8b9c0d2",
 		Label:     "laptop",
 		PublicKey: "key",
@@ -28,9 +29,9 @@ func TestSessionUpsert(t *testing.T) {
 		UpdatedAt: deviceTestTime,
 		StartedAt: started,
 	}
-	doc := func(inviteID any, status string) bson.M {
+	doc := func(status string) bson.M {
 		return bson.M{
-			fieldInviteID:  inviteID,
+			fieldAccountID: accountOID,
 			fieldDeviceID:  "65f1a2b3c4d5e6f7a8b9c0d2",
 			fieldLabel:     "laptop",
 			fieldPublicKey: "key",
@@ -43,20 +44,19 @@ func TestSessionUpsert(t *testing.T) {
 		}
 	}
 
-	withInvite := session
-	withInvite.InviteID = deviceTestInvite
-	withInvite.Online = true
-	withInvite.LastHandshake = handshake
-	withInviteDoc := doc(inviteOID, sessionOnline)
-	withInviteDoc[fieldLastHandshake] = handshake
+	online := session
+	online.Online = true
+	online.LastHandshake = handshake
+	onlineDoc := doc(sessionOnline)
+	onlineDoc[fieldLastHandshake] = handshake
 
 	cases := []struct {
 		name    string
 		session Session
 		want    bson.M
 	}{
-		{"an invite is stored as its ObjectId", withInvite, withInviteDoc},
-		{"no invite is stored as null, without a handshake", session, doc(nil, sessionOffline)},
+		{"online, with a handshake", online, onlineDoc},
+		{"offline, without a handshake", session, doc(sessionOffline)},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

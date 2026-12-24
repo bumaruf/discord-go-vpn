@@ -14,16 +14,10 @@ digite o código de 6 dígitos que chega no e-mail. No primeiro
 login o app pergunta como você quer ser chamado; dá para deixar para depois, mas
 só cria ou entra em sala quem tem apelido. Em outro PC, bastam o
 e-mail e o código. A sessão fica em `session.json`, na sua pasta de configuração
-(`%AppData%\shade` no Windows, `~/.config/shade` no Linux; uma pasta com nome
-antigo é movida na primeira vez), e o serviço só a pega emprestada para subir
+(`%AppData%\shade` no Windows, `~/.config/shade` no Linux), e o serviço só a pega emprestada para subir
 o túnel e as salas.
 
-Na v2 de PC, o túnel do Discord e as salas vêm só da conta: o token de conexão
-(`dgv1_`) e um `.conf` na pasta não valem mais. Quem vem da v1 com um token
-salvo só digita o e-mail e o código: o app usa o token no lugar da chave, sem
-mandá-lo a nenhum servidor além do que ele nomeia ([regras](../server/README.md#quem-pode-criar-conta)).
-Um token de outro PC também pode ser colado no campo da chave. Quando a conta liga
-o túnel do Discord pela primeira vez, o token é apagado. As chaves
+No PC, o túnel do Discord e as salas vêm só da conta. As chaves
 WireGuard são geradas a cada conexão e descartadas ao sair. No painel, a
 máquina aparece pelo nome do computador e pelo usuário do sistema que abriu o
 Discord.
@@ -55,12 +49,11 @@ pessoa ligar ou entrar de novo.
   quando o WebKitGTK 6 existe (`libwebkitgtk-6.0-4` no Debian e no Ubuntu
   24.04+, `webkitgtk6.0` no Fedora, `webkitgtk-6.0` no Arch); sem ele, diz no
   terminal e por notificação qual pacote instalar. O serviço não depende da
-  janela e sobe nos dois casos. Ainda não há v2 para Linux arm64.
+  janela e sobe nos dois casos. Ainda não há Shade para Linux arm64.
 - **Windows:** o app é o próprio `shade.exe`, que também é o serviço e se
   instala sozinho na primeira abertura. Precisa do WebView2, que já vem no
   Windows 10 e 11.
-- **Links:** os links de sala do painel abrem o app (`govpn://room/<código>`; o
-  app também abre `shade://`); colar o link da página em *Entrar com código*
+- **Links:** os links de sala do painel abrem o app (`shade://room/<código>`); colar o link da página em *Entrar com código*
   também funciona.
 - **Atualização:** a janela é o próprio executável, que o serviço atualiza
   (veja [Atualização automática](updates.md)).
@@ -77,7 +70,7 @@ Uma renovação do acesso que falha aparece no app como o último erro. O
 supervisor trata como queda e reconecta, seguindo as mesmas regras, quando o
 acesso acabou: o servidor responde que ele expirou (acesso desconectado pelo
 painel, por exemplo) ou as renovações falham por todo o prazo de 3 minutos (como
-depois de revogar o convite).
+com o servidor fora do ar).
 
 ## Qual Discord ele abre
 

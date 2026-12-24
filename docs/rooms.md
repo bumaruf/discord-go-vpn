@@ -26,9 +26,7 @@ então o tráfego passa por ele. As sondas seguem, uma por segundo com tráfego 
 uma a cada 5 s sem, e só para quem tem ou já teve um caminho direto. Com 2 s sem resposta,
 repetindo a sonda a cada meio segundo, o tráfego vai pelo servidor: um jogo fica
 parado uns 3 a 4 segundos. Quem nunca responde mas continua mandando tráfego
-não é dado como perdido. Um PC com a v1, que não conhece as sondas, é reconhecido
-por isso e segue como antes: direto depois do handshake, com até 3 minutos para
-notar uma queda.
+não é dado como perdido.
 
 Para voltar ao direto, o caminho tem de responder por 5 s seguidos; a espera
 dobra a cada queda, até 5 minutos, e recomeça depois que o direto dura 5

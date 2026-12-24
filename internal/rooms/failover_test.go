@@ -263,21 +263,6 @@ func TestPacketsArriveWholeWhicheverWayEachSideSends(t *testing.T) {
 	}
 }
 
-// b is configured as v1's client does after a handshake: a's address moves to its direct peer.
-func TestAV1ClientIsStillReached(t *testing.T) {
-	r := newRoom(t)
-	old := r.b.paths.Peers()[0]
-	old.AllowedIPs, old.Members = []netip.Prefix{netip.PrefixFrom(r.a.self, 32)}, nil
-	if err := r.b.dev.Apply(Config{PrivateKey: r.b.priv, Addresses: r.b.addresses(), Peers: []Peer{r.b.relay, old}}); err != nil {
-		t.Fatal(err)
-	}
-	r.a.supervise(t)
-	n := uint32(0)
-	eventually(t, "v1's path", 20*time.Second, func() bool { n++; r.b.send(r.a, n); time.Sleep(50 * time.Millisecond); return r.a.direct() })
-	eventually(t, "a packet from v1", 2*time.Second, func() bool { n++; r.b.send(r.a, n); time.Sleep(50 * time.Millisecond); return r.a.got(n) != nil })
-	eventually(t, "a packet to v1", 2*time.Second, func() bool { n++; r.a.send(r.b, n); time.Sleep(50 * time.Millisecond); return r.b.got(n) != nil })
-}
-
 func TestABroadcastStormLeavesRoomForProbes(t *testing.T) {
 	h := &hookedTUN{direct: linked(), wake: make(chan struct{}, 1)}
 	for range 2 * maxPending {

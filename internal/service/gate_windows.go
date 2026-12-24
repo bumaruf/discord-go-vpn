@@ -4,7 +4,6 @@ package service
 
 import (
 	"net"
-	"time"
 
 	"github.com/Microsoft/go-winio"
 
@@ -17,22 +16,13 @@ const pipeSDDL = "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)"
 
 type pipeGate struct{}
 
-// listen opens the named pipes, whose ACL is the whole check.
+// listen opens the named pipe, whose ACL is the whole check.
 func listen(*Options) (net.Listener, gate, error) {
-	names := control.PipeNames()
-	current, err := listenPipe(names[0])
+	ln, err := winio.ListenPipe(control.PipeName, &winio.PipeConfig{SecurityDescriptor: pipeSDDL})
 	if err != nil {
 		return nil, nil, err
 	}
-	lns := []net.Listener{current}
-	for _, name := range names[1:] {
-		lns = append(lns, retryListen(func() (net.Listener, error) { return listenPipe(name) }, 5*time.Second))
-	}
-	return joinListeners(lns), pipeGate{}, nil
-}
-
-func listenPipe(name string) (net.Listener, error) {
-	return winio.ListenPipe(name, &winio.PipeConfig{SecurityDescriptor: pipeSDDL})
+	return ln, pipeGate{}, nil
 }
 
 func (pipeGate) acceptable(net.Conn) bool { return true }

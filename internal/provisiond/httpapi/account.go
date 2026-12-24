@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"log"
@@ -40,19 +39,13 @@ type loginRequest struct {
 	Email      string `json:"email"`
 	DeviceName string `json:"device_name"`
 	AccessKey  string `json:"access_key,omitempty"`
-	// TypedCode says the client asks for the emailed code; see account.LoginInput.
-	TypedCode bool `json:"typed_code,omitempty"`
-	// InviteCode is AccessKey as v1 clients send it.
-	InviteCode string `json:"invite_code,omitempty"`
 	Nickname   string `json:"nickname,omitempty"`
 }
 
-// loginResponse has only AccessKeyRequired when the email has no account and came without key;
-// clients that don't type the code get a refusal instead. Code is only for those clients.
+// loginResponse has only AccessKeyRequired when the email has no account and came without key.
 type loginResponse struct {
 	RequestID         string `json:"request_id,omitempty"`
 	PollSecret        string `json:"poll_secret,omitempty"`
-	Code              string `json:"code,omitempty"`
 	ExpiresAt         string `json:"expires_at,omitempty"`
 	AccessKeyRequired bool   `json:"access_key_required,omitempty"`
 }
@@ -63,26 +56,11 @@ type codeRequest struct {
 	Code       string `json:"code"`
 }
 
-// invitePassRequest trades a v1 invite's token for a pass email signs up with.
-type invitePassRequest struct {
-	Token string `json:"token"`
-	Email string `json:"email"`
-}
-
-type invitePassResponse struct {
-	AccessKey string `json:"access_key"`
-}
-
-type pollRequest struct {
-	RequestID  string `json:"request_id"`
-	PollSecret string `json:"poll_secret"`
-}
-
-// pollResponse has a session only with status "approved".
-type pollResponse struct {
-	Status       string       `json:"status"`
-	SessionToken string       `json:"session_token,omitempty"`
-	Account      *accountJSON `json:"account,omitempty"`
+// sessionResponse is a new session. Its status is always sessionApproved.
+type sessionResponse struct {
+	Status       string      `json:"status"`
+	SessionToken string      `json:"session_token"`
+	Account      accountJSON `json:"account"`
 }
 
 type accountJSON struct {
@@ -96,22 +74,7 @@ type accountUpdateRequest struct {
 	Nickname string `json:"nickname"`
 }
 
-type linkRequest struct {
-	Token string `json:"token"`
-}
-
-type linkResponse struct {
-	Email      string `json:"email"`
-	DeviceName string `json:"device_name"`
-	Code       string `json:"code"`
-	Signup     bool   `json:"signup"`
-	ExpiresAt  string `json:"expires_at"`
-}
-
-const (
-	pollPending  = "pending"
-	pollApproved = "approved"
-)
+const sessionApproved = "approved"
 
 type identityKey struct{}
 
@@ -126,15 +89,11 @@ func (s *server) accountRoutes(mux *http.ServeMux) {
 		})
 	}
 	routes := map[string]http.Handler{
-		"POST /v2/auth/login":   http.HandlerFunc(s.handleLogin),
-		"POST /v2/auth/code":    http.HandlerFunc(s.handleCode),
-		"POST /v2/auth/pass":    http.HandlerFunc(s.handleInvitePass),
-		"POST /v2/auth/poll":    http.HandlerFunc(s.handlePoll),
-		"POST /v2/auth/link":    http.HandlerFunc(s.handleLink),
-		"POST /v2/auth/confirm": http.HandlerFunc(s.handleConfirm),
-		"POST /v2/auth/logout":  s.requireSession(http.HandlerFunc(s.handleLogout)),
-		"GET /v2/me":            s.requireSession(http.HandlerFunc(s.handleMe)),
-		"PATCH /v2/me":          s.requireSession(http.HandlerFunc(s.handleUpdateAccount)),
+		"POST /v2/auth/login":  http.HandlerFunc(s.handleLogin),
+		"POST /v2/auth/code":   http.HandlerFunc(s.handleCode),
+		"POST /v2/auth/logout": s.requireSession(http.HandlerFunc(s.handleLogout)),
+		"GET /v2/me":           s.requireSession(http.HandlerFunc(s.handleMe)),
+		"PATCH /v2/me":         s.requireSession(http.HandlerFunc(s.handleUpdateAccount)),
 	}
 	maps.Copy(routes, s.loginQRRoutes())
 	maps.Copy(routes, s.accountLeaseRoutes())
@@ -158,7 +117,7 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "muitos pedidos de entrada; espere alguns minutos", http.StatusTooManyRequests)
 		return
 	}
-	if p.TypedCode && s.wrongCodesByEmail.blocked(email, now) {
+	if s.wrongCodesByEmail.blocked(email, now) {
 		http.Error(w, "códigos errados demais para este e-mail; tente de novo em uma hora", http.StatusTooManyRequests)
 		return
 	}
@@ -166,11 +125,15 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	started, err := s.accounts.StartLogin(r.Context(), account.LoginInput{
 		Email:      email,
 		DeviceName: cleanLabel(p.DeviceName),
-		AccessKey:  strings.TrimSpace(cmp.Or(p.AccessKey, p.InviteCode)),
+		AccessKey:  strings.TrimSpace(p.AccessKey),
 		Nickname:   p.Nickname,
-		TypedCode:  p.TypedCode,
 	})
 	if err != nil {
+		if errors.Is(err, account.ErrNoAccount) {
+			s.loginsByEmail.giveBack(email, now)
+			respond(w, loginResponse{AccessKeyRequired: true})
+			return
+		}
 		status, message := loginFailure(err)
 		if status == http.StatusInternalServerError {
 			// The email may have left before the failure.
@@ -179,17 +142,12 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			// The email's limit is about its inbox, and a refusal sends nothing.
 			s.loginsByEmail.giveBack(email, now)
 		}
-		if p.TypedCode && errors.Is(err, account.ErrNoAccount) {
-			respond(w, loginResponse{AccessKeyRequired: true})
-			return
-		}
 		http.Error(w, message, status)
 		return
 	}
 	respond(w, loginResponse{
 		RequestID:  started.RequestID,
 		PollSecret: started.PollSecret,
-		Code:       started.Code,
 		ExpiresAt:  started.ExpiresAt.UTC().Format(time.RFC3339),
 	})
 }
@@ -200,8 +158,6 @@ func loginFailure(err error) (status int, message string) {
 		return http.StatusBadRequest, "e-mail inválido"
 	case errors.Is(err, account.ErrInvalidNickname):
 		return http.StatusBadRequest, invalidNicknameMessage
-	case errors.Is(err, account.ErrNoAccount):
-		return http.StatusNotFound, "não há conta com este e-mail; para criar uma, atualize o Shade e use a sua chave de acesso"
 	case errors.Is(err, account.ErrSuspended):
 		return http.StatusForbidden, suspendedMessage
 	case errors.Is(err, account.ErrInvalidInvite):
@@ -240,91 +196,8 @@ func (s *server) handleCode(w http.ResponseWriter, r *http.Request) {
 	respondSession(w, res)
 }
 
-// handleInvitePass is called on the address a v1 connection token names, over its pinned
-// certificate, so the invite reaches no other server.
-func (s *server) handleInvitePass(w http.ResponseWriter, r *http.Request) {
-	var p invitePassRequest
-	if !decodeRequest(w, r, &p) {
-		return
-	}
-	email, err := account.NormalizeEmail(p.Email)
-	if err != nil {
-		http.Error(w, "e-mail inválido", http.StatusBadRequest)
-		return
-	}
-	invite, ok := s.identifyInvite(w, r, p.Token, "o convite da versão antiga foi revogado; peça uma chave de acesso a quem te convidou")
-	if !ok {
-		return
-	}
-	respond(w, invitePassResponse{AccessKey: s.accounts.InvitePass(invite.ID, email)})
-}
-
-func (s *server) handlePoll(w http.ResponseWriter, r *http.Request) {
-	var p pollRequest
-	if !decodeRequest(w, r, &p) {
-		return
-	}
-	res, err := s.accounts.Poll(r.Context(), p.RequestID, p.PollSecret)
-	if s.requestFailed(w, err) {
-		return
-	}
-	if res.Token == "" {
-		respond(w, pollResponse{Status: pollPending})
-		return
-	}
-	respondSession(w, res)
-}
-
-// respondSession answers a new session as an approved poll, which the login QR's redeem shares so
-// the apps keep it the same way.
-func respondSession(w http.ResponseWriter, res account.PollResult) {
-	a := toAccountJSON(res.Account)
-	respond(w, pollResponse{Status: pollApproved, SessionToken: res.Token, Account: &a})
-}
-
-func (s *server) handleLink(w http.ResponseWriter, r *http.Request) {
-	var p linkRequest
-	if !decodeRequest(w, r, &p) || !s.allowLinkAttempt(w, r) {
-		return
-	}
-	info, err := s.accounts.Link(r.Context(), p.Token)
-	if errors.Is(err, account.ErrRequestGone) {
-		s.guesses.loginLinks.fail(s.visitorNetwork(r), s.now())
-	}
-	if s.requestFailed(w, err) {
-		return
-	}
-	respond(w, linkResponse{
-		Email:      info.Email,
-		DeviceName: info.DeviceName,
-		Code:       info.Code,
-		Signup:     info.Signup,
-		ExpiresAt:  info.ExpiresAt.UTC().Format(time.RFC3339),
-	})
-}
-
-func (s *server) handleConfirm(w http.ResponseWriter, r *http.Request) {
-	var p linkRequest
-	if !decodeRequest(w, r, &p) || !s.allowLinkAttempt(w, r) {
-		return
-	}
-	err := s.accounts.Confirm(r.Context(), p.Token)
-	if errors.Is(err, account.ErrRequestGone) {
-		s.guesses.loginLinks.fail(s.visitorNetwork(r), s.now())
-	}
-	if s.requestFailed(w, err) {
-		return
-	}
-	respond(w, map[string]bool{"ok": true})
-}
-
-// allowLinkAttempt answers 429 to an address that sent too many unknown link tokens.
-func (s *server) allowLinkAttempt(w http.ResponseWriter, r *http.Request) bool {
-	if s.guesses.loginLinks.blocked(s.visitorNetwork(r), s.now()) {
-		http.Error(w, "tentativas demais com um link inválido; tente de novo em um minuto", http.StatusTooManyRequests)
-		return false
-	}
-	return true
+func respondSession(w http.ResponseWriter, res account.NewSession) {
+	respond(w, sessionResponse{Status: sessionApproved, SessionToken: res.Token, Account: toAccountJSON(res.Account)})
 }
 
 // requestFailed answers a login request's error, if any.

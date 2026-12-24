@@ -250,10 +250,7 @@ export function DeviceList({
                     <TableRow className="bg-muted/40 hover:bg-muted/40">
                       <TableCell
                         colSpan={DEVICE_TABLE_HEADERS.length}
-                        className={cn(
-                          'py-2 text-xs font-medium',
-                          group.id === '' && 'font-normal text-muted-foreground',
-                        )}
+                        className="py-2 text-xs font-medium"
                       >
                         {group.label}
                         <span className="ml-2 font-normal text-muted-foreground tabular-nums">

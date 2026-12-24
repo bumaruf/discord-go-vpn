@@ -3,19 +3,16 @@ package tlscert
 import (
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"encoding/base64"
 	"encoding/pem"
-	"fmt"
 	"net"
 	"os"
 	"time"
 )
 
-// Ensure creates a self-signed certificate on the first run. With no domain there is no
-// public certificate, so the client pins this certificate's fingerprint instead.
+// Ensure creates a self-signed certificate on the first run, for the hop from Caddy, which has the
+// public one.
 func Ensure(certFile, keyFile string) error {
 	if _, err := os.Stat(certFile); err == nil {
 		if _, err := os.Stat(keyFile); err == nil {
@@ -56,19 +53,4 @@ func writePEM(path, blockType string, der []byte, mode os.FileMode) error {
 	}
 	defer file.Close()
 	return pem.Encode(file, &pem.Block{Type: blockType, Bytes: der})
-}
-
-// Fingerprint returns the certificate's SHA-256 in the format the client embeds.
-func Fingerprint(certFile string) (string, error) {
-	raw, err := os.ReadFile(certFile)
-	if err != nil {
-		return "", err
-	}
-	block, _ := pem.Decode(raw)
-	if block == nil {
-		return "", fmt.Errorf("%s is not a valid PEM file", certFile)
-	}
-
-	sum := sha256.Sum256(block.Bytes)
-	return base64.StdEncoding.EncodeToString(sum[:]), nil
 }

@@ -1,10 +1,8 @@
-# Public TLS for the panel's /admin/* routes. provisiond keeps its self-signed, pinned certificate
-# (server/README.md), so Caddy doesn't verify it on the local hop. PANEL_DOMAIN comes from .env.
+# Public TLS for the apps' /v2/* and the panel's /admin/* routes. provisiond's own certificate is
+# self-signed, so Caddy doesn't verify it on the local hop. PANEL_DOMAIN comes from .env.
 
 {$PANEL_DOMAIN} {
 
-	# Lease routes stay on 51821 with the pinned certificate; clients never go through Caddy.
-	# The v2 app talks to provisiond here, with this domain's public certificate.
 	handle /v2/* {
 		reverse_proxy https://localhost:51821 {
 			transport http {

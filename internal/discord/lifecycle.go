@@ -11,7 +11,7 @@ import (
 )
 
 // Process names are matched exactly (pkill -x, taskkill /IM): a loose pattern
-// would also match this program, discord-go-vpn.
+// would also match other programs.
 var unixNames = []string{"Discord", "DiscordCanary", "DiscordPTB", "vesktop"}
 var windowsNames = []string{"Discord.exe", "DiscordCanary.exe", "DiscordPTB.exe", "Vesktop.exe"}
 

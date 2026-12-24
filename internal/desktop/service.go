@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/bumaruf/discord-go-vpn/internal/apiclient"
-	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 	"github.com/bumaruf/discord-go-vpn/internal/control"
 	"github.com/bumaruf/discord-go-vpn/internal/rooms"
 	"github.com/bumaruf/discord-go-vpn/internal/roomsupervisor"
@@ -115,9 +114,8 @@ func (a *App) followService(ctx context.Context) {
 			a.listen(conn)
 			stop()
 		}
-		// An update from a release that left its service stopped until the next boot
-		// (docs/legacy.md) is finished by a restart from here. Seen stopped twice in a row:
-		// a current service stops for a moment while the SCM restarts it into an update.
+		// Seen stopped twice in a row: the service stops for a moment while the SCM restarts it
+		// into an update.
 		stopped := a.registration != nil && a.registration.Stopped()
 		a.mu.Lock()
 		a.service = nil
@@ -194,15 +192,11 @@ func (a *App) listen(conn *control.Conn) {
 			a.discord = idleDiscord(reason)
 			a.discord.LeftInTunnel = left
 			a.discord.Phase, a.discord.Label = ev.Hello.Phase, phaseLabel(ev.Hello.Phase)
-			a.tokenInService = ev.Hello.SavedConnectionToken
 			a.updateChannel.Channel = ev.Hello.UpdateChannel
 			a.mu.Unlock()
 		case ev.Status != nil:
 			a.mu.Lock()
 			a.discord = discordFrom(a.discord, *ev.Status)
-			if a.discord.Healthy {
-				a.forgetConnectionTokens()
-			}
 			a.mu.Unlock()
 		case ev.Reading != nil:
 			a.mu.Lock()
@@ -231,10 +225,6 @@ func (a *App) listen(conn *control.Conn) {
 			a.network = networkFrom(*ev.Rooms)
 			a.mu.Unlock()
 			a.retryUnavailable()
-		case ev.InvitePass != nil:
-			a.mu.Lock()
-			a.invitePass = ev.InvitePass
-			a.mu.Unlock()
 		case ev.UpdateChannel != nil:
 			a.mu.Lock()
 			a.updateChannel = *ev.UpdateChannel
@@ -287,16 +277,6 @@ func phaseLabel(phase string) string {
 		return statustext.StateLabel(supervisor.StateHealthy)
 	}
 	return statustext.StateLabel(supervisor.StateStopped)
-}
-
-// forgetConnectionTokens deletes the connection token in the person's folder once the account
-// carries Discord, and stops reporting the service's, which it deletes on the same status.
-// Callers hold mu.
-func (a *App) forgetConnectionTokens() {
-	if a.tokenInUserConfig {
-		connectiontoken.Forget()
-	}
-	a.tokenInUserConfig, a.tokenInService = false, false
 }
 
 // discordFrom keeps the last reading, which arrives apart from the status.

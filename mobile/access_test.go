@@ -75,43 +75,30 @@ Endpoint = 127.0.0.1:51820
 
 func TestConnectChoosesTheAccess(t *testing.T) {
 	tests := []struct {
-		name               string
-		conf, typed        bool
-		account, saved     bool
-		has                bool
-		byAccount, byToken bool
+		name          string
+		conf, account bool
+		has           bool
+		byAccount     bool
 	}{
 		{name: "nothing"},
-		{name: "only an account", account: true, has: true, byAccount: true},
-		{name: "only a saved token", saved: true, has: true, byToken: true},
-		{name: "the account before the saved token", account: true, saved: true, has: true, byAccount: true},
-		{name: "a typed token before the account", typed: true, account: true, has: true, byToken: true},
-		{name: "a .conf before everything", conf: true, typed: true, account: true, saved: true, has: true},
+		{name: "an account", account: true, has: true, byAccount: true},
+		{name: "a .conf before the account", conf: true, account: true, has: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			own := setup(t)
 			srv := newAccountServer(t)
-			var conf, typed string
+			var conf string
 			if tt.conf {
 				conf = writeConf(t)
 			}
-			if tt.typed {
-				typed = tokenFor(own)
-			}
 			if tt.account {
 				srv.signIn(t)
-			}
-			if tt.saved {
-				if err := save(tokenFor(own)); err != nil {
-					t.Fatal(err)
-				}
 			}
 
 			if got := HasAccess(conf); got != tt.has {
 				t.Errorf("HasAccess = %v, want %v", got, tt.has)
 			}
-			s, err := Connect(conf, typed, "Pixel 8", newFakeHost())
+			s, err := Connect(conf, "Pixel 8", newFakeHost())
 			if (err == nil) != tt.has {
 				t.Fatalf("Connect err = %v, want access %v", err, tt.has)
 			}
@@ -120,9 +107,6 @@ func TestConnectChoosesTheAccess(t *testing.T) {
 			}
 			if got := srv.leases.Load() > 0; got != tt.byAccount {
 				t.Errorf("leased with the account = %v, want %v", got, tt.byAccount)
-			}
-			if got := len(own.Calls("/lease")) > 0; got != tt.byToken {
-				t.Errorf("leased with a token = %v, want %v", got, tt.byToken)
 			}
 		})
 	}
@@ -133,14 +117,14 @@ func TestARefusedAccountIsRememberedUntilTheNextSignIn(t *testing.T) {
 	srv.signIn(t)
 	srv.refuse.Store(true)
 
-	if _, err := Connect("", "", "Pixel 8", newFakeHost()); err == nil || err.Error() != suspended {
+	if _, err := Connect("", "Pixel 8", newFakeHost()); err == nil || err.Error() != suspended {
 		t.Fatalf("Connect = %v, want the server's reason", err)
 	}
 	if HasAccess("") {
 		t.Error("a refused account still counts as access")
 	}
 	// The system starts an always-on VPN again without asking the app.
-	if _, err := Connect("", "", "Pixel 8", newFakeHost()); err == nil || err.Error() != suspended {
+	if _, err := Connect("", "Pixel 8", newFakeHost()); err == nil || err.Error() != suspended {
 		t.Errorf("a start without access = %v, want the reason kept", err)
 	}
 	if got := srv.leases.Load(); got != 1 {
@@ -159,7 +143,7 @@ func TestAnAccountRefusedWhileRunningEndsTheSession(t *testing.T) {
 	srv := newAccountServer(t)
 	srv.signIn(t)
 	host := newFakeHost()
-	s, err := Connect("", "", "Pixel 8", host)
+	s, err := Connect("", "Pixel 8", host)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +183,7 @@ func TestAServerThatIsDownKeepsTheAccount(t *testing.T) {
 	srv.signIn(t)
 	srv.down.Store(true)
 	host := newFakeHost()
-	s, err := Connect("", "", "Pixel 8", host)
+	s, err := Connect("", "Pixel 8", host)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,22 +191,6 @@ func TestAServerThatIsDownKeepsTheAccount(t *testing.T) {
 	s.Stop()
 	if !HasAccess("") || LastRefusal() != "" || len(host.refused) != 0 {
 		t.Errorf("HasAccess = %v, LastRefusal = %q", HasAccess(""), LastRefusal())
-	}
-}
-
-func TestARefusedAccountKeepsItsReasonBesideASavedToken(t *testing.T) {
-	own := setup(t)
-	srv := newAccountServer(t)
-	srv.signIn(t)
-	if err := save(tokenFor(own)); err != nil {
-		t.Fatal(err)
-	}
-	srv.refuse.Store(true)
-	if _, err := Connect("", "", "Pixel 8", newFakeHost()); err == nil {
-		t.Fatal("Connect fell back to the token by itself")
-	}
-	if len(own.Calls("/lease")) != 0 || !HasAccess("") || LastRefusal() != suspended {
-		t.Errorf("token leases = %d, HasAccess = %v, LastRefusal = %q", len(own.Calls("/lease")), HasAccess(""), LastRefusal())
 	}
 }
 
@@ -239,15 +207,5 @@ func TestARefusedRenewalIsAnAccountRefusal(t *testing.T) {
 	}
 	if err := (&Session{}).refusal(renewal(http.StatusUnauthorized)); err != nil {
 		t.Errorf("without an account = %v, want no refusal", err)
-	}
-}
-
-func TestTokensEndingWhileRunningEndsTheSession(t *testing.T) {
-	gone := &profile.StatusError{StatusCode: http.StatusGone}
-	if err := (&Session{}).refusal(fmt.Errorf("não consegui obter um acesso: %w", gone)); err != errEnded {
-		t.Errorf("a lease refused with 410 = %v, want EndedHelp", err)
-	}
-	if err := (&Session{}).refusal(fmt.Errorf("%w: %w", profile.ErrLeaseLost, gone)); err != nil {
-		t.Errorf("a lease lost = %v, want a new attempt", err)
 	}
 }

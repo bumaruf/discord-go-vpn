@@ -50,10 +50,18 @@ private suspend fun <T> io(block: () -> T): Result<T> = withContext(Dispatchers.
 /**
  * The email, the access key when it has no account yet and the code that arrives in it, or a
  * login QR the PC shows; the session then leases Discord's tunnel. confirmed is an opened link
- * the person agreed to, which takes over from the reader or the code.
+ * the person agreed to, which takes over from the reader or the code. connectError is why the
+ * last connection failed. onBack is null on a phone without any access, where this is the first
+ * screen and also takes a .conf.
  */
 @Composable
-fun LoginScreen(actions: ScreenActions, confirmed: LoginLink?, onConfirmedTaken: () -> Unit, onBack: () -> Unit) {
+fun LoginScreen(
+    actions: ScreenActions,
+    connectError: String?,
+    confirmed: LoginLink?,
+    onConfirmedTaken: () -> Unit,
+    onBack: (() -> Unit)?,
+) {
     var email by rememberSaveable { mutableStateOf("") }
     var key by rememberSaveable { mutableStateOf("") }
     // The email the key was asked for: another one may have an account.
@@ -113,7 +121,6 @@ fun LoginScreen(actions: ScreenActions, confirmed: LoginLink?, onConfirmedTaken:
                     if (login.keyRequired) {
                         keyFor = login.email
                         Account.login.value = null
-                        error = login.keyProblem.ifEmpty { null }
                     } else {
                         Account.login.value = login
                     }
@@ -138,8 +145,7 @@ fun LoginScreen(actions: ScreenActions, confirmed: LoginLink?, onConfirmedTaken:
         return
     }
 
-    // With a token saved here, asking again without a key tries it again.
-    val ready = email.isNotBlank() && (!keyAsked || key.isNotBlank() || Mobile.savedToken().isNotEmpty())
+    val ready = email.isNotBlank() && (!keyAsked || key.isNotBlank())
     val submit: () -> Unit = { if (idle && ready) send() }
 
     Screen(
@@ -148,12 +154,16 @@ fun LoginScreen(actions: ScreenActions, confirmed: LoginLink?, onConfirmedTaken:
             OutlineButton(stringResource(R.string.qr_read), onClick = scan, enabled = idle)
         },
     ) {
-        Text(
-            "← " + stringResource(R.string.back),
-            style = Type.small.copy(fontWeight = FontWeight.Medium),
-            color = Tokens.mutedForeground,
-            modifier = Modifier.clickable(role = Role.Button, onClick = onBack),
-        )
+        if (onBack == null) {
+            BrandHeader()
+        } else {
+            Text(
+                "← " + stringResource(R.string.back),
+                style = Type.small.copy(fontWeight = FontWeight.Medium),
+                color = Tokens.mutedForeground,
+                modifier = Modifier.clickable(role = Role.Button, onClick = onBack),
+            )
+        }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(if (keyAsked) R.string.signup_title else R.string.login_title), style = Type.heading, color = Tokens.foreground)
             Text(stringResource(if (keyAsked) R.string.signup_intro else R.string.login_intro), style = Type.body, color = Tokens.mutedForeground)
@@ -180,7 +190,18 @@ fun LoginScreen(actions: ScreenActions, confirmed: LoginLink?, onConfirmedTaken:
                 Text(stringResource(R.string.signing_in), style = Type.small, color = Tokens.mutedForeground)
             }
         }
-        error?.let { Text(it, style = Type.small, color = Tokens.destructive) }
+        (error ?: connectError)?.let { Text(it, style = Type.small, color = Tokens.destructive) }
+        if (onBack == null) {
+            Row {
+                Text(stringResource(R.string.conf_prompt) + " ", style = Type.small, color = Tokens.mutedForeground)
+                Text(
+                    stringResource(R.string.conf_use),
+                    style = Type.small.copy(fontWeight = FontWeight.Medium),
+                    color = Tokens.foreground,
+                    modifier = Modifier.clickable(role = Role.Button, onClick = actions::pickConf),
+                )
+            }
+        }
     }
 }
 

@@ -19,7 +19,7 @@ import (
 
 var update = flag.Bool("update", false, "rewrite the golden emails in testdata")
 
-// sendLogin starts a login and returns its email, with the code the app shows.
+// sendLogin starts a login and returns its email, with the code in it.
 func sendLogin(t *testing.T, appURL string, in account.LoginInput, admins ...string) (mail.Message, string) {
 	t.Helper()
 	store := accounttest.New()
@@ -34,31 +34,26 @@ func sendLogin(t *testing.T, appURL string, in account.LoginInput, admins ...str
 		AppURL:      appURL,
 		AdminEmails: admins,
 	})
-	started, err := svc.StartLogin(context.Background(), in)
-	if err != nil {
+	if _, err := svc.StartLogin(context.Background(), in); err != nil {
 		t.Fatalf("StartLogin: %v", err)
 	}
 	m, ok := outbox.Last()
 	if !ok {
 		t.Fatal("no email sent")
 	}
-	return m, started.Code
+	return m, codePattern.FindString(m.Text)
 }
 
 func TestLoginEmail(t *testing.T) {
 	m, code := sendLogin(t, "https://vpn.example.com/", account.LoginInput{Email: "rafa@exemplo.com", DeviceName: "PC de Rafa"})
-	link := strings.TrimSpace(linkPattern.FindString(m.Text))
-	if link == "" {
-		t.Fatalf("no link in the text part:\n%s", m.Text)
-	}
-
 	if want := "Código " + code + ": confirmar entrada no PC de Rafa"; m.Subject != want {
 		t.Errorf("subject = %q, want %q", m.Subject, want)
 	}
 	both := []string{
 		"Alguém está entrando no Shade no PC de Rafa. Foi você?",
-		link,
-		"O link vale por 10 minutos e uma vez só.",
+		"Código",
+		"O código vale por 10 minutos e uma vez só.",
+		"Não passe este código para ninguém",
 		"Não foi você?",
 		"ninguém entra na sua conta.",
 		"shade.bumaruf.dev",
@@ -71,7 +66,7 @@ func TestLoginEmail(t *testing.T) {
 			t.Errorf("the text part lacks %q", s)
 		}
 	}
-	if !strings.Contains(m.Text, "Código mostrado no app: "+code) {
+	if !strings.Contains(m.Text, "Código: "+code) {
 		t.Errorf("the text part lacks the code:\n%s", m.Text)
 	}
 
@@ -82,17 +77,11 @@ func TestLoginEmail(t *testing.T) {
 		"max-width:600px",
 		"Código " + code + ". Se não foi você, é só ignorar.&#847;&zwnj;&nbsp;", // the preview text, padded
 		`<img src="https://vpn.example.com/mail/shade-icon.png" width="28" height="28" alt="Shade"`,
-		"<v:roundrect", // the button in Outlook for Windows
-		`href="` + link + `"`,
+		">" + code + "</td>",
 		"alguém tentou entrar no Shade com rafa@exemplo.com.",
 	} {
 		if !strings.Contains(m.HTML, s) {
 			t.Errorf("the HTML part lacks %q", s)
-		}
-	}
-	for _, d := range code {
-		if !strings.Contains(m.HTML, ">"+string(d)+"</td>") {
-			t.Errorf("the HTML part lacks the box of digit %c", d)
 		}
 	}
 	for _, s := range []string{"<script", "<svg"} {
@@ -137,12 +126,12 @@ func TestLoginEmailEscapesWhatComesFromOutside(t *testing.T) {
 	login, _ := sendLogin(t, `https://vpn.example.com/a&b"`, account.LoginInput{Email: "rafa@exemplo.com", DeviceName: `<b>PC</b> "x"`})
 	signup, _ := sendLogin(t, "https://vpn.example.com", account.LoginInput{Email: "o'neil&co@exemplo.com"}, "o'neil&co@exemplo.com")
 	html := login.HTML + signup.HTML
-	for _, raw := range []string{"<b>PC</b>", `"x"`, "o'neil&co@", `a&b"/auth/`} {
+	for _, raw := range []string{"<b>PC</b>", `"x"`, "o'neil&co@", `a&b"/mail/`} {
 		if strings.Contains(html, raw) {
 			t.Errorf("the HTML part carries %q unescaped", raw)
 		}
 	}
-	for _, escaped := range []string{"&lt;b&gt;PC&lt;/b&gt; &#34;x&#34;", "o&#39;neil&amp;co@exemplo.com", "a&amp;b&#34;/auth/"} {
+	for _, escaped := range []string{"&lt;b&gt;PC&lt;/b&gt; &#34;x&#34;", "o&#39;neil&amp;co@exemplo.com", "a&amp;b&#34;/mail/"} {
 		if !strings.Contains(html, escaped) {
 			t.Errorf("the HTML part lacks %q", escaped)
 		}
@@ -168,10 +157,8 @@ func TestLoginEmailIconIsInThePanel(t *testing.T) {
 // go test ./internal/provisiond/account -run Golden -update rewrites testdata.
 func TestLoginEmailGolden(t *testing.T) {
 	cases := map[string]account.LoginInput{
-		"login":       {Email: "rafa@exemplo.com", DeviceName: "PC de Rafa"},
-		"signup":      {Email: "bia@exemplo.com", DeviceName: "bia-desktop", AccessKey: keyA, Nickname: "bia"},
-		"login-code":  {Email: "rafa@exemplo.com", DeviceName: "PC de Rafa", TypedCode: true},
-		"signup-code": {Email: "bia@exemplo.com", DeviceName: "bia-desktop", AccessKey: keyA, TypedCode: true},
+		"login":  {Email: "rafa@exemplo.com", DeviceName: "PC de Rafa"},
+		"signup": {Email: "bia@exemplo.com", DeviceName: "bia-desktop", AccessKey: keyA},
 	}
 	for name, in := range cases {
 		m, _ := sendLogin(t, "https://vpn.bumaruf.dev", in)

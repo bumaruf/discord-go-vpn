@@ -113,16 +113,6 @@ it('forgets the key once the email is corrected', async () => {
   expect(title()).toBe('Digite o código')
 })
 
-it('tries the access left by v1 again when asked again without a key', async () => {
-  startLogin.mockImplementationOnce(async (form) => ({ ...unknown(form), key_problem: 'o servidor não respondeu' }))
-  await open({}, { ...signedOut, saved_connection_token: true })
-  await ask()
-  expect(field('key')).not.toBeNull()
-  await click('Continuar')
-  expect(startLogin).toHaveBeenLastCalledWith({ server: signedOut.server, email, access_key: '' })
-  expect(title()).toBe('Digite o código')
-})
-
 it('says why a key was refused, keeping it', async () => {
   startLogin.mockImplementation(async (form) => {
     if (form.access_key) throw new Error('esta chave de acesso não vale')
@@ -134,14 +124,6 @@ it('says why a key was refused, keeping it', async () => {
   await click('Continuar')
   expect(page()).toContain('Esta chave de acesso não vale.')
   expect(field('key')!.value).toBe(key)
-})
-
-it('says why the access left by v1 didn’t stand for the key', async () => {
-  startLogin.mockImplementation(async (form) => ({ ...unknown(form), key_problem: 'o convite da versão antiga foi revogado' }))
-  await open({}, { ...signedOut, saved_connection_token: true })
-  expect(page()).toContain('o seu acesso antigo vale como chave')
-  await ask()
-  expect(page()).toContain('O convite da versão antiga foi revogado.')
 })
 
 it('takes another code after a wrong one, until the login is over', async () => {

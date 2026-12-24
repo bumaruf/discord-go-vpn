@@ -17,16 +17,15 @@ export function nicknameError(typed: string): string {
 }
 
 /** The line under the title of the sign-in screen. room is the code of a room link waiting for the account. */
-export function loginIntro({ keyAsked, v1, room }: { keyAsked: boolean; v1: boolean; room?: string }): string {
+export function loginIntro({ keyAsked, room }: { keyAsked: boolean; room?: string }): string {
   if (keyAsked) return 'Este e-mail ainda não tem conta. Cole a chave de acesso que te mandaram.'
-  if (v1) return 'Você já usava o Shade neste PC: digite o seu e-mail, e o seu acesso antigo vale como chave.'
   if (room) return `Digite o seu e-mail, e depois você entra na sala ${room}.`
   return 'Sem senha: mandamos um código para o seu e-mail.'
 }
 
-/** The access key, or the v1 token, in what was pasted; the Go side checks it. */
+/** The access key in what was pasted; the Go side checks it. */
 export function keyInText(text: string): string {
-  return text.match(/\bSHADE(-[A-Z0-9]{4}){3}\b|dgv1_[\w-]+/i)?.[0] ?? ''
+  return text.match(/\bSHADE(-[A-Z0-9]{4}){3}\b/i)?.[0] ?? ''
 }
 
 export const loginCodeLength = 6

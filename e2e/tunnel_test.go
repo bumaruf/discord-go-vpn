@@ -3,7 +3,6 @@
 package e2e
 
 import (
-	"os"
 	"strings"
 	"testing"
 
@@ -36,13 +35,9 @@ func TestDiscordReachesTheServerOnlyThroughTheTunnel(t *testing.T) {
 	assertOutside(t, s.discord.waitRuns(t, 2)[1])
 }
 
-// TestAV1TokenAloneLeasesNothing is a v1 token saved for the service, its
-// invite still valid, and nobody signed in: the start ends asking for the account, without
-// leasing or touching Discord, and the token stays for the app's notice.
-func TestAV1TokenAloneLeasesNothing(t *testing.T) {
-	inv := createInvite(t)
+// Nobody signed in: the start ends asking for the account, without leasing or touching Discord.
+func TestAStartWithoutAnAccountLeasesNothing(t *testing.T) {
 	s := startService(t)
-	saved := s.saveToken(t, inv.Token)
 
 	app := dialService(t)
 	app.send(t, control.Request{Op: control.OpConnect})
@@ -51,9 +46,6 @@ func TestAV1TokenAloneLeasesNothing(t *testing.T) {
 	})
 	if !strings.Contains(ended.Session.Error, "entre na sua conta para ligar o túnel do Discord") {
 		t.Errorf("the start failed with %q, want it to ask for the account", ended.Session.Error)
-	}
-	if _, err := os.Stat(saved); err != nil {
-		t.Errorf("the saved token is gone: %v", err)
 	}
 	if peers := serverPeers(t); len(peers) != 0 {
 		t.Fatalf("server peers = %q, want none", peers)

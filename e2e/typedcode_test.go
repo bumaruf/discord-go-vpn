@@ -7,8 +7,6 @@ import (
 	"regexp"
 	"sync"
 	"testing"
-
-	"github.com/bumaruf/discord-go-vpn/internal/connectiontoken"
 )
 
 type typedLogin struct {
@@ -20,7 +18,7 @@ type typedLogin struct {
 
 func loginTyped(t *testing.T, email, key string) (login typedLogin, status int) {
 	t.Helper()
-	status, _ = postPublic(t, "/v2/auth/login", map[string]any{"email": email, "device_name": "e2e", "access_key": key, "typed_code": true}, &login)
+	status, _ = postPublic(t, "/v2/auth/login", map[string]any{"email": email, "device_name": "e2e", "access_key": key}, &login)
 	return login, status
 }
 
@@ -120,57 +118,5 @@ func TestCodesAndSignupsSentAtOnceKeepTheirLimits(t *testing.T) {
 	}
 	if got := atOnce(len(people), func(i int) int { return enterCode(t, logins[i], codes[i]) }); got[http.StatusOK] != 1 {
 		t.Errorf("three people on an individual key at once = %v, want one in", got)
-	}
-}
-
-func TestAV1InviteSignsUpOnePerson(t *testing.T) {
-	inv := createInvite(t)
-	token, err := connectiontoken.Parse(inv.Token)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pass := func(email string) string {
-		var out struct {
-			AccessKey string `json:"access_key"`
-		}
-		askProvisiond(t, "", http.MethodPost, "/v2/auth/pass", map[string]string{"token": token.Invite, "email": email}, &out)
-		return out.AccessKey
-	}
-
-	const first, second = "primeira@e2e.test", "segunda@e2e.test"
-	login, status := loginTyped(t, first, pass(first))
-	if status != http.StatusOK {
-		t.Fatalf("signing up with the pass = %d", status)
-	}
-	if got := enterCode(t, login, emailedCode(t, first)); got != http.StatusOK {
-		t.Fatalf("the code = %d", got)
-	}
-	if _, status := loginTyped(t, second, pass(second)); status != http.StatusGone {
-		t.Errorf("a second person on an individual v1 invite = %d, want 410", status)
-	}
-}
-
-// What a v1.1 app and its login command do: they show 4 digits and wait for the email's button.
-func TestAV1ClientSignsInByTheButton(t *testing.T) {
-	const email = "antiga@e2e.test"
-	key := createAccessKey(t)
-	var login typedLogin
-	if status, body := postPublic(t, "/v2/auth/login", map[string]any{"email": email, "device_name": "e2e", "invite_code": key}, &login); status != http.StatusOK || len(login.Code) != 4 {
-		t.Fatalf("a v1 login = %d %s, want a 4-digit code", status, body)
-	}
-	if got := enterCode(t, login, login.Code); got != http.StatusGone {
-		t.Errorf("the shown code typed = %d, want 410", got)
-	}
-	poll := map[string]any{"request_id": login.RequestID, "poll_secret": login.PollSecret}
-	var answer struct {
-		Status string `json:"status"`
-		Token  string `json:"session_token"`
-	}
-	if postPublic(t, "/v2/auth/poll", poll, &answer); answer.Status != "pending" {
-		t.Errorf("before the button, the poll says %q", answer.Status)
-	}
-	confirmLogin(t, env.resend.waitEmail(t, email))
-	if postPublic(t, "/v2/auth/poll", poll, &answer); answer.Status != "approved" || answer.Token == "" {
-		t.Errorf("after the button, the poll says %+v", answer)
 	}
 }

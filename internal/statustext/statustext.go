@@ -23,14 +23,6 @@ func StateLabel(s supervisor.State) string {
 	return "desligado"
 }
 
-// TokenAskReason says why a new connection token is asked for.
-func TokenAskReason(ask supervisor.TokenAsk) string {
-	if ask == supervisor.TokenUnanswered {
-		return "O servidor deste token não respondeu às últimas tentativas."
-	}
-	return "O convite deste token foi revogado, ou o token não vale mais."
-}
-
 func Duration(d time.Duration) string {
 	d = d.Truncate(time.Second)
 	h, m, s := int(d.Hours()), int(d.Minutes())%60, int(d.Seconds())%60

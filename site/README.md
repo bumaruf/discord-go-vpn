@@ -12,13 +12,13 @@ cd site && npm ci && npm run dev
 A landing page é um Worker só de arquivos estáticos, na mesma conta Cloudflare
 do painel, configurado em [`site/wrangler.jsonc`](wrangler.jsonc). O que está
 em `site/public/` vai ao ar como está; os cabeçalhos de segurança e de cache
-ficam em [`_headers`](public/_headers). O workflow
-[`deploy-site.yml`](../.github/workflows/deploy-site.yml) publica:
+ficam em [`_headers`](public/_headers). Ela sai por dois workflows:
 
-- **Pull request** que muda `site/`: um Worker só dele, `shade-site-pr-<n>`, num
+- **Pull request** que muda `site/`
+  ([`preview.yml`](../.github/workflows/preview.yml)): um Worker só dele, `shade-site-pr-<n>`, num
   endereço `workers.dev` comentado no PR. Ele é público, não conhece o domínio
   nem o Worker de produção, e some quando o PR fecha.
-- **Produção:** o Worker `shade-site`, em **`shade.bumaruf.dev`**. Um merge na
+- **Produção** ([`deploy.yml`](../.github/workflows/deploy.yml)): o Worker `shade-site`, em **`shade.bumaruf.dev`**. Um merge na
   `main` não publica nada: o site sai por último no bloco, em *Actions → Deploy →
   Run workflow* ([`docs/process.md`](../docs/process.md)).
 

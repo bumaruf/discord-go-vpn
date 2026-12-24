@@ -1,6 +1,4 @@
-// Package apiclient talks to provisiond's /v2 routes: account login, rooms and
-// the room connection. Unlike the v1 lease, the server has a domain with a
-// publicly trusted certificate, so nothing is pinned.
+// Package apiclient talks to provisiond's /v2 routes: account login, rooms and the room connection.
 package apiclient
 
 import (
@@ -55,7 +53,7 @@ type Client struct {
 	HTTP *http.Client
 }
 
-// BaseURL turns what a person typed, or a govpn:// link carried, into the server's URL.
+// BaseURL turns what a person typed, or a link carried, into the server's URL.
 func BaseURL(server string) (string, error) {
 	server = strings.TrimSpace(server)
 	if server == "" {

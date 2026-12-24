@@ -11,13 +11,11 @@ func TestOwnerOfAPackageInstall(t *testing.T) {
 	cases := []struct {
 		name  string
 		unit  string
-		govpn bool // over a v1 install, govpn.service for bia
 		hints OwnerHints
 		want  string
 	}{
 		{name: "an upgrade keeps the installed owner", unit: "[Service]\nExecStart=/opt/shade/shade service -user bia\n",
 			hints: OwnerHints{SudoUser: "admin", LoggedIn: []string{"admin"}}, want: "bia"},
-		{name: "a package over an old install keeps its owner", govpn: true, hints: OwnerHints{SudoUser: "admin"}, want: "bia"},
 		{name: "who ran sudo", hints: OwnerHints{SudoUser: "bia", PkexecUser: "caio", LoggedIn: []string{"caio"}}, want: "bia"},
 		{name: "sudo from root says nothing", hints: OwnerHints{SudoUser: "root", PkexecUser: "caio"}, want: "caio"},
 		{name: "who ran pkexec", hints: OwnerHints{PkexecUser: "caio", LoggedIn: []string{"bia"}}, want: "caio"},
@@ -28,9 +26,6 @@ func TestOwnerOfAPackageInstall(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			w := newWorld(t)
-			if c.govpn {
-				w.govpnInstall(false)
-			}
 			if c.unit != "" {
 				w.write("/etc/systemd/system/shade.service", c.unit, 0o644)
 			}

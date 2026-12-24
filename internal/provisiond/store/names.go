@@ -1,11 +1,5 @@
 package store
 
-import (
-	"time"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
-)
-
 // The Mongo names, shared with the panel (panel/lib/mongo-names.ts).
 
 const (
@@ -27,10 +21,8 @@ const (
 )
 
 const (
-	fieldTokenHash      = "tokenHash"
 	fieldStatus         = "status"
 	fieldRevokedAt      = "revokedAt"
-	fieldInviteID       = "inviteId"
 	fieldDeviceID       = "deviceId"
 	fieldName           = "name"
 	fieldOSUser         = "osUser"
@@ -58,9 +50,7 @@ const (
 	fieldDay            = "day"
 	fieldOnlineSeconds  = "onlineSeconds"
 	fieldKind           = "kind"
-	fieldPrefix         = "prefix"
 	fieldCreatedBy      = "createdBy"
-	fieldMaxLeases      = "maxLeases"
 	fieldActorID        = "actorId"
 	fieldAction         = "action"
 	fieldTarget         = "target"
@@ -72,7 +62,6 @@ const (
 	fieldExpiresAt      = "expiresAt"
 	fieldMaxSignups     = "maxSignups"
 	fieldSignupCount    = "signupCount"
-	fieldLinkHash       = "linkHash"
 	fieldAttempts       = "attempts"
 	fieldState          = "state"
 	fieldAccountID      = "accountId"
@@ -94,7 +83,6 @@ const (
 	InviteActive  = "active"
 	InviteRevoked = "revoked"
 
-	// InviteIndividual is also the kind of invites stored before kinds existed.
 	InviteIndividual = "individual"
 	InviteGlobal     = "global"
 
@@ -113,12 +101,9 @@ const (
 
 // AuditActions are the actions the audit log stores; the panel sends one with each entry.
 var AuditActions = []string{
-	"create_invite",
 	"revoke_invite",
 	"reactivate_invite",
 	"delete_invite",
-	"set_invite_max_leases",
-	"disconnect",
 	"create_access_key",
 	"suspend_account",
 	"reactivate_account",
@@ -127,14 +112,4 @@ var AuditActions = []string{
 	"save_settings",
 	"block_device",
 	"unblock_device",
-}
-
-// InviteRecord is the part of an invite document the authenticator reads. Its bson tags
-// are field names too.
-type InviteRecord struct {
-	ID        bson.ObjectID `bson:"_id"`
-	Status    string        `bson:"status"`
-	ExpiresAt *time.Time    `bson:"expiresAt"`
-	// MaxLeases is missing on invites without a cap, and on those created before caps existed.
-	MaxLeases *int `bson:"maxLeases"`
 }
