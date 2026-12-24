@@ -4,7 +4,13 @@ import { useRef, useState, useTransition } from 'react'
 import { Button } from '@/components/ui/button'
 import { Notice } from '@/components/ui/notice'
 import { Segmented, type SegmentedOption } from '@/components/ui/segmented'
-import { SETTINGS_LIMITS, type ServerSettings } from '@/lib/settings-limits'
+import {
+  NUMBER_LABEL,
+  ROOM_CREATION_LABEL,
+  SETTINGS_LIMITS,
+  type NumberSetting,
+  type ServerSettings,
+} from '@/lib/settings-limits'
 import { toastResult } from '@/lib/toast-result'
 import { saveSettings } from './actions'
 import { NumberStepper } from './number-stepper'
@@ -12,10 +18,7 @@ import { SettingList, SettingRow } from './setting-row'
 import {
   draftErrors,
   draftOf,
-  NUMBER_LABEL,
-  ROOM_CREATION_LABEL,
   settingsChanges,
-  type NumberSetting,
   type SettingsChange,
   type SettingsDraft,
 } from './settings-draft'

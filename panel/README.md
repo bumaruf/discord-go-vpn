@@ -249,7 +249,7 @@ app/
     rooms/                todas as salas, com membros, e apagar
     audit/                o que foi feito no painel
     peers/                o endereço antigo da lista de dispositivos; redireciona para Contas
-    settings/             limites do servidor (quem cria salas, salas por conta, pessoas por sala, PCs por conta)
+    settings/             limites do servidor (quem cria salas, salas por conta, pessoas por sala, dispositivos por conta)
   api/auth/               rotas do Auth.js
   api/ticket/             emite o tíquete curto do stream
 components/

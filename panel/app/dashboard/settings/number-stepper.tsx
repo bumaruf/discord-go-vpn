@@ -67,7 +67,7 @@ function StepButton(props: ComponentProps<'button'>) {
   return (
     <button
       type="button"
-      className="flex h-[38px] w-10 items-center justify-center outline-none hover:bg-[#141414] focus-visible:bg-border disabled:opacity-50 aria-disabled:opacity-40 max-sm:size-11"
+      className="flex h-[38px] w-10 items-center justify-center outline-none hover:bg-raised focus-visible:bg-border disabled:opacity-50 aria-disabled:opacity-40 max-sm:size-11"
       {...props}
     />
   )

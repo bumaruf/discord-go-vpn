@@ -36,9 +36,9 @@ const online = view('Lia', { connected: true, lastSeenAt: '2026-12-24T14:59:50Z'
 const inRooms = view('Bia', { connected: true, lastSeenAt: undefined })
 const blocked = view('Gabi', { problem: 'some-blocked', lastSeenAt: '2026-12-24T11:00:00Z' })
 const recent = view('Érico', { lastSeenAt: '2026-12-09T15:00:00Z' })
-const stopped = view('Tom', { lastSeenAt: '2026-12-09T14:59:59Z' })
+const inactive = view('Tom', { lastSeenAt: '2026-12-09T14:59:59Z' })
 const never = view('Marcos', { lastSeenAt: undefined })
-const accounts = [never, stopped, online, recent, blocked, inRooms]
+const accounts = [never, inactive, online, recent, blocked, inRooms]
 
 const names = (list: AccountView[]) => list.map((account) => account.name)
 
@@ -47,14 +47,18 @@ describe('filterAccounts', () => {
     ['all', ['Marcos', 'Tom', 'Lia', 'Érico', 'Gabi', 'Bia']],
     ['connected', ['Lia', 'Bia']],
     ['problem', ['Gabi']],
-    // Over 15 days without a device seen, or never, and not in the rooms now either.
-    ['stopped', ['Marcos', 'Tom']],
+    ['inactive', ['Marcos', 'Tom']],
   ] as const)('keeps the accounts that are %s', (filter, kept) => {
     expect(names(filterAccounts(accounts, filter, now))).toEqual(kept)
   })
 
+  it('gives a new account 15 days before calling it inactive', () => {
+    const created = view('Novo', { lastSeenAt: undefined, createdAt: new Date('2026-12-20') })
+    expect(filterAccounts([created], 'inactive', now)).toEqual([])
+  })
+
   it('counts what each filter keeps', () => {
-    expect(countAccounts(accounts, now)).toEqual({ all: 6, connected: 2, problem: 1, stopped: 2 })
+    expect(countAccounts(accounts, now)).toEqual({ all: 6, connected: 2, problem: 1, inactive: 2 })
   })
 })
 

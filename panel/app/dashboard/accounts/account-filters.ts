@@ -1,6 +1,6 @@
 import type { AccountView } from '@/lib/account-view'
 
-export const ACCOUNT_FILTERS = ['all', 'connected', 'problem', 'stopped'] as const
+export const ACCOUNT_FILTERS = ['all', 'connected', 'problem', 'inactive'] as const
 export type AccountFilter = (typeof ACCOUNT_FILTERS)[number]
 
 export const ACCOUNT_ORDERS = ['activity', 'usage', 'name'] as const
@@ -9,7 +9,7 @@ export type AccountOrder = (typeof ACCOUNT_ORDERS)[number]
 export const FILTER_PARAM = 'filter'
 export const ORDER_PARAM = 'order'
 
-const STOPPED_AFTER_MS = 15 * 86_400_000
+const INACTIVE_AFTER_MS = 15 * 86_400_000
 
 export function parseAccountFilter(value: string | null): AccountFilter {
   return ACCOUNT_FILTERS.find((filter) => filter === value) ?? ACCOUNT_FILTERS[0]
@@ -31,9 +31,10 @@ export function withListParam(
   return next
 }
 
-function isStopped({ connected, lastSeenAt }: AccountView, now: Date): boolean {
+function isInactive({ connected, lastSeenAt, createdAt }: AccountView, now: Date): boolean {
   if (connected) return false
-  return !lastSeenAt || now.getTime() - Date.parse(lastSeenAt) > STOPPED_AFTER_MS
+  const since = lastSeenAt ? Date.parse(lastSeenAt) : createdAt.getTime()
+  return now.getTime() - since > INACTIVE_AFTER_MS
 }
 
 export function filterAccounts(
@@ -45,7 +46,7 @@ export function filterAccounts(
     all: () => true,
     connected: (account) => account.connected,
     problem: (account) => account.problem !== null,
-    stopped: (account) => isStopped(account, now),
+    inactive: (account) => isInactive(account, now),
   }
   return accounts.filter(keeps[filter])
 }
@@ -59,7 +60,7 @@ export function countAccounts(
     all: accounts.length,
     connected: count('connected'),
     problem: count('problem'),
-    stopped: count('stopped'),
+    inactive: count('inactive'),
   }
 }
 

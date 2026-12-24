@@ -2,9 +2,10 @@ import { accountName } from './account-name'
 import type { Account } from './accounts'
 import type { AuditAction, AuditEntry } from './audit'
 import { formatDay } from './dates'
+import { UNNAMED_DEVICE } from './device-name'
 import type { Device } from './devices'
 import type { Invite } from './invites'
-import type { ServerSettings } from './settings-limits'
+import { NUMBER_LABEL, ROOM_CREATION_LABEL, type ServerSettings } from './settings-limits'
 
 /** Names for the ids an audit entry stores, by id. */
 export interface AuditNames {
@@ -35,7 +36,7 @@ export function auditNames(
     devices: Object.fromEntries(
       devices.map(({ id, accountId, name }) => {
         const owner = byAccount[accountId]
-        return [id, `${name || 'sem nome'}${owner ? `, de ${owner}` : ''}`]
+        return [id, `${name || UNNAMED_DEVICE}${owner ? `, de ${owner}` : ''}`]
       }),
     ),
     invites: Object.fromEntries(invites.map(({ id, label }) => [id, label])),
@@ -123,16 +124,17 @@ function newKey(detail: string): string | null {
   return `${size}, ${validity}`
 }
 
-const ROOM_CREATION: Record<ServerSettings['room_creation'], string> = {
-  everyone: 'qualquer conta',
-  admins: 'só administradores',
-}
-
 const SETTINGS: { label: string; value: (settings: ServerSettings) => string }[] = [
-  { label: 'quem cria salas', value: (s) => ROOM_CREATION[s.room_creation] },
-  { label: 'salas por conta', value: (s) => String(s.rooms_per_account) },
-  { label: 'pessoas por sala', value: (s) => String(s.default_max_members) },
-  { label: 'dispositivos por conta', value: (s) => String(s.account_max_leases) },
+  { label: 'quem cria salas', value: (s) => ROOM_CREATION_LABEL[s.room_creation].toLowerCase() },
+  { label: NUMBER_LABEL.roomsPerAccount.toLowerCase(), value: (s) => String(s.rooms_per_account) },
+  {
+    label: NUMBER_LABEL.defaultMaxMembers.toLowerCase(),
+    value: (s) => String(s.default_max_members),
+  },
+  {
+    label: NUMBER_LABEL.accountMaxLeases.toLowerCase(),
+    value: (s) => String(s.account_max_leases),
+  },
 ]
 
 function settingsChange(detail: string, before = ''): Pick<AuditText, 'target' | 'result'> {
@@ -168,7 +170,9 @@ function parseSettings(detail: string): ServerSettings | null {
       settings?.default_max_members,
       settings?.account_max_leases,
     ]
-    return settings && settings.room_creation in ROOM_CREATION && numbers.every(Number.isInteger)
+    return settings &&
+      settings.room_creation in ROOM_CREATION_LABEL &&
+      numbers.every(Number.isInteger)
       ? settings
       : null
   } catch {

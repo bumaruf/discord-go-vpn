@@ -18,7 +18,7 @@ export function Avatar({
     <span
       aria-hidden
       className={cn(
-        'relative inline-flex shrink-0 items-center justify-center rounded-full border border-input bg-[#161616] font-semibold',
+        'relative inline-flex shrink-0 items-center justify-center rounded-full border border-input bg-hairline font-semibold',
         self && 'border-foreground bg-foreground text-background',
         size === 'lg' ? 'size-[52px] text-xl' : 'size-7 text-xs',
       )}

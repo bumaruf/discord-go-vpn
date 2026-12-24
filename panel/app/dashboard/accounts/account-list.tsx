@@ -27,7 +27,7 @@ import {
   type AccountView,
 } from '@/lib/account-view'
 import { cn } from '@/lib/utils'
-import { accountHref, ROUTES } from '../routes'
+import { NEW_KEY_HREF, accountHref, ROUTES } from '../routes'
 import {
   ACCOUNT_FILTERS,
   ACCOUNT_ORDERS,
@@ -49,7 +49,7 @@ const FILTER_LABELS: Record<AccountFilter, string> = {
   all: 'Todas',
   connected: 'Conectadas',
   problem: 'Com problema',
-  stopped: 'Paradas há 15 dias',
+  inactive: 'Paradas há 15 dias',
 }
 
 const ORDER_LABELS: Record<AccountOrder, string> = {
@@ -62,7 +62,7 @@ const NOTHING_FILTERED: Record<AccountFilter, string> = {
   all: '',
   connected: 'Nenhuma conta conectada agora.',
   problem: 'Nenhuma conta com problema.',
-  stopped: 'Nenhuma conta parada há mais de 15 dias.',
+  inactive: 'Nenhuma conta parada há mais de 15 dias.',
 }
 
 export function AccountList({
@@ -100,7 +100,7 @@ export function AccountList({
         description={`${counts.all} ${counts.all === 1 ? 'conta' : 'contas'}, ${counts.connected} ${counts.connected === 1 ? 'conectada' : 'conectadas'} agora`}
         actions={
           <Button asChild>
-            <Link href={`${ROUTES.invites.href}?new=1`}>
+            <Link href={NEW_KEY_HREF}>
               <Plus aria-hidden />
               Nova chave de acesso
             </Link>

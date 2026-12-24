@@ -1,5 +1,6 @@
 'use client'
 
+import { UNNAMED_DEVICE } from '@/lib/device-name'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { useMemo, useRef, useState } from 'react'
 import { useLiveState } from '@/components/live-provider'
@@ -21,7 +22,7 @@ import { DeviceDetail } from '../device/device-detail'
 import { roomName } from '../room-name'
 import { UsageChart } from '../usage-chart'
 import { lastDays, sumUsage } from '../usage-sums'
-import { useAction } from '../use-action'
+import { useAction } from '@/hooks/use-action'
 import { AccountFacts } from './account-facts'
 import { AccountHistory } from './account-history'
 import { connectionProblem, statusLine, type ConnectionProblem } from './connection-problem'
@@ -176,7 +177,7 @@ function ProblemNotice({ problem, accountId }: { problem: ConnectionProblem; acc
                 disabled={pending}
                 onClick={() => run(() => unblockDevice(device.id))}
               >
-                <span className="truncate">Desbloquear {device.name || 'sem nome'}</span>
+                <span className="truncate">Desbloquear {device.name || UNNAMED_DEVICE}</span>
               </Button>
             ))}
           </div>

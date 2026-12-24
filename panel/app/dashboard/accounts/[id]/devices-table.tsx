@@ -18,7 +18,7 @@ import { formatMoment, formatSeen } from '@/lib/dates'
 import { unblockDevice } from '../device/actions'
 import { formatUsage } from '../format-usage'
 import { lastDays } from '../usage-sums'
-import { useAction } from '../use-action'
+import { useAction } from '@/hooks/use-action'
 
 export function DevicesTable({
   devices,

@@ -10,7 +10,7 @@ const buttonVariants = cva(
       variant: {
         default: 'bg-primary text-primary-foreground hover:bg-primary/80',
         outline:
-          'border-input bg-background hover:border-[#363636] hover:bg-[#141414] aria-expanded:bg-[#141414]',
+          'border-input bg-background hover:border-input-hover hover:bg-raised aria-expanded:bg-raised',
         secondary:
           'bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground',
         ghost:
@@ -20,7 +20,7 @@ const buttonVariants = cva(
           'border-danger-line bg-transparent text-danger hover:bg-destructive/12 focus-visible:border-destructive/40 focus-visible:ring-destructive/20',
         /** Does the irreversible thing. */
         danger:
-          'bg-destructive text-[#1a0203] hover:bg-[#ff7a7e] focus-visible:ring-destructive/40',
+          'bg-destructive text-primary-foreground hover:bg-destructive/85 focus-visible:ring-destructive/40',
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {

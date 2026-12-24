@@ -5,8 +5,8 @@ import type { AccountView } from '@/lib/account-view'
 import { keyHref } from '../../routes'
 import { setAccountRole } from '../actions'
 import { formatDay } from '@/lib/dates'
-import { Fact } from '../fact'
-import { useAction } from '../use-action'
+import { Fact } from '@/components/ui/fact'
+import { useAction } from '@/hooks/use-action'
 import type { AccountKey } from './history'
 
 export function AccountFacts({

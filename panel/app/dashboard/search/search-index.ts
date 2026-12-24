@@ -1,5 +1,6 @@
 import type { StatusTone } from '@/components/ui/status-dot'
 import { accountName } from '@/lib/account-name'
+import { accountState } from '@/lib/account-view'
 import { deviceName } from '@/lib/device-name'
 import { formatSince, maskIp } from '@/lib/format'
 import type { LivePeer } from '@/lib/live-snapshot'
@@ -123,25 +124,23 @@ function group(title: string, found: SearchResult[], term: string): SearchGroup 
 
 function accountResult(account: Account, devices: Device[], peers: LivePeer[]): SearchResult {
   const own = devices.filter((device) => device.accountId === account.id)
-  const blocked = own.filter((device) => device.blockedAt).length
-  const connected =
-    account.roomsOnline || peers.some((peer) => peer.account_id === account.id && peer.online)
-
-  let state = connected ? 'conectada' : ''
-  if (blocked > 0) state = blocked === 1 ? 'dispositivo bloqueado' : `${blocked} bloqueados`
-  if (account.suspended) state = 'suspensa'
-
-  let tone: StatusTone = connected ? 'online' : 'offline'
-  if (account.suspended || (!connected && blocked > 0 && blocked === own.length)) tone = 'blocked'
+  const onTunnel = peers.some((peer) => peer.account_id === account.id && peer.online)
+  const state = accountState(account, own, onTunnel)
 
   return {
     id: `account-${account.id}`,
     kind: 'account',
     href: accountHref(account.id),
     title: accountName(account),
-    detail: joined(account.nickname ? account.email : 'Sem apelido', state),
-    tone,
+    detail: joined(account.nickname ? account.email : 'Ainda sem apelido', stateText(state)),
+    tone: state.tone,
   }
+}
+
+function stateText({ connected, problem }: ReturnType<typeof accountState>): string {
+  if (problem === 'suspended') return 'suspensa'
+  if (connected) return 'conectada'
+  return problem === 'all-blocked' ? 'não consegue conectar' : ''
 }
 
 function addresses(device: Device, live: LivePeer[]): string[] {

@@ -15,7 +15,7 @@ import { formatSince } from '@/lib/format'
 import type { OverviewResponse } from '@/lib/overview'
 import type { AccountUsage, UsageFromDatabase } from '@/lib/usage'
 import type { UsagePeriod } from '@/lib/usage-period'
-import { ROUTES } from '../routes'
+import { NEW_KEY_HREF, ROUTES } from '../routes'
 import { Capacity } from './capacity'
 import { ConnectedAccounts, ConnectedDevices } from './connected'
 import { LastMinute } from './last-minute'
@@ -171,7 +171,7 @@ function NewAccessKey({ disabled }: { disabled: boolean }) {
   if (disabled) return <Button disabled>{content}</Button>
   return (
     <Button asChild>
-      <Link href={`${ROUTES.invites.href}?new=1`}>{content}</Link>
+      <Link href={NEW_KEY_HREF}>{content}</Link>
     </Button>
   )
 }

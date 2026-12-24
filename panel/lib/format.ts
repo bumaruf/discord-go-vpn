@@ -82,3 +82,11 @@ export function maskIp(ip: string): string {
   const v6 = ip.split(':')
   return v6.length >= 2 ? `${v6[0]}:${v6[1]}:…` : ip
 }
+
+export const GB = 1024 ** 3
+
+/** "104 GB" */
+export function volumeText(bytes: number): string {
+  const { value, unit } = formatVolume(bytes)
+  return `${value} ${unit}`
+}

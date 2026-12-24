@@ -206,7 +206,7 @@ function Result({ ok, text }: { ok: boolean; text: AuditText['result'] }) {
   if (ok) return text ?? <span className="text-faint">—</span>
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <Badge variant="destructive">Não aplicou</Badge>
+      <Badge variant="destructive">Não deu certo</Badge>
       {text ? <span className="text-muted-foreground">{text}</span> : null}
     </span>
   )

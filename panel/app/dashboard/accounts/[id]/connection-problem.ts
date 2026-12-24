@@ -1,3 +1,4 @@
+import { UNNAMED_DEVICE } from '@/lib/device-name'
 import type { AuditAction } from '@/lib/audit'
 import { accountSummary, type AccountView } from '@/lib/account-view'
 import type { ListedDevice } from '@/lib/listed-devices'
@@ -34,7 +35,7 @@ export function connectionProblem(
   }
 
   const blocked = account.devices.filter((device) => device.blockedAt)
-  const names = joinNames(blocked.map((device) => device.name || 'sem nome'))
+  const names = joinNames(blocked.map((device) => device.name || UNNAMED_DEVICE))
   const cutOff = account.problem === 'all-blocked' && !account.connected
   const verb = blocked.length === 1 ? 'não consegue conectar' : 'não conseguem conectar'
   return {

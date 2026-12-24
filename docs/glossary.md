@@ -37,7 +37,7 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | sem nome | unnamed | Dispositivo cujo cliente não enviou rótulo. |
 | inativo | inactive | Dispositivo sem lease que não conecta há mais de 15 dias. No painel, o filtro "Paradas há 15 dias" de *Contas* mostra as contas nessa situação. Nada é apagado. |
 | bloquear, desbloquear | block, unblock | Derrubar os leases e a conexão de sala de um dispositivo e recusar os próximos (`423`) até o admin desfazer. Campo `blockedAt` no dispositivo. A conta e os outros dispositivos dela não mudam. |
-| período | period | O intervalo de consumo escolhido no painel: hoje, 7 dias, 30 dias ou desde o início. Vai na URL como `?period=`. |
+| período | period | O intervalo de consumo escolhido no painel: hoje, 7 dias, 30 dias ou tudo. Vai na URL como `?period=`. |
 | túnel | tunnel | O túnel WireGuard por onde passa o Discord, levantado pelo transporte do cliente. |
 | perfil | profile | Configuração WireGuard que o cliente usa: a que vem de um lease ou, no app Android, um `.conf`. |
 | app | desktop app | O Shade de PC, um programa só: o `shade` no Linux e o `shade.exe` no Windows. Aberto, mostra a janela (túnel do Discord, salas, arquivos e conta) e só fala com o serviço, que o mesmo arquivo roda. Fica na bandeja ao fechar a janela. |

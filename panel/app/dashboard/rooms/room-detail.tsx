@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
+import { Fact } from '@/components/ui/fact'
 import { Section } from '@/components/ui/section'
 import { StatusDot } from '@/components/ui/status-dot'
 import {
@@ -39,8 +40,12 @@ export function RoomDetail({ room, adminId }: { room: Room; adminId: string }) {
 
       <Card className="px-4">
         <dl className="grid grid-cols-2 gap-4">
-          <Fact term="Código">{showCode(room.code)}</Fact>
-          <Fact term="Rede">{room.subnet}</Fact>
+          <Fact mono label="Código">
+            {showCode(room.code)}
+          </Fact>
+          <Fact mono label="Rede">
+            {room.subnet}
+          </Fact>
         </dl>
       </Card>
 
@@ -64,15 +69,6 @@ export function RoomDetail({ room, adminId }: { room: Room; adminId: string }) {
           </TableBody>
         </Table>
       </Section>
-    </div>
-  )
-}
-
-function Fact({ term, children }: { term: string; children: string }) {
-  return (
-    <div className="min-w-0">
-      <dt className="mb-0.5 text-xs text-muted-foreground">{term}</dt>
-      <dd className="font-mono text-[13px] wrap-anywhere">{children}</dd>
     </div>
   )
 }

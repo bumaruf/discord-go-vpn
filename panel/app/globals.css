@@ -27,6 +27,9 @@
   --danger: #ff8a8e;
   --faint: #8f8f8f;
   --hairline: #161616;
+  --raised: #141414;
+  --input-hover: #363636;
+  --idle: #3a3a3a;
   --border: #1f1f1f;
   --input: #262626;
   --ring: #52a8ff;
@@ -75,6 +78,9 @@
   --color-danger: var(--danger);
   --color-faint: var(--faint);
   --color-hairline: var(--hairline);
+  --color-raised: var(--raised);
+  --color-input-hover: var(--input-hover);
+  --color-idle: var(--idle);
   --color-success-line: var(--success-line);
   --color-warning-line: var(--warning-line);
   --color-danger-line: var(--danger-line);

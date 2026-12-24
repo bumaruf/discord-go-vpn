@@ -1,7 +1,7 @@
 import type { StatusTone } from '@/components/ui/status-dot'
 import type { AuditLogEntry } from '@/lib/audit'
 import type { AuditText } from '@/lib/audit-text'
-import { formatVolume } from '@/lib/format'
+import { volumeText } from '@/lib/format'
 import type { AccountUsage } from '@/lib/usage'
 
 interface Capacity {
@@ -109,7 +109,7 @@ export function overviewNotices(state: ServerState): OverviewNotice[] {
     notices.push({
       kind: 'quota',
       tone: 'warning',
-      title: `${volume(state.monthTraffic.used)} de ${volume(state.monthTraffic.limit)} da cota do mês`,
+      title: `${volumeText(state.monthTraffic.used)} de ${volumeText(state.monthTraffic.limit)} da cota do mês`,
       text: 'O Shade não corta ninguém ao passar da cota. A contagem recomeça no dia 1º.',
     })
   }
@@ -126,11 +126,6 @@ function serverNotice(lastSnapshotAt: string | null): OverviewNotice {
       ? `${consequence} Abaixo está o último retrato, das ${lastSnapshotAt}.`
       : consequence,
   }
-}
-
-export function volume(bytes: number): string {
-  const { value, unit } = formatVolume(bytes)
-  return `${value} ${unit}`
 }
 
 export interface RankingRow {

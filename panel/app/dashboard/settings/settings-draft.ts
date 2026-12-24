@@ -1,21 +1,14 @@
-import { SETTINGS_LIMITS, type ServerSettings } from '@/lib/settings-limits'
-
-export type NumberSetting = keyof typeof SETTINGS_LIMITS
+import {
+  NUMBER_LABEL,
+  ROOM_CREATION_LABEL,
+  SETTINGS_LIMITS,
+  type NumberSetting,
+  type ServerSettings,
+} from '@/lib/settings-limits'
 
 /** The page's fields; the numbers stay as typed, which may not be a number yet. */
 export type SettingsDraft = Record<NumberSetting, string> &
   Record<'roomCreation', ServerSettings['room_creation']>
-
-export const ROOM_CREATION_LABEL: Record<ServerSettings['room_creation'], string> = {
-  everyone: 'Qualquer conta',
-  admins: 'Só administradores',
-}
-
-export const NUMBER_LABEL: Record<NumberSetting, string> = {
-  roomsPerAccount: 'Salas por conta',
-  defaultMaxMembers: 'Pessoas por sala',
-  accountMaxLeases: 'Dispositivos por conta',
-}
 
 export interface SettingsChange {
   title: string

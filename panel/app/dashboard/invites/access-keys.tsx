@@ -7,13 +7,11 @@ import { Card } from '@/components/ui/card'
 import { PageHeader } from '@/components/ui/page-header'
 import { Section } from '@/components/ui/section'
 import type { AccountDirectory } from '@/lib/account-view'
-import { KEY_PARAM, ROUTES } from '../routes'
+import { KEY_PARAM, NEW_KEY_HREF, NEW_KEY_PARAM, ROUTES } from '../routes'
 import { AccessKeyDrawer } from './access-key-drawer'
 import { AccessKeyTable } from './access-key-table'
 import type { AccessKeyRow } from './access-key-view'
 import { NewAccessKeyDialog } from './new-access-key-dialog'
-
-const NEW_PARAM = 'new'
 
 export function AccessKeys({
   keys,
@@ -32,9 +30,7 @@ export function AccessKeys({
   }
 
   const newKeyButton = (
-    <Button
-      onClick={() => window.history.pushState(null, '', `${ROUTES.invites.href}?${NEW_PARAM}=1`)}
-    >
+    <Button onClick={() => window.history.pushState(null, '', NEW_KEY_HREF)}>
       <Plus aria-hidden />
       Nova chave de acesso
     </Button>
@@ -72,7 +68,7 @@ export function AccessKeys({
         </Section>
       ) : null}
 
-      {params.has(NEW_PARAM) ? <NewAccessKeyDialog onClose={close} /> : null}
+      {params.has(NEW_KEY_PARAM) ? <NewAccessKeyDialog onClose={close} /> : null}
       {opened ? (
         <AccessKeyDrawer key={opened.id} accessKey={opened} directory={directory} onClose={close} />
       ) : null}

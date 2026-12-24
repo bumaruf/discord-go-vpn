@@ -2,6 +2,7 @@
 
 import { Bar, BarChart, CartesianGrid, Rectangle, XAxis, YAxis, type BarShapeProps } from 'recharts'
 import { ChartContainer, ChartTooltip } from '@/components/ui/chart'
+import { dayMonth } from '@/lib/dates'
 import type { UsageSummary } from '@/lib/usage'
 import { usagePeriodPhrase, type UsagePeriod } from '@/lib/usage-period'
 import { formatVolume } from '@/lib/format'
@@ -16,16 +17,15 @@ interface DayUsage {
   upload: number
 }
 
-const shortDate = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit' })
 const longDate = new Intl.DateTimeFormat('pt-BR', {
   weekday: 'short',
   day: 'numeric',
   month: 'long',
 })
 
-// A bare date parses as UTC midnight, which Brazilian time zones show as the day before.
+// A bare date parses as midnight in UTC, which Brazilian time zones show as the day before.
 function parseDay(day: string): Date {
-  return new Date(`${day}T12:00:00`)
+  return new Date(`${day}T12:00:00Z`)
 }
 
 /** A week fits whole; longer periods get a few days, evenly apart. */
@@ -71,7 +71,7 @@ export function DailyBars({
               dayLabels(data.length),
             )}
             interval={0}
-            tickFormatter={(day: string) => shortDate.format(parseDay(day))}
+            tickFormatter={(day: string) => dayMonth.format(parseDay(day))}
           />
           <YAxis {...yAxis(axis)} />
           <ChartTooltip
@@ -111,7 +111,7 @@ export function DailyBars({
 
 function chartName({ days }: UsageSummary): string {
   const [first, last] = [days[0], days[days.length - 1]].map((d) =>
-    shortDate.format(parseDay(d.day)),
+    dayMonth.format(parseDay(d.day)),
   )
   return days.length === 1 ? `Consumo de ${first}` : `Consumo por dia, de ${first} a ${last}`
 }

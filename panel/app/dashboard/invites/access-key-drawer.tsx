@@ -2,14 +2,15 @@
 
 import { Ban, RotateCcw, Trash2, XIcon } from 'lucide-react'
 import Link from 'next/link'
-import { useState, useTransition } from 'react'
+import { useState } from 'react'
 import { useLiveState } from '@/components/live-provider'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
+import { Fact } from '@/components/ui/fact'
+import { useAction } from '@/hooks/use-action'
 import { InlineConfirm } from '@/components/ui/inline-confirm'
 import { Sheet, SheetClose, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { accountSummary, accountViews, type AccountDirectory } from '@/lib/account-view'
-import { toastResult } from '@/lib/toast-result'
 import { accountHref } from '../routes'
 import { accessKeyDeletionText } from './access-key-texts'
 import { ACCESS_KEY_STATE_LABEL, peopleText, type AccessKeyRow } from './access-key-view'
@@ -26,23 +27,17 @@ export function AccessKeyDrawer({
   directory: AccountDirectory | null
   onClose: () => void
 }) {
-  const [pending, startTransition] = useTransition()
+  const { pending, run } = useAction()
   const [deletion, setDeletion] = useState<'idle' | 'asking' | 'canceled'>('idle')
   const revoked = accessKey.state === 'revoked'
   const { title, description } = accessKeyDeletionText(accessKey)
 
   function toggle() {
-    startTransition(async () => {
-      toastResult(await (revoked ? reactivateInvite(accessKey.id) : revokeInvite(accessKey.id)))
-    })
+    run(() => (revoked ? reactivateInvite(accessKey.id) : revokeInvite(accessKey.id)))
   }
 
   function remove() {
-    startTransition(async () => {
-      const result = await deleteInvite(accessKey.id, accessKey.label)
-      toastResult(result)
-      if (result.ok) onClose()
-    })
+    run(() => deleteInvite(accessKey.id, accessKey.label), onClose)
   }
 
   return (
@@ -71,10 +66,10 @@ export function AccessKeyDrawer({
           </div>
 
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3.5">
-            <Fact term="Pessoas">{peopleText(accessKey)}</Fact>
-            <Fact term="Validade">{accessKey.expires}</Fact>
-            <Fact term="Criada em">{accessKey.created}</Fact>
-            <Fact term="Estado">{ACCESS_KEY_STATE_LABEL[accessKey.state]}</Fact>
+            <Fact label="Pessoas">{peopleText(accessKey)}</Fact>
+            <Fact label="Validade">{accessKey.expires}</Fact>
+            <Fact label="Criada em">{accessKey.created}</Fact>
+            <Fact label="Estado">{ACCESS_KEY_STATE_LABEL[accessKey.state]}</Fact>
           </dl>
 
           <div className="flex flex-col gap-2">
@@ -132,15 +127,6 @@ export function AccessKeyDrawer({
         )}
       </SheetContent>
     </Sheet>
-  )
-}
-
-function Fact({ term, children }: { term: string; children: string }) {
-  return (
-    <div>
-      <dt className="mb-0.5 text-xs text-muted-foreground">{term}</dt>
-      <dd className="text-[13px]/[18px] tabular-nums">{children}</dd>
-    </div>
   )
 }
 

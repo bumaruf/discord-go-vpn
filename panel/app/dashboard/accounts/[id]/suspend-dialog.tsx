@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/dialog'
 import type { AccountView } from '@/lib/account-view'
 import { suspendAccount } from '../actions'
-import { useAction } from '../use-action'
+import { useAction } from '@/hooks/use-action'
 import { suspensionEffects } from './suspension-effects'
 
 const ICONS = { tunnel: Monitor, room: DoorOpen, session: UserRound }
@@ -90,7 +90,7 @@ export function SuspendDialog({
             {kept}
             {device ? (
               <>
-                {' Para parar só uma máquina, '}
+                {' Para parar só um dispositivo, '}
                 <button
                   type="button"
                   className="rounded-sm text-foreground underline underline-offset-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"

@@ -21,6 +21,9 @@ export const PANEL_TABS: PanelRoute[] = [
 export const DEVICE_PARAM = 'device'
 export const KEY_PARAM = 'key'
 export const ROOM_PARAM = 'room'
+export const NEW_KEY_PARAM = 'new'
+
+export const NEW_KEY_HREF = `${ROUTES.invites.href}?${NEW_KEY_PARAM}=1`
 
 export function accountHref(accountId: string, deviceId?: string): string {
   const path = `${ROUTES.accounts.href}/${encodeURIComponent(accountId)}`

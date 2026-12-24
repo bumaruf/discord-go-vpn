@@ -1,3 +1,4 @@
+import { UNNAMED_DEVICE } from '@/lib/device-name'
 import type { AccountView } from '@/lib/account-view'
 import { joinNames } from '../join-names'
 
@@ -15,7 +16,7 @@ export function suspensionEffects(
   const { tunnels } = account
   if (tunnels.length > 0) {
     const count = tunnels.length === 1 ? 'Cai 1 túnel' : `Caem ${tunnels.length} túneis`
-    const devices = joinNames(tunnels.map((device) => device.name || 'sem nome'))
+    const devices = joinNames(tunnels.map((device) => device.name || UNNAMED_DEVICE))
     effects.push({ kind: 'tunnel', text: `${count} do Discord, em ${devices}` })
   }
 

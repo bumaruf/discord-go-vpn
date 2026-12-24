@@ -73,7 +73,7 @@ describe('search', () => {
             kind: 'account',
             href: '/dashboard/accounts/a1',
             title: 'Gabi',
-            detail: 'gabi@exemplo.com · dispositivo bloqueado',
+            detail: 'gabi@exemplo.com · não consegue conectar',
             tone: 'blocked',
           },
         ],
@@ -141,7 +141,7 @@ describe('search', () => {
     const account = (query: string, peers?: LivePeer[]) => find(query, peers)[0].results[0]
     expect(account('iuri')).toMatchObject({
       title: 'iuri@exemplo.com',
-      detail: 'Sem apelido · suspensa',
+      detail: 'Ainda sem apelido · suspensa',
       tone: 'blocked',
     })
     expect(account('teo')).toMatchObject({ detail: 'teo@exemplo.com · conectada', tone: 'online' })

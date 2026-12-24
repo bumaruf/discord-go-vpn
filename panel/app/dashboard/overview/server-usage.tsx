@@ -1,3 +1,4 @@
+import { volumeText } from '@/lib/format'
 import Link from 'next/link'
 import { ChartNotice, DailyBars, NoUsageNotice } from '@/components/charts/daily-bars'
 import { TrafficLegend } from '@/components/charts/traffic-series'
@@ -8,7 +9,7 @@ import type { Account } from '@/lib/accounts'
 import type { AccountUsage, UsageFromDatabase } from '@/lib/usage'
 import { usagePeriodPhrase, type UsagePeriod } from '@/lib/usage-period'
 import { accountHref } from '../routes'
-import { usageRanking, volume, type RankingRow } from './rules'
+import { usageRanking, type RankingRow } from './rules'
 
 export function ServerUsage({
   period,
@@ -39,7 +40,7 @@ export function ServerUsage({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="flex items-baseline gap-2 tabular-nums">
                   <span className="text-[22px]/7 font-semibold tracking-tight">
-                    {volume(total)}
+                    {volumeText(total)}
                   </span>
                   <span className="text-[13px] text-muted-foreground">
                     {usagePeriodPhrase(period)}
@@ -85,7 +86,7 @@ function Ranking({ rows }: { rows: RankingRow[] | null }) {
                 ) : (
                   <span className="min-w-0 flex-1 truncate">{row.label}</span>
                 )}
-                <span className="text-muted-foreground tabular-nums">{volume(row.bytes)}</span>
+                <span className="text-muted-foreground tabular-nums">{volumeText(row.bytes)}</span>
               </div>
               <div
                 aria-hidden

@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useTransition } from 'react'
+import { useAction } from '@/hooks/use-action'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Meter } from '@/components/ui/meter'
@@ -13,7 +13,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { toastResult } from '@/lib/toast-result'
 import { cn } from '@/lib/utils'
 import { keyHref } from '../routes'
 import { ACCESS_KEY_STATE_LABEL, peopleText, type AccessKeyRow } from './access-key-view'
@@ -102,13 +101,13 @@ function People({ accessKey, meter }: { accessKey: AccessKeyRow; meter: boolean 
 }
 
 function ReactivateButton({ accessKey }: { accessKey: AccessKeyRow }) {
-  const [pending, startTransition] = useTransition()
+  const { pending, run } = useAction()
   return (
     <Button
       variant="outline"
       disabled={pending}
       aria-label={`Reativar a chave ${accessKey.label}`}
-      onClick={() => startTransition(async () => toastResult(await reactivateInvite(accessKey.id)))}
+      onClick={() => run(() => reactivateInvite(accessKey.id))}
     >
       Reativar
     </Button>

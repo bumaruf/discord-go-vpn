@@ -1,10 +1,9 @@
+import { volumeText } from '@/lib/format'
 import { Meter } from '@/components/ui/meter'
 import type { OverviewResponse } from '@/lib/overview'
+import { MAX_ROOMS } from '@/lib/settings-limits'
 import type { UsageFromDatabase } from '@/lib/usage'
-import { formatDaysOfMonth, isNearLimit, percentOf, volume } from './rules'
-
-/** The /24 networks the server hands out to rooms. */
-const MAX_ROOMS = 254
+import { formatDaysOfMonth, isNearLimit, percentOf } from './rules'
 
 export function Capacity({
   waiting,
@@ -37,9 +36,9 @@ export function Capacity({
       />
       <Reading
         label="Tráfego do mês"
-        value={month && volume(monthBytes)}
+        value={month && volumeText(monthBytes)}
         limit={
-          quotaBytes ? { used: monthBytes, limit: quotaBytes, text: volume(quotaBytes) } : null
+          quotaBytes ? { used: monthBytes, limit: quotaBytes, text: volumeText(quotaBytes) } : null
         }
         footer={
           month ? formatDaysOfMonth(month.days[month.days.length - 1].day) : 'O banco não respondeu'

@@ -46,8 +46,6 @@ export function accountViews(
   return accounts.map((account) => {
     const own = [...(devicesByAccount.get(account.id) ?? [])].sort(byOnlineThenSeen)
     const tunnels = own.filter((device) => device.peer?.online)
-    const connected = tunnels.length > 0 || account.roomsOnline
-    const problem = findProblem(account, own)
 
     return {
       ...account,
@@ -58,9 +56,7 @@ export function accountViews(
         const member = room.members.find((m) => m.account_id === account.id)
         return member ? [{ room, member }] : []
       }),
-      connected,
-      problem,
-      tone: accountTone(connected, problem),
+      ...accountState(account, own, tunnels.length > 0),
       lastSeenAt: own
         .map((device) => device.lastSeenAt)
         .filter((seen) => seen !== undefined)
@@ -82,7 +78,21 @@ export function accountSummary(account: AccountView): string {
   return rooms ? `Discord e ${rooms}` : 'Discord'
 }
 
-function findProblem(account: Account, devices: ListedDevice[]): AccountProblem | null {
+/** `onTunnel`: one of the devices is on the Discord tunnel now. */
+export function accountState(
+  account: Pick<Account, 'suspended' | 'roomsOnline'>,
+  devices: Pick<ListedDevice, 'blockedAt'>[],
+  onTunnel: boolean,
+): Pick<AccountView, 'connected' | 'problem' | 'tone'> {
+  const connected = onTunnel || account.roomsOnline
+  const problem = findProblem(account, devices)
+  return { connected, problem, tone: accountTone(connected, problem) }
+}
+
+function findProblem(
+  account: Pick<Account, 'suspended'>,
+  devices: Pick<ListedDevice, 'blockedAt'>[],
+): AccountProblem | null {
   if (account.suspended) return 'suspended'
   const blocked = devices.filter((device) => device.blockedAt).length
   if (blocked === 0) return null

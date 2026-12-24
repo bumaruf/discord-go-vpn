@@ -25,8 +25,6 @@ export interface RoomsResponse {
 }
 
 /** How many rooms fit in the server's network: MaxRooms in internal/provisiond/rooms. */
-export const MAX_ROOMS = 254
-
 export type Room = RoomsResponse['rooms'][number]
 
 /** Every room, by network. */

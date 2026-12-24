@@ -2,10 +2,10 @@
 
 import { Trash2 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useState, useTransition } from 'react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { InlineConfirm } from '@/components/ui/inline-confirm'
-import { toastResult } from '@/lib/toast-result'
+import { useAction } from '@/hooks/use-action'
 import { ROUTES } from '../routes'
 import { deleteRoom } from './actions'
 
@@ -20,15 +20,14 @@ export function RoomHeading({
   description: string
 }) {
   const router = useRouter()
-  const [pending, startTransition] = useTransition()
+  const { pending, run } = useAction()
   const [confirmation, setConfirmation] = useState<'unasked' | 'open' | 'cancelled'>('unasked')
 
   function confirm() {
-    startTransition(async () => {
-      const result = await deleteRoom(id, name)
-      toastResult(result)
-      if (result.ok) router.replace(ROUTES.rooms.href)
-    })
+    run(
+      () => deleteRoom(id, name),
+      () => router.replace(ROUTES.rooms.href),
+    )
   }
 
   return (

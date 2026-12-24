@@ -35,7 +35,7 @@ export function RoomNav({
           key={room.id}
           href={roomHref(room.id)}
           aria-current={room.id === currentId ? 'true' : undefined}
-          className="flex flex-col rounded-xl border border-transparent px-3 py-2.5 outline-none hover:bg-card focus-visible:ring-2 focus-visible:ring-ring max-md:border-border max-md:bg-card md:aria-[current=true]:border-input md:aria-[current=true]:bg-[#141414]"
+          className="flex flex-col rounded-xl border border-transparent px-3 py-2.5 outline-none hover:bg-card focus-visible:ring-2 focus-visible:ring-ring max-md:border-border max-md:bg-card md:aria-[current=true]:border-input md:aria-[current=true]:bg-raised"
         >
           <span className="truncate text-sm font-medium">{room.name}</span>
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">

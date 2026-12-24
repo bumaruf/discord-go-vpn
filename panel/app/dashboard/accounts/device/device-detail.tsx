@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowDown, ArrowUp, Ban, type LucideIcon } from 'lucide-react'
+import { Ban } from 'lucide-react'
 import { useState } from 'react'
 import { OriginIp } from '@/components/origin-ip'
 import { PeriodSelect } from '@/components/period-select'
@@ -10,15 +10,15 @@ import { SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/compo
 import { StatusDot } from '@/components/ui/status-dot'
 import type { AccountView } from '@/lib/account-view'
 import { deviceName } from '@/lib/device-name'
-import { formatRate, formatSince } from '@/lib/format'
+import { formatSince } from '@/lib/format'
 import { deviceTone, type ListedDevice } from '@/lib/listed-devices'
 import type { UsageFromDatabase } from '@/lib/usage'
 import type { UsagePeriod } from '@/lib/usage-period'
-import { cn } from '@/lib/utils'
 import { formatDay, formatMoment, formatSeen } from '@/lib/dates'
-import { Fact } from '../fact'
+import { RatePills } from '@/components/charts/rate-pills'
+import { Fact } from '@/components/ui/fact'
 import { UsageChart } from '../usage-chart'
-import { useAction } from '../use-action'
+import { useAction } from '@/hooks/use-action'
 import { blockDevice, unblockDevice } from './actions'
 import { blockConsequence } from './block-consequence'
 
@@ -56,12 +56,7 @@ export function DeviceDetail({
           {status(device)}
         </SheetDescription>
 
-        {peer?.online ? (
-          <div className="flex flex-wrap gap-2">
-            <Rate icon={ArrowDown} label="download" bps={peer.down_bps} className="text-download" />
-            <Rate icon={ArrowUp} label="upload" bps={peer.up_bps} className="text-upload" />
-          </div>
-        ) : null}
+        {peer?.online ? <RatePills down={peer.down_bps} up={peer.up_bps} /> : null}
 
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3.5">
           <Fact label="Primeiro acesso">
@@ -153,25 +148,4 @@ function status(device: ListedDevice): string {
   return device.peer?.online
     ? `Conectado, último handshake ${formatSince(device.peer.last_handshake)}`
     : `Desconectado, visto ${formatSeen(device.lastSeenAt)}`
-}
-
-function Rate({
-  icon: Icon,
-  label,
-  bps,
-  className,
-}: {
-  icon: LucideIcon
-  label: string
-  bps: number
-  className: string
-}) {
-  const { value, unit } = formatRate(bps)
-  return (
-    <span className="inline-flex h-7 items-center gap-1.5 rounded-full border bg-background px-2.5 font-mono text-xs whitespace-nowrap">
-      <Icon className={cn('size-3.5', className)} aria-hidden />
-      <span className="sr-only">{label}</span>
-      {value} {unit}
-    </span>
-  )
 }

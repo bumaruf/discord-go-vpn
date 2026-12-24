@@ -1,7 +1,7 @@
-import { ArrowDown, ArrowUp } from 'lucide-react'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { Avatar } from '@/components/ui/avatar'
+import { TrafficPair } from '@/components/ui/traffic-pair'
 import { Section } from '@/components/ui/section'
 import {
   Table,
@@ -183,20 +183,7 @@ function Rates({ peers }: { peers: LivePeer[] }) {
   if (peers.length === 0) return <span className="text-faint">—</span>
   const down = formatRate(peers.reduce((total, peer) => total + peer.down_bps, 0))
   const up = formatRate(peers.reduce((total, peer) => total + peer.up_bps, 0))
-  return (
-    <div className="flex flex-col font-mono text-xs whitespace-nowrap">
-      <span className="flex items-center gap-1.5">
-        <ArrowDown className="size-3 text-download" aria-hidden />
-        <span className="sr-only">download</span>
-        {down.value} {down.unit}
-      </span>
-      <span className="flex items-center gap-1.5">
-        <ArrowUp className="size-3 text-upload" aria-hidden />
-        <span className="sr-only">upload</span>
-        {up.value} {up.unit}
-      </span>
-    </div>
-  )
+  return <TrafficPair stacked down={down} up={up} className="font-mono text-xs" />
 }
 
 function EmptyCard({ children }: { children: ReactNode }) {

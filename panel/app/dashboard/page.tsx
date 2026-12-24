@@ -2,6 +2,7 @@ import { readAudit } from '@/lib/audit'
 import { auditNames, auditText } from '@/lib/audit-text'
 import { readDirectory } from '@/lib/directory'
 import { monthlyQuotaGb } from '@/lib/env'
+import { GB } from '@/lib/format'
 import { readInvites } from '@/lib/invites'
 import { readOverview } from '@/lib/overview'
 import { requireAdminPage } from '@/lib/require-admin'
@@ -14,7 +15,6 @@ import { auditSentence } from './overview/rules'
 export const dynamic = 'force-dynamic'
 
 const RECENT_ACTIONS = 3
-const GB = 1024 ** 3
 
 export default async function OverviewPage({
   searchParams,

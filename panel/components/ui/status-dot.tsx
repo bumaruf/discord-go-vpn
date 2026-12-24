@@ -7,7 +7,7 @@ const TONE_CLASS: Record<StatusTone, string> = {
   idle: 'bg-warning',
   blocked: 'bg-destructive',
   switchedOff: 'border-[1.5px] border-faint',
-  offline: 'bg-[#3a3a3a]',
+  offline: 'bg-idle',
 }
 
 export function StatusDot({
