@@ -9,6 +9,18 @@ export interface UsageResponse {
   days: { day: string; rx_bytes: number; tx_bytes: number }[]
 }
 
+/** GET /admin/usage/accounts (testdata/contracts/panel-account-usage.json). */
+export interface AccountUsageResponse {
+  accounts: { account_id: string; rx_bytes: number; tx_bytes: number }[]
+}
+
+/** In bytes, as the person sees it: the server's tx is their download. */
+export interface AccountUsage {
+  accountId: string
+  download: number
+  upload: number
+}
+
 interface DailyUsage {
   /** `YYYY-MM-DD`. */
   day: string
@@ -114,5 +126,23 @@ export async function findServerUsage(period: UsagePeriod): Promise<ServerUsage>
   } catch (error) {
     console.error('failed to read server usage', error)
     return { month: null, selected: null }
+  }
+}
+
+/** The largest total first, without the accounts that had no traffic. */
+export async function findAccountUsage(period: UsagePeriod): Promise<AccountUsage[] | null> {
+  const query = new URLSearchParams({ from: firstDayOf(period) })
+  try {
+    const { accounts } = await readProvisiond<AccountUsageResponse>(
+      `/admin/usage/accounts?${query}`,
+    )
+    return accounts.map((a) => ({
+      accountId: a.account_id,
+      download: a.tx_bytes,
+      upload: a.rx_bytes,
+    }))
+  } catch (error) {
+    console.error('failed to read usage by account', error)
+    return null
   }
 }
