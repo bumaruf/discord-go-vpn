@@ -61,11 +61,18 @@ const ACTIONS: Record<AuditAction, { words: string; target: TargetKind }> = {
 /** `previous` is the settings entry saved before this one, to say what changed. */
 export function auditText(entry: AuditEntry, names: AuditNames, previous?: AuditEntry): AuditText {
   const { words, target } = ACTIONS[entry.action]
-  const text = { action: words, target: targetName(target, entry.target, names) }
+  const text = {
+    action: words,
+    target: deletedKey(entry) ?? targetName(target, entry.target, names),
+  }
 
   if (!entry.ok) return { ...text, result: failure(entry.detail) }
   if (target === 'settings') return { ...text, ...settingsChange(entry.detail, previous?.detail) }
   return { ...text, result: outcome(entry) }
+}
+
+function deletedKey({ action, detail }: AuditEntry): string | undefined {
+  return action === 'deleteInvite' ? /^deleted (.+)$/.exec(detail)?.[1] : undefined
 }
 
 function targetName(kind: TargetKind, target: string, names: AuditNames): string {

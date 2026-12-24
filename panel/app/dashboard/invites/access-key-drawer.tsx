@@ -39,7 +39,7 @@ export function AccessKeyDrawer({
 
   function remove() {
     startTransition(async () => {
-      const result = await deleteInvite(accessKey.id)
+      const result = await deleteInvite(accessKey.id, accessKey.label)
       toastResult(result)
       if (result.ok) onClose()
     })

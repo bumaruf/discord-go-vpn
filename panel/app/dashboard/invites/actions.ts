@@ -46,8 +46,11 @@ export async function reactivateInvite(inviteId: string): Promise<ActionResult> 
   return { ok: true, message: 'Chave reativada' }
 }
 
-/** Revoked first: if deleting then fails, the key has already stopped working. */
-export async function deleteInvite(inviteId: string): Promise<ActionResult> {
+/**
+ * Revoked first: if deleting then fails, the key has already stopped working. The audit entry keeps
+ * the label, which nothing else has afterwards.
+ */
+export async function deleteInvite(inviteId: string, label: string): Promise<ActionResult> {
   const admin = await requireAdmin()
   if (!admin.ok) return { ok: false, error: 'Sem permissão.' }
 
@@ -69,7 +72,7 @@ export async function deleteInvite(inviteId: string): Promise<ActionResult> {
     action: 'deleteInvite',
     target: inviteId,
     ok: result.ok,
-    detail: resultMessage(result),
+    detail: result.ok ? `deleted ${label}` : resultMessage(result),
   })
 
   revalidatePath('/dashboard', 'layout')

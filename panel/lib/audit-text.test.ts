@@ -54,6 +54,15 @@ describe('auditText', () => {
     expect(auditText(entry({ action, target: 'missing' }), names).target).toBe(gone)
   })
 
+  it('still names a deleted key, which only its own entry knows', () => {
+    const deleted = entry({ action: 'deleteInvite', target: 'missing', detail: 'deleted Primos' })
+    expect(auditText(deleted, names)).toEqual({
+      action: 'Excluiu a chave',
+      target: 'Primos',
+      result: null,
+    })
+  })
+
   it.each([
     ['disconnected 0', null],
     ['disconnected 1', 'Caiu 1 conexão'],
