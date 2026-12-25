@@ -32,7 +32,7 @@ redirecionamento.
 A v1 não conecta mais. Quem a tem precisa instalar o Shade e entrar com a conta; sem
 conta, precisa de uma chave de acesso.
 
-- **Windows:** baixar e rodar o instalador. O `shade.exe service install` apaga antes
+- **Windows:** baixar e abrir o `shade.exe`. O `shade.exe service install` apaga antes
   o serviço `govpn`, a única coisa da v1 que o Shade ainda trata no PC: parado ou não, ele
   ocuparia o pipe `\\.\pipe\shade`, e o serviço novo não responderia. O `govpn.exe` e
   o `govpn-app.exe` ficam onde a pessoa os deixou, e podem ser apagados.

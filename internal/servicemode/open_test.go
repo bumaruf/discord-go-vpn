@@ -131,3 +131,33 @@ func TestAFailedInstallOpensNothing(t *testing.T) {
 		}
 	}
 }
+
+// An emulated shade.exe can't load the rooms' driver, and it updates to its own architecture for good.
+func TestAnotherArchitecturesFileDoesNotInstall(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		installedExe bool
+		wantSteps    []string
+	}{
+		{name: "a fresh machine: it stops"},
+		{name: "already installed that way: it still repairs the service", installedExe: true, wantSteps: []string{"install"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o := newOpening(t, false, tc.installedExe)
+			if tc.installedExe {
+				o.fromInstall()
+			}
+			o.Arch, o.Machine = "amd64", "arm64"
+			_, err := o.Here(nil)
+			if (err == nil) != tc.installedExe {
+				t.Errorf("Here = %v", err)
+			}
+			if err != nil && !strings.Contains(err.Error(), "shade-windows-arm64.exe") {
+				t.Errorf("the error %q doesn't name the file to download", err)
+			}
+			if !slices.Equal(o.steps, tc.wantSteps) {
+				t.Errorf("steps = %q, want %q", o.steps, tc.wantSteps)
+			}
+		})
+	}
+}

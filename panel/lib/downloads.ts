@@ -14,7 +14,7 @@ export type LinuxPackage = {
 
 export type DownloadChoice =
   | { system: 'android' | 'other'; url: string }
-  // Browsers on Windows on ARM usually claim x64, so the arm64 installer is only offered beside it.
+  // Browsers on Windows on ARM usually claim x64, so the arm64 file is only offered beside it.
   | { system: 'windows'; url: string; arm64Url: string }
   | { system: 'linux'; command: string; packages: LinuxPackage[] }
 
@@ -28,8 +28,8 @@ export function chooseDownload(userAgent: string | null): DownloadChoice {
   if (/Windows NT/.test(agent)) {
     return {
       system: 'windows',
-      url: releaseFile(RELEASE_FILES.windowsInstaller.amd64),
-      arm64Url: releaseFile(RELEASE_FILES.windowsInstaller.arm64),
+      url: releaseFile(RELEASE_FILES.windows.amd64),
+      arm64Url: releaseFile(RELEASE_FILES.windows.arm64),
     }
   }
   // Android's user agent names Linux too.

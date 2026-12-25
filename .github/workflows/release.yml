@@ -1,7 +1,8 @@
 name: Release
 
 # A v* tag publishes the client binaries and the Android APK with the signed
-# update manifest that installed clients read from releases/latest.
+# update manifest that installed clients read from releases/latest; a v*-beta.N tag, as a
+# prerelease that only the beta channel gets (build/release.sh).
 on:
   push:
     tags: ["v*"]
@@ -15,19 +16,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      # Clients compare versions as semver and only move up, so one date tag such
-      # as v2026.10.21 would outrank every v1.x after it.
-      - name: Check the tag is a semver version
-        run: |
-          if ! [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "::error::tag $GITHUB_REF_NAME is not vMAJOR.MINOR.PATCH without leading zeros, such as v1.2.3"
-            exit 1
-          fi
-          if (( ${BASH_REMATCH[1]} >= 1000 )); then
-            echo "::error::tag $GITHUB_REF_NAME looks like a date; tags are versions, such as v1.2.3"
-            exit 1
-          fi
       - uses: actions/checkout@v7
+      - run: sh build/release.sh check "$GITHUB_REF_NAME"
+      # Windows shows this version in shade.exe's properties, whatever the tag. It is all numbers,
+      # so a beta has its stable's.
+      - name: Check shade.exe's version is the tag's
+        run: |
+          version=$(jq -r .StringFileInfo.ProductVersion build/versioninfo.json)
+          tag=${GITHUB_REF_NAME%%-*}
+          if [ "v$version" != "$tag" ]; then
+            echo "::error::build/versioninfo.json says $version, not ${tag#v}: change it and run make syso (docs/releases.md)"
+            exit 1
+          fi
       - uses: ./.github/actions/clients-toolchain
       - run: make test
       - run: make dist VERSION="$GITHUB_REF_NAME"
@@ -57,9 +57,10 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
       - run: cd dist && sha256sum shade.apk >> SHA256SUMS
       # SHA256SUMS lists the executables, installers and packages (the Makefile's RELEASE) and the APK.
-      - run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
-            $(awk '{print "dist/" $2}' dist/SHA256SUMS) \
-            dist/SHA256SUMS dist/update.json dist/update.json.sig
+      - run: sh build/release.sh create "$GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: contains(github.ref_name, '-')
+        run: sh build/release.sh beta-channel "$GITHUB_REF_NAME"
         env:
           GH_TOKEN: ${{ github.token }}

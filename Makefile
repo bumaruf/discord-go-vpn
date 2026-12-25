@@ -92,7 +92,8 @@ $(WINTUN_DIR)/%.dll: $(WINTUN_ZIP)
 # machine it runs on (amd64 in release.yml). Windows' shade.exe is the app's
 # package, without CGO. RELEASE is what release.yml publishes through SHA256SUMS:
 # update.ReleaseFiles' names, the Windows installers and the Linux packages.
-WINDOWS_APP := GOOS=windows CGO_ENABLED=0 go build -tags $(APP_TAGS) $(GOFLAGS) -ldflags "$(LDFLAGS) -H windowsgui"
+# Antiviruses take compressed debug info, or none at all, for malware (docs/install.md).
+WINDOWS_APP := GOOS=windows CGO_ENABLED=0 go build -tags $(APP_TAGS) $(GOFLAGS) -ldflags "$(LDFLAGS) -H windowsgui -compressdwarf=false"
 PACKAGES    := $(BIN)-linux-amd64.deb $(BIN)-linux-amd64.rpm $(BIN)-linux-amd64.pkg.tar.zst
 RELEASE     := $(BIN)-linux-amd64 $(BIN)-windows-amd64.exe $(BIN)-windows-arm64.exe \
                $(BIN)-setup-windows-amd64.exe $(BIN)-setup-windows-arm64.exe $(PACKAGES)
@@ -170,10 +171,10 @@ icon:
 # for, and the icon.
 syso:
 	@go run github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0 \
-	  -64 -manifest build/app.manifest -icon build/icon.ico \
+	  -64 -manifest build/app.manifest -icon build/icon.ico -propagate-ver-strings \
 	  -o cmd/$(APP)/rsrc_windows_amd64.syso build/versioninfo.json
 	@go run github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0 \
-	  -64 -arm -manifest build/app.manifest -icon build/icon.ico \
+	  -64 -arm -manifest build/app.manifest -icon build/icon.ico -propagate-ver-strings \
 	  -o cmd/$(APP)/rsrc_windows_arm64.syso build/versioninfo.json
 
 GOLANGCI_LINT := github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.2

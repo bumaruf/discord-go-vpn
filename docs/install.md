@@ -69,10 +69,12 @@ Quem ainda tem a v1 (`govpn`): veja [nomes antigos](legacy.md).
 
 ## Particularidades do Windows
 
-Baixe o instalador (`shade-setup-windows-amd64.exe` ou `-arm64.exe`) e aceite o
-aviso de administrador. O `shade.exe` avulso faz o mesmo: aberto com duplo
-clique, ele se instala e abre já instalado. Para remover, use a lista de apps do
-Windows; a sua conta e as configurações ficam para uma reinstalação.
+Baixe o `shade-windows-amd64.exe` (ou `-arm64.exe`), abra com duplo clique e aceite o
+aviso de administrador: ele se instala e abre já instalado. Para remover, use a lista
+de apps do Windows; a sua conta e as configurações ficam para uma reinstalação. Para
+consertar uma instalação quebrada, desinstale e abra o arquivo baixado de novo. A
+release ainda traz um instalador, mas alguns antivírus o acusam
+([por quê](#quando-o-windows-acusa-o-executável)).
 
 <details>
 <summary><b>Um programa só</b></summary>
@@ -94,7 +96,8 @@ pessoa logada; recusa a arquitetura errada. Ele não tem desinstalador
 próprio: o do `service install` é o mesmo. Aberto de qualquer pasta que não
 seja a da instalação, o `shade.exe` também pede o UAC uma vez, roda `service install` e reabre de
 `C:\Program Files\Shade\shade.exe`; já instalado, abre direto, e uma cópia
-baixada de novo só reabre a instalação. O `service install` copia o
+baixada de novo só reabre a instalação. Numa instalação nova, o arquivo x64 num
+computador ARM para e diz qual baixar. O `service install` copia o
 programa para lá, registra o serviço, o atalho no menu Iniciar, os links
 `shade://` e a entrada na lista de apps do Windows, cujo
 "Desinstalar" roda `shade.exe service uninstall`: ele fecha o app aberto e
@@ -151,14 +154,23 @@ filtro de rede no kernel e grava uma chave privada num arquivo temporário. Cada
 item tem um motivo nesta documentação; juntos, num binário que pouca gente baixou,
 disparam a heurística.
 
+O jeito de montar o arquivo também pesa. Testes da v2.0.0 no VirusTotal, em dezembro de
+2026, mostraram dois gatilhos sem relação com o que o programa faz:
+
+- **Informação de depuração:** comprimida, o padrão do Go, a Kaspersky acusava
+  `Trojan.Win32.Staser`; sem ela, o Defender acusava `Wacatac.B!ml`. O `make dist` a
+  deixa sem compressão.
+- **O instalador NSIS:** até um programa que só escreve "hello" era acusado dentro dele.
+  Por isso o site oferece o `shade.exe` direto.
+
 **Não desligue o antivírus nem crie uma exclusão às cegas.** Confira o arquivo:
 
 ```powershell
-Get-FileHash .\shade-setup-windows-amd64.exe -Algorithm SHA256
+Get-FileHash .\shade-windows-amd64.exe -Algorithm SHA256
 ```
 
 O resultado tem de bater com a linha do `SHA256SUMS` publicado junto do binário.
-Batendo, é falso positivo — vale reportar pelo formulário *Submit a file for
-analysis* da Microsoft. A solução definitiva é assinar o executável com um
+Batendo, é o arquivo oficial, e o alerta é um falso positivo — vale reportar a quem o
+acusou, como no formulário *Submit a file for analysis* da Microsoft. A solução definitiva é assinar o executável com um
 certificado de code signing; até lá, hash publicado e build reproduzível são a
 alternativa honesta.

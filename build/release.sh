@@ -1,8 +1,7 @@
 #!/bin/sh
 # Publishes a tag, which alone says whether the release is stable (v1.2.3) or a beta
 # (v1.2.3-beta.1). A beta is always a prerelease: GitHub leaves those out of releases/latest,
-# which the stable channel follows. release.yml doesn't call this yet and refuses
-# beta tags.
+# which the stable channel follows.
 #
 #   sh build/release.sh check TAG         refuses a tag in any other form
 #   sh build/release.sh create TAG        publishes dist/ as the tag's release

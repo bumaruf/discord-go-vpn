@@ -1,6 +1,9 @@
 package servicemode
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 
 	"github.com/bumaruf/discord-go-vpn/internal/serviceinstall"
@@ -11,6 +14,8 @@ import (
 type Opening struct {
 	// Exe is this executable; Installed is the install's.
 	Exe, Installed string
+	// Arch is this executable's architecture; Machine is the computer's.
+	Arch, Machine string
 	// Registered says the service is.
 	Registered func() bool
 	// Install installs from Exe, as administrator, and returns once it's done.
@@ -26,7 +31,11 @@ func (o Opening) Here(args []string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if _, err := os.Stat(o.Installed); err != nil || !o.Registered() {
+	_, err = os.Stat(o.Installed)
+	if errors.Is(err, fs.ErrNotExist) && o.Arch != o.Machine {
+		return false, fmt.Errorf("este arquivo não é o certo para o seu computador: baixe o shade-windows-%s.exe", o.Machine)
+	}
+	if err != nil || !o.Registered() {
 		if err := o.Install(); err != nil {
 			return false, err
 		}

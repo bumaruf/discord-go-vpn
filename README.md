@@ -28,7 +28,7 @@ No celular, o app Android faz só a parte do Discord.
 
 | Sistema | Baixe |
 |---|---|
-| **Windows** 10 e 11 | [Instalador (x64)](https://github.com/bumaruf/shade/releases/latest/download/shade-setup-windows-amd64.exe) · [Instalador (ARM)](https://github.com/bumaruf/shade/releases/latest/download/shade-setup-windows-arm64.exe) |
+| **Windows** 10 e 11 | [`.exe` (x64)](https://github.com/bumaruf/shade/releases/latest/download/shade-windows-amd64.exe) · [`.exe` (ARM)](https://github.com/bumaruf/shade/releases/latest/download/shade-windows-arm64.exe) |
 | **Linux** (x86_64) | [`.deb`](https://github.com/bumaruf/shade/releases/latest/download/shade-linux-amd64.deb) · [`.rpm`](https://github.com/bumaruf/shade/releases/latest/download/shade-linux-amd64.rpm) · [Arch](https://github.com/bumaruf/shade/releases/latest/download/shade-linux-amd64.pkg.tar.zst) · ou o comando abaixo |
 | **Android** 8 ou mais novo | [`shade.apk`](https://github.com/bumaruf/shade/releases/latest/download/shade.apk) |
 
@@ -37,9 +37,9 @@ Clique no seu sistema para ver o passo a passo:
 <details>
 <summary><b>Windows</b></summary>
 
-1. Baixe o instalador da tabela acima e abra o arquivo. Se não souber qual, é o x64.
+1. Baixe o `.exe` da tabela acima e abra o arquivo. Se não souber qual, é o x64.
 2. Aceite o pedido de administrador do Windows. Ele aparece uma vez só.
-3. No fim, deixe **Abrir o Shade** marcado e clique em **Concluir**.
+3. O Shade se instala e abre sozinho. Depois, pode apagar o arquivo baixado.
 
 O Windows avisou que o arquivo é desconhecido? Veja
 [por que isso acontece e como conferir o arquivo](docs/install.md#quando-o-windows-acusa-o-executável).
