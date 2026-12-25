@@ -4,8 +4,10 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"runtime"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"golang.zx2c4.com/wireguard/conn"
@@ -94,5 +96,30 @@ func TestReceivingGoesOnUntilTheBindCloses(t *testing.T) {
 	}
 	if _, err := receive(nil, nil, nil); !errors.Is(err, net.ErrClosed) {
 		t.Fatalf("on a closed bind = %v, want net.ErrClosed", err)
+	}
+}
+
+func TestABurstOfErrorsHardlyDelaysTheNextPacket(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		left := 300
+		receive := keepReceiving(func([][]byte, []int, []conn.Endpoint) (int, error) {
+			if left--; left >= 0 {
+				return 0, syscall.ECONNRESET
+			}
+			return 1, nil
+		})
+		start := time.Now()
+		if _, err := receive(nil, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		if late := time.Since(start); late > time.Second {
+			t.Errorf("the packet after 300 errors came %v late", late)
+		}
+	})
+}
+
+func TestOnlyWindowsWrapsTheBind(t *testing.T) {
+	if _, wrapped := newBind().(lastingBind); wrapped != (runtime.GOOS == "windows") {
+		t.Errorf("wrapped = %v on %s", wrapped, runtime.GOOS)
 	}
 }
