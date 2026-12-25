@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import actionResponse from '../../testdata/contracts/action-response.json'
 import liveSnapshot from '../../testdata/contracts/live-snapshot.json'
+import panelAccountUsage from '../../testdata/contracts/panel-account-usage.json'
+import panelAuditEntries from '../../testdata/contracts/panel-audit-entries.json'
 import panelAudit from '../../testdata/contracts/panel-audit.json'
 import panelDevices from '../../testdata/contracts/panel-devices.json'
 import panelInvites from '../../testdata/contracts/panel-invites.json'
@@ -33,13 +35,13 @@ import type { OverviewResponse } from './overview'
 import type { RoomsResponse } from './rooms'
 import type { ServerSettings } from './settings-limits'
 import type { CreateAccessKeyRequest } from './access-keys'
-import type { AuditRequest } from './audit'
+import type { AuditEntriesResponse, AuditRequest } from './audit'
 import type { DevicesResponse } from './devices'
 import type { InvitesResponse } from './invites'
 import type { LivePeer, LiveSnapshot } from './live-snapshot'
 import type { ActionResponse } from './provisiond'
 import { issueTicket, type TicketPayload } from './ticket'
-import type { UsageResponse } from './usage'
+import type { AccountUsageResponse, UsageResponse } from './usage'
 
 // The type assertions fail in `npm run typecheck`, not at runtime. toExtend is the
 // `satisfies` check, which accepts a fixture that lost an optional key; MissingKeys
@@ -75,6 +77,22 @@ describe('contract fixtures', () => {
       expectTypeOf<
         MissingKeys<UsageResponse['days'][number], (typeof panelUsage.days)[number]>
       >().toBeNever()
+    })
+
+    it('usage by account has exactly the AccountUsageResponse keys', () => {
+      type Row = AccountUsageResponse['accounts'][number]
+      type FixtureRow = (typeof panelAccountUsage.accounts)[number]
+      expectTypeOf(panelAccountUsage).toExtend<AccountUsageResponse>()
+      expectTypeOf<MissingKeys<Row, FixtureRow>>().toBeNever()
+      expectTypeOf<MissingKeys<FixtureRow, Row>>().toBeNever()
+    })
+
+    it('the audit log has exactly the AuditEntriesResponse keys', () => {
+      type Entry = AuditEntriesResponse['entries'][number]
+      type FixtureEntry = (typeof panelAuditEntries.entries)[number]
+      expectTypeOf(panelAuditEntries).toExtend<AuditEntriesResponse>()
+      expectTypeOf<MissingKeys<Entry, FixtureEntry>>().toBeNever()
+      expectTypeOf<MissingKeys<FixtureEntry, Entry>>().toBeNever()
     })
 
     it('the audit entry has exactly the AuditRequest keys', () => {

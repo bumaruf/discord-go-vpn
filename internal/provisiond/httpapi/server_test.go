@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -447,6 +448,36 @@ func TestLeaseDeviceRegistration(t *testing.T) {
 			t.Errorf("registered label %q, os user %q; want laptop and ana", registered.Label, registered.OSUser)
 		}
 	})
+
+	versions := []struct {
+		name   string
+		fields map[string]string
+		want   string
+	}{
+		{"a release", map[string]string{"app_version": "v2.1.0-beta.1"}, "v2.1.0-beta.1"},
+		{"the longest accepted", map[string]string{"app_version": strings.Repeat("v", 32)}, strings.Repeat("v", 32)},
+		{"a client that sends none", map[string]string{}, ""},
+		{"one byte too long", map[string]string{"app_version": strings.Repeat("v", 33)}, ""},
+		{"a control character", map[string]string{"app_version": "v2.1.0\n"}, ""},
+		{"beyond ASCII", map[string]string{"app_version": "versão"}, ""},
+	}
+	for _, v := range versions {
+		t.Run("the lease is granted and the device gets the app version: "+v.name, func(t *testing.T) {
+			ts := newTestServer(t)
+			registered := store.Device{AppVersion: "never registered"}
+			ts.store = deviceStore{register: func(d store.Device) string {
+				registered = d
+				return "device"
+			}}
+			body := map[string]string{"pubkey": testPublicKey(1), "label": "laptop"}
+			maps.Copy(body, v.fields)
+
+			assertStatus(t, ts.postAs(t, testToken, "/v2/lease", body), http.StatusOK)
+			if registered.AppVersion != v.want {
+				t.Errorf("registered app version %q, want %q", registered.AppVersion, v.want)
+			}
+		})
+	}
 
 	rejections := []struct {
 		name   string

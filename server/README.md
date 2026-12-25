@@ -345,7 +345,7 @@ No GitHub:
 Só duas coisas criam uma conta; quem já tem a sua entra só com o e-mail:
 
 - **Uma chave de acesso** (`SHADE-XXXX-XXXX-XXXX`), criada em *Convites* no
-  painel: individual (uma pessoa) ou de grupo, com número de pessoas e validade.
+  painel, com número de pessoas e validade.
   Revogar impede contas novas e não mexe nas que já existem.
 - **Estar no `ADMIN_EMAILS`.** No painel se entra só por e-mail, com uma conta de
   administrador: sem o seu e-mail ali, você fica de fora.
@@ -510,7 +510,9 @@ HTTPS na porta 51821. Os apps (`/v2/*`) e o painel (`/admin/*`) chegam pelo Cadd
 | `DELETE` | `/admin/invites/{id}` | `Bearer VPN_PANEL_SECRET` | apaga a chave de acesso (o painel revoga antes); `404` se não existe |
 | `GET` | `/admin/devices` | `Bearer VPN_PANEL_SECRET` | os 500 dispositivos das contas vistos por último e os nomes das contas |
 | `GET` | `/admin/usage?from=AAAA-MM-DD[&device=id]` | `Bearer VPN_PANEL_SECRET` | consumo somado por dia, do servidor ou de uma máquina; cache de 30 s |
+| `GET` | `/admin/usage/accounts?from=AAAA-MM-DD` | `Bearer VPN_PANEL_SECRET` | consumo somado por conta, da que mais usou para a que menos usou; o que não é de nenhuma conta fica fora; cache de 30 s |
 | `POST` | `/admin/audit` | `Bearer VPN_PANEL_SECRET` | grava uma linha da auditoria das ações do painel |
+| `GET` | `/admin/audit?limit=&before=&action=&target=` | `Bearer VPN_PANEL_SECRET` | a auditoria, da linha mais nova para a mais antiga (100 por padrão, até 200); `before` é o id da última linha da página anterior, e `action` e `target` podem se repetir; `400` para um valor inválido |
 | `POST` | `/admin/access-keys` | `Bearer VPN_PANEL_SECRET` | cria uma chave de acesso `{label, kind, max_signups, expires_at, created_by}` → `key`; `individual` vale para uma pessoa |
 | `GET` | `/admin/accounts` | `Bearer VPN_PANEL_SECRET` | as contas, com papel, status e se o app está nas salas agora |
 | `POST` | `/admin/accounts/{id}/suspend`, `/activate` | `Bearer VPN_PANEL_SECRET` | suspender derruba na hora as sessões, os túneis e a conexão de sala; reativar devolve o acesso |
@@ -539,7 +541,7 @@ HTTPS na porta 51821. Os apps (`/v2/*`) e o painel (`/admin/*`) chegam pelo Cadd
 | `GET` | `/v2/links/{id}/offer` | `Bearer gvs_…` | espera até 10 s alguém abrir o link: `{visit, sdp, mac}`, ou `204` se ninguém abriu |
 | `POST` | `/v2/links/{id}/visits/{visit}/answer` | `Bearer gvs_…` | a resposta do app a quem abriu: `{sdp, mac}`, ou `{refused}` com `wrong_secret`, `busy` ou `failed`; `410` se a pessoa já saiu |
 | `POST`, `OPTIONS` | `/v2/links/{id}/offer` | nenhuma, de qualquer origem (CORS) | o navegador deixa a oferta `{sdp, mac}` e espera até 10 s a resposta do app: `403` link com o segredo errado, `404` link que não existe, `409` quem enviou está offline, `423` outra pessoa está baixando, `429` tentativas demais, `502` o app não conseguiu abrir a conexão, `503` visitas demais esperando |
-| `POST` | `/v2/lease` | `Bearer gvs_…` | cria um acesso e registra a máquina: `{pubkey, label, os_user}` → endereço, chave do servidor, endpoint e `ttl_seconds`; até 5 túneis do Discord ao mesmo tempo por conta |
+| `POST` | `/v2/lease` | `Bearer gvs_…` | cria um acesso e registra a máquina: `{pubkey, label, os_user, app_version}` (a versão é opcional e nunca recusa o acesso) → endereço, chave do servidor, endpoint e `ttl_seconds`; até 5 túneis do Discord ao mesmo tempo por conta |
 | `POST` | `/v2/renew`, `/v2/release` | `Bearer gvs_…` | `{id}`: renova o acesso (`410` se já expirou ou é de outra conta) ou o devolve na hora (`ok` sem efeito se ele não existe ou é de outra conta) |
 
 O painel não tem conexão própria com o Atlas: tudo o que ele lê ou grava no

@@ -1,20 +1,17 @@
 'use client'
 
-import { Ellipsis, ShieldCheck, ShieldOff, UserRound, UserX } from 'lucide-react'
-import { useTransition } from 'react'
+import { Plus, UserRound } from 'lucide-react'
+import Link from 'next/link'
+import { usePathname, useSearchParams } from 'next/navigation'
+import { useMemo } from 'react'
 import { useLiveState } from '@/components/live-provider'
+import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { PageHeader } from '@/components/ui/page-header'
-import { StatusDot } from '@/components/ui/status-dot'
+import { Segmented } from '@/components/ui/segmented'
 import {
   Table,
   TableBody,
@@ -23,46 +20,92 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { accountName } from '@/lib/account-name'
-import type { ActionResult } from '@/lib/action-result'
-import { toastResult } from '@/lib/toast-result'
+import {
+  accountSummary,
+  accountViews,
+  type AccountDirectory,
+  type AccountView,
+} from '@/lib/account-view'
 import { cn } from '@/lib/utils'
-import { ROUTES } from '../routes'
-import { setAccountRole, suspendAccount } from './actions'
+import { NEW_KEY_HREF, accountHref, ROUTES } from '../routes'
+import {
+  ACCOUNT_FILTERS,
+  ACCOUNT_ORDERS,
+  countAccounts,
+  FILTER_PARAM,
+  filterAccounts,
+  ORDER_PARAM,
+  parseAccountFilter,
+  parseAccountOrder,
+  sortAccounts,
+  withListParam,
+  type AccountFilter,
+  type AccountOrder,
+} from './account-filters'
+import { formatSeen } from '@/lib/dates'
+import { formatUsage } from './format-usage'
 
-export interface AccountRow {
-  id: string
-  email: string
-  nickname: string
-  admin: boolean
-  suspended: boolean
-  createdAt: string
-  invite: string | null
-  roomsOnline: boolean
+const FILTER_LABELS: Record<AccountFilter, string> = {
+  all: 'Todas',
+  connected: 'Conectadas',
+  problem: 'Com problema',
+  inactive: 'Paradas há 15 dias',
 }
 
-export function AccountList({ accounts, selfId }: { accounts: AccountRow[]; selfId: string }) {
+const ORDER_LABELS: Record<AccountOrder, string> = {
+  activity: 'Atividade',
+  usage: 'Consumo',
+  name: 'Nome',
+}
+
+const NOTHING_FILTERED: Record<AccountFilter, string> = {
+  all: '',
+  connected: 'Nenhuma conta conectada agora.',
+  problem: 'Nenhuma conta com problema.',
+  inactive: 'Nenhuma conta parada há mais de 15 dias.',
+}
+
+export function AccountList({
+  directory,
+  usage,
+  selfId,
+}: {
+  directory: AccountDirectory
+  /** Bytes in 30 days by account id, without the ones that used nothing. */
+  usage: Record<string, number>
+  selfId: string | undefined
+}) {
   const { snapshot } = useLiveState()
-  const [pending, startTransition] = useTransition()
+  const pathname = usePathname()
+  const params = useSearchParams()
+  const filter = parseAccountFilter(params.get(FILTER_PARAM))
+  const order = parseAccountOrder(params.get(ORDER_PARAM))
 
-  const tunnels = new Map<string, number>()
-  for (const peer of snapshot.peers) {
-    if (peer.account_id && peer.online) {
-      tunnels.set(peer.account_id, (tunnels.get(peer.account_id) ?? 0) + 1)
-    }
+  const accounts = useMemo(
+    () => accountViews(directory, snapshot.peers),
+    [directory, snapshot.peers],
+  )
+  const counts = countAccounts(accounts)
+  const shown = sortAccounts(filterAccounts(accounts, filter), order, usage)
+
+  function select(key: string, value: AccountFilter | AccountOrder) {
+    const query = withListParam(params, key, value)
+    window.history.replaceState(null, '', query.size > 0 ? `${pathname}?${query}` : pathname)
   }
-
-  function run(action: () => Promise<ActionResult>) {
-    startTransition(async () => toastResult(await action()))
-  }
-
-  const online = accounts.filter((a) => tunnels.has(a.id) || a.roomsOnline).length
 
   return (
     <>
       <PageHeader
         title={ROUTES.accounts.title}
-        description={`${accounts.length} ${accounts.length === 1 ? 'conta' : 'contas'}, ${online} conectadas agora. Quem tem conta entra por e-mail em qualquer dispositivo.`}
+        description={`${counts.all} ${counts.all === 1 ? 'conta' : 'contas'}, ${counts.connected} ${counts.connected === 1 ? 'conectada' : 'conectadas'} agora`}
+        actions={
+          <Button asChild>
+            <Link href={NEW_KEY_HREF}>
+              <Plus aria-hidden />
+              Nova chave de acesso
+            </Link>
+          </Button>
+        }
       />
 
       {accounts.length === 0 ? (
@@ -80,121 +123,103 @@ export function AccountList({ accounts, selfId }: { accounts: AccountRow[]; self
           </Empty>
         </Card>
       ) : (
-        <Card className="py-0 [&_td]:px-4 [&_td]:py-3 [&_th]:px-4">
-          <Table className="table-fixed">
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead className="h-10 text-muted-foreground">Conta</TableHead>
-                <TableHead className="h-10 w-40 text-muted-foreground">Agora</TableHead>
-                <TableHead className="hidden h-10 w-44 text-muted-foreground md:table-cell">
-                  Chave de acesso
-                </TableHead>
-                <TableHead className="hidden h-10 w-28 text-muted-foreground sm:table-cell">
-                  Desde
-                </TableHead>
-                <TableHead className="h-10 w-14">
-                  <span className="sr-only">Ações</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {accounts.map((account) => {
-                const discord = tunnels.get(account.id) ?? 0
-                const isSelf = account.id === selfId
-                const name = accountName(account)
-                return (
-                  <TableRow
-                    key={account.id}
-                    className={cn(account.suspended && 'text-muted-foreground')}
-                  >
-                    <TableCell>
-                      <div className="flex min-w-0 flex-col">
-                        <span className="flex items-center gap-2 truncate font-medium">
-                          {name}
-                          {account.admin ? <Badge variant="secondary">administrador</Badge> : null}
-                          {account.suspended ? <Badge variant="destructive">suspensa</Badge> : null}
-                        </span>
-                        <span className="truncate text-sm text-muted-foreground">
-                          {account.nickname ? account.email : 'Ainda sem apelido'}
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <span className="flex flex-col gap-1 text-sm">
-                        <span className="flex items-center gap-2">
-                          <StatusDot tone={discord > 0 ? 'online' : 'offline'} />
-                          {discord > 0
-                            ? `Discord em ${discord} ${discord > 1 ? 'dispositivos' : 'dispositivo'}`
-                            : 'Discord desligado'}
-                        </span>
-                        <span className="flex items-center gap-2">
-                          <StatusDot tone={account.roomsOnline ? 'online' : 'offline'} />
-                          {account.roomsOnline ? 'Nas salas' : 'Fora das salas'}
-                        </span>
-                      </span>
-                    </TableCell>
-                    <TableCell className="hidden truncate text-sm text-muted-foreground md:table-cell">
-                      {account.invite ?? 'Sem link (administrador)'}
-                    </TableCell>
-                    <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
-                      {account.createdAt}
-                    </TableCell>
-                    <TableCell>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            disabled={pending}
-                            aria-label={`Ações de ${name}`}
-                          >
-                            <Ellipsis />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          {account.admin ? (
-                            <DropdownMenuItem
-                              disabled={isSelf}
-                              onSelect={() => run(() => setAccountRole(account.id, 'user'))}
-                            >
-                              <ShieldOff />
-                              Tirar administrador
-                            </DropdownMenuItem>
-                          ) : (
-                            <DropdownMenuItem
-                              onSelect={() => run(() => setAccountRole(account.id, 'admin'))}
-                            >
-                              <ShieldCheck />
-                              Tornar administrador
-                            </DropdownMenuItem>
-                          )}
-                          {account.suspended ? (
-                            <DropdownMenuItem
-                              onSelect={() => run(() => suspendAccount(account.id, false))}
-                            >
-                              <UserRound />
-                              Reativar
-                            </DropdownMenuItem>
-                          ) : (
-                            <DropdownMenuItem
-                              variant="destructive"
-                              disabled={isSelf}
-                              onSelect={() => run(() => suspendAccount(account.id, true))}
-                            >
-                              <UserX />
-                              Suspender agora
-                            </DropdownMenuItem>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </TableCell>
-                  </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
-        </Card>
+        <>
+          <div className="flex flex-wrap justify-between gap-3">
+            <Segmented
+              label="Filtro"
+              value={filter}
+              options={ACCOUNT_FILTERS.map((value) => ({
+                value,
+                label: FILTER_LABELS[value],
+                count: counts[value],
+              }))}
+              onChange={(value) => select(FILTER_PARAM, value)}
+            />
+            <Segmented
+              label="Ordenar por"
+              value={order}
+              options={ACCOUNT_ORDERS.map((value) => ({ value, label: ORDER_LABELS[value] }))}
+              onChange={(value) => select(ORDER_PARAM, value)}
+            />
+          </div>
+          {shown.length === 0 ? (
+            <Card className="px-4 text-[13px] text-muted-foreground">
+              {NOTHING_FILTERED[filter]}
+            </Card>
+          ) : (
+            <AccountTable accounts={shown} usage={usage} selfId={selfId} />
+          )}
+        </>
       )}
     </>
   )
+}
+
+function AccountTable({
+  accounts,
+  usage,
+  selfId,
+}: {
+  accounts: AccountView[]
+  usage: Record<string, number>
+  selfId: string | undefined
+}) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow className="hover:bg-transparent">
+          <TableHead className="sm:w-[40%]">Conta</TableHead>
+          <TableHead className="w-[20%] max-sm:hidden">Agora</TableHead>
+          <TableHead className="w-[13%] max-sm:hidden">Dispositivos</TableHead>
+          <TableHead className="w-24 sm:w-[11%]">30 dias</TableHead>
+          <TableHead className="w-[16%] max-sm:hidden">Vista</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {accounts.map((account) => (
+          <TableRow key={account.id} className="relative">
+            <TableCell>
+              <div className="flex min-w-0 items-center gap-3">
+                <Avatar name={account.name} tone={account.tone} self={account.id === selfId} />
+                <div className="flex min-w-0 flex-col">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Link
+                      href={accountHref(account.id)}
+                      className="truncate font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+                    >
+                      {account.name}
+                    </Link>
+                    <AccountBadge account={account} />
+                  </span>
+                  <span className="truncate text-xs text-muted-foreground">
+                    {account.nickname ? account.email : 'Ainda sem apelido'}
+                  </span>
+                  <span className="sr-only sm:hidden">{accountSummary(account)}</span>
+                </div>
+              </div>
+            </TableCell>
+            <TableCell
+              className={cn(
+                'max-sm:hidden',
+                !account.connected && !account.problem && 'text-faint',
+              )}
+            >
+              {accountSummary(account)}
+            </TableCell>
+            <TableCell className="tabular-nums max-sm:hidden">{account.devices.length}</TableCell>
+            <TableCell className="tabular-nums">{formatUsage(usage[account.id])}</TableCell>
+            <TableCell className="max-sm:hidden">
+              {account.connected ? 'agora' : formatSeen(account.lastSeenAt)}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  )
+}
+
+function AccountBadge({ account }: { account: AccountView }) {
+  if (account.problem === 'suspended') return <Badge variant="destructive">suspensa</Badge>
+  if (account.problem) return <Badge variant="destructive">dispositivo bloqueado</Badge>
+  return account.role === 'admin' ? <Badge variant="outline">administrador</Badge> : null
 }

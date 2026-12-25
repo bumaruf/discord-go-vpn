@@ -48,7 +48,7 @@ describe('revalidation', () => {
   it.each([
     ['revokeInvite', () => revokeInvite('inv1')],
     ['reactivateInvite', () => reactivateInvite('inv1')],
-    ['deleteInvite', () => deleteInvite('inv1')],
+    ['deleteInvite', () => deleteInvite('inv1', 'Primos')],
   ])('refreshes every page of the panel after %s', async (_name, action) => {
     await action()
     expect(revalidatePath).toHaveBeenCalledExactlyOnceWith('/dashboard', 'layout')
@@ -57,7 +57,7 @@ describe('revalidation', () => {
 
 describe('deleteInvite', () => {
   it('revokes on provisiond before deleting the record', async () => {
-    const result = await deleteInvite('invite-1')
+    const result = await deleteInvite('invite-1', 'Primos')
 
     expect(result).toEqual({ ok: true, message: 'Chave excluída' })
     expect(revokeInviteOnServer).toHaveBeenCalledWith('invite-1')
@@ -66,7 +66,12 @@ describe('deleteInvite', () => {
       deleteInviteRecord.mock.invocationCallOrder[0],
     )
     expect(recordAudit).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'deleteInvite', target: 'invite-1', ok: true }),
+      expect.objectContaining({
+        action: 'deleteInvite',
+        target: 'invite-1',
+        ok: true,
+        detail: 'deleted Primos',
+      }),
     )
   })
 
@@ -76,7 +81,7 @@ describe('deleteInvite', () => {
       error: 'O servidor não respondeu a tempo.',
     })
 
-    expect(await deleteInvite('invite-1')).toEqual({
+    expect(await deleteInvite('invite-1', 'Primos')).toEqual({
       ok: false,
       error: 'O servidor não respondeu a tempo.',
     })
@@ -84,19 +89,34 @@ describe('deleteInvite', () => {
     expect(recordAudit).toHaveBeenCalledWith(expect.objectContaining({ ok: false }))
   })
 
+  it('records and shows that the key was revoked but not deleted', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    deleteInviteRecord.mockRejectedValue(new Error('provisiond answered 500'))
+    const error = 'Revoguei, mas não consegui excluir. Tente de novo.'
+
+    expect(await deleteInvite('invite-1', 'Primos')).toEqual({ ok: false, error })
+    expect(recordAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'deleteInvite', ok: false, detail: error }),
+    )
+    expect(revalidatePath).toHaveBeenCalledWith('/dashboard', 'layout')
+  })
+
   it('reports an invite that was already gone', async () => {
     deleteInviteRecord.mockResolvedValue(false)
 
-    expect(await deleteInvite('invite-1')).toEqual({
+    expect(await deleteInvite('invite-1', 'Primos')).toEqual({
       ok: false,
       error: 'A chave já tinha sido excluída.',
     })
+    expect(recordAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ ok: false, detail: 'A chave já tinha sido excluída.' }),
+    )
   })
 
   it('answers "Sem permissão." to a caller who is not the admin', async () => {
     requireAdmin.mockResolvedValue({ ok: false, status: 401 })
 
-    expect(await deleteInvite('invite-1')).toEqual({ ok: false, error: 'Sem permissão.' })
+    expect(await deleteInvite('invite-1', 'Primos')).toEqual({ ok: false, error: 'Sem permissão.' })
     expect(revokeInviteOnServer).not.toHaveBeenCalled()
   })
 })

@@ -4,7 +4,6 @@
 
 const DEFAULT_MONGODB_DB = 'vpn'
 const DEFAULT_SERVER_NAME = 'wg0'
-const DEFAULT_WG_PORT = '51820/udp'
 
 // .env.example and hosting dashboards leave unused variables empty; an empty or blank value counts
 // as unset.
@@ -44,9 +43,4 @@ export function monthlyQuotaGb(): number | null {
 export function serverName(): string {
   const name = present(process.env.NEXT_PUBLIC_SERVER_NAME)
   return name?.trim() ?? DEFAULT_SERVER_NAME
-}
-
-export function wireguardPort(): string {
-  const port = present(process.env.NEXT_PUBLIC_WG_PORT)
-  return port?.trim() ?? DEFAULT_WG_PORT
 }

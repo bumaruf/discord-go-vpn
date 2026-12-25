@@ -7,11 +7,12 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | pt-BR | English | O que é neste projeto |
 |---|---|---|
 | convite | invite | O nome no código e no banco (coleção `invites`) de uma **chave de acesso**. No painel, *Convites* é a tela delas. |
-| individual | individual invite | Chave de acesso de uma pessoa. Tipo `individual`. |
-| grupo | global invite | Chave de acesso compartilhada por várias pessoas. Tipo `global`; o painel diz "Grupo". |
-| chave de acesso | access key | O que o admin cria em *Convites* no painel e manda para alguém criar uma conta: `SHADE-XXXX-XXXX-XXXX`, com um caractere que confere os outros. Individual ou de grupo, com número de pessoas e validade, revogável; excluir a chave não afeta as contas já criadas. No banco é um `invite` com `code`. |
+| individual | individual invite | Chave de acesso de uma pessoa. Tipo `individual`, que o painel grava quando a chave é para 1 pessoa, sem perguntar o tipo. |
+| grupo | global invite | Chave de acesso compartilhada por várias pessoas. Tipo `global`, que o painel grava quando a chave é para mais de uma ou sem limite. |
+| chave de acesso | access key | O que o admin cria em *Convites* no painel e manda para alguém criar uma conta: `SHADE-XXXX-XXXX-XXXX`, com um caractere que confere os outros. Com número de pessoas e validade, revogável; excluir a chave não afeta as contas já criadas. No banco é um `invite` com `code`. |
 | dispositivo | device | Uma máquina e quem a usa (o painel diz "dispositivo", nunca "PC"): o nome do computador que o cliente envia mais o usuário do sistema, sem diferenciar maiúsculas. Fica dentro da conta pela qual a máquina entrou. |
 | usuário do sistema | os user | A conta do sistema operacional que roda o Discord: `SUDO_USER` no Linux, o usuário da sessão da área de trabalho no Windows. |
+| versão do app | app version | A versão do Shade que um dispositivo rodava no último acesso (`v2.1.0`, ou `dev` num build sem release). Fica vazia quando o cliente não a envia. Campo `appVersion` no dispositivo, `app_version` nas rotas. |
 | aluguel, acesso | lease | Peer WireGuard temporário que o `provisiond` concede a uma execução do cliente. Tem prazo de validade e é renovado enquanto o cliente roda. |
 | sessão | session | Registro, no banco, de um lease em uso: tráfego, origem, último handshake. |
 | limite de conexões | max leases | Quantos leases uma conta pode ter ao mesmo tempo, nas configurações do servidor. |
@@ -20,23 +21,23 @@ O texto que o usuário final lê continua em pt-BR (app de PC, app Android, pain
 | rótulo | label | Nome legível: o do dispositivo, enviado pelo cliente, ou o que o admin dá a uma chave de acesso. |
 | origem | origin | IP de onde o cliente se conecta (mascarado no painel até o admin pedir para ver). |
 | consumo | usage | Bytes e tempo online somados por dia. |
-| cota | quota | Limite mensal de tráfego. |
+| cota | quota | Limite mensal de tráfego do servidor, em `MONTHLY_QUOTA_GB`. O painel avisa a partir de 90%; nada é cortado. |
 | amostra | sample | Ponto da série temporal de vazão (download/upload por segundo). |
 | vazão | throughput | Taxa de transferência em bits por segundo. |
 | coletor | collector | Laço do `provisiond` que lê `wg show dump` a cada segundo e alimenta o SSE e o banco. |
 | painel | panel | A aplicação Next.js de administração. Na URL é `/dashboard`. |
 | tíquete | ticket | Passe assinado e de vida curta que o painel emite para o navegador abrir o SSE do `provisiond`. |
 | papel | role | Nível de acesso de uma conta: `user` ou `admin` (no painel, "administrador"). Só o `admin` entra no painel. |
-| auditoria | audit log | Registro das ações do admin. |
-| revogar, reativar | revoke, reactivate | Invalidar uma chave de acesso e desfazer isso. |
+| auditoria | audit log | Registro das ações dos administradores no painel, inclusive as que falharam. No painel, *Auditoria* é a tela dele. |
+| revogar, reativar | revoke, reactivate | Impedir que uma chave de acesso crie contas e desfazer isso. *Reativar* vale também para uma conta suspensa. |
 | desconectar | disconnect | Derrubar os leases de um dispositivo ou de uma conta, ao bloquear ou suspender. |
 | servidor | server | A VPS com WireGuard e `provisiond`. Em amostras e consumo, é o escopo agregado. |
 | usuário | user | Quem usa o Shade. Em amostras e consumo, é o escopo por identidade. |
 | identidade | identity | Chave de agregação do consumo: o id do dispositivo, `peer:<chave>` quando não há banco para registrá-lo, ou o servidor. |
 | sem nome | unnamed | Dispositivo cujo cliente não enviou rótulo. |
-| inativo | inactive | Dispositivo sem lease que não conecta há mais de 15 dias. As listas de dispositivos o mostram só no status "Inativos". Nada é apagado. |
+| inativo | inactive | Dispositivo sem lease que não conecta há mais de 15 dias. No painel, o filtro "Paradas há 15 dias" de *Contas* mostra as contas nessa situação. Nada é apagado. |
 | bloquear, desbloquear | block, unblock | Derrubar os leases e a conexão de sala de um dispositivo e recusar os próximos (`423`) até o admin desfazer. Campo `blockedAt` no dispositivo. A conta e os outros dispositivos dela não mudam. |
-| período | period | O intervalo de consumo escolhido no painel: hoje, 7 dias, 30 dias ou desde o início. Vai na URL como `?period=`. |
+| período | period | O intervalo de consumo escolhido no painel: hoje, 7 dias, 30 dias ou tudo. Vai na URL como `?period=`. |
 | túnel | tunnel | O túnel WireGuard por onde passa o Discord, levantado pelo transporte do cliente. |
 | perfil | profile | Configuração WireGuard que o cliente usa: a que vem de um lease ou, no app Android, um `.conf`. |
 | app | desktop app | O Shade de PC, um programa só: o `shade` no Linux e o `shade.exe` no Windows. Aberto, mostra a janela (túnel do Discord, salas, arquivos e conta) e só fala com o serviço, que o mesmo arquivo roda. Fica na bandeja ao fechar a janela. |

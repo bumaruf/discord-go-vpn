@@ -4,7 +4,8 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Dark only: the root layout sets `.dark` so the components' dark variants apply. */
+/* The app's tokens (cmd/shade-app/frontend/src/app.css), under shadcn's names.
+   Dark only: the root layout sets `.dark` so the components' dark variants apply. */
 :root {
   color-scheme: dark;
 
@@ -12,10 +13,10 @@
   --foreground: #ededed;
   --card: #0a0a0a;
   --card-foreground: #ededed;
-  --popover: #111111;
+  --popover: #0f0f0f;
   --popover-foreground: #ededed;
   --primary: #ededed;
-  --primary-foreground: #0a0a0a;
+  --primary-foreground: #000;
   --secondary: #1a1a1a;
   --secondary-foreground: #ededed;
   --muted: #1a1a1a;
@@ -23,8 +24,14 @@
   --accent: #1f1f1f;
   --accent-foreground: #ededed;
   --destructive: #ff6166;
-  --border: #242424;
-  --input: #2e2e2e;
+  --danger: #ff8a8e;
+  --faint: #8f8f8f;
+  --hairline: #161616;
+  --raised: #141414;
+  --input-hover: #363636;
+  --idle: #3a3a3a;
+  --border: #1f1f1f;
+  --input: #262626;
   --ring: #52a8ff;
 
   /* Download and upload keep the same colors in every chart, table and tooltip. */
@@ -32,8 +39,11 @@
   --chart-2: #f5a623;
   --success: #45d483;
   --warning: #f5a623;
+  --success-line: #163a27;
+  --warning-line: #3a2c12;
+  --danger-line: #4a1f22;
 
-  --radius: 0.5rem;
+  --radius: 0.625rem;
 }
 
 @theme inline {
@@ -65,6 +75,15 @@
   --color-upload: var(--chart-2);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-faint: var(--faint);
+  --color-hairline: var(--hairline);
+  --color-raised: var(--raised);
+  --color-input-hover: var(--input-hover);
+  --color-idle: var(--idle);
+  --color-success-line: var(--success-line);
+  --color-warning-line: var(--warning-line);
+  --color-danger-line: var(--danger-line);
 
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);

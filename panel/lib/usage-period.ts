@@ -20,7 +20,7 @@ export const USAGE_PERIOD_LABELS: Record<UsagePeriod, string> = {
   today: 'Hoje',
   '7d': '7 dias',
   '30d': '30 dias',
-  all: 'Desde o início',
+  all: 'Tudo',
 }
 
 /** Usage is stored per UTC day, which only the one-day period needs to say. */

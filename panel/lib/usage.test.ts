@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import accountUsageFixture from '../../testdata/contracts/panel-account-usage.json'
 import usageFixture from '../../testdata/contracts/panel-usage.json'
 import { readProvisiond } from './provisiond'
-import { findDeviceUsage, findServerUsage, type UsageResponse } from './usage'
+import { findAccountUsage, findDeviceUsage, findServerUsage, type UsageResponse } from './usage'
 
 vi.mock('./provisiond', () => ({ readProvisiond: vi.fn() }))
 
@@ -167,5 +168,33 @@ describe('findServerUsage', () => {
   it('returns null for both when provisiond fails', async () => {
     vi.mocked(readProvisiond).mockRejectedValue(new Error('down'))
     expect(await findServerUsage('30d')).toEqual({ month: null, selected: null })
+  })
+})
+
+describe('findAccountUsage', () => {
+  it('reads each account from the contract, what the server sent being its download', async () => {
+    vi.mocked(readProvisiond).mockResolvedValue(accountUsageFixture)
+
+    expect(await findAccountUsage('30d')).toEqual([
+      { accountId: '65f1a2b3c4d5e6f7a8b9c0a1', download: 8388608, upload: 1048576 },
+      { accountId: '65f1a2b3c4d5e6f7a8b9c0a2', download: 0, upload: 2097152 },
+    ])
+  })
+
+  it.each([
+    ['today', TODAY],
+    ['30d', FIRST_DAY],
+    ['all', '2000-01-01'],
+  ] as const)('over %s asks from %s', async (period, from) => {
+    vi.mocked(readProvisiond).mockResolvedValue({ accounts: [] })
+
+    expect(await findAccountUsage(period)).toEqual([])
+
+    expect(readProvisiond).toHaveBeenCalledWith(`/admin/usage/accounts?from=${from}`)
+  })
+
+  it('is null when provisiond does not answer', async () => {
+    vi.mocked(readProvisiond).mockRejectedValue(new Error('down'))
+    expect(await findAccountUsage('30d')).toBeNull()
   })
 })

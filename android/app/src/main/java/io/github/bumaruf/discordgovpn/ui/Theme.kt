@@ -18,22 +18,19 @@ object Tokens {
     val background = Color(0xFF000000)
     val foreground = Color(0xFFEDEDED)
     val card = Color(0xFF0A0A0A)
-    val primaryForeground = Color(0xFF0A0A0A)
+    val primaryForeground = Color(0xFF000000)
     val secondary = Color(0xFF1A1A1A)
     val mutedForeground = Color(0xFFA1A1A1)
     val destructive = Color(0xFFFF6166)
-    val border = Color(0xFF242424)
-    val input = Color(0xFF2E2E2E)
+    val border = Color(0xFF1F1F1F)
+    val input = Color(0xFF262626)
     val ring = Color(0xFF52A8FF)
     val success = Color(0xFF45D483)
     val warning = Color(0xFFF5A623)
 
-    /** The card ring, ring-foreground/10. */
-    val cardRing = foreground.copy(alpha = 0.1f)
-
-    /** --radius is 0.5rem; cards use radius-xl. */
-    val radius = RoundedCornerShape(8.dp)
-    val radiusXl = RoundedCornerShape(12.dp)
+    /** --radius is 0.625rem; cards use radius-xl. */
+    val radius = RoundedCornerShape(10.dp)
+    val radiusXl = RoundedCornerShape(14.dp)
 }
 
 val Geist = FontFamily(

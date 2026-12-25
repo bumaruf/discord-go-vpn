@@ -39,6 +39,12 @@ func TestContractFixtures(t *testing.T) {
 	t.Run("panel audit", func(t *testing.T) {
 		contracttest.AssertRoundTrip[auditRequest](t, "panel-audit.json")
 	})
+	t.Run("panel account usage", func(t *testing.T) {
+		contracttest.AssertRoundTrip[accountUsageResponse](t, "panel-account-usage.json")
+	})
+	t.Run("panel audit entries", func(t *testing.T) {
+		contracttest.AssertRoundTrip[auditEntriesResponse](t, "panel-audit-entries.json")
+	})
 
 	t.Run("ticket validates", func(t *testing.T) {
 		const secret = "contract-secret"

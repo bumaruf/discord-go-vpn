@@ -1,55 +1,31 @@
-import { CircleAlert } from 'lucide-react'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { ReadFailed } from '@/components/read-failed'
 import { PageHeader } from '@/components/ui/page-header'
-import { readInvites, type Invite } from '@/lib/invites'
+import { readDirectory } from '@/lib/directory'
+import { readInvites } from '@/lib/invites'
 import { requireAdminPage } from '@/lib/require-admin'
 import { ROUTES } from '../routes'
-import { AccessKeyList, type AccessKeyRow, type AccessKeyState } from './access-key-list'
+import { AccessKeys } from './access-keys'
+import { accessKeyRow } from './access-key-view'
 
 export const dynamic = 'force-dynamic'
 
-const shortDate = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' })
-
 export default async function InvitesPage() {
   await requireAdminPage()
-  const invites = await readInvites()
+  const [invites, directory] = await Promise.all([readInvites(), readDirectory()])
 
   if (!invites) {
     return (
       <>
         <PageHeader title={ROUTES.invites.title} />
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertTitle>O banco não respondeu</AlertTitle>
-          <AlertDescription>
-            As chaves existentes continuam valendo: o servidor não depende desta tela para autorizar
-            ninguém. Recarregue a página para tentar de novo.
-          </AlertDescription>
-        </Alert>
+        <ReadFailed>
+          As chaves continuam as mesmas, e voltam a criar contas quando o banco responder.
+        </ReadFailed>
       </>
     )
   }
 
   const now = new Date().getTime()
-  return <AccessKeyList keys={invites.map((invite) => accessKeyRow(invite, now))} />
-}
-
-function accessKeyState(invite: Invite, now: number): AccessKeyState {
-  if (!invite.active) return 'revoked'
-  if (invite.expiresAt && invite.expiresAt.getTime() <= now) return 'expired'
-  if (invite.maxSignups !== null && invite.signupCount >= invite.maxSignups) return 'full'
-  return 'active'
-}
-
-function accessKeyRow(invite: Invite, now: number): AccessKeyRow {
-  return {
-    id: invite.id,
-    label: invite.label,
-    value: invite.code,
-    group: invite.kind === 'global',
-    signups: invite.signupCount,
-    maxSignups: invite.maxSignups,
-    expires: invite.expiresAt ? shortDate.format(invite.expiresAt) : null,
-    state: accessKeyState(invite, now),
-  }
+  return (
+    <AccessKeys keys={invites.map((invite) => accessKeyRow(invite, now))} directory={directory} />
+  )
 }

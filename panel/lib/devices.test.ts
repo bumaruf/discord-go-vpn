@@ -6,7 +6,7 @@ import { readProvisiond } from './provisiond'
 vi.mock('./provisiond', () => ({ readProvisiond: vi.fn() }))
 
 describe('listDevices', () => {
-  it('maps every device and keeps the account labels', async () => {
+  it('maps every device', async () => {
     vi.mocked(readProvisiond).mockResolvedValue(devicesFixture)
 
     expect(await listDevices()).toEqual({
@@ -16,6 +16,7 @@ describe('listDevices', () => {
           accountId: '6759b1c2e4a8f3d2c1b0a999',
           name: 'DESKTOP-ANA',
           osUser: 'ana',
+          appVersion: 'v2.1.0',
           lastIp: '203.0.113.7',
           firstSeenAt: '2026-09-01T10:00:00Z',
           lastSeenAt: '2026-09-12T11:59:00Z',
@@ -43,7 +44,6 @@ describe('listDevices', () => {
           accessCount: 1,
         },
       ],
-      labels: { '6759b1c2e4a8f3d2c1b0a999': 'otavio' },
     })
     expect(readProvisiond).toHaveBeenCalledWith('/admin/devices')
   })

@@ -47,7 +47,9 @@ type server struct {
 
 	store store.Store     // nil without a database
 	data  store.PanelData // nil without a database
-	usage usageCache
+	usage usageCache[dayUsageJSON]
+
+	accountUsage usageCache[accountUsageJSON]
 
 	collector *metrics.Collector
 	hub       *live.Hub
@@ -162,7 +164,9 @@ func (s *server) routes() http.Handler {
 		"DELETE /admin/invites/{id}":          panelSecret(http.HandlerFunc(s.handleDeleteInvite)),
 		"GET /admin/devices":                  panelSecret(http.HandlerFunc(s.handleListDevices)),
 		"GET /admin/usage":                    panelSecret(http.HandlerFunc(s.handleUsage)),
+		"GET /admin/usage/accounts":           panelSecret(http.HandlerFunc(s.handleAccountUsage)),
 		"POST /admin/audit":                   panelSecret(http.HandlerFunc(s.handleAudit)),
+		"GET /admin/audit":                    panelSecret(http.HandlerFunc(s.handleListAudit)),
 	}
 	maps.Copy(panelRoutes, s.adminV2Routes(panelSecret))
 	handleGroup(mux, requirePanelSecret, panelRoutes)
@@ -171,9 +175,10 @@ func (s *server) routes() http.Handler {
 }
 
 type acquireRequest struct {
-	PubKey string `json:"pubkey"`
-	Label  string `json:"label"`
-	OSUser string `json:"os_user"`
+	PubKey     string `json:"pubkey"`
+	Label      string `json:"label"`
+	OSUser     string `json:"os_user"`
+	AppVersion string `json:"app_version"`
 }
 
 type acquireResponse struct {
@@ -211,7 +216,12 @@ func (s *server) handleAcquire(w http.ResponseWriter, r *http.Request) {
 	}
 
 	accountID := identityFrom(r.Context()).Account.ID
-	device := store.Device{AccountID: accountID, Label: cleanLabel(p.Label), OSUser: cleanLabel(p.OSUser)}
+	device := store.Device{
+		AccountID:  accountID,
+		Label:      cleanLabel(p.Label),
+		OSUser:     cleanLabel(p.OSUser),
+		AppVersion: cleanAppVersion(p.AppVersion),
+	}
 
 	// The request's address, since the peer's endpoint only shows up after its first handshake.
 	device.Origin = clientAddr(r)
@@ -294,6 +304,18 @@ func cleanLabel(raw string) string {
 		}
 	}
 	return strings.TrimSpace(b.String())
+}
+
+// cleanAppVersion returns raw, or empty when it can't be a version: a lease is never refused
+// over it.
+func cleanAppVersion(raw string) string {
+	const maxAppVersion = 32
+
+	unprintable := func(r rune) bool { return r < 0x20 || r > 0x7e }
+	if len(raw) > maxAppVersion || strings.ContainsFunc(raw, unprintable) {
+		return ""
+	}
+	return raw
 }
 
 // hostOf strips the port from "ip:port", returning address unchanged when it has none.

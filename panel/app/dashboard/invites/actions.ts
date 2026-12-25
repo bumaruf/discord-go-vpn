@@ -46,8 +46,11 @@ export async function reactivateInvite(inviteId: string): Promise<ActionResult> 
   return { ok: true, message: 'Chave reativada' }
 }
 
-/** Revoked first: if deleting then fails, the key has already stopped working. */
-export async function deleteInvite(inviteId: string): Promise<ActionResult> {
+/**
+ * Revoked first: if deleting then fails, the key has already stopped working. The audit entry keeps
+ * the label, which nothing else has afterwards.
+ */
+export async function deleteInvite(inviteId: string, label: string): Promise<ActionResult> {
   const admin = await requireAdmin()
   if (!admin.ok) return { ok: false, error: 'Sem permissão.' }
 
@@ -63,27 +66,27 @@ export async function deleteInvite(inviteId: string): Promise<ActionResult> {
     return { ok: false, error: revoked.error }
   }
 
-  let deleted: boolean
-  try {
-    deleted = await deleteInviteRecord(inviteId)
-  } catch (error) {
-    console.error('failed to delete invite', error)
-    return {
-      ok: false,
-      error: 'Revoguei, mas não consegui excluir. Tente de novo.',
-    }
-  }
-
+  const result = await deleteRevoked(inviteId)
   await recordAudit({
     actorId: admin.user.id,
     action: 'deleteInvite',
     target: inviteId,
-    ok: deleted,
-    detail: deleted ? resultMessage(revoked) : 'invite not found',
+    ok: result.ok,
+    detail: result.ok ? `deleted ${label}` : resultMessage(result),
   })
 
   revalidatePath('/dashboard', 'layout')
+  return result
+}
 
-  if (!deleted) return { ok: false, error: 'A chave já tinha sido excluída.' }
-  return { ok: true, message: 'Chave excluída' }
+async function deleteRevoked(inviteId: string): Promise<ActionResult> {
+  try {
+    const deleted = await deleteInviteRecord(inviteId)
+    return deleted
+      ? { ok: true, message: 'Chave excluída' }
+      : { ok: false, error: 'A chave já tinha sido excluída.' }
+  } catch (error) {
+    console.error('failed to delete invite', error)
+    return { ok: false, error: 'Revoguei, mas não consegui excluir. Tente de novo.' }
+  }
 }

@@ -24,6 +24,7 @@ export interface RoomsResponse {
   }[]
 }
 
+/** How many rooms fit in the server's network: MaxRooms in internal/provisiond/rooms. */
 export type Room = RoomsResponse['rooms'][number]
 
 /** Every room, by network. */

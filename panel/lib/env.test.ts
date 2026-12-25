@@ -7,7 +7,6 @@ import {
   panelSecret,
   provisiondBaseUrl,
   serverName,
-  wireguardPort,
 } from './env'
 
 afterEach(() => {
@@ -72,20 +71,5 @@ describe('serverName', () => {
   it('uses the configured name, without surrounding whitespace', () => {
     vi.stubEnv('NEXT_PUBLIC_SERVER_NAME', ' vpn-sp ')
     expect(serverName()).toBe('vpn-sp')
-  })
-})
-
-describe('wireguardPort', () => {
-  it.each([undefined, '', '   '])(
-    'defaults to 51820/udp when NEXT_PUBLIC_WG_PORT is %j',
-    (value) => {
-      vi.stubEnv('NEXT_PUBLIC_WG_PORT', value)
-      expect(wireguardPort()).toBe('51820/udp')
-    },
-  )
-
-  it('uses the configured port, without surrounding whitespace', () => {
-    vi.stubEnv('NEXT_PUBLIC_WG_PORT', ' 443/udp ')
-    expect(wireguardPort()).toBe('443/udp')
   })
 })

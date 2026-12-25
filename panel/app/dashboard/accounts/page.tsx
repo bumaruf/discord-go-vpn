@@ -1,54 +1,31 @@
-import { CircleAlert } from 'lucide-react'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { ReadFailed } from '@/components/read-failed'
 import { PageHeader } from '@/components/ui/page-header'
-import { listAccounts } from '@/lib/accounts'
-import { listRecentInvites } from '@/lib/invites'
+import { readDirectory } from '@/lib/directory'
 import { requireAdminPage } from '@/lib/require-admin'
+import { findAccountUsage } from '@/lib/usage'
 import { ROUTES } from '../routes'
-import { AccountList, type AccountRow } from './account-list'
+import { AccountList } from './account-list'
+import { ConnectedDevices } from './connected-devices'
 
 export const dynamic = 'force-dynamic'
 
-const shortDate = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' })
-
 export default async function AccountsPage() {
   const admin = await requireAdminPage()
-  const rows = await loadAccountRows()
+  const [directory, usage] = await Promise.all([readDirectory(), findAccountUsage('30d')])
 
-  if (!rows) {
+  if (!directory) {
     return (
       <>
         <PageHeader title={ROUTES.accounts.title} />
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertTitle>O banco não respondeu</AlertTitle>
-          <AlertDescription>
-            As contas continuam entrando normalmente. Recarregue a página para tentar de novo.
-          </AlertDescription>
-        </Alert>
+        <ReadFailed>
+          Quem está conectado continua. Abaixo está só quem usa o túnel do Discord agora, que vem
+          direto do servidor.
+        </ReadFailed>
+        <ConnectedDevices />
       </>
     )
   }
 
-  return <AccountList accounts={rows} selfId={admin.id ?? ''} />
-}
-
-async function loadAccountRows(): Promise<AccountRow[] | null> {
-  try {
-    const [accounts, invites] = await Promise.all([listAccounts(), listRecentInvites()])
-    const inviteLabels = new Map(invites.map((invite) => [invite.id, invite.label]))
-    return accounts.map((account) => ({
-      id: account.id,
-      email: account.email,
-      nickname: account.nickname,
-      admin: account.role === 'admin',
-      suspended: account.suspended,
-      createdAt: shortDate.format(account.createdAt),
-      invite: account.inviteId ? (inviteLabels.get(account.inviteId) ?? 'Chave removida') : null,
-      roomsOnline: account.roomsOnline,
-    }))
-  } catch (error) {
-    console.error('failed to list accounts', error)
-    return null
-  }
+  const bytes = (usage ?? []).map((u) => [u.accountId, u.download + u.upload] as const)
+  return <AccountList directory={directory} usage={Object.fromEntries(bytes)} selfId={admin.id} />
 }

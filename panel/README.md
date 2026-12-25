@@ -20,31 +20,53 @@ conectado, bloquear dispositivos e suspender contas. **Next.js num Cloudflare Wo
 ## O modelo
 
 **Quem usa o Shade tem uma conta.** O admin cria uma **chave de
-acesso** (`SHADE-XXXX-XXXX-XXXX`, individual ou de grupo, com número de pessoas e
-validade) e manda com a mensagem pronta; quem recebe instala o app, digita o
+acesso** (`SHADE-XXXX-XXXX-XXXX`), dizendo para quem é, quantas pessoas e a
+validade, e a manda com a mensagem pronta; quem recebe instala o app, digita o
 e-mail e a chave. Depois, entra só com o e-mail em qualquer PC: o servidor manda um
 código de 6 dígitos, que se digita no app. O admin é uma conta como as
-outras, com papel `admin`, e entra no painel do mesmo jeito. Salas, contas e
-configurações têm telas próprias; os links de sala (`/s/<código>`) também abrem
-aqui.
+outras, com papel `admin`, e entra no painel do mesmo jeito. Os links de sala
+(`/s/<código>`) também abrem aqui, sem login.
+
+**Quatro abas, e a conta no centro.** *Auditoria* e *Configurações* ficam no menu
+da conta, no canto do cabeçalho, e a busca de lá acha contas, dispositivos e
+chaves em qualquer tela.
+
+| Tela | O que responde |
+|---|---|
+| **Visão geral** | está tudo bem? Quem está conectado, os túneis, o tráfego do mês e as salas contra o limite; avisa a partir de 90% dos túneis ou da cota |
+| **Contas** | quem está conectado, com problema ou parado há mais de 15 dias, e quanto cada conta usou |
+| **Uma conta** (`/dashboard/accounts/<id>`) | por que ela não conecta, com o botão que resolve; dispositivos, salas, consumo e histórico; suspender e mudar o papel |
+| **Salas** | cada sala com os seus membros, e apagar |
+| **Convites** | as chaves de acesso e as contas criadas com cada uma |
+| **Auditoria** | o que cada administrador fez, inclusive o que não deu certo |
+| **Configurações** | os limites que mudam sem reiniciar o servidor |
 
 **Cada dispositivo é o nome do computador mais o usuário do sistema** que roda o
 Discord, e a lista mostra os dois (`notebook · ana`). O IP aparece na tela, mas
 fica fora da identidade: o endereço do túnel muda a cada acesso e o IP público
 muda quando a pessoa troca de rede.
 
-"Quem está usando" lista os dispositivos das contas.
+O dispositivo se abre dentro da página da conta e mostra a **versão do Shade** que
+rodava no último acesso. Quem usa um app antigo, que não manda a versão, aparece
+com "—".
 
-**Bloquear ≠ suspender ≠ revogar:**
+**O consumo por conta** é a soma dos dispositivos dela no período; o que não é de
+nenhuma conta fica fora.
+
+**Bloquear ≠ suspender ≠ revogar ≠ excluir.** O que derruba alguém ou não tem
+volta pede confirmação e diz o que cai; desbloquear, reativar e revogar são
+diretos.
 
 | Ação | Alcance | Efeito |
 |---|---|---|
 | **Bloquear** | um dispositivo | derruba o túnel do Discord e a conexão das salas dele e recusa as próximas, até desbloquear; a conta e os outros dispositivos dela seguem funcionando |
 | **Desbloquear** | um dispositivo | volta a aceitar o dispositivo, que reconecta sozinho |
 | **Suspender** | a conta inteira | derruba as sessões, os túneis e a conexão de sala, em todos os dispositivos, até reativar |
+| **Reativar** | a conta inteira | volta a aceitar a conta; onde o app já saiu dela, a pessoa entra de novo com o código do e-mail |
 | **Revogar** | uma chave de acesso | impede contas novas com ela; quem já criou a sua continua entrando |
 | **Reativar** | uma chave de acesso | volta a aceitar contas novas |
 | **Excluir** | uma chave de acesso | revoga e apaga a chave; as contas criadas com ela continuam. Não tem volta |
+| **Apagar** | uma sala | a sala some para todos os membros, com a rede dela, e o código para de valer. Não tem volta |
 
 ## Como as peças se falam
 
@@ -76,7 +98,7 @@ para o navegador; o Atlas guarda o que precisa sobreviver a um restart.
 
 Quando o stream cai, a tela **não finge estar ao vivo**: depois de 3 falhas
 seguidas o cabeçalho troca "ao vivo" por "sem conexão ao vivo", a tela mantém
-o último retrato e o gráfico de throughput mostra "indisponível", enquanto o
+o último retrato, com a hora dele, e o gráfico do último minuto para, enquanto o
 stream tenta voltar (espera de até 10 s). Não há fallback pelo banco: os dados
 dele também vêm do `provisiond`, que é quem estaria fora.
 
@@ -146,9 +168,8 @@ O [`.env.example`](.env.example) tem os comentários completos.
 | `PROVISIOND_URL` | sim | `https://` + o `PANEL_DOMAIN` do servidor; o host vai no link `shade://` da página de sala |
 | `VPN_PANEL_SECRET` | sim | autoriza as ações — **mesmo valor** do servidor |
 | `VPN_LIVE_SECRET` | sim | assina os tíquetes do stream — **mesmo valor** do servidor |
-| `MONTHLY_QUOTA_GB` | não | desenha a barra de progresso do consumo do mês |
-| `NEXT_PUBLIC_SERVER_NAME` | não | nome no cabeçalho e no login (padrão `wg0`) |
-| `NEXT_PUBLIC_WG_PORT` | não | porta exibida na visão geral (padrão `51820/udp`) |
+| `MONTHLY_QUOTA_GB` | não | a cota do mês, em GB de 1024 MB: `10240` para 10 TB. Sem ela, a visão geral mostra o tráfego sem limite e não avisa |
+| `NEXT_PUBLIC_SERVER_NAME` | não | nome do servidor na tela de login (padrão `wg0`) |
 
 Uma variável vazia ou só com espaços conta como ausente e cai no padrão.
 
@@ -185,9 +206,8 @@ A landing page usa a mesma conta e os mesmos secrets:
    `github-actions-discord-go-vpn-panel`.
 2. **Secrets do repositório:** `CLOUDFLARE_ACCOUNT_ID` e `CLOUDFLARE_API_TOKEN`.
    **Variáveis do repositório** (*Settings → Secrets and variables → Variables*):
-   `NEXT_PUBLIC_SERVER_NAME` e `NEXT_PUBLIC_WG_PORT`, se usadas. O build embute
-   as `NEXT_PUBLIC_*` no JavaScript do navegador, então elas vêm do build, não
-   do Worker.
+   `NEXT_PUBLIC_SERVER_NAME`, se usada. O build embute as `NEXT_PUBLIC_*` no
+   código, então ela vem do build, não do Worker.
 3. **Primeiro deploy**, que cria o Worker (os Previews da CI falham até ele
    existir). Sem `wrangler login`: o wrangler lê `CLOUDFLARE_ACCOUNT_ID` e
    `CLOUDFLARE_API_TOKEN` do `.env.local` do painel e os prefere ao login
@@ -214,30 +234,34 @@ A landing page usa a mesma conta e os mesmos secrets:
 
 ## Estrutura
 
-Nomes de arquivo em inglês e em kebab-case (`device-list.tsx`, `use-live.ts`).
+Nomes de arquivo em inglês e em kebab-case (`account-view.ts`, `use-live.ts`).
 
 ```
 app/
   login/                  login do administrador: e-mail com código
   s/[code]/               a página pública do link de sala
-  dashboard/              visão geral (KPIs, throughput, consumo do período)
-    header.tsx            cabeçalho único: servidor, status ao vivo, conta e as abas
-    routes.ts             as páginas do painel, lidas pela navegação e pelos títulos
-    peers/                quem está usando: os dispositivos das contas, conectados ou não, e o detalhe de cada um
-    invites/              chaves de acesso (criar, copiar, revogar)
-    accounts/             contas: suspender, reativar, tornar admin
+  dashboard/              visão geral: estado, avisos, limites e quem está conectado
+    header.tsx            cabeçalho único: abas, busca, status ao vivo e menu da conta
+    routes.ts             as páginas do painel, as abas e os links para uma conta, chave ou sala
+    search/               a busca do cabeçalho
+    accounts/             a lista de contas, a página de cada uma e, nela, a gaveta do dispositivo
+    invites/              chaves de acesso (criar, copiar, revogar, excluir)
     rooms/                todas as salas, com membros, e apagar
-    settings/             limites do servidor (quem cria salas, salas por conta, pessoas por sala, PCs por conta)
+    audit/                o que foi feito no painel
+    peers/                o endereço antigo da lista de dispositivos; redireciona para Contas
+    settings/             limites do servidor (quem cria salas, salas por conta, pessoas por sala, dispositivos por conta)
   api/auth/               rotas do Auth.js
   api/ticket/             emite o tíquete curto do stream
-  api/usage/              consumo diário de uma máquina
 components/
   live-provider.tsx       provider do stream, compartilhado por cabeçalho e telas
   charts/                 Throughput (ao vivo) e DailyBars (consumo por dia do período), em Recharts
   public/                 a moldura das páginas públicas e o "Baixar o app", que segue o sistema de quem abre
-  ui/                     componentes do shadcn/ui e os do painel (PageHeader, StatusDot, TrafficPair)
+  ui/                     componentes do shadcn/ui e os do painel (PageHeader, Notice, StatusDot)
 hooks/
-  use-live.ts             SSE, fallback e backoff atrás de uma interface só
+  use-live.ts             o último retrato do stream e o último minuto, para as telas
+  use-keep-fresh.ts       lê de novo os dados da página a cada minuto, com o servidor no ar
+  use-action.ts           roda uma Server Action e mostra o resultado
+  use-return-focus.ts     devolve o foco quando um diálogo fecha
 lib/
   env.ts                  toda leitura de env var e seus padrões
   api-response.ts         as respostas JSON das rotas do painel
@@ -250,18 +274,24 @@ lib/
   accounts.ts, rooms.ts,  repositórios de contas, salas e configurações, pelas rotas /admin do provisiond
   settings.ts, overview.ts,
   access-keys.ts
+  directory.ts            lê contas, dispositivos e salas de uma vez
+  account-view.ts         o modelo único de uma conta: junta o que o banco guarda com o stream e diz por que ela não conecta
+  listed-devices.ts       junta os dispositivos registrados com os túneis do stream
   account-api.ts          as rotas públicas /v2/auth/*, que o login usa
   room-app-link.ts        o link shade:// que abre a sala no app
   downloads.ts            o que "Baixar o app" oferece a cada sistema, pelos nomes fixos dos arquivos da release
   invites.ts, devices.ts  repositórios: páginas, rotas e ações leem e gravam os dados só
                           por eles, que chamam as rotas de dados do provisiond
-  audit.ts                grava a auditoria das ações
+  audit.ts                grava e lê a auditoria das ações
+  audit-text.ts           a auditoria nas palavras que o painel mostra
   provisiond.ts           o único lugar que conhece a secret do painel e fala com o provisiond
   provisiond-url.ts       monta as URLs do provisiond a partir de `PROVISIOND_URL`
   ticket.ts               assina o tíquete do stream (o Go confere)
-  usage.ts                repositório do histórico de consumo (diário e do mês)
+  usage.ts                repositório do histórico de consumo (diário, do mês e por conta)
   live-snapshot.ts        formato do stream
+  live-client.ts          abre o stream e reconecta; 10 s de silêncio contam como servidor fora
   live-stream.ts          lê os eventos do stream
+  dates.ts                as datas em texto, sempre no horário de São Paulo
   indexes.ts              coleções e índices, usados pelo `npm run setup`
 scripts/
   setup.ts                `npm run setup`
@@ -275,7 +305,7 @@ open-next.config.ts       cache do OpenNext (páginas estáticas dos assets, sem
 
 **A chave de acesso fica legível no banco.** Ela não abre o túnel: só deixa
 alguém criar uma conta, com um e-mail que a pessoa prova que é dela, e o admin a
-revoga. Uma de grupo é mandada aos poucos, então o painel precisa copiá-la a
+revoga. Uma para várias pessoas é mandada aos poucos, então o painel precisa copiá-la a
 qualquer hora; e um hash de uma chave curta o bastante para colar se quebra em
 horas, então ele protegeria pouco.
 
@@ -294,4 +324,6 @@ e só então apaga a chave: se a segunda chamada falhar, ela já não cria conta
 
 **Toda ação fica registrada** na coleção `audit_log`: criar, revogar, reativar e
 excluir chave de acesso, bloquear e desbloquear dispositivo, suspender, reativar
-e mudar o papel de uma conta, apagar sala e salvar as configurações.
+e mudar o papel de uma conta, apagar sala e salvar as configurações. Uma ação que
+falhou também entra, com o erro. A tela *Auditoria* mostra tudo, e a página de
+cada conta, o que foi feito com ela.

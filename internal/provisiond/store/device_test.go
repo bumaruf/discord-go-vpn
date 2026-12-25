@@ -44,7 +44,7 @@ func TestRegisterDevice(t *testing.T) {
 	errStore := errors.New("server selection error")
 
 	access := func(set bson.M) bson.M {
-		s := bson.M{fieldLastIP: "198.51.100.7", fieldLastSeenAt: deviceTestTime}
+		s := bson.M{fieldLastIP: "198.51.100.7", fieldLastSeenAt: deviceTestTime, fieldAppVersion: "v2.1.0"}
 		for k, v := range set {
 			s[k] = v
 		}
@@ -169,6 +169,7 @@ func TestRegisterDevice(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			c.device.Origin = "198.51.100.7"
 			c.device.LastSeenAt = deviceTestTime
+			c.device.AppVersion = "v2.1.0"
 			devices := &fakeDevices{replies: c.replies}
 
 			id, err := registerDevice(context.Background(), c.device, devices.update)
@@ -179,6 +180,17 @@ func TestRegisterDevice(t *testing.T) {
 				t.Errorf("queries:\n got %+v\nwant %+v", devices.queries, c.want)
 			}
 		})
+	}
+}
+
+func TestAnAccessWithoutAnAppVersionClearsTheStoredOne(t *testing.T) {
+	devices := &fakeDevices{replies: []deviceReply{{id: "d1"}}}
+	if _, err := registerDevice(context.Background(), Device{AccountID: deviceTestAccount, Label: "laptop"}, devices.update); err != nil {
+		t.Fatal(err)
+	}
+	set := devices.queries[0].update["$set"].(bson.M)
+	if version, written := set[fieldAppVersion]; !written || version != "" {
+		t.Errorf("the access sets %v, want %s emptied", set, fieldAppVersion)
 	}
 }
 

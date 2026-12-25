@@ -5,13 +5,13 @@ import { Header } from './header'
 
 /** Checked here too: the proxy only routes, and its matcher can change. */
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
-  await requireAdminPage()
+  const { name, email } = await requireAdminPage()
 
   return (
     <LiveProvider>
       <div className="flex min-h-screen flex-col">
-        <Header />
-        <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 py-8 sm:px-6 sm:py-10">
+        <Header admin={{ name: name ?? email ?? 'Administrador', email: email ?? '' }} />
+        <main className="mx-auto flex w-full max-w-[1200px] flex-1 flex-col gap-6 px-4 pt-5 pb-10 sm:px-6 sm:pt-7 sm:pb-12">
           {children}
         </main>
       </div>

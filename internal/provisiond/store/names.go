@@ -26,6 +26,7 @@ const (
 	fieldDeviceID       = "deviceId"
 	fieldName           = "name"
 	fieldOSUser         = "osUser"
+	fieldAppVersion     = "appVersion"
 	fieldLabel          = "label"
 	fieldFirstIP        = "firstIp"
 	fieldLastIP         = "lastIp"

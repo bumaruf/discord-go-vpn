@@ -20,6 +20,7 @@ describe('listRecentInvites', () => {
     expect(await listRecentInvites()).toEqual([
       {
         id: '65f1a2b3c4d5e6f7a8b9c0d0',
+        createdAt: new Date('2026-12-11T20:00:00Z'),
         label: 'Galera do Valheim',
         kind: 'global',
         active: true,
@@ -30,6 +31,7 @@ describe('listRecentInvites', () => {
       },
       {
         id: '65f1a2b3c4d5e6f7a8b9c0d1',
+        createdAt: new Date('2026-09-12T12:00:00Z'),
         label: 'Família',
         kind: 'global',
         active: true,
@@ -40,6 +42,7 @@ describe('listRecentInvites', () => {
       },
       {
         id: '65f1a2b3c4d5e6f7a8b9c0d2',
+        createdAt: new Date('2026-09-10T08:30:00Z'),
         label: 'notebook da ana',
         kind: 'individual',
         active: false,

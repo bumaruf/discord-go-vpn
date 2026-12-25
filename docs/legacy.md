@@ -8,6 +8,7 @@ mesmo PR, até o dono decidir que todo mundo migrou:
 
 | Antigo | Novo | Onde o antigo continua valendo |
 |---|---|---|
+| `/dashboard/peers` | `/dashboard/accounts` | o painel redireciona; com `?device=`, abre o dispositivo na conta dele |
 
 ## O que mantém o nome antigo de propósito
 
