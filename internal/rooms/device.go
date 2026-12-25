@@ -14,7 +14,6 @@ import (
 	"sync"
 	"time"
 
-	"golang.zx2c4.com/wireguard/conn"
 	"golang.zx2c4.com/wireguard/device"
 	"golang.zx2c4.com/wireguard/tun"
 
@@ -52,7 +51,7 @@ func Open() (*Device, error) {
 		return nil, err
 	}
 	hooked := newHookedTUN(tunDev)
-	dev := device.NewDevice(hooked, conn.NewDefaultBind(), device.NewLogger(device.LogLevelSilent, ""))
+	dev := device.NewDevice(hooked, newBind(), device.NewLogger(device.LogLevelSilent, ""))
 	// A port left at 0 is drawn again each time the link goes down and up, and
 	// members aim at the one the server last saw.
 	port, err := freeUDPPort()

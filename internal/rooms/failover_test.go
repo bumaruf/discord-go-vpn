@@ -60,15 +60,15 @@ func newRoom(t *testing.T) *room {
 	t.Helper()
 	r := &room{}
 	portA, portB, portR := freePort(t), freePort(t), freePort(t)
-	r.a = newRoomMate(t, "10.20.1.1", portA, &cutBind{conn.NewDefaultBind(), local(portB), &r.cut.a})
-	r.b = newRoomMate(t, "10.20.1.2", portB, &cutBind{conn.NewDefaultBind(), local(portA), &r.cut.b})
+	r.a = newRoomMate(t, "10.20.1.1", portA, &cutBind{newBind(), local(portB), &r.cut.a})
+	r.b = newRoomMate(t, "10.20.1.2", portB, &cutBind{newBind(), local(portA), &r.cut.b})
 
 	priv, pub, err := wg.NewKeyPair()
 	if err != nil {
 		t.Fatal(err)
 	}
 	server := tuntest.NewChannelTUN()
-	relay := device.NewDevice(server.TUN(), conn.NewDefaultBind(), device.NewLogger(device.LogLevelSilent, ""))
+	relay := device.NewDevice(server.TUN(), newBind(), device.NewLogger(device.LogLevelSilent, ""))
 	t.Cleanup(relay.Close)
 	uapi := fmt.Sprintf("private_key=%s\nlisten_port=%d\n", hexOf(t, priv), portR)
 	for _, m := range []*roomMate{r.a, r.b} {
