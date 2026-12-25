@@ -8,12 +8,12 @@ import (
 	"golang.zx2c4.com/wireguard/conn"
 )
 
-// maxReceivePause paces a socket that does nothing but fail.
+// maxReceivePause is the longest wait between reads of a socket that keeps failing.
 const maxReceivePause = time.Second
 
 // lastingBind keeps receiving after an error. On Windows a member's address that answers "port
-// unreachable" fails a read of the socket, which the relay shares, and wireguard-go stops
-// reading for good at such an error while it goes on sending.
+// unreachable" fails a read of the socket shared with the relay, and wireguard-go stops reading
+// for good at such an error while it goes on sending.
 type lastingBind struct{ conn.Bind }
 
 func newBind() conn.Bind { return lastingBind{conn.NewDefaultBind()} }

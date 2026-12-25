@@ -11,8 +11,6 @@ import (
 	"golang.zx2c4.com/wireguard/conn"
 )
 
-// On Windows a port that answers "unreachable" fails the socket's next read, and wireguard-go
-// stops reading for good at such an error.
 func TestAClosedPortDoesNotEndReceiving(t *testing.T) {
 	bind := newBind()
 	receive, port, err := bind.Open(0)
